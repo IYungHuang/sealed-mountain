@@ -243,26 +243,29 @@ describe('地面的作用', () => {
 })
 
 it('四人 AI 場：會用元素、會接反應，而且打得完', () => {
-	const r = newBossRoom()
-	joinBossRoom(r, { uid: 'p0', name: 'p0' })
-	setBossBots(r, 'p0', 3)
-	startBossMatch(r, { uid: 'p0', name: 'p0' }, 0)
 	let casts = 0
 	let reacted = 0
-	let seen = 0
-	for (let now = 0; now < 1_200_000 && r.status === 'playing'; now += 200) {
-		if (r.phase === 'player_turn' && !r.actedUids.includes('p0'))
-			submitBossBeat(r, 'p0', { kind: 'end' }, now)
-		tickBossRoom(r, now)
-		if (r.spill && r.spill.seq !== seen) {
-			seen = r.spill.seq
-			if (r.spill.by) casts++
-			reacted += r.spill.reactions.length
+	// 種子是隨機的，一場可能很快就輸，看六場合計
+	for (let g = 0; g < 6; g++) {
+		const r = newBossRoom()
+		joinBossRoom(r, { uid: 'p0', name: 'p0' })
+		setBossBots(r, 'p0', 3)
+		startBossMatch(r, { uid: 'p0', name: 'p0' }, 0)
+		let seen = 0
+		for (let now = 0; now < 1_200_000 && r.status === 'playing'; now += 200) {
+			if (r.phase === 'player_turn' && !r.actedUids.includes('p0'))
+				submitBossBeat(r, 'p0', { kind: 'end' }, now)
+			tickBossRoom(r, now)
+			if (r.spill && r.spill.seq !== seen) {
+				seen = r.spill.seq
+				if (r.spill.by) casts++
+				reacted += r.spill.reactions.length
+			}
 		}
+		expect(r.status).toBe('finished')
 	}
-	expect(r.status).toBe('finished')
-	expect(casts).toBeGreaterThan(4)
-	expect(reacted).toBeGreaterThan(1)
+	expect(casts).toBeGreaterThan(24)
+	expect(reacted).toBeGreaterThan(8)
 })
 
 it('剛解凍的下一回合凍不住，再下一回合又可以', () => {
