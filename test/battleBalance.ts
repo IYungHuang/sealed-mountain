@@ -2,6 +2,8 @@
 import { angleFrom, dist, inAny, type Vec } from '../src/rules/arena.js'
 import {
 	activeSeats,
+	canCast,
+	CAST_COST,
 	type BossRoomState,
 	type BossSubmitInput,
 	COST,
@@ -17,6 +19,7 @@ import {
 	bossTick,
 	zoneAt,
 } from '../src/rules/battle.js'
+import { HERO_ELEMENTS } from '../src/rules/surfaces.js'
 import { botAction, botDefense, readBoard, rescueTarget, spots } from '../src/rules/battleBot.js'
 
 function rng(seed: number) {
@@ -83,6 +86,15 @@ export const POLICIES: Record<string, Policy> = {
 			uid,
 			(at) => (safe(at) ? 50 : 0) - dist(at, p) * 0.3 + canHit(room, uid, at),
 		)
+	},
+	/** 不管局勢，每回合都往魔王腳邊丟元素再打 */
+	alwaysCast: (room, uid) => {
+		const p = room.players[uid]
+		const def = defOf(room)
+		const at = { x: def.at.x, z: def.at.z + def.foot + 0.6 }
+		const element = HERO_ELEMENTS[p.hero][room.turnNo % 2]
+		if (canCast(room, uid, element, at) && p.ap > CAST_COST) return { kind: 'cast', element, ...at }
+		return strike(room, uid)
 	},
 	/** 看局勢（AI 隊友用的也是這一份） */
 	mixed: (room, uid, skill) => readBoard(room, uid, { parry: skill, fear: 2.2 }),

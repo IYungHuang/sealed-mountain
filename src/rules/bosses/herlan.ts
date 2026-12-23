@@ -56,6 +56,7 @@ export const HERLAN: BossDef = {
 	},
 	turn: TURN,
 	near: NEAR,
+	foot: 3.6,
 	reach: 8.4,
 	moves: [
 		{
@@ -82,6 +83,7 @@ export const HERLAN: BossDef = {
 			dmg: 23,
 			shield: true,
 			stagger: 1,
+			leaves: 'fire',
 			aim: (s) => {
 				const t = settled(s)[0]
 				const front: Shape = { type: 'disc', x: 0, z: -1, r: 3.2 }

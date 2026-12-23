@@ -12,6 +12,7 @@ import {
 	inAny,
 	moveCost,
 	nearestSpot,
+	onFloor,
 	pathLength,
 	type Pillar,
 	type Shape,
@@ -20,6 +21,19 @@ import {
 } from './arena.js'
 import type { BossDef, BossMove, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
+import {
+	BLAST_REACH,
+	type Element,
+	HERO_ELEMENTS,
+	icyLength,
+	inSurface,
+	pour,
+	type Reaction,
+	standingIn,
+	type Surface,
+	SURFACE_R,
+	SURFACE_TURNS,
+} from './surfaces.js'
 
 export type BossCardId = 'steady' | 'power' | 'smash' | 'guard' | 'rally'
 export type BossActId = BossCardId | 'topple' | 'rescue'
@@ -81,6 +95,14 @@ export const COUNTER_DMG = 26
 export const COUNTER_NEAR = 1.5
 export const RESCUE_RATIO = 0.3
 export const PARTY_HP = 100
+/** 對地面施元素：每回合一次，與出招分開算 */
+export const CAST_COST = 1
+export const CAST_RANGE = 7
+/** 魔王出手後，還站在火裡的人與腳邊著火的魔王各掉多少 */
+export const BURN_HERO = 10
+export const BURN_BOSS = 7
+export const BLAST_HERO = 16
+export const BLAST_BOSS = 30
 export const RAGE = 0.3
 export const SOLO_SCALE = 0.85
 export const MIN_GAP_MS = 380
@@ -113,6 +135,8 @@ export interface BossPlayerState extends Vec {
 	spare: number
 	/** 這回合出過招了 */
 	attacked: boolean
+	/** 這回合施過元素了 */
+	cast: boolean
 	/** 連續幾回合沒走動：越久越容易被盯上 */
 	stay: number
 	/** 回合開始時的位置 */
@@ -149,6 +173,8 @@ export interface BossState {
 	facing: -1 | 0 | 1
 	/** 這回合要用的招 */
 	move: string
+	/** 腳邊被凍住：下一個多段的招式少一段 */
+	frozen: boolean
 }
 export interface BossActionRecord {
 	seq: number
@@ -183,7 +209,19 @@ export interface BossDefenseRecord {
 	damageBy: Record<string, number>
 	/** 被拉走的人 */
 	pulled: string[]
+	/** 站在火裡的人掉的血；腳邊著火的魔王記在 burnedBoss */
+	burned: Record<string, number>
+	burnedBoss: number
 	at: number
+}
+/** 最近一次往地上放東西：畫面照這份演出 */
+export interface Spill extends Vec {
+	seq: number
+	/** 施放的人；魔王留下的是空字串 */
+	by: string
+	element: Element
+	high: boolean
+	reactions: (Reaction & { hurt: Record<string, number>; boss: number })[]
 }
 interface Submission {
 	parries: number
@@ -198,6 +236,7 @@ export interface BossSubmitInput {
 	x?: number
 	z?: number
 	target?: string
+	element?: string
 	/** 防守按鍵紀錄：相對於魔王出手起算的毫秒 */
 	inputs?: unknown
 }
@@ -233,6 +272,8 @@ export interface BossRoomState {
 	candidates: [Shape[], Shape[]] | null
 	strike: Strike | null
 	pillars: Pillar[]
+	surfaces: Surface[]
+	spill: Spill | null
 	/** 各區剩下的掩護次數 */
 	cover: Record<string, number>
 	/** 這回合各人造成的傷害：魔王會轉向打最痛的人 */
@@ -366,6 +407,17 @@ function cleanInputs(raw: unknown, lastHit: number): DefenseInput[] {
 export function zoneAt(def: BossDef, p: Vec): Zone | undefined {
 	return def.zones.find((z) => p.x >= z.at.x0 && p.x <= z.at.x1 && p.z >= z.at.z0 && p.z <= z.at.z1)
 }
+/** 橋面與高台是兩層，地上的元素互不影響 */
+export const isHigh = (def: BossDef, p: Vec): boolean => (zoneAt(def, p)?.y ?? 0) >= 1
+const inKind = (room: BossRoomState, kind: Surface['kind'], at: Vec): boolean =>
+	standingIn(room.surfaces, kind, at, isHigh(defOf(room), at))
+export const burningAt = (room: BossRoomState, at: Vec): boolean => inKind(room, 'fire', at)
+export const steamAt = (room: BossRoomState, at: Vec): boolean => inKind(room, 'steam', at)
+/** 這塊地面有沒有碰到魔王腳邊 */
+export const atFoot = (def: BossDef, s: Vec & { r: number; high: boolean }): boolean =>
+	!s.high && dist(def.at, s) - s.r < def.foot
+export const footHas = (room: BossRoomState, kind: Surface['kind']): boolean =>
+	room.surfaces.some((s) => s.kind === kind && atFoot(defOf(room), s))
 /** 還站著的成員：出招、防守、逾時與勝負都只看他們 */
 export function activeSeats(room: BossRoomState): string[] {
 	return room.seatOrder.filter((u) => room.players[u] && !room.players[u].downed)
@@ -389,11 +441,13 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	if (!path) return null
 	const len = pathLength(p, path)
 	if (len < 0.05) return null
-	const walk = moveCost(len, p.spare)
+	// 冰上滑過去的那一段不花力氣
+	const far = len - icyLength(room.surfaces, p, path, (q) => isHigh(def, q))
+	const walk = moveCost(far, p.spare)
 	const zone = zoneAt(def, to)
 	const climb = zone?.climb && zoneAt(def, p) !== zone ? zone.climb : 0
 	if (walk + climb > p.ap) return null
-	return { path, cost: walk + climb, spare: Math.max(0, p.spare + walk * STRIDE - len) }
+	return { path, cost: walk + climb, spare: Math.max(0, p.spare + walk * STRIDE - far) }
 }
 
 /** 魔王沒面向的那一側 */
@@ -440,13 +494,14 @@ export const threatened = (
 	uid = '',
 ): boolean => inAny(shapes, defOf(room).at, at, uid)
 
-/** 替他擋第一段的東西：石柱編號、區域，或沒有。從天而降與點名的攻擊擋不住 */
+/** 替他擋第一段的東西：蒸汽、石柱編號、區域，或沒有。從天而降與點名的攻擊只有蒸汽藏得住 */
 export function coverAt(
 	room: BossRoomState,
 	shapes: readonly Shape[],
 	at: Vec,
-): { pillar: number } | { zone: string } | null {
+): { steam: true } | { pillar: number } | { zone: string } | null {
 	const def = defOf(room)
+	if (steamAt(room, at)) return { steam: true }
 	const flat = shapes.filter((s) => s.type === 'ring' || s.type === 'beam')
 	const other = shapes.filter((s) => s.type === 'disc' || s.type === 'mark')
 	if (!inAny(flat, def.at, at) || inAny(other, def.at, at)) return null
@@ -506,6 +561,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		ap: TURN_AP,
 		spare: 0,
 		attacked: false,
+		cast: false,
 		stay: 0,
 		from: { x: 0, z: 0 },
 		path: [],
@@ -527,6 +583,7 @@ const freshBoss = (def: BossDef, players = 1): BossState => ({
 	raged: false,
 	facing: 0,
 	move: def.moves[0].id,
+	frozen: false,
 })
 
 /** 每場都要歸零的欄位 */
@@ -544,6 +601,8 @@ function clearMatch(room: BossRoomState): void {
 	room.candidates = null
 	room.strike = null
 	room.pillars = []
+	room.surfaces = []
+	room.spill = null
 	room.cover = Object.fromEntries(def.zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
 	room.threat = {}
 	room.actionSeq = 0
@@ -785,12 +844,19 @@ function startPlayerTurn(room: BossRoomState, now: number): void {
 		p.stagger = 0
 		p.spare = 0
 		p.attacked = false
+		p.cast = false
 		p.guarded = false
 		if (p.buff > 0) p.buff -= 1
 		p.stay = dist(p, p.from) < SETTLED ? p.stay + 1 : 0
 		p.from = { x: p.x, z: p.z }
 	}
 	announce(room)
+}
+
+/** 這一招會打幾段：被凍住時少一段，只有一段的招式不受影響、凍結留到下一招 */
+export function strikesOf(room: BossRoomState): number {
+	const n = moveOf(room).hitOffsetsMs.length
+	return room.boss.frozen && n > 1 ? n - 1 : n
 }
 
 function enterBossTurn(room: BossRoomState, now: number): void {
@@ -800,8 +866,12 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	const pick = roll(room, 2) < oddsOfFirst(room) ? 0 : 1
 	const v = roll(room, 3)
 	const quick = room.boss.raged ? 0.5 : 0.34
-	const tempo: Tempo = v < quick ? 'quick' : v < quick + 0.33 ? 'late' : 'even'
-	const hits = tempoHits(move.hitOffsetsMs, tempo)
+	// 腳踩在冰上快不起來
+	const icy = footHas(room, 'ice')
+	const tempo: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
+	const cut = strikesOf(room)
+	if (cut < move.hitOffsetsMs.length) room.boss.frozen = false
+	const hits = tempoHits(move.hitOffsetsMs.slice(0, cut), tempo)
 	const n = hits.length
 	const feint = tempo === 'late' && n > 1 && roll(room, 4) < 0.5
 	const shapes = room.candidates?.[pick] ?? []
@@ -816,7 +886,10 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	}
 	for (const uid of activeSeats(room)) {
 		if (!threatened(room, shapes, room.players[uid], uid)) continue
-		const covered = n > 1 && !!coverAt(room, shapes, room.players[uid])
+		const cover = coverAt(room, shapes, room.players[uid])
+		const covered = !!cover && (n > 1 || 'steam' in cover)
+		// 只有一段的招式，藏在蒸汽裡就整招落空
+		if (covered && n === 1) continue
 		room.pendingHits[uid] = { hits: covered ? hits.slice(1) : hits, dmg: move.dmg, covered }
 	}
 }
@@ -837,6 +910,8 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		counterDamage: 0,
 		damageBy: {},
 		pulled: [],
+		burned: {},
+		burnedBoss: 0,
 		at: now,
 	}
 	const solo = room.seatOrder.length <= 1 ? SOLO_SCALE : 1
@@ -864,7 +939,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		}
 		const c = pend.covered && room.strike ? coverAt(room, room.strike.shapes, p) : null
 		if (c && 'pillar' in c) broken.add(c.pillar)
-		else if (c) chipped.add(c.zone)
+		else if (c && 'zone' in c) chipped.add(c.zone)
 		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * solo)
 		rec.damageBy[uid] = dmg
 		rec.damageTaken += dmg
@@ -889,6 +964,12 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		room.boss.shieldActive = false
 		hurtBoss(room, rec.counterDamage)
 	}
+	burn(room, rec)
+	room.surfaces = room.surfaces.map((s) => ({ ...s, left: s.left - 1 })).filter((s) => s.left > 0)
+	// 新留下的火這回合不燒人，給大家一回合離開
+	if (move.leaves)
+		for (const s of room.strike?.shapes ?? [])
+			if (s.type === 'disc') spill(room, '', move.leaves, s)
 	room.lastDefense = rec
 	syncPartyHp(room)
 	if (checkEnd(room)) return
@@ -899,6 +980,76 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		room.boss.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
 	}
 	startPlayerTurn(room, now)
+}
+
+/** 魔王出手之後，站在火裡的都掉血，不分敵我；疊了好幾塊也只算一次 */
+function burn(room: BossRoomState, rec: BossDefenseRecord): void {
+	for (const uid of activeSeats(room)) {
+		const p = room.players[uid]
+		if (!burningAt(room, p)) continue
+		rec.burned[uid] = Math.min(p.hp, BURN_HERO)
+		harm(p, BURN_HERO)
+	}
+	if (footHas(room, 'fire')) {
+		rec.burnedBoss = Math.min(room.boss.hp, BURN_BOSS)
+		hurtBoss(room, BURN_BOSS)
+	}
+}
+function harm(p: BossPlayerState, dmg: number): void {
+	p.hp = Math.max(0, p.hp - dmg)
+	p.downed = p.hp <= 0
+}
+export interface PourPlan {
+	surfaces: Surface[]
+	reactions: Spill['reactions']
+}
+/** 在某處放下元素會變成什麼樣子、炸到誰；只推算不改狀態，前端拿來預覽 */
+export function planPour(room: BossRoomState, by: string, element: Element, at: Vec): PourPlan {
+	const def = defOf(room)
+	const { list, reactions } = pour(room.surfaces, {
+		kind: element,
+		x: at.x,
+		z: at.z,
+		r: SURFACE_R,
+		high: isHigh(def, at),
+		left: SURFACE_TURNS,
+		by,
+	})
+	return {
+		surfaces: list,
+		reactions: reactions.map((e) => {
+			const area = { ...e, id: 0, kind: 'fire' as const, left: 0, by, r: e.r + BLAST_REACH }
+			const near = activeSeats(room).filter((u) =>
+				inSurface(area, room.players[u], isHigh(def, room.players[u])),
+			)
+			const hot = e.type === 'blast'
+			return {
+				...e,
+				hurt: hot ? Object.fromEntries(near.map((u) => [u, BLAST_HERO])) : {},
+				boss: hot && atFoot(def, e) ? BLAST_BOSS : 0,
+			}
+		}),
+	}
+}
+function spill(room: BossRoomState, by: string, element: Element, at: Vec): void {
+	const { surfaces, reactions } = planPour(room, by, element, at)
+	room.surfaces = surfaces
+	room.spill = {
+		seq: (room.spill?.seq ?? 0) + 1,
+		by,
+		element,
+		x: at.x,
+		z: at.z,
+		high: isHigh(defOf(room), at),
+		reactions,
+	}
+	for (const e of reactions) {
+		for (const u in e.hurt) harm(room.players[u], e.hurt[u])
+		if (e.type === 'freeze' && atFoot(defOf(room), e)) room.boss.frozen = true
+		if (!e.boss) continue
+		if (by && room.players[by]) deal(room, by, e.boss)
+		else hurtBoss(room, e.boss)
+	}
 }
 
 function hurtBoss(room: BossRoomState, dmg: number): void {
@@ -1014,6 +1165,30 @@ function deal(room: BossRoomState, uid: string, damage: number): void {
 	hurtBoss(room, damage)
 }
 
+/** 能不能把這種元素放到那裡 */
+export function canCast(room: BossRoomState, uid: string, element: unknown, at: Vec): boolean {
+	const p = room.players[uid]
+	return (
+		canAct(room, uid) &&
+		!p.cast &&
+		p.ap >= CAST_COST &&
+		HERO_ELEMENTS[p.hero].includes(element as Element) &&
+		Number.isFinite(at.x) &&
+		Number.isFinite(at.z) &&
+		onFloor(defOf(room).floor, at) &&
+		dist(p, at) <= CAST_RANGE
+	)
+}
+function executeCast(room: BossRoomState, uid: string, input: BossSubmitInput): boolean {
+	const at = { x: Number(input.x), z: Number(input.z) }
+	if (!canCast(room, uid, input.element, at)) return false
+	const p = room.players[uid]
+	p.ap -= CAST_COST
+	p.cast = true
+	spill(room, uid, input.element as Element, at)
+	return true
+}
+
 /** 推倒身旁的石柱砸向魔王：掩護就此消失 */
 function executeTopple(
 	room: BossRoomState,
@@ -1082,7 +1257,7 @@ function executeDefense(
 	return true
 }
 
-/** 統一入口：move、attack、topple、rescue、end、defend */
+/** 統一入口：move、attack、cast、topple、rescue、end、defend */
 export function submitBossBeat(
 	room: BossRoomState,
 	uid: string,
@@ -1101,6 +1276,7 @@ export function submitBossBeat(
 		input.kind === 'end' ||
 		(input.kind === 'move' && executeMove(room, uid, input)) ||
 		(input.kind === 'attack' && executeAttack(room, uid, input, now)) ||
+		(input.kind === 'cast' && executeCast(room, uid, input)) ||
 		(input.kind === 'topple' && executeTopple(room, uid, input, now)) ||
 		(input.kind === 'rescue' && executeRescue(room, uid, input, now))
 	if (!ok) return reply(false)

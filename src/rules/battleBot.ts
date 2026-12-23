@@ -2,8 +2,14 @@
 import { dist, moveCost, onFloor, type Rect, type Vec } from './arena.js'
 import {
 	activeSeats,
+	atFoot,
 	type BossActId,
 	botSeats,
+	BURN_BOSS,
+	BURN_HERO,
+	burningAt,
+	canCast,
+	CAST_COST,
 	bossTick,
 	type BossRoomState,
 	type BossSubmitInput,
@@ -20,6 +26,8 @@ import {
 	oddsOfFirst,
 	pillarNear,
 	planMove,
+	planPour,
+	strikesOf,
 	rollBossSlot,
 	submitBossBeat,
 	threatened,
@@ -27,6 +35,7 @@ import {
 	TURN_AP,
 	zoneAt,
 } from './battle.js'
+import { type Element, HERO_ELEMENTS } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
 export const BOT_PARRY = 0.45
@@ -74,10 +83,14 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	// 眼光放遠一回合：遠程先占高處，近戰別退到搆不著的地方
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
 	if (melee && dist(def.at, at) > def.reach) sum -= 9
+	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < 45 ? 1.5 : 1)
+	if (burningAt(room, at)) sum -= scared(BURN_HERO)
+	const strikes = strikesOf(room)
 	room.candidates.forEach((shapes, i) => {
 		if (!threatened(room, shapes, at, uid)) return
-		const covered = move.hitOffsetsMs.length > 1 && !!coverAt(room, shapes, at)
-		const n = move.hitOffsetsMs.length - (covered ? 1 : 0)
+		const cover = coverAt(room, shapes, at)
+		const covered = !!cover && (strikes > 1 || 'steam' in cover)
+		const n = strikes - (covered ? 1 : 0)
 		const loss = n * (1 - t.parry) * move.dmg * (p.guarded ? 0.5 : 1)
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * move.dmg ? 2.5 : p.hp < 45 ? 1.5 : 1)
@@ -113,6 +126,63 @@ function bestStrike(
 		'rally',
 		hurt.reduce((n, m) => n + Math.min(15, m.maxHp - m.hp) * 0.9 + (m.buff > 0 ? 0 : 9), 0),
 	)
+	return best
+}
+
+/** 往地上放一塊元素划不划算：推算反應後，把傷到誰、之後會燒到誰、替誰遮住都換成分數 */
+function bestCast(
+	room: BossRoomState,
+	uid: string,
+	taste: Taste,
+): { value: number; act: BossSubmitInput } | null {
+	const p = room.players[uid]
+	const def = defOf(room)
+	if (p.cast || p.ap < CAST_COST) return null
+	const foot = def.foot + 1
+	const at: Vec[] = [
+		...[-0.4, -0.2, 0, 0.2, 0.4].map((a) => ({
+			x: def.at.x + Math.sin(a) * foot,
+			z: def.at.z + Math.cos(a) * foot,
+		})),
+		...room.surfaces.map(({ x, z }) => ({ x, z })),
+		{ x: p.x, z: p.z },
+	]
+	const seats = activeSeats(room)
+	/** 之後的局勢：每個人站在原地等的分數，加上魔王腳邊的狀態 */
+	const worth = (r: BossRoomState) => {
+		const has = (kind: string) => r.surfaces.some((s) => s.kind === kind && atFoot(def, s))
+		const turns = Math.max(
+			0,
+			...r.surfaces.filter((s) => s.kind === 'fire' && atFoot(def, s)).map((s) => s.left),
+		)
+		// 腳邊的油與水要有人能接下去才值得；冰只是讓他慢一點
+		const next = (e: Element) => seats.some((u) => HERO_ELEMENTS[r.players[u].hero].includes(e))
+		return (
+			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste), 0) +
+			turns * BURN_BOSS +
+			(has('oil') && next('fire') ? 12 : 0) +
+			(has('water') && next('ice') ? 5 : 0) +
+			(has('ice') ? 3 : 0) +
+			(r.boss.frozen ? 9 * Math.min(2, seats.length) : 0)
+		)
+	}
+	const now = worth(room)
+	let best: { value: number; act: BossSubmitInput } | null = null
+	for (const element of HERO_ELEMENTS[p.hero])
+		for (const to of at) {
+			if (!canCast(room, uid, element, to)) continue
+			const { surfaces, reactions } = planPour(room, uid, element, to)
+			const frozen =
+				room.boss.frozen || reactions.some((e) => e.type === 'freeze' && atFoot(def, e))
+			let value = worth({ ...room, surfaces, boss: { ...room.boss, frozen } }) - now
+			for (const e of reactions) {
+				value += e.boss
+				for (const u in e.hurt)
+					value -= e.hurt[u] * taste.fear * (room.players[u].hp <= e.hurt[u] ? 6 : 1.2)
+			}
+			if (!best || value > best.value)
+				best = { value, act: { kind: 'cast', element, x: to.x, z: to.z } }
+		}
 	return best
 }
 
@@ -184,6 +254,9 @@ export function readBoard(
 		consider(damageFrom(room, uid, 'topple') + after(p, p.ap - COST.topple, p.spare), {
 			kind: 'topple',
 		})
+	const pourAt = bestCast(room, uid, taste)
+	if (pourAt && pourAt.value > 0)
+		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
 	if (!p.attacked) {
 		const s = bestStrike(room, uid, p, p.ap)
 		if (s)

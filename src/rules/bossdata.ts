@@ -1,5 +1,6 @@
 // 一隻魔王由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
+import type { Element } from './surfaces.js'
 
 /** 選招與瞄準時看得到的局勢 */
 export interface Scene {
@@ -42,6 +43,8 @@ export interface BossMove {
 	shield?: boolean
 	/** 命中後下回合少幾點行動 */
 	stagger?: number
+	/** 打完在落點（圓形範圍的圓心）留下哪種地面 */
+	leaves?: Element
 }
 
 export interface BossDef {
@@ -60,6 +63,8 @@ export interface BossDef {
 	turn: number
 	/** 近身：近戰全額、遠程打折、反擊加倍 */
 	near: number
+	/** 腳邊：地上的元素碰到這個半徑，就算碰到魔王 */
+	foot: number
 	/** 近戰最遠打得到的距離 */
 	reach: number
 	/** 招式輪替：每一輪都洗牌，同一招不會連出 */

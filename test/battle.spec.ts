@@ -43,6 +43,7 @@ const DUMMY: BossDef = {
 	pillars: { spots: [], count: 0 },
 	turn: 0.4,
 	near: 4,
+	foot: 1.5,
 	reach: 7,
 	moves: [
 		{
