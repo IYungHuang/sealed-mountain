@@ -1887,12 +1887,17 @@ export const ready = (async () => {
 
 		/** 把血條釘在本人頭上。特寫時頭常在畫面外，就沿著邊緣停住；只留這個鏡頭裡用得到的 */
 		const TAG_SHOW = 1700 // 特寫裡霸王扣血後，血條亮多久
+		function pin(t, x, y) {
+			t.el.style.transform =
+				'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)'
+		}
 		function placeTags() {
 			const on = !!S && S.status === 'playing',
 				W = cv.clientWidth,
 				H = cv.clientHeight,
 				view = cine.shot ? 'shot' : cine.guard ? 'guard' : menuW > 0.3 ? 'menu' : 'field',
-				now = nowMs()
+				now = nowMs(),
+				crowd = []
 			for (const id in tags) {
 				const t = tags[id],
 					foe = id === 'boss',
@@ -1914,9 +1919,16 @@ export const ready = (async () => {
 				const half = foe ? 70 : 34,
 					x = clamp(((tmpV.x + 1) / 2) * W, half + 14, W - half - 14),
 					y = clamp(((1 - tmpV.y) / 2) * H, foe ? 28 : 34, H - 70)
-				t.el.style.transform =
-					'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)'
+				if (foe) pin(t, x, y)
+				else crowd.push({ t, x, y })
 			}
+			// 站在一起時，後面的人往上讓，數字不互相蓋住
+			crowd.sort((a, b) => b.y - a.y)
+			crowd.forEach((a, i) => {
+				for (const o of crowd.slice(0, i))
+					if (Math.abs(o.x - a.x) < 62 && o.y - a.y < 26) a.y = o.y - 26
+				pin(a.t, a.x, a.y)
+			})
 		}
 
 		// ── 選招選單，見 ring.js ──

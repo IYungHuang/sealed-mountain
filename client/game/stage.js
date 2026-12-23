@@ -841,7 +841,7 @@ BossCine.createStage = (THREE, env) => {
 	function basicFx(p, i) {
 		const kind = BossCine.kindOf(p),
 			home = heroes[p.hero].home,
-			g = (p.grades && p.grades[i]) || p.grade || 'good',
+			g = BossCine.gradeAt(p, i),
 			perfect = g === 'perfect',
 			miss = g === 'miss'
 		const col = KIND_COL[kind],
@@ -986,7 +986,7 @@ BossCine.createStage = (THREE, env) => {
 	function knightFx(p, i) {
 		const home = heroes[p.hero].home,
 			hp = BossCine.heroPose(p, home).pos,
-			g = (p.grades && p.grades[i]) || p.grade || 'good',
+			g = BossCine.gradeAt(p, i),
 			perfect = g === 'perfect',
 			miss = g === 'miss'
 		const pow = miss ? 0.6 : perfect ? 1.25 : 1,
@@ -1159,7 +1159,7 @@ BossCine.createStage = (THREE, env) => {
 	}
 	/** 三人共用的讀數：評價、強弱、站位 */
 	function actInfo(p, i) {
-		const g = (p.grades && p.grades[i]) || p.grade || 'good',
+		const g = BossCine.gradeAt(p, i),
 			home = heroes[p.hero].home,
 			kind = BossCine.kindOf(p)
 		return {
@@ -1835,12 +1835,13 @@ BossCine.createStage = (THREE, env) => {
 	function aimBlow(p, i) {
 		const last = i === BossCine.beatsOf(p).length - 1,
 			out = heroes[p.hero].home.x > 0 ? -1 : 1
-		blow.stop = BossCine.stopOf(p, i)
+		blow.stop = BossCine.holdOf(p, i)
 		blow.side = (last ? 0.3 : i % 2 ? -0.75 : 0.75) * out
 	}
 	function landBlow(p, i) {
 		const heft = BossCine.heftOf(p, i)
-		if (heft) {
+		// 推的是石柱，不是霸王
+		if (heft && p.style !== 'shove') {
 			lit = Math.max(lit, 0.55 + heft * 0.4)
 			litCol = KIND_COL[BossCine.kindOf(p)]
 			if (seen(p) && heft > 0.4) punch = Math.max(punch, heft * 0.6)
@@ -2881,7 +2882,7 @@ BossCine.createStage = (THREE, env) => {
 		const cr = counter ? BossCine.counterReel(counter.t) : 0
 		stepBody(dv)
 		lit *= Math.exp(-dv * 0.014)
-		env.hit.value.setHex(litCol).multiplyScalar(lit < 0.01 ? 0 : lit)
+		env.hit.value.setHex(litCol).multiplyScalar(lit < 0.01 ? 0 : red ? lit * 0.3 : lit)
 		if (!bossClip) {
 			let q = -1
 			if (counter) {
@@ -2907,7 +2908,7 @@ BossCine.createStage = (THREE, env) => {
 		facing += (f.facing - facing) * (1 - Math.exp(-dv * 0.0022))
 		out.rear = rear
 		// 頂住的那一瞬間在原地發顫
-		const jit = body.wait > 0 ? Math.sin(shakeT * 0.16) * 0.09 * body.amp : 0
+		const jit = body.wait > 0 && !red ? Math.sin(shakeT * 0.16) * 0.09 * body.amp : 0
 		bossGroup.position.set(
 			jit + body.x * 0.55,
 			-5.2 + Math.sin(uTime.value * 1.55) * 0.22 * (1 - sk) - sk * 11,

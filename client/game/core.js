@@ -384,8 +384,10 @@ export const BossCine = (() => {
 		{ steady: [16, 16, 40], power: [76], smash: [34, 34, 62] },
 		{ steady: [84, 122], power: [108], smash: [150] },
 	]
+	/** 第 i 拍的評價。打到的當下就定案（struck），之後才按到也不改；連拍還沒按的那一拍先當普通命中 */
 	function gradeAt(p, i) {
-		return (p.grades && p.grades[i]) || p.grade || 'good'
+		if (p.struck && p.struck[i]) return p.struck[i]
+		return p.grades ? p.grades[i] || 'good' : p.grade || 'good'
 	}
 	/** 第 i 拍停多久；沒打中或輔助招式不停 */
 	function stopOf(p, i) {
@@ -393,6 +395,10 @@ export const BossCine = (() => {
 		if (g === 'miss' || p.style === 'support') return 0
 		const s = p.style === 'shove' ? [90] : (STOPS[kindOf(p)] || {})[p.card] || [0]
 		return (s[Math.min(i, s.length - 1)] || 0) * (g === 'perfect' ? 1.2 : 1)
+	}
+	/** 扣掉整個畫面已經一起凍住的時間，動作自己還要再停多久 */
+	function holdOf(p, i) {
+		return Math.max(0, stopOf(p, i) - ((p.ate && p.ate[i]) || 0))
 	}
 	/** 0（箭雨的一支）到 1（聖騎士的重錘） */
 	function heftOf(p, i) {
@@ -412,7 +418,7 @@ export const BossCine = (() => {
 		let i = b.length - 1
 		while (i > 0 && b[i] > q) i--
 		const gap = i < b.length - 1 ? b[i + 1] - b[i] : Infinity,
-			stop = Math.min(stopOf(p, i), gap * 0.4)
+			stop = Math.min(holdOf(p, i), gap * 0.4)
 		return b[i] + holdAt(q - b[i], stop, Math.min(stop * 3.2, gap * 0.9))
 	}
 	/** 第 i 拍還有幾毫秒命中；按住型還沒放開時是無限遠 */
@@ -534,7 +540,9 @@ export const BossCine = (() => {
 				if (!p || !p.live) return
 				p.live = false
 				p.grade = grade
-				if (grade === 'perfect' && seen(p)) clock.freeze(T.PERFECT_FREEZE)
+				const last = beatsOf(p).length - 1
+				// 最後一拍已經打出去才按到的，由 onLate 補力道，不再停一次
+				if (grade === 'perfect' && !(p.struck && p.struck[last])) freeze(p, last)
 			},
 			abortOwn() {
 				const p = d.own()
@@ -623,6 +631,7 @@ export const BossCine = (() => {
 							beats = beatsOf(p)
 						while (!p.abort && p.beatNo < beats.length && q >= beats[p.beatNo]) {
 							const i = p.beatNo++
+							strike(p, i)
 							if (h.onBeat) h.onBeat(p, i)
 						}
 						// 伺服器還沒確認自己的出招：先留著，免得晚到的結果又演一次
@@ -707,10 +716,23 @@ export const BossCine = (() => {
 		function seen(p) {
 			return p.cam && (p.own || !(h.busy && h.busy()))
 		}
+		/** 完美：整個畫面一起凍住，算在這一拍的停頓裡 */
+		function freeze(p, i) {
+			if (!seen(p)) return
+			const ms = Math.min(T.PERFECT_FREEZE, stopOf(p, i) || T.PERFECT_FREEZE)
+			clock.freeze(ms)
+			p.ate = p.ate || []
+			p.ate[i] = ms
+		}
+		function strike(p, i) {
+			p.struck = p.struck || []
+			p.struck[i] = gradeAt(p, i)
+		}
 		function impact(p, grade) {
 			p.grade = grade
 			p.impactT = p.t
-			if (grade === 'perfect' && seen(p) && !p.live) clock.freeze(T.PERFECT_FREEZE)
+			if (grade === 'perfect' && !p.live) freeze(p, 0)
+			strike(p, 0)
 			if (h.onImpact) h.onImpact(p, p.act)
 		}
 		return d
@@ -2134,6 +2156,7 @@ export const BossCine = (() => {
 		lastBeat,
 		gradeAt,
 		stopOf,
+		holdOf,
 		heftOf,
 		heldAt,
 		windOf,

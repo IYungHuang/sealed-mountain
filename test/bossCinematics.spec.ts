@@ -610,6 +610,34 @@ describe('hit weight', () => {
 		expect(of(3, 'smash', 'miss')).toBe(0)
 	})
 
+	it('judges each beat on its own and never rewinds when a late press lands', () => {
+		const p = { kind: 0, hero: 0, card: 'steady', style: 'melee', grade: 'perfect' }
+		const tapped = { ...p, grades: ['perfect', null, null] }
+		expect([0, 1, 2].map((i) => Cine.gradeAt(tapped, i))).toEqual(['perfect', 'good', 'good'])
+
+		const { d, run } = director()
+		const own = d.beginOwn(0, 'steady')
+		d.syncOwn(760)
+		d.impactOwn('good', true)
+		d.syncOwn(1012)
+		run(10)
+		d.gradeOwn(['good', null, null])
+		const before = Cine.heldAt(own, 280)
+		d.gradeOwn(['good', 'perfect', null])
+		expect(Cine.heldAt(own, 280)).toBe(before)
+		expect(Cine.gradeAt(own, 1)).toBe('good')
+	})
+
+	it('counts the full-screen freeze as part of a perfect stop', () => {
+		const { d } = director()
+		const own = d.beginOwn(3, 'smash')
+		own.kind = 3
+		d.syncOwn(1000)
+		d.impactOwn('perfect')
+		expect(d.clock.frozen()).toBe(true)
+		expect(Cine.holdOf(own, 0) + T.PERFECT_FREEZE).toBeCloseTo(Cine.stopOf(own, 0), 5)
+	})
+
 	it('sounds every swing once, ahead of its hit', () => {
 		const log: string[] = []
 		const d = Cine.createDirector({
