@@ -82,7 +82,7 @@ describe('sampler', () => {
 	it('has every sample on disk and leaves the parry cues synthesised', () => {
 		for (const n of SAMPLES)
 			expect(existsSync(new URL(`../assets/sfx/${n}.wav`, import.meta.url)), n).toBe(true)
-		for (const n of ['theme', 'boss'])
+		for (const n of new Set(Object.values(MOODS).map((m) => (m as string[])[0])))
 			expect(existsSync(new URL(`../assets/bgm/${n}.m4a`, import.meta.url)), n).toBe(true)
 		expect(RECIPES.windup).toBeUndefined()
 		expect(RECIPES.gleam).toBeUndefined()

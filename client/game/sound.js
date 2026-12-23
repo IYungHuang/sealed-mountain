@@ -115,6 +115,8 @@ export const MOODS = {
 	fight: ['boss', 1],
 	defend: ['boss', 0.5],
 	end: ['boss', 0.375],
+	// 只給整個遊戲通關與劇情過場用，單場打贏不放；接上那些段落時再載入 /bgm/ending.m4a
+	story: ['ending', 0.8],
 }
 // 換曲時舊的一首淡出多久才停
 const FADE_MS = 2500
