@@ -136,44 +136,42 @@ describe('換階段的場地', () => {
 		expect(room.arenaStage).toBe(1)
 		expect(room.props[0]).toMatchObject({ standing: true, burn: 1 })
 	})
-	it('每次換階段都補得出東西，而且沒有人的路被堵死', () => {
-		for (const [players, bots] of [
-			[1, 0],
-			[1, 3],
-			[4, 0],
-		]) {
-			let from = 0
-			let raised = 0
-			let changes = 0
-			let before: PropState[] = []
-			simulate(POLICIES.mixed, 0.6, {
-				players,
-				bots,
-				n: 10,
-				watch: (r) => {
-					if (r.turnNo === 1) from = 0
-					if (r.arenaStage > from && r.status === 'playing') {
-						changes++
-						const fresh = r.props.filter(
-							(c, i) => c.standing && !(before[i]?.standing && before[i].x === c.x),
-						)
-						raised += fresh.length
-						// 本來就擺滿的話不會再補，但一定有東西可用
-						expect(r.props.filter((c) => c.standing).length).toBeGreaterThan(3)
-						const def = defOf(r)
-						const foot = { x: def.at.x, z: def.at.z + def.foot + 1 }
-						const front = nearestSpot(def.floor, r.props, [], foot)
-						for (const u of r.seatOrder)
-							expect(findPath(def.floor, r.props, r.players[u], front)).toBeTruthy()
-						if (r.arenaStage === 2) expect(r.cover.wall).toBe(0)
-					}
-					from = r.arenaStage
-					// 規則會就地改這個陣列，要留一份
-					before = [...r.props]
-				},
-			})
-			expect(changes).toBeGreaterThan(5)
-			expect(raised / changes).toBeGreaterThan(2)
-		}
+	it.each([
+		[1, 0],
+		[1, 3],
+		[4, 0],
+	])('%i 真人 %i AI：每次換階段都補得出東西，而且沒有人的路被堵死', (players, bots) => {
+		let from = 0
+		let raised = 0
+		let changes = 0
+		let before: PropState[] = []
+		simulate(POLICIES.mixed, 0.6, {
+			players,
+			bots,
+			n: 10,
+			watch: (r) => {
+				if (r.turnNo === 1) from = 0
+				if (r.arenaStage > from && r.status === 'playing') {
+					changes++
+					const fresh = r.props.filter(
+						(c, i) => c.standing && !(before[i]?.standing && before[i].x === c.x),
+					)
+					raised += fresh.length
+					// 本來就擺滿的話不會再補，但一定有東西可用
+					expect(r.props.filter((c) => c.standing).length).toBeGreaterThan(3)
+					const def = defOf(r)
+					const foot = { x: def.at.x, z: def.at.z + def.foot + 1 }
+					const front = nearestSpot(def.floor, r.props, [], foot)
+					for (const u of r.seatOrder)
+						expect(findPath(def.floor, r.props, r.players[u], front)).toBeTruthy()
+					if (r.arenaStage === 2) expect(r.cover.wall).toBe(0)
+				}
+				from = r.arenaStage
+				// 規則會就地改這個陣列，要留一份
+				before = [...r.props]
+			},
+		})
+		expect(changes).toBeGreaterThan(5)
+		expect(raised / changes).toBeGreaterThan(2)
 	})
 })

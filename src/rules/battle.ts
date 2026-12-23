@@ -232,6 +232,8 @@ export interface BossDefenseRecord {
 	counterTriggered: boolean
 	counterDamage: number
 	damageBy: Record<string, number>
+	/** 誰替誰擋下一段，自己掉多少血 */
+	warded: { by: string; mate: string; dmg: number }[]
 	/** 被拉走的人 */
 	pulled: string[]
 	/** 站在火裡的人掉的血；腳邊著火的魔王記在 burnedBoss */
@@ -508,6 +510,10 @@ export function activeSeats(room: BossRoomState): string[] {
 export const othersOf = (room: BossRoomState, uid: string): Vec[] =>
 	room.seatOrder.filter((u) => u !== uid && room.players[u]).map((u) => room.players[u])
 
+/** 從一區走到另一區，要多花幾點攀爬 */
+export const climbCost = (p: BossPlayerState, from?: Zone, to?: Zone): number =>
+	from === to || heroOf(p).nimble ? 0 : (to?.climb ?? 0)
+
 export interface MovePlan {
 	path: Vec[]
 	cost: number
@@ -528,7 +534,7 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	const far = len - icyLength(room.surfaces, p, path, (q) => isHigh(def, q))
 	const walk = moveCost(far, p.spare, stride)
 	const zone = zoneAt(def, to)
-	const climb = zone?.climb && zoneAt(def, p) !== zone ? zone.climb : 0
+	const climb = climbCost(p, zoneAt(def, p), zone)
 	if (walk + climb > p.ap) return null
 	return { path, cost: walk + climb, spare: Math.max(0, p.spare + walk * stride - far) }
 }
@@ -1167,6 +1173,39 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	spendStrikes(room.boss, move.hitOffsetsMs.length)
 }
 
+/** 這個人這回合擋了幾段；沒回報就當全中 */
+const defenseOf = (room: BossRoomState, uid: string): Submission =>
+	room.pendingDefenses[uid] ?? {
+		parries: 0,
+		dodges: 0,
+		hitsTaken: room.pendingHits[uid].hits.length,
+		fullParry: false,
+	}
+const blowOn = (p: BossPlayerState, dmg: number, power: number): number =>
+	Math.round(dmg * (p.guarded ? GUARD_SCALE : 1) * power)
+
+/** 誰替誰擋下沒防住的一段：血最少的先，每人最多擋一次、被擋一次，擋了自己會倒就不擋 */
+function planWards(room: BossRoomState, power: number): BossDefenseRecord['warded'] {
+	const out: BossDefenseRecord['warded'] = []
+	if (room.lesson) return out
+	const alive = activeSeats(room).map((u) => room.players[u])
+	const taken = (p: BossPlayerState) =>
+		room.pendingHits[p.uid] ? defenseOf(room, p.uid).hitsTaken : 0
+	for (const g of alive) {
+		const { ward } = heroOf(g)
+		if (!ward) continue
+		const mate = alive
+			.filter((m) => !heroOf(m).ward && taken(m) && dist(m, g) <= ward)
+			.filter((m) => !out.some((w) => w.mate === m.uid))
+			.sort((a, b) => a.hp - b.hp)[0]
+		if (!mate) continue
+		const dmg = blowOn(g, room.pendingHits[mate.uid].dmg, power)
+		const own = taken(g) ? blowOn(g, taken(g) * room.pendingHits[g.uid].dmg, power) : 0
+		if (own + dmg < g.hp) out.push({ by: g.uid, mate: mate.uid, dmg })
+	}
+	return out
+}
+
 function resolveBossTurn(room: BossRoomState, now: number): void {
 	const def = defOf(room)
 	const move = moveOf(room)
@@ -1182,6 +1221,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		counterTriggered: false,
 		counterDamage: 0,
 		damageBy: {},
+		warded: [],
 		pulled: [],
 		burned: {},
 		burnedBoss: 0,
@@ -1192,16 +1232,18 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	const ctx = moveContext(room, rec, now)
 	const seen = room.lesson && lessonFacts(room, { beat: 'swing' })
 	const effects = (fn: (e: MoveEffect) => void) => move.effects?.forEach(fn)
+	rec.warded = planWards(room, power)
+	for (const { by, dmg } of rec.warded) {
+		rec.damageTaken += dmg
+		room.players[by].hp -= dmg
+	}
 	for (const uid of rec.struck) {
 		const p = room.players[uid]
 		const pend = room.pendingHits[uid]
 		if (!p || p.downed) continue
-		const sub = room.pendingDefenses[uid] ?? {
-			parries: 0,
-			dodges: 0,
-			hitsTaken: pend.hits.length,
-			fullParry: false,
-		}
+		const own = defenseOf(room, uid)
+		const spared = rec.warded.some((w) => w.mate === uid) ? 1 : 0
+		const sub = { ...own, hitsTaken: own.hitsTaken - spared }
 		rec.totalParries += sub.parries
 		rec.totalDodges += sub.dodges
 		rec.totalHitsTaken += sub.hitsTaken
@@ -1210,7 +1252,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 			rec.counterDamage = Math.max(rec.counterDamage, counterFrom(room, uid, p))
 		}
 		if (sub.parries) p.rally = PARRY_AP
-		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * power)
+		const dmg = blowOn(p, sub.hitsTaken * pend.dmg, power)
 		rec.damageBy[uid] = dmg
 		rec.damageTaken += dmg
 		// 教學不會死：最多剩一口氣，下一次出手前補滿

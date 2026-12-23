@@ -39,6 +39,7 @@ export const RECIPES = {
 		L('rockfall', 3, 0.35, 0.12),
 		L('rockfall', 3, 0.22, 0.3, 0.8),
 	],
+	ward: [L('clang', 3, 0.34, 0, 0.72), L('slam', 3, 0.26)],
 	splinter: [
 		L('rockbreak', 2, 0.42, 0, 1.55),
 		L('clang', 3, 0.08, 0, 0.5),

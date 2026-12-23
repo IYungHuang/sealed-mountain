@@ -327,6 +327,10 @@ export const ready = (async () => {
 			tone(170, 0.16, 0.1, 'sine', 300, 0.05)
 			tone(140, 0.18, 0.08, 'sine', 250, 0.17)
 		},
+		ward() {
+			tone(520, 0.24, 0.14, 'triangle', 260)
+			tone(110, 0.3, 0.16, 'sine', 60, 0.02)
+		},
 		flare() {
 			hiss(0.9, 0.42, 'lowpass', 500, 2600, 0.7)
 			tone(70, 0.5, 0.16, 'sine', 120)
@@ -1839,6 +1843,8 @@ export const ready = (async () => {
 			else playSpill(x, -1)
 		}
 		if (newDef && stage3d) {
+			for (const w of df.warded) stage3d.cine.ward(seatOf(w.by), seatOf(w.mate))
+			if (df.warded.length) sfx.ward()
 			for (const u in df.burned) stage3d.cine.react(seatOf(u), 'Hit')
 			if (df.spread) sfx.flare()
 			else if (df.burnedBoss || Object.keys(df.burned).length) sfx.burn()

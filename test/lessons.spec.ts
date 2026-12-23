@@ -87,9 +87,9 @@ describe('第一關教學', () => {
 	it('下一次出手前補滿血', () => {
 		const r = upTo('parry')
 		guard(r, 'parry', 2000)
-		expect(r.players[ME].hp).toBeLessThan(100)
+		expect(r.players[ME].hp).toBeLessThan(r.players[ME].maxHp)
 		bossTick(r, (now += LESSON_REST_MS))
-		expect(r.players[ME].hp).toBe(100)
+		expect(r.players[ME].hp).toBe(r.players[ME].maxHp)
 	})
 	it('只收正在教的操作', () => {
 		const r = start()

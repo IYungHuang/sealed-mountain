@@ -121,7 +121,7 @@ describe('施放', () => {
 		const { hp } = r.boss
 		expect(cast(r, 'fire')).toBe(true)
 		expect(hp - r.boss.hp).toBe(BLAST_BOSS)
-		expect(r.players.p0.hp).toBe(100 - BLAST_HERO)
+		expect(r.players.p0.hp).toBe(r.players.p0.maxHp - BLAST_HERO)
 		expect(r.spill!.reactions[0]).toMatchObject({ type: 'blast', hurt: { p0: BLAST_HERO } })
 	})
 	it('紀錄的是真正扣掉的血，連環爆不重複算倒下的人', () => {
@@ -179,7 +179,7 @@ describe('地面的作用', () => {
 		cast(r, 'fire')
 		const { hp } = r.boss
 		pass(r)
-		expect(r.players.p0.hp).toBe(100 - BURN_HERO)
+		expect(r.players.p0.hp).toBe(r.players.p0.maxHp - BURN_HERO)
 		expect(hp - r.boss.hp).toBe(BURN_BOSS)
 		expect(r.lastDefense).toMatchObject({ burned: { p0: BURN_HERO }, burnedBoss: BURN_BOSS })
 		pass(r)
@@ -190,7 +190,7 @@ describe('地面的作用', () => {
 		Object.assign(r.players.p0, { x: -3.5, z: 6 })
 		r.surfaces = [{ ...at('fire', -2.5, 6), id: 1 }]
 		pass(r)
-		expect(r.players.p0.hp).toBe(100)
+		expect(r.players.p0.hp).toBe(r.players.p0.maxHp)
 	})
 	it('冰上滑行不花點數', () => {
 		const r = room()
@@ -345,7 +345,7 @@ describe('油助燃與蔓延', () => {
 		r.surfaces = [{ ...at('fire', 0, -1), id: 1, left: 3, fed: true }]
 		const { hp } = r.boss
 		pass(r)
-		expect(r.players.p0.hp).toBe(86)
+		expect(r.players.p0.hp).toBe(r.players.p0.maxHp - 14)
 		expect(hp - r.boss.hp).toBe(10)
 	})
 })

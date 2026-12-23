@@ -8,6 +8,7 @@ import {
 	burnAt,
 	canCast,
 	castsLeft,
+	climbCost,
 	CAST_COST,
 	bossTick,
 	type BossRoomState,
@@ -36,6 +37,7 @@ import {
 	zoneAt,
 } from './battle.js'
 import { GROUND } from './ground.js'
+import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
 import { ruleOf } from './reactions.js'
 import { hasStatus, withStatus } from './status.js'
@@ -83,6 +85,8 @@ export interface Taste {
 	fear: number
 	/** 不澆熄自己人的火，除非能救人一命 */
 	keepFire?: boolean
+	/** 想站哪裡的個性；模擬真人時不給 */
+	nature?: Nature
 }
 
 /** 站在 at 等魔王出手，預期划不划算（反擊的期望值減掉受傷） */
@@ -96,7 +100,7 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	// 眼光放遠一回合：遠程先占高處，近戰別退到搆不著的地方
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
 	if (melee && dist(def.at, at) > def.reach) sum -= 9
-	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < 45 ? 1.5 : 1)
+	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
 	const burn = burnAt(room, at)
 	if (burn) sum -= scared(burn)
 	room.candidates.forEach((shapes, i) => {
@@ -106,7 +110,7 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room)
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
-		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < 45 ? 1.5 : 1)
+		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
 		const counter =
 			inside && !cover
 				? t.parry ** n * counterFrom(room, uid, at) * (room.boss.shieldActive ? 1.4 : 1)
@@ -298,12 +302,14 @@ export function readBoard(
 		const gate =
 			za === zb ? undefined : def.floor.find((r) => r.gate && (r0(r, a) || r0(r, b)))?.gate
 		const len = gate ? dist(a, gate) + dist(gate, b) : dist(a, b)
-		return moveCost(len, spare, heroOf(p).stride) + (za !== zb ? (zb?.climb ?? 0) : 0)
+		return moveCost(len, spare, heroOf(p).stride) + climbCost(p, za, zb)
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5
 	const all = [{ x: p.x, z: p.z }, ...(canWalk ? spots(room) : [])]
-	const holds = all.map((at) => hold(room, uid, at, taste))
+	const holds = all.map(
+		(at) => hold(room, uid, at, taste) + (taste.nature?.lean(room, uid, at) ?? 0),
+	)
 	// 出招後還能走到哪裡等
 	const after = (from: Vec, ap: number, spare: number) => {
 		let best = -Infinity
@@ -363,10 +369,16 @@ export function readBoard(
 const botRoll = (room: BossRoomState, uid: string, slot: number): number =>
 	rollBossSlot(room.seed, room.turnNo, 60 + room.seatOrder.indexOf(uid), slot)
 
+/** 這位隊友每一段擋得住的機率 */
+const parryOf = (room: BossRoomState, uid: string): number =>
+	BOT_SKILL.parry + natureOf(heroOf(room.players[uid])).nerve
+
 export function botAction(room: BossRoomState, uid: string): BossSubmitInput {
 	const r = botRoll(room, uid, 0)
 	const qte = r < BOT_SKILL.perfect ? 'perfect' : r < 0.9 ? 'good' : 'miss'
-	return { ...readBoard(room, uid, { parry: BOT_SKILL.parry, fear: 1.6, keepFire: true }), qte }
+	const nature = natureOf(heroOf(room.players[uid]))
+	const taste = { parry: parryOf(room, uid), fear: nature.fear, keepFire: true, nature }
+	return { ...readBoard(room, uid, taste), qte }
 }
 
 /** 上了假動作的當：先空揮一下，下一刀改用閃的 */
@@ -383,10 +395,11 @@ export function fallFor(inputs: readonly DefenseInput[], feintAt: number): Defen
 export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 	const inputs: DefenseInput[] = []
 	const pend = room.pendingHits[uid]
+	const parry = parryOf(room, uid)
 	pend?.hits.forEach((at, i) => {
 		const r = botRoll(room, uid, 1 + i)
-		if (r < BOT_SKILL.parry) inputs.push({ at, mode: 'parry' })
-		else if (r < BOT_SKILL.parry + BOT_SKILL.dodge)
+		if (r < parry) inputs.push({ at, mode: 'parry' })
+		else if (r < parry + BOT_SKILL.dodge)
 			inputs.push({ at, mode: pend.heavy[i] ? 'parry' : 'dodge' })
 	})
 	const feintAt = room.strike?.feintAt

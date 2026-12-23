@@ -176,18 +176,18 @@ describe('傷害看位置', () => {
 		}
 		const front = at(0, -1.5)
 		expect(at(3.9, -1.5)).toBeCloseTo(front * 1.25)
-		expect(at(0, 1.5)).toBeCloseTo(front * 0.8)
+		expect(at(0, 1.5)).toBeCloseTo(front * 0.7)
 		expect(at(0, 5)).toBe(0)
 		const far = at(0, 7, 1)
-		expect(at(0, -1.5, 1)).toBeCloseTo(far * 0.8)
+		expect(at(0, -1.5, 1)).toBeCloseTo(far * 0.6)
 		expect(at(-4.5, 7, 1)).toBeGreaterThan(far * 1.19)
 	})
 	it('站著不走傷害遞減，走開就恢復', () => {
 		const r = room()
-		put(r, 'p0', { x: 0, z: 0 })
+		put(r, 'p0', { x: 0, z: -1.2 })
 		r.players.p0.stay = 2
 		const stale = damageFrom(r, 'p0', 'steady')
-		expect(damageFrom(r, 'p0', 'steady', { x: 1.6, z: 0 })).toBeGreaterThan(stale)
+		expect(damageFrom(r, 'p0', 'steady', { x: 1.6, z: -1.2 })).toBeGreaterThan(stale)
 	})
 })
 
@@ -219,7 +219,7 @@ describe('魔王回合', () => {
 		submitBossBeat(r, 'p0', { kind: 'defend', inputs }, 1000 + 5000)
 		expect(r.lastDefense!.counterTriggered).toBe(true)
 		expect(r.boss.hp).toBeLessThan(hp)
-		expect(r.players.p0.hp).toBe(100)
+		expect(r.players.p0.hp).toBe(r.players.p0.maxHp)
 	})
 	it('實際範圍與種子在我方回合不外洩', () => {
 		const view = publicBossView(room())
@@ -251,7 +251,7 @@ describe('隊伍', () => {
 		expect(rescue()).toBe(false)
 		put(r, 'p0', { x: 0, z: 6.5 })
 		expect(rescue()).toBe(true)
-		expect(r.players.p1.hp).toBe(30)
+		expect(r.players.p1.hp).toBe(Math.round(r.players.p1.maxHp * 0.3))
 		expect(r.actedUids).toContain('p1')
 	})
 	it('只剩離場者沒結束時，離場會推進', () => {
@@ -312,7 +312,7 @@ describe('餘波、重擊與階段', () => {
 		expect(pend).toMatchObject({ outside: true, covered: false })
 		expect(pend.hits).toEqual(r.strike!.hits.slice(-1))
 		bossTick(r, 60_000)
-		expect(r.players.p0.hp).toBeLessThan(100)
+		expect(r.players.p0.hp).toBeLessThan(r.players.p0.maxHp)
 		expect(r.lastDefense!.counterTriggered).toBe(false)
 		expect(r.players.p0.ap).toBe(2 + TURN_AP)
 	})
@@ -326,7 +326,7 @@ describe('餘波、重擊與階段', () => {
 		end(s)
 		expect(s.pendingHits).toEqual({})
 		bossTick(s, 60_000)
-		expect(s.players.p0.hp).toBe(100)
+		expect(s.players.p0.hp).toBe(s.players.p0.maxHp)
 		expect(s.props[0].standing).toBe(false)
 	})
 	it('重擊閃不掉，只能格擋', () => {
@@ -447,6 +447,6 @@ it('同一個人越救越虛弱，換人倒地重新算', () => {
 		put(r, uid, { x: 2, z: 7 })
 		return r.players[uid].hp
 	}
-	expect([save('p1'), save('p1'), save('p1'), save('p1')]).toEqual([30, 20, 10, 10])
-	expect(save('p2')).toBe(30)
+	expect([save('p1'), save('p1'), save('p1'), save('p1')]).toEqual([23, 15, 8, 8])
+	expect(save('p2')).toBe(26)
 })

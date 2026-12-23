@@ -1,0 +1,85 @@
+// AI 隊友的個性：同樣的局勢，每位英雄想站的地方不同。只加偏好，不寫死動作，救人與保命照舊。
+import { coverFor, dist, type Vec } from './arena.js'
+import { activeSeats, type BossRoomState, defOf, isHigh, SETTLED } from './battle.js'
+import { type Hero, heroOf } from './heroes.js'
+
+export abstract class Nature {
+	/** 多怕受傷：1 是一點血換一點傷害 */
+	abstract readonly fear: number
+	/** 比一般 AI 多擋得住幾成；出手與評估用同一個數字，才不會高估自己 */
+	readonly nerve: number = 0
+	/** 有多想在這裡過這一回合，以傷害點數計。每個落腳點都會問，不能找路 */
+	abstract lean(room: BossRoomState, uid: string, at: Vec): number
+}
+
+const isNear = (room: BossRoomState, at: Vec): boolean =>
+	dist(defOf(room).at, at) <= defOf(room).near
+
+/** 搶到魔王面前，敢賭整套格擋 */
+class Bold extends Nature {
+	readonly fear = 1.2
+	override readonly nerve = 0.12
+	lean(room: BossRoomState, _uid: string, at: Vec): number {
+		return isNear(room, at) ? 8 : 0
+	}
+}
+
+/** 守在隊友身旁，近到擋得住刀；血越少的越想守 */
+class Warden extends Nature {
+	readonly fear = 1.4
+	override readonly nerve = 0.06
+	lean(room: BossRoomState, uid: string, at: Vec): number {
+		const mates = activeSeats(room)
+			.map((u) => room.players[u])
+			.filter((m) => m.uid !== uid && !heroOf(m).ward)
+		const { ward } = heroOf(room.players[uid])
+		return Math.max(
+			0,
+			...mates.map((m) => {
+				const gap = Math.max(0, dist(m, at) - ward * 0.9)
+				return (6 + 34 * (1 - m.hp / m.maxHp)) * Math.max(0, 1 - gap / 4)
+			}),
+		)
+	}
+}
+
+/** 每回合換地方，有高處就上去，不讓魔王近身 */
+class Roamer extends Nature {
+	readonly fear = 1.6
+	lean(room: BossRoomState, uid: string, at: Vec): number {
+		const moved = dist(at, room.players[uid].from) >= SETTLED
+		return (moved ? 6 : 0) + this.climbing(room, at) - (isNear(room, at) ? 12 : 0)
+	}
+	/** 高處最好；還上不去就先往梯腳靠 */
+	private climbing(room: BossRoomState, at: Vec): number {
+		const def = defOf(room)
+		if (isHigh(def, at)) return 24
+		const gate = def.floor.find((r) => r.gate)?.gate
+		return gate ? Math.max(0, 16 - dist(at, gate) * 2) : 0
+	}
+}
+
+/** 離得遠遠的，躲在東西後面 */
+class Schemer extends Nature {
+	readonly fear = 1.9
+	lean(room: BossRoomState, _uid: string, at: Vec): number {
+		const def = defOf(room)
+		const far = Math.min(6, Math.max(0, dist(def.at, at) - def.near))
+		return far * 1.5 + (coverFor(room.props, def.at, at) >= 0 ? 8 : 0) - (isNear(room, at) ? 14 : 0)
+	}
+}
+
+const PLAIN = new (class extends Nature {
+	readonly fear = 1.6
+	lean(): number {
+		return 0
+	}
+})()
+const NATURES: Record<string, Nature> = {
+	knight: new Bold(),
+	mage: new Schemer(),
+	archer: new Roamer(),
+	paladin: new Warden(),
+}
+/** 新英雄還沒寫個性時，先照一般人的想法 */
+export const natureOf = (hero: Hero): Nature => NATURES[hero.id] ?? PLAIN

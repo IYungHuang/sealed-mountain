@@ -3316,6 +3316,29 @@ BossCine.createStage = (THREE, env) => {
 		react(i, kind) {
 			if (heroes[i]) heroReact[i] = { kind, t: 0, dir: 1, from: null }
 		},
+		/** 替隊友擋下一段：金光從擋刀的人掃到隊友身前，立起一面光盾 */
+		ward(from, to) {
+			const g = heroes[from],
+				m = heroes[to]
+			if (!g || !m) return
+			this.react(from, 'Parry')
+			const a = g.group.position,
+				b = m.group.position
+			for (let k = 0; k < 6; k++)
+				sparks({
+					x: a.x + ((b.x - a.x) * k) / 5,
+					y: a.y + 1.2 + ((b.y - a.y) * k) / 5,
+					z: a.z + ((b.z - a.z) * k) / 5 - 0.4,
+					count: 14,
+					speed: 1.4,
+					dy: 1.2,
+					color: 0xffd468,
+					life: 0.7,
+					spread: 0.5,
+				})
+			ring({ x: b.x, y: b.y + 1.2, z: b.z - 0.7, size: 1.7, color: 0xffd468, life: 700 })
+			ring({ x: a.x, y: a.y + 0.44, z: a.z, size: 1.8, color: 0xffd468, life: 700, ground: true })
+		},
 		walk,
 		walking: (i) => !!(heroes[i] && heroes[i].walk),
 		/** 不等了：直接站到目的地 */
