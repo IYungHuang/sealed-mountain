@@ -308,7 +308,8 @@ def solve(P):
             (B(n + "UpperArm"), shoulder[n]), B(n + "LowerArm"), B(n + "LowerArm", 1), T @ B(n + "LowerArm", 1), pole)
         f = P["foot" + n[0]]
         ankle = B(n + "Foot") + V(f[:3])
-        F = Matrix.Translation(ankle) @ Matrix.Rotation(math.radians(f[3]), 4, "Z") @ Matrix.Translation(-B(n + "Foot"))
+        # 第五個數（可省略）是腳尖抬起的角度
+        F = Matrix.Translation(ankle) @ Matrix.Rotation(math.radians(f[3]), 4, "Z") @ Matrix.Rotation(math.radians(-f[4] if len(f) > 4 else 0), 4, "X") @ Matrix.Translation(-B(n + "Foot"))
         hip = M["Hips"] @ B(n + "UpperLeg")
         fwd = Matrix.Rotation(math.radians(f[3]), 3, "Z") @ V((0.25 * s, -1, 0))
         M[n + "UpperLeg"], M[n + "LowerLeg"] = two_bone(

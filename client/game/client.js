@@ -2,6 +2,7 @@
 import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
+import { createCloth } from './cloth.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { gemMaterial } from '../gfx/fx.js'
@@ -1992,6 +1993,7 @@ export const ready = (async () => {
 				vEntry.group.add(heroWrap)
 				vEntry.body = heroWrap
 				vEntry.anim = attachAnimRig(res.scene, res.animations)
+				vEntry.cloth = createCloth(THREE, res.scene)
 				cine.addHero(i)
 			})
 		}
@@ -2522,7 +2524,11 @@ export const ready = (async () => {
 			})
 			for (const v of villagers) if (v.anim) v.anim.blend(rdt)
 			if (bossAnim) bossAnim.blend(rdt)
+			for (const v of villagers) if (v.cloth) v.cloth.restore()
 			for (let mi = 0; mi < mixers.length; mi++) mixers[mi].update(dt)
+			for (const v of villagers)
+				if (v.cloth && v.group.visible)
+					v.cloth.step(director.clock.dVis / 1000, v.group.parent.position.y + 0.35)
 			gate.lights.ember.intensity =
 				(isRaged ? 95 : 60) +
 				Math.abs(cine.rear || 0) * 40 +
@@ -2767,6 +2773,13 @@ export const ready = (async () => {
 					return [((q.x + 1) / 2) * cv.clientWidth, ((1 - q.y) / 2) * cv.clientHeight]
 				})
 			},
+			/** 每個人的位置與布料末端 */
+			debugCloth: () =>
+				villagers.map((v) => ({
+					kind: v.kind,
+					at: v.group.getWorldPosition(new THREE.Vector3()).toArray(),
+					tips: v.cloth ? v.cloth.tips() : [],
+				})),
 			debugFacing(seat) {
 				let sk = null
 				villagers[seat].group.traverse((o) => {

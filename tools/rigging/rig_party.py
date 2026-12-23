@@ -376,7 +376,7 @@ class Rig:
         for s, n, k in SIDES:
             f = P["foot" + k]
             ankle = B(n + "Foot") + V(f[:3])
-            M[n + "Foot"] = Matrix.Translation(ankle) @ Matrix.Rotation(math.radians(f[3]), 4, "Z") @ Matrix.Translation(-B(n + "Foot"))
+            M[n + "Foot"] = Matrix.Translation(ankle) @ Matrix.Rotation(math.radians(f[3]), 4, "Z") @ Matrix.Rotation(math.radians(-f[4] if len(f) > 4 else 0), 4, "X") @ Matrix.Translation(-B(n + "Foot"))
             hip = M["Hips"] @ B(n + "UpperLeg")
             fwd = Matrix.Rotation(math.radians(f[3]), 3, "Z") @ V((0.25 * s, -1, 0))
             M[n + "UpperLeg"], M[n + "LowerLeg"] = two_bone(
