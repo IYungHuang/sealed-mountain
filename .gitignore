@@ -1,0 +1,9 @@
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+node_modules/
+dist/
+__pycache__/
+*.blend1
