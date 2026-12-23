@@ -2772,7 +2772,9 @@ export const ready = (async () => {
 						spot: { x: x.x, z: x.z },
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						// 最後一擊的特寫演完才一起倒；其他的打到當下就倒
-						down: won || (S.status === 'playing' && x.hp <= 0 && seenHp(x) <= 0),
+						down:
+							won ||
+							(x.hp <= 0 && (S.status === 'playing' ? seenHp(x) <= 0 : actorOf(x.id).sink > 0)),
 					}
 			return o
 		}
@@ -3220,8 +3222,8 @@ export const ready = (async () => {
 						close &&
 						star &&
 						a !== foe &&
-						(BossCine.segDist(tmpV, star.group.position, g) < 0.9 ||
-							BossCine.segDist(tmpV, head, g) < 0.9 ||
+						(BossCine.segDist(tmpV, star.group.position, g) < 1.35 ||
+							BossCine.segDist(tmpV, head, g) < 1.35 ||
 							// 演招時英雄會衝到他旁邊，別讓他跟人疊在一起
 							(cine.shot &&
 								Math.hypot(star.group.position.x - g.x, star.group.position.z - g.z) < 1.5) ||
