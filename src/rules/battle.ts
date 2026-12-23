@@ -874,8 +874,10 @@ export function startBossMatch(
 	if (mate && !botSeats(room).length) seatMate(room)
 	clearMatch(room)
 	if (!room.hostUid) room.hostUid = starter.uid
-	room.props = defOf(room).props.flatMap(({ kind, spots, count }) => {
-		const picked = shuffle(spots, (i) => rollBossSlot(room.seed, 0, 90, i))
+	room.props = defOf(room).props.flatMap(({ kind, spots, count, opening = count }, set) => {
+		// 每一種各抽各的；第一種維持原本的號碼
+		const slot = set ? 80 + set : 90
+		const picked = shuffle(spots, (i) => rollBossSlot(room.seed, 0, slot, i)).slice(0, opening)
 		return Array.from({ length: count }, (_, i) => ({
 			kind,
 			...(picked[i] ?? { x: 0, z: 0 }),
@@ -1255,6 +1257,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 /** 魔王換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
 function changeArena(room: BossRoomState, now: number): void {
 	const def = defOf(room)
+	if (room.boss.hp <= 0 || room.arenaStage >= room.boss.stage) return
 	const ctx: ArenaContext = {
 		raise: (kind, near) => raiseProp(room, kind, near),
 		collapse: (zone) => (room.cover[zone] = 0),
@@ -1264,6 +1267,12 @@ function changeArena(room: BossRoomState, now: number): void {
 		room.arenaStage += 1
 		for (const c of def.phases[room.arenaStage].enter ?? []) c.apply(ctx)
 	}
+	// 掉進火裡的東西也會著火；油桶一樣先冒煙一回合
+	const { surfaces, props } = kindle(
+		{ surfaces: room.surfaces, props: room.props, reactions: [] },
+		false,
+	)
+	Object.assign(room, { surfaces, props })
 }
 
 /** 在附近立起一個東西：不壓到人、不貼著別的東西，也不能把任何人的路堵死 */
@@ -1364,7 +1373,7 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 		by,
 	})
 	// 魔王留下的火不會當場引爆油桶，大家還有一回合
-	return weigh(room, by, kindle({ surfaces: list, props: room.props, reactions }, by, !!by))
+	return weigh(room, by, kindle({ surfaces: list, props: room.props, reactions }, !!by))
 }
 /** 這些反應炸到誰、傷魔王多少 */
 function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
@@ -1410,11 +1419,7 @@ export function planTopple(
 	const { burn: _, ...rest } = it
 	const props = room.props.map((c, i) => (i === prop ? { ...rest, standing: false } : c))
 	const wet = splash(room.surfaces, at, load, uid)
-	const plan = weigh(
-		room,
-		uid,
-		load.length ? kindle({ ...wet, props }, uid, true) : { ...wet, props },
-	)
+	const plan = weigh(room, uid, load.length ? kindle({ ...wet, props }, true) : { ...wet, props })
 	return { ...plan, prop, at, element: load.at(-1) }
 }
 function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: number): void {

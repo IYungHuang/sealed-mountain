@@ -396,7 +396,9 @@ describe('餘波、重擊與階段', () => {
 			bossTick(r, 60_000 * (n + 1))
 			const rocks = r.props.filter((c) => c.kind === 'boulder' && c.standing)
 			expect(rocks.length).toBeGreaterThan(0)
-			expect(rocks.length).toBeLessThanOrEqual(2)
+			expect(rocks.length).toBeLessThanOrEqual(
+				HERLAN.props.find((q) => q.kind === 'boulder')!.count,
+			)
 			for (const c of rocks) expect(dist(c, r.players.p0)).toBeGreaterThan(1)
 			expect(findPath(HERLAN.floor, r.props, r.players.p0, HERLAN.start[3])).toBeTruthy()
 		}

@@ -1,5 +1,6 @@
 // 赫蘭第 1 階段：背靠山門，不會走，只會轉身
 import type { Shape } from '../arena.js'
+import { Collapse, Drop, Erupt } from '../arenaChanges.js'
 import type { BossDef, Scene } from '../bossdata.js'
 import { Leave, Pull, Raise, RaiseShield, Stagger } from '../moves.js'
 
@@ -11,12 +12,23 @@ const TURN = 0.42
 /** 站最久、其次離魔王最遠的人 */
 const settled = (s: Scene) =>
 	[...s.heroes].sort((a, b) => b.stay - a.stay || b.z - a.z || a.uid.localeCompare(b.uid))
+// 都放在橋中段以後與兩側：離魔王腳邊的火遠一點，走過去才有得用
+const RACKS = [
+	{ x: 0, z: 1 },
+	{ x: 0.1, z: 7.6 },
+	{ x: -1.9, z: 3.4 },
+	{ x: 2, z: 4.6 },
+]
+const BARRELS = [
+	{ x: 2.7, z: 3.9 },
+	{ x: -2.7, z: 3.2 },
+]
 const beam = (side: number): Shape => ({ type: 'beam', angle: side * TURN, half: 1.65 })
 
 export const HERLAN: BossDef = {
 	id: 'herlan',
 	name: '赫蘭',
-	hp: [360, 840, 1330, 1800],
+	hp: [410, 880, 1360, 1840],
 	power: [0.9, 1.1, 1.36, 1.75],
 	at: { x: 0, z: -5.6 },
 	floor: [
@@ -58,7 +70,9 @@ export const HERLAN: BossDef = {
 				{ x: 1.7, z: 6 },
 			],
 		},
-		{ kind: 'boulder', count: 2, spots: [] },
+		{ kind: 'boulder', count: 3, spots: [] },
+		{ kind: 'rack', count: 3, opening: 1, spots: [RACKS[0], RACKS[1]] },
+		{ kind: 'barrel', count: 2, opening: 1, spots: BARRELS },
 	],
 	turn: TURN,
 	near: NEAR,
@@ -66,8 +80,38 @@ export const HERLAN: BossDef = {
 	reach: 8.4,
 	phases: [
 		{ below: 1, moves: ['sweep', 'cleave', 'rain'], reach: 1, quick: 0.25 },
-		{ below: 0.65, moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'], reach: 1, quick: 0.36 },
-		{ below: 0.3, moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'], reach: 2, quick: 0.5 },
+		{
+			below: 0.65,
+			moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'],
+			reach: 1,
+			quick: 0.36,
+			// 山體一震，崖上的木架、油桶和石頭掉到橋上
+			enter: [
+				new Drop('rack', RACKS),
+				new Drop('barrel', BARRELS),
+				new Drop('boulder', [{ x: 1.6, z: 1.4 }]),
+			],
+		},
+		{
+			below: 0.3,
+			moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'],
+			reach: 2,
+			quick: 0.5,
+			// 斷牆垮掉，門縫噴火，把人從他腳邊趕開
+			enter: [
+				new Collapse('wall'),
+				new Drop('boulder', [
+					{ x: 2.4, z: 5.4 },
+					{ x: -1.6, z: 1.6 },
+				]),
+				new Drop('rack', [...RACKS].reverse()),
+				new Drop('barrel', BARRELS),
+				new Erupt('fire', [
+					{ x: -2, z: -1 },
+					{ x: 2, z: -1 },
+				]),
+			],
+		},
 	],
 	moves: [
 		{

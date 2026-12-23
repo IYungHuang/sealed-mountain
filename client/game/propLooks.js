@@ -1,0 +1,76 @@
+// 每一種立著的東西長什麼樣、怎麼碎、著火時哪裡冒火。規則在 src/rules/props.ts，這裡只管畫面
+class PropLook {
+	/** 模型檔 */
+	file = ''
+	/** 畫面上的大小（公尺）；模型先正規化成高 1 */
+	size = [1, 1, 1]
+	/** 會從山崖上掉下來的，掉落時才有過程；其餘直接立著 */
+	drops = true
+	/** 碎屑的顏色 */
+	dust = 0xd8b48a
+	sound = 'crumble'
+	/** 碎塊的種子離中心多遠 */
+	spread = 0.42
+	/** 著火時的火舌：{ x, y, z, w, h } */
+	fires = []
+	/** 著火時冒煙的間隔（毫秒）；0 是不冒 */
+	smoke = 0
+	/** 第 i 個要轉幾度，才不會每個都一樣 */
+	turn(i) {
+		return 0.6 + i * 1.9
+	}
+	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood } */
+	dress(scene, tools) {
+		return tools.rock(scene)
+	}
+}
+class PillarLook extends PropLook {
+	file = 'pillar_basalt.glb'
+	size = [1.75, 2.9, 1.75]
+	drops = false
+}
+class BoulderLook extends PropLook {
+	file = 'pillar_basalt.glb'
+	size = [1.95, 1.25, 1.95]
+}
+/** 木頭做的：碎成木片，燒起來會變黑 */
+class TimberLook extends PropLook {
+	dust = 0xa87a48
+	sound = 'splinter'
+	dress(scene, tools) {
+		return tools.wood(scene)
+	}
+}
+class RackLook extends TimberLook {
+	file = 'rack.glb'
+	spread = 0.6
+	fires = [
+		{ x: -0.62, y: 0.25, z: 0.1, w: 0.7, h: 1.5 },
+		{ x: -0.2, y: 0.5, z: 0.12, w: 0.65, h: 1.3 },
+		{ x: 0.22, y: 0.2, z: 0.1, w: 0.75, h: 1.6 },
+		{ x: 0.62, y: 0.4, z: 0.1, w: 0.6, h: 1.2 },
+		{ x: -0.42, y: 1.1, z: 0.05, w: 0.5, h: 1.1 },
+		{ x: 0.05, y: 1.45, z: 0, w: 0.45, h: 1 },
+		{ x: 0.55, y: 1.05, z: 0, w: 0.4, h: 0.9 },
+	]
+	smoke = 420
+	turn(i) {
+		return ((i * 37) % 9) * 0.05 - 0.2
+	}
+}
+class BarrelLook extends TimberLook {
+	file = 'barrel.glb'
+	spread = 0.3
+	fires = [
+		{ x: 0.1, y: 0.98, z: 0.06, w: 0.42, h: 0.75 },
+		{ x: -0.12, y: 0.96, z: -0.08, w: 0.32, h: 0.5 },
+		{ x: 0.3, y: 0.55, z: 0.3, w: 0.26, h: 0.5 },
+	]
+	smoke = 150
+}
+export const PROP_LOOKS = {
+	pillar: new PillarLook(),
+	boulder: new BoulderLook(),
+	rack: new RackLook(),
+	barrel: new BarrelLook(),
+}

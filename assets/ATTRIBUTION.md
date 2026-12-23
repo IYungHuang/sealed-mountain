@@ -15,7 +15,7 @@
 | `cliff.glb`         | Granite Cliff Rock        |
 | `chain.glb`         | Heavy Steel Chain（減面） |
 
-`causeway.glb`（石橋）是用 `tools/world/build_causeway.py` 自己產生的，不含外部素材。
+`causeway.glb`（石橋）是用 `tools/world/build_causeway.py` 自己產生的，不含外部素材。`rack.glb`（木架）與 `barrel.glb`（油桶）同樣自製，用 `tools/world/build_props.py`。
 
 ## 音效 `sfx/`
 

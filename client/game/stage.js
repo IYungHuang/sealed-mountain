@@ -817,7 +817,14 @@ BossCine.createStage = (THREE, env) => {
 	const pours = []
 	/** o：{ seat（-1 是霸王留下的）, x, z, color, element, reactions }，land(第幾步)：0 落地，之後每個反應一次 */
 	function pour(o, land) {
-		const p = { o, land, t: o.seat < 0 ? POUR_MS : 0, step: 0, from: null, orb: null }
+		const p = {
+			o,
+			land,
+			t: o.seat < 0 ? POUR_MS - (o.delay || 0) : 0,
+			step: 0,
+			from: null,
+			orb: null,
+		}
 		pours.push(p)
 		const v = heroes[o.seat]
 		if (v) heroReact[o.seat] = { kind: 'Cast', t: 0, dir: 1, from: null, to: o }
@@ -3319,6 +3326,7 @@ BossCine.createStage = (THREE, env) => {
 			}
 		},
 		sparks,
+		smoke,
 		pour,
 		/** 腳邊的爆燃：打得他往後一仰 */
 		jolt() {

@@ -1,6 +1,7 @@
 // 戰場地面：石橋、兩側岩台、高台與梯子、斷牆、可推倒的石柱、範圍預告與走位標記。形狀一律讀規則資料
 import { fxMesh, fxTime as uTime } from '../gfx/fx.js'
 import { BossCine } from './core.js'
+import { PROP_LOOKS } from './propLooks.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
 export function shapeVec(s, heroes) {
@@ -15,7 +16,7 @@ export function shapeVec(s, heroes) {
 BossCine.createTerrain = (THREE, env) => {
 	'use strict'
 	const { lerp } = BossCine
-	const { stageRig, causeway, stone, hooks, def, load, ink } = env
+	const { stageRig, causeway, stone, hooks, def, load, ink, flames, props: tools } = env
 	const TOP = 0.35,
 		DECK_L = 14.2,
 		DECK_Z = 1.8,
@@ -169,21 +170,22 @@ BossCine.createTerrain = (THREE, env) => {
 	}
 
 	// ── 立著的東西：每個各有自己的模型與碎塊，大小照種類 ──
-	const LOOK = { pillar: [1.75, 2.9, 1.75], boulder: [1.95, 1.25, 1.95] }
-	const FALL = 380 // 落石從天上掉下來的時間
+	const FALL = 380 // 從山崖上掉下來的時間
+	const FALL_GAP = 130 // 一次掉好幾樣時錯開
 	const CHUNKS = 12,
 		pillars = []
-	let proto = null,
-		tipT = 0
-	function addPillar(kind) {
+	let tipT = 0
+	function addProp(kind, proto) {
+		const look = PROP_LOOKS[kind]
 		const g = new THREE.Group()
 		g.visible = false
 		stageRig.add(g)
-		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1, kind, fall: 0 }
+		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1, look, fall: 0 }
+		P0.burn = P0.heat = P0.puff = 0
 		pillars.push(P0)
 		const p = proto.clone(true)
-		p.scale.set(...LOOK[kind])
-		p.rotation.y = 0.6 + pillars.length * 1.9
+		p.scale.set(...look.size)
+		p.rotation.y = look.turn(pillars.length)
 		g.add(p)
 		// 透明先開好，擋鏡頭時只改 opacity，不重編著色器
 		p.traverse((o) => {
@@ -193,13 +195,74 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.mats.push(o.material)
 			}
 		})
+		P0.tall = new THREE.Box3().setFromObject(proto).max.y || 1
 		fracture(P0, p)
 		return P0
 	}
-	/** unit：正規化後高 1 的石柱 */
-	function setPillarModel(unit) {
-		proto = unit
-		for (const { kind, count } of def.props) for (let i = 0; i < count; i++) addPillar(kind)
+	/** 全部模型到齊才照規則的順序建：畫面的第 i 個就是 room.props[i] */
+	const ready = Promise.all(
+		def.props.map(({ kind }) => {
+			const look = PROP_LOOKS[kind]
+			return load(look.file).then((res) => res && look.dress(res.scene, tools))
+		}),
+	).then((models) => {
+		def.props.forEach(({ kind, count }, n) => {
+			for (let i = 0; i < count; i++) addProp(kind, models[n] || new THREE.Group())
+		})
+		blaze = flames(
+			pillars.flatMap((P0) =>
+				P0.look.fires.map(() => ({ x: 0, y: -50, z: 0, w: 0, h: 0, gain: 0.8 })),
+			),
+		)
+		stageRig.add(blaze)
+	})
+	/** 立著的東西身上的火 */
+	let blaze = null
+	function burnProps(dv, close) {
+		if (!blaze) return
+		const at = blaze.geometry.getAttribute('aAt'),
+			size = blaze.geometry.getAttribute('aSize')
+		let n = 0
+		for (const P0 of pillars) {
+			const on = P0.burn > 0 && P0.state === 'intact' && !P0.fall
+			P0.heat += ((on ? 1 : 0) - P0.heat) * (1 - Math.exp(-dv * (on ? 0.003 : 0.01)))
+			// 越燒越黑
+			if (P0.look.fires.length)
+				for (const m of P0.mats) m.color.setScalar(1 - 0.72 * P0.heat * (P0.burn > 1 ? 0.6 : 1))
+			for (const f of P0.look.fires) {
+				const lit = P0.state === 'intact' ? P0.heat : 0
+				at.setXYZ(n, P0.x + f.x, lit > 0.02 ? P0.group.position.y + f.y : -50, P0.z + f.z)
+				size.setXYZW(n, f.w * lit, f.h * lit * (close ? 0.6 : 1), n * 3.71, 0.8)
+				n++
+			}
+			if (!on || !P0.look.smoke) continue
+			P0.puff -= dv
+			if (P0.puff > 0) continue
+			P0.puff = P0.look.smoke
+			const [, tall] = P0.look.size
+			hooks.smoke({
+				x: P0.x,
+				y: P0.tall * 0.9 * tall,
+				z: P0.z,
+				size: 1.1,
+				color: 0x3a2c28,
+				vy: 1.6,
+				life: 1100,
+			})
+			hooks.sparks({
+				x: P0.x,
+				y: P0.tall * tall,
+				z: P0.z,
+				count: 5,
+				speed: 0.8,
+				dy: 2.6,
+				color: 0xffa040,
+				life: 0.7,
+				spread: 0.4,
+				size: 0.02,
+			})
+		}
+		at.needsUpdate = size.needsUpdate = true
 	}
 	/** 依最近的種子點把三角形分成碎片；碎片原點放在自己的重心，才能各自翻滾 */
 	function fracture(P0, root) {
@@ -208,16 +271,16 @@ BossCine.createTerrain = (THREE, env) => {
 		const seeds = []
 		for (let i = 0; i < CHUNKS; i++) {
 			const a = i * 2.4,
-				r = i % 3 === 0 ? 0.12 : 0.42
+				r = i % 3 === 0 ? 0.12 : P0.look.spread
 			seeds.push(
 				new THREE.Vector3(
 					Math.cos(a) * r,
-					(0.09 + (i / (CHUNKS - 1)) * 0.79) * LOOK[P0.kind][1],
+					(0.09 + (i / (CHUNKS - 1)) * 0.79) * P0.tall * P0.look.size[1],
 					Math.sin(a) * r,
 				),
 			)
 		}
-		const buckets = seeds.map(() => ({ pos: [], nor: [], uv: [] }))
+		const buckets = seeds.map(() => ({ pos: [], nor: [], uv: [], col: [] }))
 		const keep = pillar.position.clone()
 		pillar.position.set(0, 0, 0)
 		pillar.rotation.set(0, 0, 0)
@@ -235,7 +298,8 @@ BossCine.createTerrain = (THREE, env) => {
 			)
 			const P = g.attributes.position,
 				N = g.attributes.normal,
-				U = g.attributes.uv
+				U = g.attributes.uv,
+				C = g.attributes.color
 			for (let t = 0; t + 2 < P.count; t += 3) {
 				c.set(0, 0, 0)
 				for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, t + k))
@@ -254,6 +318,7 @@ BossCine.createTerrain = (THREE, env) => {
 					b.pos.push(P.getX(k), P.getY(k), P.getZ(k))
 					b.nor.push(N.getX(k), N.getY(k), N.getZ(k))
 					b.uv.push(U ? U.getX(k) : 0, U ? U.getY(k) : 0)
+					if (C) b.col.push(C.getX(k), C.getY(k), C.getZ(k))
 				}
 			}
 			g.dispose()
@@ -269,6 +334,7 @@ BossCine.createTerrain = (THREE, env) => {
 			g.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3))
 			g.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3))
 			g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2))
+			if (b.col.length) g.setAttribute('color', new THREE.Float32BufferAttribute(b.col, 3))
 			g.computeBoundingBox()
 			const at = g.boundingBox.getCenter(new THREE.Vector3()),
 				half = g.boundingBox.getSize(new THREE.Vector3())
@@ -321,27 +387,31 @@ BossCine.createTerrain = (THREE, env) => {
 			z,
 			count: 70,
 			speed: 6,
-			color: 0xd8b48a,
+			color: P0.look.dust,
 			life: 0.8,
 			spread: 1.0,
 			size: 0.034,
 		})
-		hooks.sound('crumble')
+		hooks.sound(P0.look.sound)
 		if (fling) tipT = 500
 	}
 
 	/** 對齊伺服器狀態。instant：剛載入或重開，不播演出 */
 	function sync(S, instant) {
 		if (!S || !S.props) return
+		let falling = 0
 		S.props.forEach((c, i) => {
 			const P0 = pillars[i]
 			if (!P0) return
+			P0.burn = c.standing ? c.burn || 0 : 0
+			if (instant) P0.heat = P0.burn ? 1 : 0
 			if (c.standing) {
+				if (P0.hold > 0 && !instant && P0.x === c.x && P0.z === c.z) return
 				if (P0.state === 'intact' && P0.x === c.x && P0.z === c.z) return
 				P0.x = c.x
 				P0.z = c.z
 				P0.state = 'intact'
-				P0.fall = instant || P0.kind !== 'boulder' ? 0 : FALL
+				P0.fall = instant || !P0.look.drops ? 0 : FALL + FALL_GAP * falling++
 				P0.group.position.set(c.x, TOP - 0.06 + (P0.fall ? 9 : 0), c.z)
 				P0.group.visible = true
 				for (const k of P0.chunks) {
@@ -360,10 +430,29 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.state = 'none'
 				P0.group.visible = false
 			}
-		wall.visible = !S.cover || S.cover.wall !== 0
+		const up = !S.cover || S.cover.wall !== 0
+		if (wall.visible && !up && !instant) {
+			for (const x of [3.9, 4.7, 5.5]) {
+				hooks.sparks({
+					x,
+					y: 1.2,
+					z: 4.8,
+					count: 50,
+					speed: 5,
+					color: 0xd8b48a,
+					life: 0.9,
+					spread: 1,
+					size: 0.034,
+				})
+				hooks.smoke({ x, y: 0.9, z: 4.9, size: 2.4, color: 0x6a5a58, vy: 0.8, life: 1500 })
+			}
+			hooks.sound('collapse')
+			hooks.onRubble(true)
+		}
+		wall.visible = up
 	}
 
-	/** f: { dv, a, b（兩組範圍）, odds（a 的機率）, hot, heroes（uid → 位置）, plan, me } */
+	/** f: { close（特寫中）, dv, a, b（兩組範圍）, odds（a 的機率）, hot, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
@@ -396,7 +485,7 @@ BossCine.createTerrain = (THREE, env) => {
 		for (const P0 of pillars) {
 			if (!P0.fall || P0.state !== 'intact') continue
 			P0.fall = Math.max(0, P0.fall - dv)
-			const q = P0.fall / FALL
+			const q = Math.min(1, P0.fall / FALL)
 			P0.group.position.y = TOP - 0.06 + 9 * (1 - (1 - q) ** 2)
 			if (P0.fall) continue
 			hooks.sparks({
@@ -406,13 +495,15 @@ BossCine.createTerrain = (THREE, env) => {
 				count: 46,
 				speed: 4,
 				dy: 2,
-				color: 0xd8b48a,
+				color: P0.look.dust,
 				life: 0.6,
 				spread: 0.9,
 				size: 0.03,
 			})
-			hooks.sound('crumble')
+			hooks.sound(P0.look.sound)
 		}
+		for (const P0 of pillars) P0.hold = Math.max(0, (P0.hold || 0) - dv)
+		burnProps(dv, f.close)
 		for (const { chunks } of pillars)
 			for (const c of chunks) {
 				// 落地後慢慢碎小、陷進地面，不遮住預告光
@@ -458,7 +549,7 @@ BossCine.createTerrain = (THREE, env) => {
 	}
 
 	return {
-		setPillarModel,
+		ready,
 		sync,
 		update,
 		lift,
@@ -487,7 +578,10 @@ BossCine.createTerrain = (THREE, env) => {
 		},
 		/** 推倒第 i 根：碎塊飛向魔王 */
 		topple(i) {
-			if (pillars[i]) shatter(pillars[i], true)
+			if (!pillars[i]) return
+			shatter(pillars[i], true)
+			// 伺服器還沒回覆前，舊的現況不能把它又立回來
+			pillars[i].hold = 1500
 		},
 		/** 魔王第一刀砸在第 i 根上 */
 		breakPillar(i) {

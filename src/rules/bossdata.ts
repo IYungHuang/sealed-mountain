@@ -64,6 +64,8 @@ export interface PropSet {
 	kind: PropKind
 	/** 最多同時幾個 */
 	count: number
+	/** 開場先擺幾個，其餘留給之後；沒寫就擺滿 */
+	opening?: number
 	/** 開場可能的位置；空的代表開場沒有，靠招式生出來 */
 	spots: readonly Vec[]
 }

@@ -4,47 +4,20 @@ blender -b -P tools/world/build_ladder.py -- assets/models/ladder.glb [預覽.pn
 高 1.5 公尺的台子配 2.0 公尺長的梯；梯面朝 +Y（Three.js 的 -Z），腳在原點。
 """
 import math
+import os
 import random
 import sys
 
-import bpy
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from timber import ROPE, RUNG, WOOD, Timber  # noqa: E402
 
 args = sys.argv[sys.argv.index('--') + 1:]
 random.seed(7)
-bpy.ops.wm.read_factory_settings(use_empty=True)
-verts, faces, cols = [], [], []
+timber = Timber('ladder')
+tube = timber.tube
 
-
-def tube(points, radius, col, seg=14, rough=0.12, ends=True):
-    """沿折線長出一根不規則的圓木（或繩）"""
-    base = len(verts)
-    n = len(points)
-    for i, p in enumerate(points):
-        d = (points[min(i + 1, n - 1)] - points[max(i - 1, 0)]).normalized()
-        u = d.orthogonal().normalized() if abs(d.x) < 0.9 else d.cross(Vector((0, 0, 1))).normalized()
-        w = d.cross(u)
-        for k in range(seg):
-            a = k / seg * math.tau
-            o = u * math.cos(a) + w * math.sin(a)
-            # 沿木紋的長溝，加上劈鑿的平面
-            g = noise.noise(Vector((math.cos(a) * 2.2, math.sin(a) * 2.2, i * 0.11)) + points[0] * 3)
-            groove = noise.noise(Vector((math.cos(a) * 7, math.sin(a) * 7, i * 0.05)) + points[0] * 5)
-            r = radius(i / (n - 1)) if callable(radius) else radius
-            verts.append(p + o * r * (1 + rough * g + rough * 0.7 * groove))
-            v = max(0, min(1, 0.62 + 0.55 * groove + 0.25 * g))
-            cols.append([c * (0.45 + 0.75 * v) for c in col])
-    for i in range(n - 1):
-        for k in range(seg):
-            a, b = base + i * seg + k, base + i * seg + (k + 1) % seg
-            faces.append((a, b, b + seg, a + seg))
-    if ends:
-        for i, flip in ((0, True), (n - 1, False)):
-            loop = [base + i * seg + k for k in range(seg)]
-            faces.append(tuple(reversed(loop)) if flip else tuple(loop))
-
-
-WOOD, RUNG, ROPE = (0.30, 0.19, 0.11), (0.36, 0.24, 0.14), (0.52, 0.41, 0.25)
 LEN = 2.15
 tilt = 0.1
 
@@ -81,36 +54,4 @@ for j in range(7):
                 pts.append(c + p)
             tube(pts, 0.0085, ROPE, seg=6, rough=0.2)
 
-me = bpy.data.meshes.new('ladder')
-me.from_pydata(verts, [], faces)
-att = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
-for i, c in enumerate(cols):
-    att.data[i].color = (*c, 1)
-me.color_attributes.active_color = att
-for p in me.polygons:
-    p.use_smooth = len(p.vertices) == 4
-ob = bpy.data.objects.new('ladder', me)
-bpy.context.scene.collection.objects.link(ob)
-mat = bpy.data.materials.new('wood')
-mat.use_nodes = True
-bsdf = mat.node_tree.nodes['Principled BSDF']
-bsdf.inputs['Roughness'].default_value = 0.85
-vc = mat.node_tree.nodes.new('ShaderNodeVertexColor')
-vc.layer_name = 'Color'
-mat.node_tree.links.new(vc.outputs[0], bsdf.inputs['Base Color'])
-me.materials.append(mat)
-bpy.ops.export_scene.gltf(filepath=args[0], export_format='GLB', export_vertex_color='ACTIVE')
-print('DONE', len(me.polygons), 'faces')
-if len(args) > 1:
-    sc = bpy.context.scene
-    sc.render.engine = 'BLENDER_WORKBENCH'
-    sc.display.shading.color_type = 'VERTEX'
-    sc.display.shading.show_cavity = True
-    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c'))
-    sc.collection.objects.link(cam)
-    sc.camera = cam
-    cam.location = (1.7, -3.2, 1.6)
-    cam.rotation_euler = (Vector((0, 0.1, 1.05)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
-    sc.render.resolution_x, sc.render.resolution_y = 560, 640
-    sc.render.filepath = args[1]
-    bpy.ops.render.render(write_still=True)
+timber.save(args)

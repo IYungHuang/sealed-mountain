@@ -37,6 +37,7 @@ import {
 	reachOf,
 	planMove,
 	planPour,
+	planTopple,
 	threatened,
 	TOUCH,
 } from '../../src/rules/battle.ts'
@@ -659,7 +660,8 @@ export const ready = (async () => {
 	function seatBusy(i) {
 		return (
 			(stage3d && stage3d.cine.walking(i)) ||
-			airborne.some((x) => x.seat === i) ||
+			// 等著被推倒那一下帶出來的不算，不然那一下永遠輪不到
+			airborne.some((x) => x.seat === i && !x.shoved) ||
 			!!director.counter() ||
 			director.perfs().some((p) => p.hero === i && !p.abort)
 		)
@@ -670,7 +672,17 @@ export const ready = (async () => {
 			(airborne.length > 0 || todo.some((q, i) => q.length > 0 || stage3d.cine.walking(i)))
 		)
 	}
+	/** 推過去的東西：那一下打出去之後才潑。自己推的，伺服器回覆時早就打到了 */
+	function playShoved() {
+		for (const x of airborne.filter((q) => q.shoved)) {
+			const p = director.perfs().find((q) => q.hero === x.seat && q.style === 'shove')
+			if ((p && p.impactT === null) || todo[x.seat].some((q) => q.act)) continue
+			x.shoved = false
+			playSpill(x, x.seat, p ? Math.max(0, FLING_MS - (p.t - p.impactT)) : 0)
+		}
+	}
 	function playTodo() {
+		playShoved()
 		todo.forEach((q, i) => {
 			while (q.length && !seatBusy(i)) {
 				const x = q.shift()
@@ -688,21 +700,27 @@ export const ready = (async () => {
 		if (stage3d) stage3d.cine.settle()
 		syncBossHp()
 	}
+	/** 還有元素沒落地：地面與立著的東西都先維持原樣 */
+	const spilling = () => airborne.length > 0 || todo.some((q) => q.some((x) => x.spill))
 	/** 沒有還沒演的施放，地面就直接照規則的現況 */
 	function showGround(instant) {
-		if (stage3d && !airborne.length && !todo.some((q) => q.some((x) => x.spill)))
-			stage3d.ground.set(S.surfaces, instant)
+		if (stage3d && !spilling()) stage3d.ground.set(S.surfaces, instant)
 	}
+	/** 推倒的東西飛到魔王腳邊的時間，與 terrain.js 的碎塊一致 */
+	const FLING_MS = 520
 	/** 元素落地才換地面、扣血；seat -1 是霸王留下的，不用拋 */
-	function playSpill(x, seat) {
+	function playSpill(x, seat, delay = 0) {
 		const s = x.spill,
 			last = s.reactions.length
 		x.seat = seat
-		airborne.push(x)
-		if (seat >= 0) sfx.toss()
+		if (!airborne.includes(x)) airborne.push(x)
+		const thrown = s.prop === undefined
+		if (seat >= 0 && thrown) sfx.toss()
 		stage3d.cine.pour(
 			{
-				seat,
+				// 推過去的東西自己會飛，不用從手上拋
+				seat: thrown ? seat : -1,
+				delay,
 				x: s.x,
 				z: s.z,
 				element: s.element,
@@ -721,6 +739,8 @@ export const ready = (async () => {
 					if (r.boss) stage3d.cine.jolt()
 					if (r.type === 'blast' && api.haptic) api.haptic(50, 0.7, 0.5)
 				}
+				// 有反應就等炸開那一下，東西才跟著碎
+				if (step || !last) stage3d.terrain.sync({ ...S, props: x.props }, false)
 				x.done = step
 				if (step >= last) airborne = airborne.filter((q) => q !== x)
 				showGround()
@@ -983,6 +1003,14 @@ export const ready = (async () => {
 			hover = { ...to, pour: { ...to, r: SURFACE_R, element: pouring, reactions, hurt, boss } }
 		}
 		renderTags()
+	}
+	/** 選單停在「推倒」時，地上先畫出會潑成什麼樣子 */
+	function shoveAim() {
+		if (mode !== 'menu' || qteActive || !isMyTurnReady() || ringSel() !== 'topple') return null
+		const plan = planTopple(S, myUid)
+		return plan && plan.element
+			? { ...plan.at, r: SURFACE_R, element: plan.element, reactions: plan.reactions }
+			: null
 	}
 	function pourAt(q) {
 		if (!pouring || !canPour()) return
@@ -1798,10 +1826,15 @@ export const ready = (async () => {
 		const spill = S.spill && S.spill.seq > lastSpillSeq ? S.spill : null
 		if (spill) {
 			lastSpillSeq = spill.seq
-			const x = { spill, surfaces: S.surfaces }
+			const x = { spill, surfaces: S.surfaces, props: S.props }
 			if (spill.by === myUid) castInFlight = false
 			if (!stage3d) airborne = []
-			else if (spill.by) todo[seatOf(spill.by)].push(x)
+			else if (spill.prop !== undefined) {
+				// 等推倒的那一下打出去才潑
+				x.seat = seatOf(spill.by)
+				x.shoved = true
+				airborne.push(x)
+			} else if (spill.by) todo[seatOf(spill.by)].push(x)
 			else playSpill(x, -1)
 		}
 		if (newDef && stage3d) {
@@ -2050,6 +2083,27 @@ export const ready = (async () => {
 			stone: stoneMaterial(attribute('color')),
 			def,
 			load: loadGlb,
+			flames,
+			props: {
+				// 可互動的石柱：比岩壁亮，一眼分得出來
+				rock(o) {
+					inkModel(o, {
+						flat: 0.5,
+						sat: 0.5,
+						tint: 0x9aa3bd,
+						tintBy: 0.45,
+						gain: 1.1,
+						rim: 1.4,
+					})
+					const unit = new THREE.Group(),
+						inner = normalizeGlb(o, 6.2)
+					inner.scale.setScalar(1 / 6.2)
+					unit.add(inner)
+					return unit
+				},
+				wood: (o) =>
+					inkModel(o, { flat: 0.4, sat: 0.8, gain: 2, brush: 7, rim: 1.4, bump: false, metal: 0 }),
+			},
 			ink: (o, wood) =>
 				inkModel(
 					o,
@@ -2069,6 +2123,7 @@ export const ready = (async () => {
 				),
 			hooks: {
 				sparks: (o) => cine.sparks(o),
+				smoke: (o) => cine.smoke(o),
 				sound: (n) => sfx[n](),
 				onRubble: (big) => {
 					cine.onRubble(big)
@@ -2082,25 +2137,12 @@ export const ready = (async () => {
 		const gate = openWorld(def.id, { scene, load: loadGlb })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
 
-		// 可互動的石柱：比岩壁亮，一眼分得出來
-		loadGlb('pillar_basalt.glb').then((res) => {
-			if (!res) return
-			inkModel(res.scene, {
-				flat: 0.5,
-				sat: 0.5,
-				tint: 0x9aa3bd,
-				tintBy: 0.45,
-				gain: 1.1,
-				rim: 1.4,
-			})
-			const unit = new THREE.Group()
-			const inner = normalizeGlb(res.scene, 6.2)
-			inner.scale.setScalar(1 / 6.2)
-			unit.add(inner)
-			terrain.setPillarModel(unit)
-			buildShieldRing()
-			if (S) terrain.sync(S, true)
-		})
+		pending.push(
+			terrain.ready.then(() => {
+				buildShieldRing()
+				if (S) terrain.sync(S, true)
+			}),
+		)
 
 		const shadowTex = new THREE.CanvasTexture(makeShadowCanvas())
 		const shadowMat = new THREE.MeshBasicMaterial({
@@ -2818,11 +2860,12 @@ export const ready = (async () => {
 					!acting()
 				),
 			})
-			if (S && !director.pendingImpact() && !qteActive) terrain.sync(S, false)
+			if (S && !director.pendingImpact() && !qteActive && !spilling()) terrain.sync(S, false)
 			const fighting = !!(S && S.status === 'playing'),
 				told = fighting && !defSession && !(defendedTurn === S.turnNo) ? S.candidates : null
 			terrain.update({
 				dv: director.clock.dVis,
+				close: !!(cine.shot || cine.guard),
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
 				odds: told ? oddsOfFirst(S) : 0.5,
@@ -2841,7 +2884,7 @@ export const ready = (async () => {
 						: null,
 			})
 			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuW > 0.3))
-			ground.preview(hover && hover.pour, BLAST_REACH)
+			ground.preview((hover && hover.pour) || shoveAim(), BLAST_REACH)
 			for (const v of villagers) if (v.anim) v.anim.blend(rdt)
 			if (bossAnim) bossAnim.blend(rdt)
 			for (const v of villagers) if (v.pose) v.pose.restore()

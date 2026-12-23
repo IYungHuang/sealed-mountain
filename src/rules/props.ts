@@ -2,7 +2,7 @@
 import type { Vec } from './arena.js'
 import type { Element } from './surfaces.js'
 
-export type PropKind = 'pillar' | 'boulder'
+export type PropKind = 'pillar' | 'boulder' | 'rack' | 'barrel'
 export interface PropState extends Vec {
 	kind: PropKind
 	standing: boolean
@@ -16,6 +16,8 @@ export interface PropFate {
 	burn?: number
 	/** 在原地潑出的元素，依序 */
 	pours?: readonly Element[]
+	/** 燒的是木頭：火更旺，會往外蔓延 */
+	fed?: boolean
 }
 
 export abstract class TerrainProp {
@@ -58,9 +60,45 @@ class Boulder extends TerrainProp {
 	override readonly topple = 24
 }
 
+/** 木架燒幾回合才垮；燒著的時候擋不了刀 */
+export const RACK_BURN = 2
+/** 釘死的木架：擋刀，但怕火。燒起來就沒得躲，推過去則是一團火 */
+class Rack extends TerrainProp {
+	readonly kind = 'rack'
+	readonly name = '木架'
+	readonly radius = 0.6
+	override readonly cover = 2.2
+	override readonly topple = 20
+	override catchFire(): PropFate {
+		return { standing: true, burn: RACK_BURN, pours: ['fire'], fed: true }
+	}
+	override load(burning: boolean): readonly Element[] {
+		return burning ? ['fire'] : []
+	}
+}
+
+/** 油桶：擋不了刀。碰到火就炸，推過去潑出一片油 */
+class Barrel extends TerrainProp {
+	readonly kind = 'barrel'
+	readonly name = '油桶'
+	readonly radius = 0.45
+	override readonly topple = 14
+	override catchFire(direct: boolean): PropFate {
+		return direct ? this.burnOut() : { standing: true, burn: 1 }
+	}
+	override burnOut(): PropFate {
+		return { standing: false, pours: ['oil', 'fire'] }
+	}
+	override load(burning: boolean): readonly Element[] {
+		return burning ? ['oil', 'fire'] : ['oil']
+	}
+}
+
 export const PROPS: Record<PropKind, TerrainProp> = {
 	pillar: new Pillar(),
 	boulder: new Boulder(),
+	rack: new Rack(),
+	barrel: new Barrel(),
 }
 /** 現在躲在後面多近才算有掩護：燒起來的東西擋不了 */
 export const shelterOf = (p: PropState): number => (p.burn ? 0 : propOf(p).cover)

@@ -3,7 +3,7 @@ import { activeSeats, type BossRoomState, moveOf, powerOf } from '../src/rules/b
 import type { Surface } from '../src/rules/surfaces.js'
 import { POLICIES, simulate } from './battleBalance.js'
 
-const ours = (s: Surface) => s.kind === 'fire' && (!!s.by || !!s.fed)
+const ours = (s: Surface) => s.kind === 'fire' && !!s.by
 
 /** 打 n 場，數 AI 放水滅掉幾次自己人的火；idle 是當時沒有人快倒的次數 */
 function quenched(n: number) {
