@@ -220,6 +220,8 @@ export interface FoeState extends Vec {
 	candidates: [Shape[], Shape[]] | null
 	/** 這回合已經蓄力多久（毫秒） */
 	charge: number
+	/** 這回合能忍多久（毫秒），null 是會一直等。回合開始時定好：中途被打進下一階段，不會突然就等不及 */
+	patience: number | null
 	/** 場地已經隨牠變到第幾階段 */
 	arenaStage: number
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
@@ -788,7 +790,9 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 	}
 }
 
-const freshFoe = ({ id, foe, at }: FoePlacement, slot: number, players: number): FoeState => ({
+const patienceOf = (foe: FoeDef, stage: number, lag = 0): number | null =>
+	foe.phases[stage].patience === undefined ? null : foe.phases[stage].patience + lag
+const freshFoe = ({ id, foe, at, lag }: FoePlacement, slot: number, players: number): FoeState => ({
 	id,
 	slot,
 	x: at.x,
@@ -803,6 +807,7 @@ const freshFoe = ({ id, foe, at }: FoePlacement, slot: number, players: number):
 	statuses: [],
 	candidates: null,
 	charge: 0,
+	patience: patienceOf(foe, 0, lag),
 	arenaStage: 0,
 	threat: {},
 })
@@ -1115,10 +1120,15 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.strike = null
 	room.queue = []
 	room.swung = []
-	room.clockAt = now
+	startClock(room, now)
 	for (const f of room.foes) {
 		f.threat = {}
 		f.charge = 0
+		f.patience = patienceOf(
+			kindOf(room, f),
+			f.stage,
+			defOf(room).foes.find((x) => x.id === f.id)?.lag,
+		)
 		tickStatuses(f)
 	}
 	for (const u of room.seatOrder) {
@@ -1262,7 +1272,8 @@ function enterBossTurn(room: BossRoomState, now: number, foes = unswung(room)): 
 /** 有敵人等不及先出手，打完接回同一個玩家回合：點數、走位與蓄力都接著算 */
 function resumePlayerTurn(room: BossRoomState, now: number): void {
 	room.phase = 'player_turn'
-	room.phaseStartedAt = room.clockAt = now
+	room.phaseStartedAt = now
+	startClock(room, now)
 	room.defendedUids = []
 	room.pendingDefenses = {}
 	room.pendingHits = {}
@@ -1278,14 +1289,16 @@ const undecided = (room: BossRoomState): (PaceState | undefined)[] =>
 	humanSeats(room)
 		.filter((u) => !room.players[u].downed && !room.actedUids.includes(u))
 		.map((u) => room.paces[u])
-/** 這個敵人能忍多久；Infinity 是會一直等 */
-const patienceOf = (room: BossRoomState, foe: FoeState): number => {
-	const lag = defOf(room).foes.find((f) => f.id === foe.id)?.lag ?? 0
-	return (phaseOf(room, foe).patience ?? Infinity) + lag
+/** 換場地的演出，不算進蓄力 */
+export const ARENA_SHOW_MS = 2000
+function startClock(room: BossRoomState, now: number): void {
+	room.clockAt = now
+	// 魔王回合裡的演出不算進「最多擋多久」
+	for (const u in room.paces) room.paces[u].since = now
 }
 /** 這一場有沒有敵人會等不及 */
 const pressed = (room: BossRoomState): boolean =>
-	!room.calm && !room.lesson && livingFoes(room).some((f) => patienceOf(room, f) < Infinity)
+	!room.calm && !room.lesson && livingFoes(room).some((f) => f.patience !== null)
 /** 從上次算到現在，每個敵人又蓄了多久 */
 const chargedSince = (room: BossRoomState, now: number): number =>
 	room.phase === 'player_turn' && pressed(room)
@@ -1294,12 +1307,13 @@ const chargedSince = (room: BossRoomState, now: number): number =>
 		: 0
 /** 蓄力到幾成，0～1；出過手的是 0。畫面與規則讀同一個數字 */
 export function chargeOf(room: BossRoomState, foe: FoeState, now: number): number {
-	if (room.status !== 'playing' || !pressed(room) || !unswung(room).includes(foe)) return 0
-	return clamp((foe.charge + chargedSince(room, now)) / patienceOf(room, foe), 0, 1)
+	if (room.status !== 'playing' || !pressed(room) || !foe.patience) return 0
+	if (!unswung(room).includes(foe)) return 0
+	return clamp((foe.charge + chargedSince(room, now)) / foe.patience, 0, 1)
 }
 /** 離這個敵人出手還有幾毫秒 */
 export const fuseOf = (room: BossRoomState, foe: FoeState, now: number): number =>
-	patienceOf(room, foe) * (1 - chargeOf(room, foe, now))
+	(foe.patience ?? Infinity) * (1 - chargeOf(room, foe, now))
 /** 把蓄力結算到現在：鐘的快慢要變之前都得先結 */
 function settle(room: BossRoomState, now: number): void {
 	const more = chargedSince(room, now)
@@ -1539,11 +1553,13 @@ function closeRound(
 			fooled: rec.struck.some((u) => !!room.pendingDefenses[u]?.fooled),
 			ground: room.surfaces.length > 0,
 		})
-	changeArena(room, now)
+	const changed = changeArena(room, now)
 	syncPartyHp(room)
 	if (checkEnd(room)) return
 	for (const f of livingFoes(room)) turnFoe(room, f)
 	startPlayerTurn(room, now, graded !== null)
+	// 先看清楚場地變成什麼樣，再開始算
+	if (changed) room.clockAt = now + ARENA_SHOW_MS
 }
 
 /** 轉向這回合打牠最痛的人 */
@@ -1563,9 +1579,9 @@ function turnFoe(room: BossRoomState, foe: FoeState): void {
 }
 
 /** 有敵人換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
-function changeArena(room: BossRoomState, now: number): void {
+function changeArena(room: BossRoomState, now: number): boolean {
 	const due = livingFoes(room).filter((f) => f.arenaStage < f.stage)
-	if (!due.length) return
+	if (!due.length) return false
 	const ctx: ArenaContext = {
 		raise: (kind, near) => raiseProp(room, kind, near),
 		collapse: (zone) => (room.cover[zone] = 0),
@@ -1583,6 +1599,7 @@ function changeArena(room: BossRoomState, now: number): void {
 		false,
 	)
 	Object.assign(room, { surfaces, props })
+	return true
 }
 
 /** 倒下的這種敵人回到開場的位置站起來；有人佔著就挪到旁邊 */

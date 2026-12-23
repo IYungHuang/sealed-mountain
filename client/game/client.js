@@ -705,10 +705,10 @@ export const ready = (async () => {
 	// ── 敵人等不及：告訴伺服器我在想、在選招還是在演出，鐘才走得公道 ──
 	function paceNow() {
 		if (document.hidden) return 'away'
-		const seat = seatOf(myUid)
-		if (qteActive || defSession || director.own() || todo[seat].length || seatBusy(seat))
-			return 'act'
-		return mode === 'menu' ? 'browse' : 'think'
+		// 畫面還沒讓我動手（別人的刀、反擊、走位、鏡頭還在拉回來），就不算我在想
+		if (!isMyTurnReady() || seatBusy(seatOf(myUid))) return 'act'
+		if (mode === 'menu') return 'browse'
+		return stage3d && !stage3d.settled() ? 'act' : 'think'
 	}
 	let paceAt = -1e9,
 		paceSent = ''
@@ -2825,6 +2825,7 @@ export const ready = (async () => {
 						spot: { x: x.x, z: x.z },
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						menace: menace.of[x.id] || 0,
+						move: x.move,
 						// 最後一擊的特寫演完才一起倒；其他的打到當下就倒
 						down:
 							won ||
@@ -3105,7 +3106,8 @@ export const ready = (async () => {
 				others,
 				odds: told ? oddsOfFirst(S, S.foes[0]) : 0.5,
 				hot: !!defSession,
-				menace: menace.level,
+				menace: menace.of[S?.foes[0].id] || 0,
+				restless: Math.max(0, ...(S ? S.foes.slice(1).map((x) => menace.of[x.id] || 0) : [])),
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
 				me: fighting && fieldW > 0.5 && !mine.walk ? mine.home : null,
@@ -3399,6 +3401,8 @@ export const ready = (async () => {
 				}
 			}, // 進房或重新整理：選單直接就位
 			menuOpen: () => ring.open,
+			/** 俯視鏡頭拉好了，可以點地面 */
+			settled: () => fieldW > 0.97,
 			ground,
 			resetAim: () => (aimKey = ''),
 			/** 倒地要等炸到才躺下 */

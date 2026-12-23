@@ -142,7 +142,16 @@ BossCine.createTerrain = (THREE, env) => {
 	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
 	stageRig.add(others)
 	let shownOthers = 0
-	let pulse = 0
+	/** 地上範圍的呼吸：越快出手越急越亮。各組敵人各有一個，才看得出是誰要來了 */
+	class Pulse {
+		at = 0
+		step(dt, rush = 0) {
+			this.at += dt * (3.2 + 9 * rush)
+			return (0.86 + (0.14 + 0.16 * rush) * Math.sin(this.at)) * (1 + 0.3 * rush)
+		}
+	}
+	const lead = new Pulse(),
+		rest0 = new Pulse()
 	const shown = { a: 0, b: 0, hot: 0 }
 
 	// ── 走位標記：落點一個大圈，路線是一串小圈 ──
@@ -468,7 +477,7 @@ BossCine.createTerrain = (THREE, env) => {
 		wall.visible = up
 	}
 
-	/** f: { close（特寫中）, dv, a, b（兩組範圍）, odds（a 的機率）, hot, menace（多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
+	/** f: { close（特寫中）, dv, a, b（兩組範圍）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
@@ -481,9 +490,8 @@ BossCine.createTerrain = (THREE, env) => {
 		if (f.a) put(f.a, u.uA0, u.uA1)
 		if (f.b) put(f.b, u.uB0, u.uB1)
 		// 越快出手，地上的範圍閃得越急越亮
-		const rush = f.menace || 0
-		pulse += dt * (3.2 + 9 * rush)
-		const beat = (0.86 + (0.14 + 0.16 * rush) * Math.sin(pulse)) * (1 + 0.3 * rush)
+		const beat = lead.step(dt, f.menace),
+			beatOther = rest0.step(dt, f.restless)
 		const strong = (p) => lerp(0.42, 1, Math.min(1, Math.max(0, (p - 0.3) / 0.4)))
 		shown.a += ((f.a ? (f.hot ? 1.2 : strong(f.odds) * beat) : 0) - shown.a) * k
 		shown.b += ((f.b ? strong(1 - f.odds) * beat : 0) - shown.b) * k
@@ -495,7 +503,7 @@ BossCine.createTerrain = (THREE, env) => {
 		const rest = f.others || []
 		if (rest.length)
 			OTHERS.forEach((n, i) => others.fx[n].value.fromArray(shapeVec(rest[i], f.heroes)))
-		shownOthers += ((rest.length ? 0.85 * beat : 0) - shownOthers) * k
+		shownOthers += ((rest.length ? 0.85 * beatOther : 0) - shownOthers) * k
 		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
 		others.visible = shownOthers > 0.01
 		mark(f.plan)

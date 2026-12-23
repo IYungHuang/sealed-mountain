@@ -1,6 +1,7 @@
 // 魔王不等人：想太久敵人會先出手，但每回合挨打的次數不變；演出不算時間
 import { describe, expect, it } from 'vitest'
 import {
+	ARENA_SHOW_MS,
 	type BossRoomState,
 	bossTick,
 	chargeOf,
@@ -46,8 +47,10 @@ describe('魔王不等人', () => {
 			[2, 11_000],
 		]) {
 			const room = open()
-			room.foes[0].stage = stage
-			expect(run(room, 0, 60_000, swinging)).toBe(ms)
+			room.foes[0].stage = room.foes[0].arenaStage = stage
+			submitBossBeat(room, 'a', { kind: 'end' }, 0)
+			const at = run(room, 0, 30_000, (r) => r.phase === 'player_turn')
+			expect(run(room, at, at + 60_000, swinging) - at).toBe(ms)
 		}
 	})
 
@@ -61,6 +64,31 @@ describe('魔王不等人', () => {
 		// 想了 1 秒、選招 10 秒算 5 秒
 		expect(chargeOf(room, room.foes[0], 17_000)).toBeCloseTo(6 / 20)
 		expect(run(room, 17_000, 60_000, swinging)).toBe(31_000)
+	})
+
+	it('蓄力到一半被打進下一階段，不會馬上出手', () => {
+		const room = open()
+		run(room, 0, 16_000)
+		room.foes[0].stage = 1
+		expect(chargeOf(room, room.foes[0], 16_000)).toBeCloseTo(0.8)
+		expect(run(room, 16_000, 60_000, swinging)).toBe(20_000)
+	})
+
+	it('換場地的那一回合，演完才開始算', () => {
+		const room = open()
+		room.foes[0].stage = 1
+		submitBossBeat(room, 'a', { kind: 'end' }, 0)
+		const at = run(room, 0, 30_000, (r) => r.phase === 'player_turn')
+		expect(run(room, at, at + 60_000, swinging) - at).toBe(15_000 + ARENA_SHOW_MS)
+	})
+
+	it('防守時的演出不吃掉下一回合的保護', () => {
+		const room = open()
+		submitBossBeat(room, 'a', { kind: 'end' }, 0)
+		pace(room, 'act', 0)
+		const at = run(room, 0, 30_000, (r) => r.phase === 'player_turn')
+		run(room, at, at + ACTING_MAX_MS - 400)
+		expect(chargeOf(room, room.foes[0], at + ACTING_MAX_MS - 400)).toBe(0)
 	})
 
 	it('一直說自己在演出，也只擋得了一陣子', () => {

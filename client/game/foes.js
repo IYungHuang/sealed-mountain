@@ -27,6 +27,8 @@ export class FoeActor {
 		this.rear = 0
 		/** 快要等不及了：0～1 */
 		this.menace = 0
+		/** 蓄力時兵器舉到哪（動作時間）與後收多少，揮擊從這裡接 */
+		this.raised = this.raisedRear = 0
 		/** 擋住鏡頭時淡出 */
 		this.mats = []
 		this.seen = 1
@@ -78,7 +80,7 @@ export class FoeActor {
 	/**
 	 * f：{ dv, time, shakeT, red, strike（正在出手才有）, el, since（最近一次挨打過了幾毫秒，-1 沒有）,
 	 *      reel（反擊後仰 0～1）, down, facing, spot,
-	 *      menace（快要等不及了 0～1） }
+	 *      menace（快要等不及了 0～1）, move（預告的招式） }
 	 */
 	step(f) {
 		const D = f.strike,
@@ -92,15 +94,27 @@ export class FoeActor {
 			clip = bp.clip + this.look.arm(D.id, bp.hit)
 			t = bp.clipT
 			snap = Math.abs(bp.lead) < 20
+			// 已經舉著的兵器直接揮下去，不先放下再舉
+			if (bp.hit === 0 && bp.lead > BossCine.T.STRIKE_CONTACT && t < this.raised) {
+				t = this.raised
+				this.rear = Math.min(this.rear, this.raisedRear)
+			}
 		}
-		// 等不及：慢慢把兵器舉起來、身體後收，輪廓越來越燙。出手時從這個姿勢接下去
+		// 等不及：慢慢把兵器舉起來、身體後收，輪廓越來越燙
 		const tense = D ? 0 : f.menace || 0
 		this.menace += (tense - this.menace) * (1 - Math.exp(-f.dv * 0.008))
-		if (!clip && this.menace > 0.05) {
-			clip = 'Windup' + this.look.arm(null, 0)
+		const poised = D && !bp && f.el < D.hits[0] && this.raised > 0
+		if (poised) {
+			clip = 'Windup' + this.look.arm(D.id, 0)
+			t = this.raised
+			this.rear = this.raisedRear
+		} else if (!D && this.menace > 0.05) {
+			clip = 'Windup' + this.look.arm(f.move, 0)
 			t = 0.033 + this.menace * 0.34 + Math.sin(f.time * 9) * 0.012 * this.menace
 			this.rear = -0.3 * this.menace
-		}
+			this.raised = t
+			this.raisedRear = this.rear
+		} else if (!D || (bp && bp.hit > 0)) this.raised = this.raisedRear = 0
 		this.stepBody(f.dv)
 		this.lit *= Math.exp(-f.dv * 0.014)
 		this.hit.value
