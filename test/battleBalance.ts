@@ -20,7 +20,14 @@ import {
 	zoneAt,
 } from '../src/rules/battle.js'
 import { HERO_ELEMENTS } from '../src/rules/surfaces.js'
-import { botAction, botDefense, readBoard, rescueTarget, spots } from '../src/rules/battleBot.js'
+import {
+	botAction,
+	botDefense,
+	fallFor,
+	readBoard,
+	rescueTarget,
+	spots,
+} from '../src/rules/battleBot.js'
 
 function rng(seed: number) {
 	let a = seed | 0
@@ -173,7 +180,11 @@ export function simulate(
 					const inputs = room.pendingHits[uid].hits.flatMap((at) =>
 						rnd() < skill ? [{ at, mode: opt.defend ?? ('parry' as const) }] : [],
 					)
-					submitBossBeat(room, uid, { kind: 'defend', inputs }, now)
+					// 越不熟練越容易被假動作騙；完全不防守的人也不會被騙
+					const feintAt = room.strike?.feintAt
+					const fooled = feintAt && skill > 0 && rnd() < (1 - skill) * 0.6
+					const sent = fooled ? fallFor(inputs, feintAt) : inputs
+					submitBossBeat(room, uid, { kind: 'defend', inputs: sent }, now)
 				}
 				if (room.status !== 'playing') break
 			}

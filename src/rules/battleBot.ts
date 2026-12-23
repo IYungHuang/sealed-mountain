@@ -44,9 +44,11 @@ export interface BotSkill {
 	parry: number
 	dodge: number
 	perfect: number
+	/** 被假動作騙到的機率 */
+	fooled: number
 }
 /** 和一般玩家差不多，真人才是主角；調高會變成 AI 帶真人贏 */
-export const BOT_SKILL: BotSkill = { parry: 0.3, dodge: 0.1, perfect: 0.2 }
+export const BOT_SKILL: BotSkill = { parry: 0.3, dodge: 0.1, perfect: 0.2, fooled: 0.35 }
 
 /** 出手節奏（毫秒） */
 export const BOT_FIRST_MS = 2000
@@ -304,6 +306,17 @@ export function botAction(room: BossRoomState, uid: string): BossSubmitInput {
 	return { ...readBoard(room, uid, { parry: BOT_SKILL.parry, fear: 1.6 }), qte }
 }
 
+/** 上了假動作的當：先空揮一下，下一刀改用閃的 */
+export function fallFor(inputs: readonly DefenseInput[], feintAt: number): DefenseInput[] {
+	const next = inputs.findIndex((x) => x.at > feintAt)
+	const cut = next < 0 ? inputs.length : next
+	return [
+		...inputs.slice(0, cut),
+		{ at: feintAt, mode: 'parry' },
+		...inputs.slice(cut).map((x, i) => (i ? x : { ...x, mode: 'dodge' as const })),
+	]
+}
+
 export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 	const inputs: DefenseInput[] = []
 	const pend = room.pendingHits[uid]
@@ -313,7 +326,9 @@ export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 		else if (r < BOT_SKILL.parry + BOT_SKILL.dodge)
 			inputs.push({ at, mode: pend.heavy[i] ? 'parry' : 'dodge' })
 	})
-	return { kind: 'defend', inputs }
+	const feintAt = room.strike?.feintAt
+	const fooled = feintAt && pend && botRoll(room, uid, 9) < BOT_SKILL.fooled
+	return { kind: 'defend', inputs: fooled ? fallFor(inputs, feintAt) : inputs }
 }
 
 /** 到時間就讓一位 AI 做一件事 */
