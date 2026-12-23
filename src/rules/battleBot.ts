@@ -323,7 +323,11 @@ export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
 	const countered =
 		room.lastDefense?.counterTriggered && room.lastDefense.at === room.phaseStartedAt
 	const opened = room.phaseStartedAt + (countered ? BOT_AFTER_COUNTER_MS : BOT_FIRST_MS)
-	const shown = act ? act.at + (waiting.some((u) => !bot(u)) ? BOT_GAP_MS : BOT_SHOW_MS) : 0
+	// 剛出完招、剛放完元素，都要留時間演完
+	const shown = Math.max(
+		act ? act.at + (waiting.some((u) => !bot(u)) ? BOT_GAP_MS : BOT_SHOW_MS) : 0,
+		room.spill?.by ? room.spill.at + BOT_GAP_MS : 0,
+	)
 	if (now < Math.max(opened, shown, room.botAt ?? 0)) return false
 	room.botAt = now + BOT_STEP_MS
 	if (submitBossBeat(room, uid, botAction(room, uid), now).accepted) return true

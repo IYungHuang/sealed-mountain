@@ -217,6 +217,7 @@ export interface BossDefenseRecord {
 /** 最近一次往地上放東西：畫面照這份演出 */
 export interface Spill extends Vec {
 	seq: number
+	at: number
 	/** 施放的人；魔王留下的是空字串 */
 	by: string
 	element: Element
@@ -969,7 +970,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	// 新留下的火這回合不燒人，給大家一回合離開
 	if (move.leaves)
 		for (const s of room.strike?.shapes ?? [])
-			if (s.type === 'disc') spill(room, '', move.leaves, s)
+			if (s.type === 'disc') spill(room, '', move.leaves, s, now)
 	room.lastDefense = rec
 	syncPartyHp(room)
 	if (checkEnd(room)) return
@@ -1031,11 +1032,12 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 		}),
 	}
 }
-function spill(room: BossRoomState, by: string, element: Element, at: Vec): void {
+function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: number): void {
 	const { surfaces, reactions } = planPour(room, by, element, at)
 	room.surfaces = surfaces
 	room.spill = {
 		seq: (room.spill?.seq ?? 0) + 1,
+		at: now,
 		by,
 		element,
 		x: at.x,
@@ -1179,13 +1181,18 @@ export function canCast(room: BossRoomState, uid: string, element: unknown, at: 
 		dist(p, at) <= CAST_RANGE
 	)
 }
-function executeCast(room: BossRoomState, uid: string, input: BossSubmitInput): boolean {
+function executeCast(
+	room: BossRoomState,
+	uid: string,
+	input: BossSubmitInput,
+	now: number,
+): boolean {
 	const at = { x: Number(input.x), z: Number(input.z) }
 	if (!canCast(room, uid, input.element, at)) return false
 	const p = room.players[uid]
 	p.ap -= CAST_COST
 	p.cast = true
-	spill(room, uid, input.element as Element, at)
+	spill(room, uid, input.element as Element, at, now)
 	return true
 }
 
@@ -1276,7 +1283,7 @@ export function submitBossBeat(
 		input.kind === 'end' ||
 		(input.kind === 'move' && executeMove(room, uid, input)) ||
 		(input.kind === 'attack' && executeAttack(room, uid, input, now)) ||
-		(input.kind === 'cast' && executeCast(room, uid, input)) ||
+		(input.kind === 'cast' && executeCast(room, uid, input, now)) ||
 		(input.kind === 'topple' && executeTopple(room, uid, input, now)) ||
 		(input.kind === 'rescue' && executeRescue(room, uid, input, now))
 	if (!ok) return reply(false)

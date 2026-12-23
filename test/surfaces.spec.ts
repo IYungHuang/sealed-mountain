@@ -147,6 +147,20 @@ describe('施放', () => {
 	})
 })
 
+it('隊友剛放完，AI 會等演出，不會同一刻蓋掉', () => {
+	const r = newBossRoom()
+	joinBossRoom(r, { uid: 'p0', name: 'p0' })
+	setBossBots(r, 'p0', 3)
+	startBossMatch(r, { uid: 'p0', name: 'p0' }, 0)
+	const now = 60_000
+	const { x, z } = r.players.p0
+	expect(submitBossBeat(r, 'p0', { kind: 'cast', element: 'oil', x, z }, now).accepted).toBe(true)
+	const { seq } = r.spill!
+	tickBossRoom(r, now)
+	expect(r.spill!.seq).toBe(seq)
+	expect(r.actionSeq).toBe(0)
+})
+
 describe('地面的作用', () => {
 	it('火燒站在上面的人與腳邊的魔王，兩回合後熄滅', () => {
 		const r = room()

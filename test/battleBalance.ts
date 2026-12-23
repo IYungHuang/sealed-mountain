@@ -96,6 +96,11 @@ export const POLICIES: Record<string, Policy> = {
 		if (canCast(room, uid, element, at) && p.ap > CAST_COST) return { kind: 'cast', element, ...at }
 		return strike(room, uid)
 	},
+	/** 走位照躲，但每回合都不看反應就往腳邊丟 */
+	dodgeCast: (room, uid, skill) => {
+		const first = POLICIES.alwaysCast(room, uid, skill)
+		return first.kind === 'cast' ? first : POLICIES.alwaysDodge(room, uid, skill)
+	},
 	/** 看局勢（AI 隊友用的也是這一份） */
 	mixed: (room, uid, skill) => readBoard(room, uid, { parry: skill, fear: 2.2 }),
 }
