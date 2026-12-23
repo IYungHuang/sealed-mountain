@@ -45,13 +45,18 @@ export const GUARD: FoeDef = {
 	],
 }
 
-/** 有護衛的赫蘭：血少一點，只到第二階段；進第二階段時把倒下的石衛再喚起來 */
+/** 有護衛的赫蘭：血少一點，只到第二階段；血剩一半時把倒下的石衛再喚起來 */
 const KING: FoeDef = {
 	...HERLAN,
 	hp: [260, 560, 860, 1160],
 	phases: [
 		HERLAN.phases[0],
-		{ ...HERLAN.phases[1], enter: [...(HERLAN.phases[1].enter ?? []), new Rouse('guard', 0.6)] },
+		// 先站起來再掉東西：掉落會避開牠們，不把路堵死
+		{
+			...HERLAN.phases[1],
+			below: 0.5,
+			enter: [new Rouse('guard', 0.7), ...(HERLAN.phases[1].enter ?? [])],
+		},
 	],
 }
 

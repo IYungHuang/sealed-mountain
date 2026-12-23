@@ -1484,6 +1484,23 @@ function rouse(room: BossRoomState, kind: string, share: number): void {
 		foe.hp = Math.ceil(foe.maxHp * share)
 		Object.assign(foe, clearSpot(room, foe, place.at))
 		room.foes[slot] = foe
+		// 倒著的時候旁邊可能落了石頭：起身時由近到遠撞開，直到路通
+		const near = room.props.filter((c) => c.standing).sort((a, b) => dist(a, foe) - dist(b, foe))
+		for (const c of near) {
+			if (reachable(room, room.props)) break
+			c.standing = false
+		}
+	})
+}
+
+/** 照這樣擺，每個人都還走得到每個敵人跟前。倒地的人也算：救起來之後要走得出去 */
+function reachable(room: BossRoomState, list: PropState[]): boolean {
+	const { floor } = defOf(room)
+	const solids = solidsOf(room, list)
+	const people = room.seatOrder.map((u) => room.players[u])
+	return livingFoes(room).every((f) => {
+		const front = nearestSpot(floor, solids, [], { x: f.x, z: f.z + kindOf(room, f).foot + 1 })
+		return people.every((p) => findPath(floor, solids, p, front))
 	})
 }
 
@@ -1492,20 +1509,12 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 	const def = defOf(room)
 	const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
 	if (slot < 0) return
-	// 倒地的人也算：救起來之後要走得出去
-	const people = room.seatOrder.map((u) => room.players[u])
-	const feet = livingFoes(room).map((f) => ({ x: f.x, z: f.z + kindOf(room, f).foot + 1 }))
-	/** 每個人都還走得到每個敵人跟前 */
-	const open = (at: Vec) => {
-		const props = solidsOf(
+	const open = (at: Vec) =>
+		reachable(
 			room,
 			room.props.map((c, i) => (i === slot ? { kind, ...at, standing: true } : c)),
 		)
-		return feet.every((foot) => {
-			const front = nearestSpot(def.floor, props, [], foot)
-			return people.every((p) => findPath(def.floor, props, p, front))
-		})
-	}
+	const people = room.seatOrder.map((u) => room.players[u])
 	const { radius } = propOf({ kind })
 	for (const r of [0, 0.7, 1.4])
 		for (let i = 0; i < (r ? 8 : 1); i++) {

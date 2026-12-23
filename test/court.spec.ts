@@ -2,15 +2,17 @@
 import { describe, expect, it } from 'vitest'
 import { Duel } from '../client/game/duel.js'
 import { Relief } from '../client/game/relief.js'
-import { dist } from '../src/rules/arena.js'
+import { dist, findPath, nearestSpot } from '../src/rules/arena.js'
 import {
 	type BossRoomState,
 	bossTick,
+	defOf,
 	foeById,
 	joinBossRoom,
 	leapOf,
 	newBossRoom,
 	planMove,
+	solidsOf,
 	startBossMatch,
 	submitBossBeat,
 } from '../src/rules/battle.js'
@@ -62,7 +64,7 @@ describe('石衛', () => {
 	/** 赫蘭掉到第二階段，走完這一輪 */
 	const enrage = (room: BossRoomState) => {
 		const king = foeById(room, 'king')!
-		king.hp = Math.ceil(king.maxHp * 0.65) + 1
+		king.hp = Math.ceil(king.maxHp / 2) + 1
 		Object.assign(room.players.a, { x: 0, z: -1.5, ap: 9 })
 		submitBossBeat(room, 'a', { kind: 'attack', card: 'steady', qte: 'perfect', foe: 'king' }, 1000)
 		expect(king.stage).toBe(1)
@@ -76,13 +78,37 @@ describe('石衛', () => {
 		const turn = room.turnNo
 		until(room, (r) => r.turnNo > turn && r.phase === 'player_turn')
 		const left = foeById(room, 'left')!
-		expect(left.hp).toBe(Math.ceil(left.maxHp * 0.6))
+		expect(left.hp).toBe(Math.ceil(left.maxHp * 0.7))
 		expect(left.candidates).not.toBeNull()
 		expect(foeById(room, 'right')!.hp).toBe(40)
 		// 只有這一次
 		left.hp = 0
 		until(room, (r) => r.turnNo > turn + 2)
 		expect(foeById(room, 'left')!.hp).toBe(0)
+	})
+
+	it('重召又掉東西之後，還走得到每個敵人跟前', () => {
+		for (let seed = 1; seed <= 40; seed++) {
+			const room = open()
+			room.seed = seed
+			for (const id of ['left', 'right']) foeById(room, id)!.hp = 0
+			enrage(room)
+			const turn = room.turnNo
+			until(room, (r) => r.turnNo > turn && r.phase === 'player_turn')
+			const { floor } = defOf(room)
+			const solids = solidsOf(room)
+			for (const f of room.foes) {
+				const front = nearestSpot(floor, solids, [], {
+					x: f.x,
+					z: f.z + (f.id === 'king' ? 4.6 : 1.9),
+				})
+				const me = room.players.a
+				expect(
+					dist(me, front) < 0.05 || findPath(floor, solids, me, front),
+					`${seed} ${f.id}`,
+				).toBeTruthy()
+			}
+		}
 	})
 
 	it('有人站在牠倒下的地方，牠就在旁邊起來', () => {
