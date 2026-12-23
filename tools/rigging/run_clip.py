@@ -1,6 +1,6 @@
-"""把動捕步態（mocap/run.json）套成各角色的跑步動作，並只把新動作併進現有模型。
+"""把動捕（mocap/*.json）套成各角色的跑步與爬梯動作，並只把新動作併進現有模型。
 
-用法：blender -b -P tools/rigging/run_clip.py -- <knight|mage|archer|paladin> <重建來源.glb> <遊戲用.glb> [預覽資料夾]
+用法：blender -b -P tools/rigging/run_clip.py -- <knight|mage|archer|paladin> <重建來源.glb> <遊戲用.glb> <Run|Climb> [預覽資料夾]
 腳、髖、軀幹來自動捕；手與武器用各角色的持握姿勢，再加上一部分擺動。裙擺與披風由前端即時計算。
 """
 import json
@@ -60,6 +60,63 @@ def poses(hero, bones):
     return out + [out[0]]
 
 
+CLIMB = json.load(open(os.path.join(HERE, "mocap", "climb.json")))
+RISE = 1.5  # 高台高度（公尺）
+# 沒拿武器的手抓梯；拿武器的手貼著梯邊往上帶。數字是手相對動捕手腕的位移
+GRAB = {
+    "knight": P(blade=(-0.62, 0.62, -0.48), back=(0.3, 0.5, 0.8)),
+    "mage": P(dirR=(-0.3, 0.5, 0.8), backR=(0, 0.8, -0.5), dirL=(0, -0.75, 0.65), backL=(0.9, 0, 0)),
+    "archer": P(dirL=(0.5, 0.5, -0.7), backL=(0.25, 0.6, 0.75), dirR=(0, -0.75, 0.65), backR=(-0.9, 0, 0), lock=0, draw=0, arrow=0),
+    "paladin": P(dirR=(-0.35, 0.6, 0.72), backR=(0, 0.7, -0.7), dirL=(0.75, -0.65, 0), backL=(0, 0, 1)),
+}
+
+
+def climb_poses(hero, bones):
+    """從地面爬上高台站穩：整段位移都在動作裡，前端播完才把人移到台上"""
+    v = lambda n, i=0: bones[n][i]  # noqa: E731
+    leg = math.dist(v("LeftUpperLeg"), v("LeftLowerLeg")) + math.dist(v("LeftLowerLeg"), v("LeftFoot"))
+    unit = CLIMB["leg"]
+    rows = CLIMB["frames"]
+    sole = min(rows[-1]["footL"][2], rows[-1]["footR"][2]) * unit
+    ankle0 = 0.12  # 動捕演員站平時的腳踝高
+    k = RISE / (sole - ankle0)
+    up = lambda z: (z * unit - ankle0) * k  # noqa: E731
+    hipz = (v("LeftUpperLeg")[2] + v("RightUpperLeg")[2]) / 2
+    ankle = (v("LeftFoot")[2] + v("RightFoot")[2]) / 2
+    out = []
+    for i, r in enumerate(rows):
+        done = max(0, min(1, (i / (len(rows) - 1) - 0.72) / 0.28))  # 站穩後回到持握姿勢
+        done = done * done * (3 - 2 * done)
+        lean = min(38, r["lean"])
+        hy, cy = r["hipYaw"] * 0.7, r["chestYaw"] * 0.7
+        p = P(GRAB[hero], hrot=(lean * 0.35, 0, hy), spine=(lean * 0.3, 0, (cy - hy) * 0.45), chest=(lean * 0.35, 0, (cy - hy) * 0.55),
+              head=(-lean * 0.7 - 8 * (1 - done), 0, -cy * 0.8))
+        # 腿長不同：骨盆離腳的距離照自己的腿長縮放
+        low = min(r["footL"][2], r["footR"][2])
+        p["hips"] = (0, r["hips"][1] * unit, up(low) + (r["hips"][2] - low) * leg + ankle - hipz)
+        for s, n in (("L", "Left"), ("R", "Right")):
+            f, rest = r["foot" + s], v(n + "Foot")
+            x = f[0] * unit * 0.6 + rest[0] * 0.4
+            p["foot" + s] = (x - rest[0], f[1] * unit - rest[1] * 0.3, max(0, up(f[2])), 0, max(-50, min(35, r["pitch" + s])))
+        reach = lambda s, dx: ((r["hand" + s][0] * unit + dx), r["hand" + s][1] * unit - 0.06, up(r["hand" + s][2]) + 0.1)  # noqa: E731
+        want = {}
+        if hero == "knight":
+            a, b = reach("L", 0), reach("R", 0)
+            want["hand"] = tuple((x + y) / 2 for x, y in zip(a, b))
+        else:
+            want["handL"], want["handR"] = reach("L", 0.1), reach("R", -0.1)
+        hold = CARRY[hero][0]
+        for key, pos in want.items():
+            rest = (hold[key][0], hold[key][1] + p["hips"][1], hold[key][2] + RISE)
+            p[key] = tuple(x + (y - x) * done for x, y in zip(pos, rest))
+        for key in ("blade", "back", "dirL", "dirR", "backL", "backR"):
+            if key in GRAB[hero]:
+                p[key] = tuple(x + (y - x) * done for x, y in zip(GRAB[hero][key], hold[key]))
+        p["cape"] = (6, 0)
+        out.append(p)
+    return out
+
+
 def read_glb(path):
     b = open(path, "rb").read()
     n = struct.unpack_from("<I", b, 12)[0]
@@ -117,16 +174,18 @@ def merge(src, dst, name):
 def main():
     a = sys.argv[sys.argv.index("--") + 1:]
     hero, src, dst = a[:3]
-    prev = a[3] if len(a) > 3 else None
-    tmp = os.path.join(bpy.app.tempdir, f"{hero}_run.glb")
+    clip = a[3]
+    prev = a[4] if len(a) > 4 else None
+    make = {"Run": poses, "Climb": climb_poses}[clip]
+    tmp = os.path.join(bpy.app.tempdir, f"{hero}_{clip}.glb")
     if hero == "knight":
         import knight_moves  # noqa: PLC0415
         import rig_knight as R  # noqa: PLC0415
 
         mesh, arm = R.build(src)
-        seq = poses(hero, R.BONES)
-        knight_moves.CLIPS["Run"] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
-        knight_moves.bake_all(R, mesh, arm, [src, tmp, None, "Run"])
+        seq = make(hero, R.BONES)
+        knight_moves.CLIPS[clip] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
+        knight_moves.bake_all(R, mesh, arm, [src, tmp, None, clip])
         put = lambda p: R.set_pose(arm, p)  # noqa: E731
     else:
         import party_moves  # noqa: PLC0415
@@ -134,12 +193,13 @@ def main():
 
         R = rig_party.Rig(hero)
         mesh, arm = R.build(src)
-        seq = poses(hero, R.BONES)
-        party_moves.SETS[hero]["Run"] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
-        party_moves.bake(R, mesh, arm, tmp, None, ["Run"])
+        seq = make(hero, R.BONES)
+        party_moves.SETS[hero][clip] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
+        party_moves.bake(R, mesh, arm, tmp, None, [clip])
         put = lambda p: R.set_pose(arm, p)  # noqa: E731
     leg = math.dist(R.BONES["LeftUpperLeg"][0], R.BONES["LeftLowerLeg"][0]) + math.dist(R.BONES["LeftLowerLeg"][0], R.BONES["LeftFoot"][0])
-    print("STRIDE", hero, "metres per cycle", round(GAIT["stride"] * leg, 3), "seconds", round(len(GAIT["frames"]) / 30, 3))
+    if clip == "Run":
+        print("STRIDE", hero, "metres per cycle", round(GAIT["stride"] * leg, 3), "seconds", round(len(GAIT["frames"]) / 30, 3))
     if prev:
         from rig_knight import shoot, studio  # noqa: PLC0415
 
@@ -147,11 +207,19 @@ def main():
         sc = bpy.context.scene
         sc.render.resolution_x = sc.render.resolution_y = 300
         arm.animation_data.use_nla = False
-        for i in range(0, 19, 3):
+        frame = {}
+        if clip == "Climb":
+            frame = {"at": (0, -0.6, 1.6), "far": 7}
+            for z in [0.25 * k for k in range(1, 7)]:  # 只給預覽看的梯子與高台
+                bpy.ops.mesh.primitive_cube_add(location=(0, -0.5, z - 0.02))
+                bpy.context.object.scale = (0.3, 0.02, 0.02)
+            bpy.ops.mesh.primitive_cube_add(location=(0, -1.6, 0.75))
+            bpy.context.object.scale = (0.9, 1.0, 0.75)
+        for i in range(0, len(seq), max(1, len(seq) // 7)):
             put(seq[i])
             for v in ("side", "back"):
-                shoot(cam, f"{prev}/run_{hero}_{v}_{i:02d}.png", v)
-    merge(tmp, dst, "Run")
+                shoot(cam, f"{prev}/{clip}_{hero}_{v}_{i:02d}.png", v, **frame)
+    merge(tmp, dst, clip)
 
 
 main()

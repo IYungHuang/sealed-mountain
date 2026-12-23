@@ -379,10 +379,10 @@ def studio():
     return cam
 
 
-def shoot(cam, path, view):
+def shoot(cam, path, view, at=(0, -0.05, 1.12), far=4.6):
     # back＝遊戲越肩視角，front／side 用來檢查破面
     d = {"back": V((0.45, 1, 0.22)), "front": V((-0.35, -1, 0.15)), "side": V((1, -0.1, 0.15))}[view].normalized()
-    cam.location = V((0, -0.05, 1.12)) + d * 4.6
+    cam.location = V(at) + d * far
     cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
