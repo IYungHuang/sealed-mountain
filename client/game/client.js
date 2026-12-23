@@ -1479,7 +1479,7 @@ export const ready = (async () => {
 	}
 	function finishBossDefense() {
 		if (!defSession || defSession.sent) return
-		defended = swingKey()
+		defended = defSession.pat.seq
 		if (defSession.watch) {
 			// 揮完了：把收著的狀態依序補上
 			defSession = null
@@ -1495,7 +1495,7 @@ export const ready = (async () => {
 		if (qw) qw.className = 'boss-qte-wrap'
 		if (bar) bar.className = 'boss-defend-bar'
 		if (ds.results.every((x) => x !== 'hit')) learn('defend')
-		sendBossPayload({ kind: 'defend', inputs: ds.inputs })
+		sendBossPayload({ kind: 'defend', strike: ds.pat.seq, inputs: ds.inputs })
 		defSession = null
 	}
 
@@ -1832,7 +1832,9 @@ export const ready = (async () => {
 			hideQteUi()
 			if (!mine) director.abortOwn()
 		}
-		if (defSession && (ended || S.phase === 'player_turn')) {
+		// 伺服器已經替我結算，或換下一個敵人出手了
+		const stale = defSession && !defSession.watch && defSession.pat.seq !== swingKey()
+		if (defSession && (ended || S.phase === 'player_turn' || stale)) {
 			defSession = null
 			hideQteUi()
 		}

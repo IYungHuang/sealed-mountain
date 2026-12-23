@@ -167,6 +167,21 @@ describe('好幾個敵人', () => {
 		expect(foe(r, 'left').hp).toBeLessThan(120)
 		expect(foe(r, 'right').hp).toBe(120)
 	})
+	it('晚到的防守不會算到下一個敵人頭上', () => {
+		const r = match()
+		endAll(r)
+		const { hits } = r.pendingHits.p0
+		const inputs = hits.map((at) => ({ at, mode: 'parry' }))
+		for (let now = r.phaseStartedAt; r.strike!.seq === 1 && now < 60_000; now += 500)
+			bossTick(r, now)
+		expect(r.strike!.foe).toBe('right')
+		const now = r.phaseStartedAt + 10
+		const late = { kind: 'defend', strike: 1, inputs }
+		expect(submitBossBeat(r, 'p0', late, now).accepted).toBe(false)
+		expect(r.pendingHits.p0).toBeDefined()
+		expect(r.defendedUids).toEqual([])
+		expect(submitBossBeat(r, 'p0', { ...late, strike: 2 }, now).accepted).toBe(true)
+	})
 	it('中途倒下的不出手，下一回合也沒有預告', () => {
 		const r = match()
 		endAll(r)

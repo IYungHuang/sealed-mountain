@@ -44,6 +44,7 @@ function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 		z: num(body.z),
 		target: str(body.target),
 		foe: str(body.foe),
+		strike: num(body.strike),
 		inputs: body.inputs,
 	}
 }

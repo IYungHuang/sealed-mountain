@@ -291,6 +291,8 @@ export interface BossSubmitInput {
 	target?: string
 	/** 打哪一個敵人；沒說就是最近的 */
 	foe?: string
+	/** 防守的是第幾次出手；晚到的不會算到下一個敵人頭上 */
+	strike?: number
 	element?: string
 	/** 防守按鍵紀錄：相對於魔王出手起算的毫秒 */
 	inputs?: unknown
@@ -1863,6 +1865,7 @@ function executeDefense(
 	const pend = room.pendingHits[uid]
 	if (!p || p.downed || !pend || room.phase !== 'boss_turn' || room.defendedUids.includes(uid))
 		return false
+	if (input.strike !== undefined && input.strike !== room.strike?.seq) return false
 	const lastHit = pend.hits[pend.hits.length - 1]
 	// 連擊還沒打完就回報：照單收下，但一律算全中（拒收會讓前端卡到逾時）
 	const tooEarly = now - room.phaseStartedAt < lastHit - 250
