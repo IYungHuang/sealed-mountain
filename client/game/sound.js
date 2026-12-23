@@ -109,40 +109,48 @@ export function createSampler(env) {
 	return { load, play }
 }
 
-/** 各段戰況的配樂音量。防守時壓低，刀光提示音才聽得清楚 */
-export const MOODS = { lobby: 0.45, fight: 0.8, defend: 0.4, end: 0.3 }
+/** 各段戰況放哪一首、多大聲。防守時壓低，刀光提示音才聽得清楚 */
+export const MOODS = {
+	lobby: ['theme', 0.8],
+	fight: ['boss', 0.8],
+	defend: ['boss', 0.4],
+	end: ['boss', 0.3],
+}
+// 換曲時舊的一首淡出多久才停
+const FADE_MS = 2500
 
 /** env：ctx、doc、makeAudio、fetch、toUrl */
 export function createMusic(env) {
 	const { ctx, doc } = env
-	const audio = env.makeAudio()
-	audio.loop = true
-	const vol = ctx.createGain()
-	vol.gain.value = 0
-	ctx.createMediaElementSource(audio).connect(vol)
-	vol.connect(ctx.destination)
+	const tracks = {}
 	let on = true,
-		mood = '',
-		loaded = false
+		mood = ''
+	const current = () => mood && tracks[MOODS[mood][0]]
 	function sync() {
-		if (!loaded) return
-		if (!on || doc.hidden) {
-			audio.pause()
-			return
+		const now = current()
+		for (const t of Object.values(tracks)) {
+			if (!on || doc.hidden) t.audio.pause()
+			// 第一次操作前瀏覽器會擋下播放，之後的操作再補
+			else if (t === now && t.audio.paused) t.audio.play().catch(() => {})
 		}
-		// 第一次操作前瀏覽器會擋下播放，之後的操作再補
-		if (audio.paused) audio.play().catch(() => {})
 	}
 	for (const type of ['pointerdown', 'keydown', 'visibilitychange'])
 		doc.addEventListener(type, sync)
+	const level = (name) => (mood && MOODS[mood][0] === name ? MOODS[mood][1] : 0)
 	return {
 		/** 整首先抓成 blob：循環要能跳回開頭，不必靠伺服器支援分段下載 */
-		async load(url) {
+		async load(name, url) {
 			try {
 				const r = await env.fetch(url)
 				if (!r.ok) return
+				const audio = env.makeAudio()
 				audio.src = env.toUrl(await r.blob())
-				loaded = true
+				audio.loop = true
+				const vol = ctx.createGain()
+				vol.gain.value = level(name)
+				ctx.createMediaElementSource(audio).connect(vol)
+				vol.connect(ctx.destination)
+				tracks[name] = { audio, vol }
 				sync()
 			} catch {
 				// 沒有配樂也能玩
@@ -155,8 +163,22 @@ export function createMusic(env) {
 		/** 每幀呼叫；戰況沒變就不動作 */
 		setMood(m) {
 			if (m === mood) return
+			const before = current()
 			mood = m
-			vol.gain.setTargetAtTime(MOODS[m], ctx.currentTime, m === 'defend' ? 0.12 : 0.6)
+			const now = current()
+			for (const name in tracks)
+				tracks[name].vol.gain.setTargetAtTime(
+					level(name),
+					ctx.currentTime,
+					m === 'defend' ? 0.12 : 0.6,
+				)
+			if (before && before !== now)
+				setTimeout(() => {
+					if (current() === before) return
+					before.audio.pause()
+					before.audio.currentTime = 0
+				}, FADE_MS)
+			sync()
 		},
 	}
 }

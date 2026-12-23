@@ -1,10 +1,9 @@
 import { existsSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as sound from '../client/game/sound.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { createMusic, createSampler, MOODS, RECIPES, SAMPLES } = sound as any
-const settle = () => new Promise((r) => setTimeout(r, 0))
 const node = () => ({ connect: () => {}, gain: { value: 1 } })
 
 function sampler(opts: { fail?: boolean } = {}) {
@@ -83,62 +82,92 @@ describe('sampler', () => {
 	it('has every sample on disk and leaves the parry cues synthesised', () => {
 		for (const n of SAMPLES)
 			expect(existsSync(new URL(`../assets/sfx/${n}.wav`, import.meta.url)), n).toBe(true)
-		expect(existsSync(new URL('../assets/bgm/boss.m4a', import.meta.url))).toBe(true)
+		for (const n of ['theme', 'boss'])
+			expect(existsSync(new URL(`../assets/bgm/${n}.m4a`, import.meta.url)), n).toBe(true)
 		expect(RECIPES.windup).toBeUndefined()
 		expect(RECIPES.gleam).toBeUndefined()
 	})
 })
 
 describe('music', () => {
-	function harness() {
+	afterEach(() => vi.useRealTimers())
+	async function harness() {
 		const on: Record<string, () => void> = {}
 		const doc = { hidden: false, addEventListener: (t: string, fn: () => void) => (on[t] = fn) }
-		const audio = {
-			paused: true,
-			loop: false,
-			src: '',
-			play: async () => void (audio.paused = false),
-			pause: () => void (audio.paused = true),
-		}
-		const levels: number[] = []
+		const made: { paused: boolean; loop: boolean; src: string; currentTime: number }[] = []
+		const levels: number[][] = []
 		const music = createMusic({
 			ctx: {
 				currentTime: 0,
 				destination: {},
-				createGain: () => ({
-					connect: () => {},
-					gain: { value: 1, setTargetAtTime: (v: number) => levels.push(v) },
-				}),
+				createGain: () => {
+					const mine: number[] = []
+					levels.push(mine)
+					return {
+						connect: () => {},
+						gain: { value: 0, setTargetAtTime: (v: number) => mine.push(v) },
+					}
+				},
 				createMediaElementSource: node,
 			},
 			doc,
-			makeAudio: () => audio,
-			fetch: async () => ({ ok: true, blob: async () => 'blob' }),
+			makeAudio: () => {
+				const a = {
+					paused: true,
+					loop: false,
+					src: '',
+					currentTime: 9,
+					play: async () => void (a.paused = false),
+					pause: () => void (a.paused = true),
+				}
+				made.push(a)
+				return a
+			},
+			fetch: async (url: string) => ({ ok: true, blob: async () => url }),
 			toUrl: (b: string) => b,
 		})
-		return { music, audio, doc, on, levels }
+		music.setMood('lobby')
+		await music.load('theme', '/bgm/theme.m4a')
+		await music.load('boss', '/bgm/boss.m4a')
+		return { music, theme: made[0]!, boss: made[1]!, doc, on, levels }
 	}
 
-	it('loops once loaded, and stops when switched off or hidden', async () => {
-		const h = harness()
-		await h.music.load('/bgm/boss.m4a')
-		await settle()
-		expect([h.audio.loop, h.audio.paused]).toEqual([true, false])
+	it('plays only the theme in the lobby, and stops when switched off or hidden', async () => {
+		const h = await harness()
+		expect([h.theme.loop, h.theme.paused, h.boss.paused]).toEqual([true, false, true])
 		h.doc.hidden = true
 		h.on.visibilitychange!()
-		expect(h.audio.paused).toBe(true)
+		expect(h.theme.paused).toBe(true)
 		h.doc.hidden = false
 		h.music.setOn(false)
 		h.on.pointerdown!()
-		expect(h.audio.paused).toBe(true)
+		expect(h.theme.paused).toBe(true)
 		h.music.setOn(true)
-		expect(h.audio.paused).toBe(false)
+		expect(h.theme.paused).toBe(false)
 	})
 
-	it('drops under the parry cues and only moves when the mood changes', () => {
-		const h = harness()
+	it('crosses over to the battle track, then rewinds the theme', async () => {
+		const h = await harness()
+		vi.useFakeTimers()
+		h.music.setMood('fight')
+		expect([h.theme.paused, h.boss.paused]).toEqual([false, false])
+		vi.advanceTimersByTime(3000)
+		expect([h.theme.paused, h.theme.currentTime, h.boss.paused]).toEqual([true, 0, false])
+	})
+
+	it('keeps the theme running when the fight is left before the fade ends', async () => {
+		const h = await harness()
+		vi.useFakeTimers()
+		h.music.setMood('fight')
+		h.music.setMood('lobby')
+		vi.advanceTimersByTime(3000)
+		expect([h.theme.paused, h.boss.paused]).toEqual([false, true])
+	})
+
+	it('drops under the parry cues and only moves when the mood changes', async () => {
+		const h = await harness()
 		for (const m of ['fight', 'fight', 'defend']) h.music.setMood(m)
-		expect(h.levels).toEqual([MOODS.fight, MOODS.defend])
-		expect(MOODS.defend).toBeLessThan(MOODS.fight)
+		expect(h.levels[1]).toEqual([MOODS.fight[1], MOODS.defend[1]])
+		expect(MOODS.defend[1]).toBeLessThan(MOODS.fight[1])
 	})
 })

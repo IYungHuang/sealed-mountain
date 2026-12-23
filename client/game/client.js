@@ -427,7 +427,8 @@ export const ready = (async () => {
 		})
 	if (music) {
 		music.setOn(!musicOff)
-		music.load('/bgm/boss.m4a')
+		music.load('theme', '/bgm/theme.m4a')
+		music.load('boss', '/bgm/boss.m4a')
 	}
 	function moodNow() {
 		if (!S || S.status === 'lobby') return 'lobby'
