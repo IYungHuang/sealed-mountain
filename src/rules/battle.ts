@@ -558,7 +558,10 @@ export function damageFrom(
 ): number {
 	const def = defOf(room)
 	const p = room.players[uid]
-	if (card === 'topple') return BASE_DMG.topple
+	if (card === 'topple') {
+		const i = propNear(room, at)
+		return i < 0 ? 0 : propOf(room.props[i]).topple
+	}
 	const d = dist(def.at, at)
 	const melee = isMelee(p.hero)
 	const near = d <= def.near
@@ -1475,9 +1478,16 @@ const canAct = (room: BossRoomState, uid: string): boolean => {
 	const p = room.players[uid]
 	return !!p && !p.downed && room.phase === 'player_turn' && !room.actedUids.includes(uid)
 }
-/** 搆得到、還立著、推得倒的東西 */
-export const propNear = (room: BossRoomState, at: Vec): number =>
-	room.props.findIndex((c) => c.standing && propOf(c).topple > 0 && dist(c, at) <= TOUCH)
+/** 搆得到、還立著、推得倒的東西，挑最近的；-1 是沒有 */
+export function propNear(room: BossRoomState, at: Vec): number {
+	let best = -1
+	room.props.forEach((c, i) => {
+		const d = dist(c, at)
+		if (!c.standing || !propOf(c).topple || d > TOUCH) return
+		if (best < 0 || d < dist(room.props[best], at)) best = i
+	})
+	return best
+}
 
 function executeMove(room: BossRoomState, uid: string, input: BossSubmitInput): boolean {
 	const to = {
