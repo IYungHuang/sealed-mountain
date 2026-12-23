@@ -28,7 +28,11 @@ import {
 	coverAt,
 	damageFrom,
 	defOf,
+	facingOf,
+	foeById,
 	hitsAt,
+	leadFoe,
+	livingFoes,
 	judgeDefense,
 	lessonOf,
 	moveOf,
@@ -204,7 +208,7 @@ export const ready = (async () => {
 	let resultHold = false
 	let resultTimer = 0
 	let gateTimer = 0
-	let defendedTurn = 0 // 已送出防守回報的回合：等伺服器確認期間，隊友的廣播不可重開防守
+	let defended = 0 // 已送出防守回報的那一次出手：等伺服器確認期間，隊友的廣播不可重開防守
 
 	// ── 時間來源：平時就是 performance.now()；開發除錯可切成手動時鐘逐格截圖 ──
 	let manualNow = null
@@ -547,10 +551,10 @@ export const ready = (async () => {
 	/** 血條等畫面真的打到才扣 */
 	function syncBossHp() {
 		if (!S || director.pendingImpact() || acting()) return
-		shownBossHp = S.boss.hp
+		shownBossHp = leadFoe(S).hp
 		renderBossHp()
 		// 血量跨過門檻：打到的那一刻才怒吼。剛連上或重開不演
-		const { stage, hp } = S.boss
+		const { stage, hp } = leadFoe(S)
 		if (shownStage !== null && stage > shownStage && hp > 0) {
 			sfx.roar()
 			if (stage3d) stage3d.cine.onStage(stage)
@@ -560,7 +564,8 @@ export const ready = (async () => {
 	}
 	function renderBossHp() {
 		if (!S) return
-		fillTag('boss', shownBossHp === null ? S.boss.hp : shownBossHp, S.boss.maxHp)
+		const b = leadFoe(S)
+		fillTag('boss', shownBossHp === null ? b.hp : shownBossHp, b.maxHp)
 	}
 	// ── 隨身血條 ──  跟著本人走，畫面角落不留任何血量。marks：身上的狀態，一字一個
 	const tags = {}
@@ -587,15 +592,16 @@ export const ready = (async () => {
 	}
 	function renderTags() {
 		renderBossHp()
-		const foe = tagOf('boss')
+		const foe = tagOf('boss'),
+			b = leadFoe(S)
 		foe.name.textContent = defOf(S).name
 		const aim = hover && hover.pour
 		foe.marks.innerHTML =
 			S.status === 'playing'
 				? '<span>' +
-					(S.candidates && S.candidates[0].length ? moveOf(S).name : '') +
+					(b.candidates && b.candidates[0].length ? moveOf(S, b).name : '') +
 					'</span>' +
-					S.boss.statuses
+					b.statuses
 						.filter((x) => x.id !== 'frozen' || !unfrozen())
 						.map((x) => `<q class="${x.id}">${STATUSES[x.id].mark}</q>`)
 						.join('') +
@@ -643,7 +649,7 @@ export const ready = (async () => {
 		clearTimeout(resultTimer)
 		resultHold = false
 		shownBossHp = null
-		defendedTurn = 0
+		defended = 0
 		resolving = false
 		resolveAct = null
 		qteActive = null
@@ -741,7 +747,7 @@ export const ready = (async () => {
 					const r = s.reactions[step - 1]
 					sfx[r.type]()
 					for (const u in r.hurt) stage3d.cine.react(seatOf(u), 'Hit')
-					if (r.boss) stage3d.cine.jolt()
+					if (Object.keys(r.foes).length) stage3d.cine.jolt()
 					if (r.type === 'blast' && api.haptic) api.haptic(50, 0.7, 0.5)
 				}
 				// 有反應就等炸開那一下，東西才跟著碎
@@ -780,6 +786,8 @@ export const ready = (async () => {
 	}
 	/** 沒打到自己的那一擊：照樣揮完給人看，只是不用按 */
 	const watching = () => !!(defSession && defSession.watch)
+	/** 正在出手的是第幾次：同一回合可能有好幾個敵人輪流出手 */
+	const swingKey = () => (S && S.strike ? S.strike.seq : -1)
 	/** 他要揮空，但還在等人走到定位。伺服器不等，這時收到的下一回合要先收著，否則這一刀就不見了 */
 	const swingDue = () =>
 		!!S &&
@@ -787,7 +795,7 @@ export const ready = (async () => {
 		!defSession &&
 		!myPending() &&
 		director.gateKey() !== null &&
-		director.gateKey() === S.turnNo
+		director.gateKey() === swingKey()
 	/** 魔王回合到了：等進攻與走位演完（最多 3 秒）才開始揮 */
 	function myPending() {
 		return S && S.pendingHits ? S.pendingHits[myUid] || null : null
@@ -800,13 +808,20 @@ export const ready = (async () => {
 			S.status === 'playing' &&
 			S.phase === 'boss_turn' &&
 			S.strike &&
-			key === S.turnNo &&
-			defendedTurn !== S.turnNo &&
+			key === swingKey() &&
+			defended !== key &&
 			!defSession &&
 			!S.defendedUids.includes(myUid)
 		if (!valid) {
 			director.clearGate()
 			clearTimeout(gateTimer)
+			return
+		}
+		// 上一個敵人剛揮完，還沒輪到這一個
+		const early = S.phaseStartedAt - serverNow()
+		if (early > 0) {
+			clearTimeout(gateTimer)
+			gateTimer = setTimeout(pollDefenseGate, early + 20)
 			return
 		}
 		if (!director.pollGate(nowMs(), moving())) return
@@ -1002,7 +1017,7 @@ export const ready = (async () => {
 				hurt = {}
 			let boss = 0
 			for (const e of reactions) {
-				boss += e.boss
+				for (const id in e.foes) boss += e.foes[id]
 				for (const u in e.hurt) hurt[u] = (hurt[u] || 0) + e.hurt[u]
 			}
 			hover = { ...to, pour: { ...to, r: SURFACE_R, element: pouring, reactions, hurt, boss } }
@@ -1339,7 +1354,7 @@ export const ready = (async () => {
 	}
 	/** 斬波飛向誰：自己優先，其次是範圍裡的人，都沒有就飛向範圍中央 */
 	function strikeAt(pat) {
-		const def = defOf(S),
+		const foe = foeById(S, pat.foe),
 			lift = (x, z) => (stage3d ? stage3d.terrain.lift(x, z) : 0),
 			uid = S.pendingHits[myUid] ? myUid : Object.keys(S.pendingHits)[0],
 			p = uid && S.players[uid]
@@ -1347,14 +1362,14 @@ export const ready = (async () => {
 		// 人藏在蒸汽裡：鎖鏈從身旁掃過，抓不到
 		const veiled = S.seatOrder
 			.map((u) => S.players[u])
-			.find((q) => threatened(S, pat.shapes, q, q.uid))
+			.find((q) => threatened(foe, pat.shapes, q, q.uid))
 		if (veiled) return { x: veiled.x + 1.1, z: veiled.z + 0.5, y: 0 }
 		const s = pat.shapes[pat.shapes.length - 1]
 		if (!s || s.type === 'mark') return { x: 0, z: 2, y: 0 }
 		if (s.type === 'disc') return { x: s.x, z: s.z, y: 0 }
 		const a = s.type === 'beam' ? s.angle : 0,
 			d = s.type === 'beam' ? 7 : (s.from + Math.min(s.to, 12)) / 2 + 1
-		return { x: def.at.x + Math.sin(a) * d, z: def.at.z + Math.cos(a) * d, y: 0 }
+		return { x: foe.x + Math.sin(a) * d, z: foe.z + Math.cos(a) * d, y: 0 }
 	}
 	/** 按鍵節奏只在第一關慢下來教；第二關教的是站位 */
 	const coached = () => !!S.lesson && lessonOf(S).side !== 'field'
@@ -1370,7 +1385,7 @@ export const ready = (async () => {
 			hits,
 			all,
 			heavy: mine ? mine.heavy : [],
-			reach: pat.shapes.length ? reachOf(S) : 0,
+			reach: pat.shapes.length ? reachOf(S, foeById(S, pat.foe)) : 0,
 			skip: all.length - hits.length, // 前幾段不是打我的（掩體擋下，或我不在範圍內）
 			covers,
 			to: strikeAt(pat),
@@ -1464,7 +1479,7 @@ export const ready = (async () => {
 	}
 	function finishBossDefense() {
 		if (!defSession || defSession.sent) return
-		defendedTurn = S ? S.turnNo : 0
+		defended = swingKey()
 		if (defSession.watch) {
 			// 揮完了：把收著的狀態依序補上
 			defSession = null
@@ -1591,8 +1606,10 @@ export const ready = (async () => {
 		hover = {
 			...to,
 			plan,
-			hot: S.candidates.some((c) => threatened(S, c, to, myUid)),
-			graze: S.candidates.some((c) => hitsAt(S, c, to, myUid).count > 0),
+			hot: livingFoes(S).some((f) => f.candidates.some((c) => threatened(f, c, to, myUid))),
+			graze: livingFoes(S).some((f) =>
+				f.candidates.some((c) => hitsAt(S, f, c, to, myUid).count > 0),
+			),
 			burn: burningAt(S, to),
 			gain: !then ? '✕' : !now ? '' : Math.round((then / now - 1) * 100),
 		}
@@ -1847,7 +1864,7 @@ export const ready = (async () => {
 			if (df.warded.length) sfx.ward()
 			for (const u in df.burned) stage3d.cine.react(seatOf(u), 'Hit')
 			if (df.spread) sfx.flare()
-			else if (df.burnedBoss || Object.keys(df.burned).length) sfx.burn()
+			else if (Object.keys(df.burnedFoes).length || Object.keys(df.burned).length) sfx.burn()
 		}
 		if (newAct) {
 			lastActionSeq = act.seq
@@ -1870,11 +1887,11 @@ export const ready = (async () => {
 			S.phase === 'boss_turn' &&
 			S.strike &&
 			!defSession &&
-			defendedTurn !== S.turnNo &&
+			defended !== swingKey() &&
 			!S.defendedUids.includes(myUid)
 		) {
-			if (director.gateKey() !== S.turnNo) {
-				director.armGate(S.turnNo, nowMs())
+			if (director.gateKey() !== swingKey()) {
+				director.armGate(swingKey(), nowMs())
 				clearTimeout(gateTimer)
 				gateTimer = setTimeout(pollDefenseGate, director.enabled ? BossCine.T.DEFENSE_CAP + 20 : 0)
 			}
@@ -1887,7 +1904,7 @@ export const ready = (async () => {
 			return
 		}
 		const prevStatus = S ? S.status : null
-		const prevBossHp = S ? S.boss.hp : null
+		const prevBossHp = S ? leadFoe(S).hp : null
 		const prevPhase = S ? S.phase : null
 		S = s
 		ensureJoin()
@@ -1900,7 +1917,7 @@ export const ready = (async () => {
 			lastDefenseSeq = S.defenseSeq || 0
 			lastSpillSeq = S.spill ? S.spill.seq : 0
 			if (S.phase === 'boss_turn') {
-				director.armGate(S.turnNo, nowMs())
+				director.armGate(swingKey(), nowMs())
 				gateTimer = setTimeout(pollDefenseGate, 50)
 			}
 		} else if (S.status === 'playing' || (S.status === 'finished' && prevStatus === 'playing')) {
@@ -2446,14 +2463,14 @@ export const ready = (async () => {
 					q = { x: rayAt.x + rayTo.x * k, z: rayAt.z + rayTo.z * k }
 				if (onFloor(def.floor, q) && terrain.lift(q.x, q.z) === y) return q
 			}
-			const k = (def.at.z + 1 - rayAt.z) / rayTo.z,
+			const k = (leadFoe(S).z + 1 - rayAt.z) / rayTo.z,
 				y = rayAt.y + rayTo.y * k
 			return Math.abs(rayAt.x + rayTo.x * k) < 3 && y > -2 && y < 9 ? 'boss' : null
 		}
 		/** 放元素用：懸空處取橋面高度的落點，指著霸王就是他腳邊 */
 		function pickPour(nx, ny) {
 			const q = pick(nx, ny)
-			if (q === 'boss') return { x: def.at.x, z: def.at.z }
+			if (q === 'boss') return { x: leadFoe(S).x, z: leadFoe(S).z }
 			if (q || rayTo.y > -0.01) return q
 			const k = (0.35 - rayAt.y) / rayTo.y
 			return { x: rayAt.x + rayTo.x * k, z: rayAt.z + rayTo.z * k }
@@ -2702,7 +2719,7 @@ export const ready = (async () => {
 			const t = director.clock.vis / 1000,
 				reduced = reducedMotion()
 
-			const isRaged = !!(S && S.boss.raged)
+			const isRaged = !!(S && leadFoe(S).raged)
 
 			// ── 33 號遠征隊式：進攻 QTE 收縮光環 ──
 			if (qteActive) {
@@ -2736,8 +2753,8 @@ export const ready = (async () => {
 					if (lead <= 0 && !ds.landed[i]) {
 						ds.landed[i] = true
 						for (const b of ds.covers) if (b.at === i) terrain.breakPillar(b.prop)
-						cine.onLand(ds.pat.shapes, def.at, heroSpots())
-						if (i >= ds.all.length - ds.reach) cine.onSweep(def.at)
+						cine.onLand(ds.pat.shapes, foeById(S, ds.pat.foe), heroSpots())
+						if (i >= ds.all.length - ds.reach) cine.onSweep(foeById(S, ds.pat.foe))
 						if (i < ds.skip) {
 							sfx.slam()
 							spPitch.vel += 0.25
@@ -2835,7 +2852,7 @@ export const ready = (async () => {
 							at: ds.all.map((_, i) => (i < ds.skip ? 0 : ds.leads[i - ds.skip])),
 						}
 					: null,
-				facing: S && S.status === 'playing' ? S.boss.facing * def.turn : 0,
+				facing: S && S.status === 'playing' ? facingOf(S, leadFoe(S)) : 0,
 				defElapsed: ds ? now - ds.startedAt : 0,
 				defending: !!(
 					S &&
@@ -2869,13 +2886,13 @@ export const ready = (async () => {
 			})
 			if (S && !director.pendingImpact() && !qteActive && !spilling()) terrain.sync(S, false)
 			const fighting = !!(S && S.status === 'playing'),
-				told = fighting && !defSession && !(defendedTurn === S.turnNo) ? S.candidates : null
+				told = fighting && !defSession && defended !== swingKey() ? leadFoe(S).candidates : null
 			terrain.update({
 				dv: director.clock.dVis,
 				close: !!(cine.shot || cine.guard),
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
-				odds: told ? oddsOfFirst(S) : 0.5,
+				odds: told ? oddsOfFirst(S, leadFoe(S)) : 0.5,
 				hot: !!defSession,
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
@@ -2903,7 +2920,7 @@ export const ready = (async () => {
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
 			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0))
-			shieldRing.visible = !!(S && S.boss.shieldActive)
+			shieldRing.visible = !!(S && leadFoe(S).shieldActive)
 			if (shieldRing.visible)
 				shieldRing.children.forEach((m, i) => {
 					const a = t * 0.8 + (i / 8) * Math.PI * 2

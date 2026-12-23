@@ -11,7 +11,7 @@
 | 狀態           | `status.ts` `StatusEffect`            | 加子類別：幾回合、擋住哪些狀態、消失後變成什麼、怎麼改出手段數                                             |
 | 元素反應       | `reactions.ts` `ReactionRule`         | 加子類別並放進 `REACTIONS`：傷害、附加狀態、地面怎麼變                                                     |
 | 地面           | `ground.ts` `GroundBehaviour`         | 加子類別：站著多痛、每回合怎麼變、碰到別的地面會怎樣（蔓延）                                               |
-| 教學課程       | `lessons.ts` `Lesson`                 | 加子類別：輪到誰、收哪些操作、怎樣算學會；放進魔王資料的 `lessons`                                         |
+| 教學課程       | `lessons.ts` `Lesson`                 | 加子類別：輪到誰、收哪些操作、怎樣算學會；放進遭遇戰的 `lessons`                                           |
 | 走位課         | `fieldLessons.ts` `FieldLesson`       | 加子類別：怎麼擺場（`scene`）、示範的落點（`goal`）、做到沒（`learned`）。不搬動玩家，一律從他站的地方出題 |
 | 場景           | `client/world/world.js` `World`       | 加子類別：空氣顏色、四盞燈的位置與強度、擺哪些東西；登記在 `world/index.js`                                |
 | 魔王外觀       | `client/game/bosses.js` `BossLook`    | 加子類別：模型、站位、揮擊動作、斬波、結算用字                                                             |
@@ -20,7 +20,9 @@
 | 火與物件的連鎖 | `kindle.ts`                           | 只推算不改狀態；預覽、AI、正式結算共用。新物件只要覆寫 `catchFire`、`burnOut`、`load`                      |
 | 換階段的場地   | `arenaChanges.ts` `ArenaChange`       | 加子類別，再寫進 `BossPhase.enter`；下一回合預告之前才套用                                                 |
 | 物件的樣子     | `client/game/propLooks.js` `PropLook` | 加子類別：模型、大小、碎屑、著火的位置                                                                     |
-| 魔王與階段     | `bossdata.ts` `BossDef.phases`        | 純資料：血量門檻、可用招式、餘波段數、快刀機率                                                             |
+| 魔王與階段     | `bossdata.ts` `FoeDef.phases`         | 純資料：血量門檻、可用招式、餘波段數、快刀機率                                                             |
+| 遭遇戰         | `bossdata.ts` `Encounter`             | 純資料：場地、放哪些敵人（依出手順序，第一個是主角）、勝利條件；登記在 `ENCOUNTERS`                        |
+| 勝利條件       | `goals.ts` `Goal`                     | 加子類別：看場上敵人的狀態決定贏了沒有；預設全部打倒                                                       |
 | 姿勢           | `client/game/pose/` `PoseLayer`       | 弓、披風都是一層，可以疊                                                                                   |
 
 ## 赫蘭的規則
@@ -45,3 +47,11 @@
 AI 隊友的本事（`BOT_SKILL`）和一般玩家差不多：是幫手，不能替真人打贏。真人站著不動又不擋，帶三個 AI 也贏不了。
 
 `test/golden/` 記錄固定種子的整場結果。搬動程式結構時必須一致；刻意改規則時執行 `tsx test/golden/trace.ts` 重錄。
+
+## 一場好幾個敵人
+
+- `room.foes` 每個敵人各有血量、階段、護盾、狀態、預告與仇恨。規則一律指明是哪一個；打擊沒有指名時，打最近的。
+- 魔王回合裡敵人依序出手，`room.strike` 永遠只有正在揮的那一刀，`strike.seq` 每一刀不同，畫面靠它分辨新的一刀。中途倒下的不出手。
+- **每一刀算一次**：傷害、格擋、反擊、掩護損壞。**每一回合算一次**：燃燒、地面與道具老化、招式留在地上的東西、換場地、轉向、點數回復，全在最後一刀之後（`closeRound`）。聖騎士每回合也只替人擋一刀。
+- 每個敵人的亂數依 `slot` 錯開；第一個敵人沿用原本的號碼，所以單一魔王的紀錄不會變。
+- 還沒做：小怪移動、畫面上挑選目標、同時拍到好幾個敵人的運鏡。畫面目前只呈現主角。

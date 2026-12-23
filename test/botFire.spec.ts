@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeSeats, type BossRoomState, moveOf, powerOf } from '../src/rules/battle.js'
+import { activeSeats, type BossRoomState, moveOf, powerOf, leadFoe } from '../src/rules/battle.js'
 import { MAX_HOPS } from '../src/rules/battleBot.js'
 import type { Surface } from '../src/rules/surfaces.js'
 import { POLICIES, simulate } from './battleBalance.js'
@@ -30,7 +30,9 @@ function quenched(n: number) {
 		}
 		seq = spill?.seq ?? 0
 		turn = r.turnNo
-		frail = activeSeats(r).some((u) => r.players[u].hp <= moveOf(r).dmg * powerOf(r))
+		frail = activeSeats(r).some(
+			(u) => r.players[u].hp <= moveOf(r, leadFoe(r)).dmg * powerOf(r, leadFoe(r)),
+		)
 		fires = r.surfaces.filter(ours).map((s) => s.id)
 	}
 	simulate(POLICIES.alwaysCast, 0.6, { players: 1, bots: 3, n, watch })

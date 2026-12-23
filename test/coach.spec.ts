@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { lookOf } from '../client/game/bosses.js'
 import { GuardCoach, HoldCoach, TapCoach } from '../client/game/lesson.js'
-import { BOSSES, judgeDefense } from '../src/rules/battle.js'
+import { ENCOUNTERS, judgeDefense } from '../src/rules/battle.js'
 
 type Coachy = { advance(el: number, real: number, s: object): number }
 /** 每幀 16 毫秒走 real 毫秒 */
@@ -78,9 +78,9 @@ describe('示範時鐘', () => {
 })
 
 it('每隻魔王都有自己的外觀，每一招的斬波不多於段數', () => {
-	const seen = Object.values(BOSSES).map((b) => {
+	const seen = Object.values(ENCOUNTERS).map((b) => {
 		const look = lookOf(b.id)
-		for (const m of b.moves) {
+		for (const m of b.foes[0].foe.moves) {
 			const w = look.wavesOf(m.id)
 			if (w !== look.anyWave) expect(w.length).toBeLessThanOrEqual(m.hitOffsetsMs.length)
 		}

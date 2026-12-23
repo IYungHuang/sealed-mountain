@@ -14,8 +14,13 @@ import {
 	type BossRoomState,
 	type BossSubmitInput,
 	COST,
+	COUNTER_SHOW_MS,
 	counterFrom,
+	type FoeState,
 	hitsAt,
+	kindOf,
+	livingFoes,
+	swingingFoe,
 	PARRY_AP,
 	REACH_SCALE,
 	damageFrom,
@@ -63,8 +68,6 @@ export const BOT_STEP_MS = 900
 export const BOT_GAP_MS = 1100
 /** 真人都結束了：等上一段出招演完，鏡頭才不會在隊友間亂切 */
 export const BOT_SHOW_MS = 2100
-/** 剛觸發反擊：等反擊演完 */
-export const BOT_AFTER_COUNTER_MS = 3200
 /** 最後一擊之後多久回報防守 */
 export const BOT_DEFEND_MS = 180
 
@@ -91,29 +94,43 @@ export interface Taste {
 
 /** 站在 at 等魔王出手，預期划不划算（反擊的期望值減掉受傷） */
 function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
-	if (!room.candidates) return 0
+	const foes = livingFoes(room)
+	if (!foes.some((f) => f.candidates)) return 0
 	const p = room.players[uid]
 	const def = defOf(room)
-	const move = moveOf(room)
-	const pa = oddsOfFirst(room)
 	const { melee } = heroOf(p)
 	// 眼光放遠一回合：遠程先占高處，近戰別退到搆不著的地方
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
-	if (melee && dist(def.at, at) > def.reach) sum -= 9
+	if (melee && foes.every((f) => dist(f, at) > kindOf(room, f).reach)) sum -= 9
 	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
 	const burn = burnAt(room, at)
 	if (burn) sum -= scared(burn)
-	room.candidates.forEach((shapes, i) => {
-		const { count: n, inside, cover } = hitsAt(room, shapes, at, uid)
+	for (const foe of foes) sum = brace(room, foe, uid, at, t, sum)
+	return sum
+}
+/** 等這一個敵人出手的期望值，加在 sum 上 */
+function brace(
+	room: BossRoomState,
+	foe: FoeState,
+	uid: string,
+	at: Vec,
+	t: Taste,
+	sum: number,
+): number {
+	const p = room.players[uid]
+	const move = moveOf(room, foe)
+	const pa = oddsOfFirst(room, foe)
+	foe.candidates?.forEach((shapes, i) => {
+		const { count: n, inside, cover } = hitsAt(room, foe, shapes, at, uid)
 		// 掩護只能用一次，用掉也算一點代價
 		const spent = cover && !('steam' in cover) ? 2 : 0
-		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room)
+		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room, foe)
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
 		const counter =
 			inside && !cover
-				? t.parry ** n * counterFrom(room, uid, at) * (room.boss.shieldActive ? 1.4 : 1)
+				? t.parry ** n * counterFrom(room, foe, uid, at) * (foe.shieldActive ? 1.4 : 1)
 				: 0
 		// 擋下任何一段就多一點行動
 		const gain = counter + (1 - (1 - t.parry) ** n) * PARRY_AP * 4
@@ -122,22 +139,25 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	return sum
 }
 
+interface Blow {
+	card: BossActId
+	value: number
+	/** 打誰；補血之類的沒有對象 */
+	foe?: string
+}
 /** 還沒出招時，從 at 用 ap 點能打出的最好一招 */
-function bestStrike(
-	room: BossRoomState,
-	uid: string,
-	at: Vec,
-	ap: number,
-): { card: BossActId; value: number } | null {
+function bestStrike(room: BossRoomState, uid: string, at: Vec, ap: number): Blow | null {
 	const p = room.players[uid]
-	let best: { card: BossActId; value: number } | null = null
-	const offer = (card: BossActId, value: number) => {
-		if (COST[card] <= ap && value > 0 && (!best || value > best.value)) best = { card, value }
+	let best: Blow | null = null
+	const offer = (card: BossActId, value: number, foe?: string) => {
+		if (COST[card] <= ap && value > 0 && (!best || value > best.value)) best = { card, value, foe }
 	}
-	const lost = room.boss.shieldActive ? 12 : 0
-	offer('steady', damageFrom(room, uid, 'steady', at))
-	offer('power', damageFrom(room, uid, 'power', at))
-	offer('smash', damageFrom(room, uid, 'smash', at) + lost)
+	for (const foe of livingFoes(room)) {
+		const lost = foe.shieldActive ? 12 : 0
+		offer('steady', damageFrom(room, uid, 'steady', at, foe), foe.id)
+		offer('power', damageFrom(room, uid, 'power', at, foe), foe.id)
+		offer('smash', damageFrom(room, uid, 'smash', at, foe) + lost, foe.id)
+	}
 	const hurt = activeSeats(room)
 		.map((u) => room.players[u])
 		.filter((m) => dist(m, at) <= 4 || m === p)
@@ -153,49 +173,55 @@ const ourFire = (s: Surface): boolean => s.kind === 'fire' && !!s.by
 
 /** 換成 next 的地面，有沒有替一個「再挨一下就倒」的人擋掉攻擊 */
 function saves(room: BossRoomState, next: BossRoomState): boolean {
-	const { dmg } = moveOf(room)
-	return activeSeats(room).some((u) => {
-		const p = room.players[u]
-		return (room.candidates ?? []).some((c) => {
-			const now = hitsAt(room, c, p, u)
-			const one = dmg * (now.inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room)
-			return now.count > 0 && one >= p.hp && hitsAt(next, c, p, u).count < now.count
+	return livingFoes(room).some((foe) => {
+		const dmg = moveOf(room, foe).dmg * powerOf(room, foe)
+		return activeSeats(room).some((u) => {
+			const p = room.players[u]
+			return (foe.candidates ?? []).some((c) => {
+				const now = hitsAt(room, foe, c, p, u)
+				const one = dmg * (now.inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1)
+				return now.count > 0 && one >= p.hp && hitsAt(next, foe, c, p, u).count < now.count
+			})
 		})
 	})
 }
 
 /** 場地變成 plan 之後划不划算：傷到誰、之後會燒到誰、替誰遮住都換成分數 */
 function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
-	const def = defOf(room)
 	const seats = activeSeats(room)
 	/** 之後的局勢：每個人站在原地等的分數，加上魔王腳邊的狀態 */
 	const worth = (r: BossRoomState) => {
-		const has = (kind: string) => r.surfaces.some((s) => s.kind === kind && atFoot(def, s))
-		const burn = Math.max(
-			0,
-			...r.surfaces.filter((s) => atFoot(def, s)).map((s) => s.left * GROUND[s.kind].boss(s)),
-		)
 		// 腳邊的油與水要有人能接下去才值得；冰只是讓他慢一點
 		const next = (e: Element) => seats.some((u) => heroOf(r.players[u]).elements.includes(e))
-		return (
-			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste), 0) +
-			burn +
-			(has('oil') && next('fire') ? 12 : 0) +
-			(has('water') && next('ice') ? 5 : 0) +
-			(has('ice') ? 3 : 0) +
-			(hasStatus(r.boss, 'frozen') ? 9 * Math.min(2, seats.length) : 0)
+		return livingFoes(r).reduce(
+			(sum, foe) => {
+				const under = r.surfaces.filter((s) => atFoot(r, foe, s))
+				const has = (kind: string) => under.some((s) => s.kind === kind)
+				return (
+					sum +
+					Math.max(0, ...under.map((s) => s.left * GROUND[s.kind].boss(s))) +
+					(has('oil') && next('fire') ? 12 : 0) +
+					(has('water') && next('ice') ? 5 : 0) +
+					(has('ice') ? 3 : 0) +
+					(hasStatus(foe, 'frozen') ? 9 * Math.min(2, seats.length) : 0)
+				)
+			},
+			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste), 0),
 		)
 	}
 	const now = worth(room)
 	return ({ surfaces, props, reactions }) => {
-		let statuses = room.boss.statuses
+		const foes = room.foes.map((foe) => {
+			let { statuses } = foe
+			for (const e of reactions) {
+				const { status } = ruleOf(e.type)
+				if (status && atFoot(room, foe, e)) statuses = withStatus(statuses, status)
+			}
+			return { ...foe, statuses }
+		})
+		let value = worth({ ...room, surfaces, props, foes }) - now
 		for (const e of reactions) {
-			const { status } = ruleOf(e.type)
-			if (status && atFoot(def, e)) statuses = withStatus(statuses, status)
-		}
-		let value = worth({ ...room, surfaces, props, boss: { ...room.boss, statuses } }) - now
-		for (const e of reactions) {
-			value += e.boss
+			for (const id in e.foes) value += e.foes[id]
 			for (const u in e.hurt)
 				value -= e.hurt[u] * taste.fear * (room.players[u].hp <= e.hurt[u] ? 6 : 1.2)
 		}
@@ -227,14 +253,15 @@ function bestCast(
 	taste: Taste,
 ): { value: number; act: BossSubmitInput } | null {
 	const p = room.players[uid]
-	const def = defOf(room)
 	if (castsLeft(p) <= 0 || p.ap < CAST_COST) return null
-	const foot = def.foot + 1
 	const at: Vec[] = [
-		...[-0.4, -0.2, 0, 0.2, 0.4].map((a) => ({
-			x: def.at.x + Math.sin(a) * foot,
-			z: def.at.z + Math.cos(a) * foot,
-		})),
+		...livingFoes(room).flatMap((f) => {
+			const foot = kindOf(room, f).foot + 1
+			return [-0.4, -0.2, 0, 0.2, 0.4].map((a) => ({
+				x: f.x + Math.sin(a) * foot,
+				z: f.z + Math.cos(a) * foot,
+			}))
+		}),
 		...room.surfaces.map(({ x, z }) => ({ x, z })),
 		...room.props.filter((c) => c.standing).map(({ x, z }) => ({ x, z })),
 		{ x: p.x, z: p.z },
@@ -337,7 +364,11 @@ export function readBoard(
 	if (!p.attacked) {
 		const s = bestStrike(room, uid, p, p.ap)
 		if (s)
-			consider(s.value + after(p, p.ap - COST[s.card], p.spare), { kind: 'attack', card: s.card })
+			consider(s.value + after(p, p.ap - COST[s.card], p.spare), {
+				kind: 'attack',
+				card: s.card,
+				foe: s.foe,
+			})
 	}
 	// 先換位再出招，或純粹換位等魔王
 	const ranked = all
@@ -396,14 +427,16 @@ export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 	const inputs: DefenseInput[] = []
 	const pend = room.pendingHits[uid]
 	const parry = parryOf(room, uid)
+	// 每個敵人的每一段各擲一次；第一個維持原本的號碼
+	const base = (swingingFoe(room)?.slot ?? 0) * 20
 	pend?.hits.forEach((at, i) => {
-		const r = botRoll(room, uid, 1 + i)
+		const r = botRoll(room, uid, base + 1 + i)
 		if (r < parry) inputs.push({ at, mode: 'parry' })
 		else if (r < parry + BOT_SKILL.dodge)
 			inputs.push({ at, mode: pend.heavy[i] ? 'parry' : 'dodge' })
 	})
 	const feintAt = room.strike?.feintAt
-	const fooled = feintAt && pend && botRoll(room, uid, 9) < BOT_SKILL.fooled
+	const fooled = feintAt && pend && botRoll(room, uid, base + 9) < BOT_SKILL.fooled
 	return { kind: 'defend', inputs: fooled ? fallFor(inputs, feintAt) : inputs }
 }
 
@@ -425,7 +458,7 @@ export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
 	const act = room.lastAction && room.lastAction.at >= room.phaseStartedAt ? room.lastAction : null
 	const countered =
 		room.lastDefense?.counterTriggered && room.lastDefense.at === room.phaseStartedAt
-	const opened = room.phaseStartedAt + (countered ? BOT_AFTER_COUNTER_MS : BOT_FIRST_MS)
+	const opened = room.phaseStartedAt + (countered ? COUNTER_SHOW_MS : BOT_FIRST_MS)
 	// 剛出完招、剛放完元素，都要留時間演完
 	const shown = Math.max(
 		act ? act.at + (waiting.some((u) => !bot(u)) ? BOT_GAP_MS : BOT_SHOW_MS) : 0,

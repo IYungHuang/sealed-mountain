@@ -1,5 +1,5 @@
 import {
-	BOSSES,
+	ENCOUNTERS,
 	type BossRoomState,
 	type BossSubmitInput,
 	chooseBossHero,
@@ -43,6 +43,7 @@ function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 		x: num(body.x),
 		z: num(body.z),
 		target: str(body.target),
+		foe: str(body.foe),
 		inputs: body.inputs,
 	}
 }
@@ -62,7 +63,7 @@ export function enter(id: string, client: Client, stage = ''): Room | null {
 	if (!room) {
 		if (rooms.size >= MAX_ROOMS) return null
 		room = {
-			boss: newBossRoom(Object.hasOwn(BOSSES, stage) ? stage : undefined),
+			boss: newBossRoom(Object.hasOwn(ENCOUNTERS, stage) ? stage : undefined),
 			clients: new Set(),
 			leaving: new Map(),
 		}

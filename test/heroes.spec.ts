@@ -6,13 +6,14 @@ import {
 	castsLeft,
 	chooseBossHero,
 	counterFrom,
-	defOf,
 	joinBossRoom,
 	newBossRoom,
 	planMove,
 	setBossBots,
 	startBossMatch,
 	submitBossBeat,
+	leadFoe,
+	isNear,
 } from '../src/rules/battle.js'
 import { dist, type Vec } from '../src/rules/arena.js'
 import { HEROES, heroOf } from '../src/rules/heroes.js'
@@ -81,7 +82,11 @@ describe('英雄的差異', () => {
 	})
 	it('騎士的反擊最痛', () => {
 		const at = { x: 0, z: -1.5 }
-		const hit = (h: number) => counterFrom(party(h), 'p0', at)
+		const solo = (h: number) => {
+			const r = party(h)
+			return [r, leadFoe(r)] as const
+		}
+		const hit = (h: number) => counterFrom(...solo(h), 'p0', at)
 		for (const h of [MAGE, ARCHER, PALADIN]) expect(hit(KNIGHT)).toBeGreaterThan(hit(h))
 	})
 })
@@ -92,8 +97,8 @@ describe('聖騎士替人擋刀', () => {
 		const r = party(PALADIN, MAGE)
 		put(r, 'p0', { x: -1.5, z: 2 })
 		put(r, 'p1', { x: -1.5 + gap, z: 2 })
-		r.boss.move = 'cleave'
-		r.candidates = [FULL, FULL]
+		leadFoe(r).move = 'cleave'
+		leadFoe(r).candidates = [FULL, FULL]
 		set(r)
 		for (const u of r.seatOrder) submitBossBeat(r, u, { kind: 'end' }, 1000)
 		const last = Math.max(...Object.values(r.pendingHits).flatMap((p) => p.hits))
@@ -142,7 +147,7 @@ describe('AI 的個性', () => {
 						if (!p.bot) continue
 						const s = sum[p.hero]
 						s.n++
-						if (dist(defOf(r).at, p) <= defOf(r).near) s.near++
+						if (isNear(r, leadFoe(r), p)) s.near++
 						if (dist(p, p.from) >= 1.5) s.moved++
 					}
 				phase = r.phase

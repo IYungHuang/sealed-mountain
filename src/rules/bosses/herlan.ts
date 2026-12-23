@@ -1,7 +1,7 @@
 // 赫蘭第 1 階段：背靠山門，不會走，只會轉身
 import type { Shape } from '../arena.js'
 import { Collapse, Drop, Erupt } from '../arenaChanges.js'
-import type { BossDef, Scene } from '../bossdata.js'
+import type { ArenaDef, Encounter, FoeDef, Scene } from '../bossdata.js'
 import { Leave, Pull, Raise, RaiseShield, Stagger } from '../moves.js'
 
 const NEAR = 5.8
@@ -25,12 +25,8 @@ const BARRELS = [
 ]
 const beam = (side: number): Shape => ({ type: 'beam', angle: side * TURN, half: 1.65 })
 
-export const HERLAN: BossDef = {
-	id: 'herlan',
-	name: '赫蘭',
-	hp: [410, 880, 1360, 1840],
-	power: [0.9, 1.1, 1.36, 1.75],
-	at: { x: 0, z: -5.6 },
+/** 山門前的斷橋 */
+export const GATE: ArenaDef = {
 	floor: [
 		{ x0: -3.2, x1: 3.2, z0: -1.9, z1: 9 },
 		{ x0: -5.6, x1: -3.2, z0: -3.2, z1: -0.4 },
@@ -74,6 +70,15 @@ export const HERLAN: BossDef = {
 		{ kind: 'rack', count: 3, opening: 1, spots: [RACKS[0], RACKS[1]] },
 		{ kind: 'barrel', count: 2, opening: 1, spots: BARRELS },
 	],
+}
+/** 背靠山門站的位置 */
+export const AT_GATE = { x: 0, z: -5.6 }
+
+export const HERLAN: FoeDef = {
+	id: 'herlan',
+	name: '赫蘭',
+	hp: [410, 880, 1360, 1840],
+	power: [0.9, 1.1, 1.36, 1.75],
 	turn: TURN,
 	near: NEAR,
 	foot: 3.6,
@@ -176,4 +181,11 @@ export const HERLAN: BossDef = {
 			},
 		},
 	],
+}
+
+export const GATE_FIGHT: Encounter = {
+	id: 'herlan',
+	name: '赫蘭',
+	...GATE,
+	foes: [{ id: 'herlan', foe: HERLAN, at: AT_GATE }],
 }

@@ -13,6 +13,7 @@ import {
 	resetBossToLobby,
 	startBossMatch,
 	submitBossBeat,
+	leadFoe,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
 import { heroOf } from '../src/rules/heroes.js'
@@ -54,7 +55,7 @@ const peek = (r: BossRoomState) => {
 	const id = lessonOf(r)!.id
 	const fits = (to: { x: number; z: number }) => {
 		if (id === 'flank') return isFlank(r, to) && damageFrom(r, ME, 'steady', to) > 0
-		const hit = hitsAt(r, r.candidates![0], to, ME)
+		const hit = hitsAt(r, leadFoe(r), leadFoe(r).candidates![0], to, ME)
 		return id === 'cover' ? !!hit.cover : !hit.inside
 	}
 	for (let z = -1.6; z < 5; z += 0.4)
@@ -166,7 +167,7 @@ describe('第二關教學', () => {
 		// 站在魔王正對的方向出手
 		const p = r.players[ME]
 		Object.assign(p, { x: 0, z: 1 })
-		r.boss.facing = 0
+		leadFoe(r).facing = 0
 		expect(act(r, { kind: 'attack', card: 'steady' })).toBe(true)
 		expect(at(r)).toBe('flank?')
 	})
@@ -214,14 +215,14 @@ describe('第二關教學', () => {
 	})
 	it('守衛的血只看進度，課程中途不會被打死', () => {
 		const r = upTo('element', false)
-		const left = r.boss.hp
+		const left = leadFoe(r).hp
 		expect(left).toBe(Math.round((300 * 1) / 11))
 		Object.assign(r.players[ME], { x: 0, z: 4 })
 		expect(act(r, { kind: 'cast', element: 'fire', x: 0, z: -1.4 })).toBe(true)
 		act(r, { kind: 'end' })
 		swing(r, true)
 		expect(r.status).toBe('playing')
-		expect(r.boss.hp).toBe(left)
+		expect(leadFoe(r).hp).toBe(left)
 	})
 	it('等人救的隊友不占位子，回大廳就不在了，再來一次又倒回去', () => {
 		const r = upTo('element')

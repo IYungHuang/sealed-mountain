@@ -12,9 +12,9 @@ const view = (r: BossRoomState) =>
 	[
 		r.turnNo,
 		r.phase,
-		r.boss.hp,
-		r.boss.facing,
-		r.boss.move,
+		r.foes[0].hp,
+		r.foes[0].facing,
+		r.foes[0].move,
 		r.winner,
 		r.strike?.hits.join() ?? '',
 		r.surfaces.map((s) => `${s.kind}${r2(s.x)},${r2(s.z)},${s.left}`).join('/'),

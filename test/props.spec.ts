@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { dist, findPath, nearestSpot } from '../src/rules/arena.js'
+import { findPath, nearestSpot } from '../src/rules/arena.js'
 import {
 	type BossRoomState,
 	bossTick,
 	coverAt,
+	atFoot,
 	defOf,
+	kindOf,
 	joinBossRoom,
 	newBossRoom,
 	planPour,
 	planTopple,
 	startBossMatch,
 	submitBossBeat,
+	leadFoe,
 } from '../src/rules/battle.js'
 import { ageProps, kindle } from '../src/rules/kindle.js'
 import type { PropState } from '../src/rules/props.js'
@@ -46,9 +49,9 @@ describe('火與立著的東西', () => {
 		expect(lit.props[0]).toMatchObject({ standing: true, burn: 2 })
 		const room = match([rack(0, 2.6)])
 		const wave = [{ type: 'ring', from: 0, to: 40 }] as const
-		expect(coverAt(room, wave, { x: 0, z: 4 })).toEqual({ prop: 0 })
+		expect(coverAt(room, leadFoe(room), wave, { x: 0, z: 4 })).toEqual({ prop: 0 })
 		room.props = [{ ...rack(0, 2.6), burn: 2 }]
-		expect(coverAt(room, wave, { x: 0, z: 4 })).toBeNull()
+		expect(coverAt(room, leadFoe(room), wave, { x: 0, z: 4 })).toBeNull()
 		const one = ageProps({ surfaces: [fire(0, 3)], props: lit.props, reactions: [] })
 		expect(one.props[0]).toMatchObject({ standing: true, burn: 1 })
 		const two = ageProps({ ...one, reactions: [] })
@@ -107,9 +110,9 @@ describe('推倒', () => {
 		expect(plan.element).toBe('oil')
 		submitBossBeat(room, 'a', { kind: 'topple', qte: 'good' }, 1)
 		expect(room.surfaces.map((s) => s.kind)).toEqual(['oil'])
-		expect(dist(defOf(room).at, room.surfaces[0]) - 1.5).toBeLessThan(defOf(room).foot)
+		expect(atFoot(room, leadFoe(room), room.surfaces[0])).toBe(true)
 		expect(room.spill).toMatchObject({ element: 'oil', prop: 0 })
-		expect(planPour(room, 'a', 'fire', plan.at).reactions[0].boss).toBe(30)
+		expect(planPour(room, 'a', 'fire', plan.at).reactions[0].foes).toEqual({ herlan: 30 })
 	})
 	it('推燒著的木架：火落在魔王腳邊；沒著火的只是砸過去', () => {
 		const room = match([{ ...rack(0.6, 3.2), burn: 1 }])
@@ -130,10 +133,10 @@ describe('換階段的場地', () => {
 	it('掉進火裡的油桶先冒煙，不會等別人放元素才突然炸', () => {
 		const room = match([{ ...barrel(0, 0), standing: false }], { x: 0, z: 8 })
 		room.surfaces = [fire(2.7, 3.9), fire(-2.7, 3.2)].map((s, i) => ({ ...s, id: i + 1, left: 9 }))
-		room.boss.stage = 1
+		leadFoe(room).stage = 1
 		submitBossBeat(room, 'a', { kind: 'end' }, 1)
 		bossTick(room, 60_000)
-		expect(room.arenaStage).toBe(1)
+		expect(leadFoe(room).arenaStage).toBe(1)
 		expect(room.props[0]).toMatchObject({ standing: true, burn: 1 })
 	})
 	it.each([
@@ -151,7 +154,7 @@ describe('換階段的場地', () => {
 			n: 10,
 			watch: (r) => {
 				if (r.turnNo === 1) from = 0
-				if (r.arenaStage > from && r.status === 'playing') {
+				if (leadFoe(r).arenaStage > from && r.status === 'playing') {
 					changes++
 					const fresh = r.props.filter(
 						(c, i) => c.standing && !(before[i]?.standing && before[i].x === c.x),
@@ -160,13 +163,14 @@ describe('換階段的場地', () => {
 					// 本來就擺滿的話不會再補，但一定有東西可用
 					expect(r.props.filter((c) => c.standing).length).toBeGreaterThan(3)
 					const def = defOf(r)
-					const foot = { x: def.at.x, z: def.at.z + def.foot + 1 }
+					const foe = leadFoe(r)
+					const foot = { x: foe.x, z: foe.z + kindOf(r, foe).foot + 1 }
 					const front = nearestSpot(def.floor, r.props, [], foot)
 					for (const u of r.seatOrder)
 						expect(findPath(def.floor, r.props, r.players[u], front)).toBeTruthy()
-					if (r.arenaStage === 2) expect(r.cover.wall).toBe(0)
+					if (leadFoe(r).arenaStage === 2) expect(r.cover.wall).toBe(0)
 				}
-				from = r.arenaStage
+				from = leadFoe(r).arenaStage
 				// 規則會就地改這個陣列，要留一份
 				before = [...r.props]
 			},

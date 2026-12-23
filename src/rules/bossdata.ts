@@ -1,6 +1,7 @@
-// 一隻魔王由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
+// 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
+import type { Goal } from './goals.js'
 import type { Lesson } from './lessons.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
@@ -70,35 +71,56 @@ export interface PropSet {
 	spots: readonly Vec[]
 }
 
-export interface BossDef {
+/** 一種敵人：魔王與小怪同一套，只差在資料 */
+export interface FoeDef {
 	id: string
 	name: string
+	/** 依人數（1～4）的血量 */
+	hp: readonly [number, number, number, number]
+	/** 一到四人時的傷害倍率：人多能救援、輪流補血，單擊要更重 */
+	power: readonly [number, number, number, number]
+	/** 面向偏轉的角度 */
+	turn: number
+	/** 近身：近戰全額、遠程打折、反擊加倍 */
+	near: number
+	/** 腳邊：地上的元素碰到這個半徑，就算碰到牠 */
+	foot: number
+	/** 近戰最遠打得到的距離 */
+	reach: number
+	moves: readonly BossMove[]
+	/** 由血多到血少；每個階段內的招式輪替，同一招不會連出 */
+	phases: readonly [BossPhase, ...BossPhase[]]
+}
+
+/** 打鬥的地方 */
+export interface ArenaDef {
+	floor: readonly Rect[]
+	zones: readonly Zone[]
+	/** 開場站位，依座位 */
+	start: readonly Vec[]
+	/** 場上立著的東西，每種一組 */
+	props: readonly PropSet[]
+}
+
+/** 場上的一個敵人：同一種可以放好幾個，id 不可重複 */
+export interface FoePlacement {
+	id: string
+	foe: FoeDef
+	at: Vec
+}
+
+/** 一場遭遇戰：在哪裡、對上誰、怎樣算贏 */
+export interface Encounter extends ArenaDef {
+	id: string
+	name: string
+	/** 依出手順序；第一個是主角，教學的進度也記在牠的血量上 */
+	foes: readonly [FoePlacement, ...FoePlacement[]]
+	/** 沒寫就是全部打倒 */
+	goal?: Goal
 	/** 最多幾人，含 AI；沒寫就是滿隊 */
 	seats?: number
 	/** 教學裡倒在場上等人救的隊友 */
 	mate?: Vec
 	/** 有課程的是教學關：照課程出招，不會死，學完才算打倒 */
 	lessons?: readonly Lesson[]
-	/** 依人數（1～4）的血量 */
-	hp: [number, number, number, number]
-	/** 一到四人時的傷害倍率：人多能救援、輪流補血，單擊要更重 */
-	power: readonly [number, number, number, number]
-	at: Vec
-	floor: Rect[]
-	zones: Zone[]
-	/** 開場站位，依座位 */
-	start: Vec[]
-	/** 場上立著的東西，每種一組 */
-	props: readonly PropSet[]
-	/** 面向偏轉的角度 */
-	turn: number
-	/** 近身：近戰全額、遠程打折、反擊加倍 */
-	near: number
-	/** 腳邊：地上的元素碰到這個半徑，就算碰到魔王 */
-	foot: number
-	/** 近戰最遠打得到的距離 */
-	reach: number
-	moves: BossMove[]
-	/** 由血多到血少；每個階段內的招式輪替，同一招不會連出 */
-	phases: readonly [BossPhase, ...BossPhase[]]
 }

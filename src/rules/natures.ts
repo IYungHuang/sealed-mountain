@@ -1,6 +1,16 @@
 // AI 隊友的個性：同樣的局勢，每位英雄想站的地方不同。只加偏好，不寫死動作，救人與保命照舊。
 import { coverFor, dist, type Vec } from './arena.js'
-import { activeSeats, type BossRoomState, defOf, isHigh, SETTLED } from './battle.js'
+import {
+	activeSeats,
+	type BossRoomState,
+	defOf,
+	isHigh,
+	isNear,
+	kindOf,
+	livingFoes,
+	nearestFoe,
+	SETTLED,
+} from './battle.js'
 import { type Hero, heroOf } from './heroes.js'
 
 export abstract class Nature {
@@ -12,15 +22,16 @@ export abstract class Nature {
 	abstract lean(room: BossRoomState, uid: string, at: Vec): number
 }
 
-const isNear = (room: BossRoomState, at: Vec): boolean =>
-	dist(defOf(room).at, at) <= defOf(room).near
+/** 有沒有貼在任何一個敵人身邊 */
+const besideAny = (room: BossRoomState, at: Vec): boolean =>
+	livingFoes(room).some((f) => isNear(room, f, at))
 
 /** 搶到魔王面前，敢賭整套格擋 */
 class Bold extends Nature {
 	readonly fear = 1.2
 	override readonly nerve = 0.12
 	lean(room: BossRoomState, _uid: string, at: Vec): number {
-		return isNear(room, at) ? 8 : 0
+		return besideAny(room, at) ? 8 : 0
 	}
 }
 
@@ -48,7 +59,7 @@ class Roamer extends Nature {
 	readonly fear = 1.6
 	lean(room: BossRoomState, uid: string, at: Vec): number {
 		const moved = dist(at, room.players[uid].from) >= SETTLED
-		return (moved ? 6 : 0) + this.climbing(room, at) - (isNear(room, at) ? 12 : 0)
+		return (moved ? 6 : 0) + this.climbing(room, at) - (besideAny(room, at) ? 12 : 0)
 	}
 	/** 高處最好；還上不去就先往梯腳靠 */
 	private climbing(room: BossRoomState, at: Vec): number {
@@ -63,9 +74,9 @@ class Roamer extends Nature {
 class Schemer extends Nature {
 	readonly fear = 1.9
 	lean(room: BossRoomState, _uid: string, at: Vec): number {
-		const def = defOf(room)
-		const far = Math.min(6, Math.max(0, dist(def.at, at) - def.near))
-		return far * 1.5 + (coverFor(room.props, def.at, at) >= 0 ? 8 : 0) - (isNear(room, at) ? 14 : 0)
+		const foe = nearestFoe(room, at)
+		const far = Math.min(6, Math.max(0, dist(foe, at) - kindOf(room, foe).near))
+		return far * 1.5 + (coverFor(room.props, foe, at) >= 0 ? 8 : 0) - (besideAny(room, at) ? 14 : 0)
 	}
 }
 

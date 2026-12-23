@@ -18,6 +18,9 @@ import {
 	WHIFF_MS,
 	bossTick,
 	zoneAt,
+	leadFoe,
+	livingFoes,
+	kindOf,
 } from '../src/rules/battle.js'
 import { heroOf } from '../src/rules/heroes.js'
 import {
@@ -44,7 +47,7 @@ type Policy = (room: BossRoomState, uid: string, skill: number) => BossSubmitInp
 function strike(room: BossRoomState, uid: string): BossSubmitInput {
 	const p = room.players[uid]
 	if (!p.attacked)
-		for (const card of [room.boss.shieldActive ? 'smash' : 'power', 'steady'] as const)
+		for (const card of [leadFoe(room).shieldActive ? 'smash' : 'power', 'steady'] as const)
 			if (p.ap >= COST[card] && damageFrom(room, uid, card) > 0) return { kind: 'attack', card }
 	return { kind: 'end' }
 }
@@ -74,19 +77,24 @@ const canHit = (room: BossRoomState, uid: string, at: Vec) =>
 export const POLICIES: Record<string, Policy> = {
 	neverMove: strike,
 	alwaysFar: (room, uid) =>
-		goThen(room, uid, (at) => dist(defOf(room).at, at) + canHit(room, uid, at)),
+		goThen(room, uid, (at) => dist(leadFoe(room), at) + canHit(room, uid, at)),
 	alwaysFront: (room, uid) => goThen(room, uid, (at) => -dist(at, { x: 0, z: -1.6 })),
 	alwaysFlank: (room, uid) => {
-		const def = defOf(room)
+		const foe = leadFoe(room)
 		const side =
-			room.boss.facing > 0 ? -1 : room.boss.facing < 0 ? 1 : room.players[uid].x < 0 ? -1 : 1
-		return goThen(room, uid, (at) => side * angleFrom(def.at, at) * 3 - dist(def.at, at) * 0.2)
+			leadFoe(room).facing > 0
+				? -1
+				: leadFoe(room).facing < 0
+					? 1
+					: room.players[uid].x < 0
+						? -1
+						: 1
+		return goThen(room, uid, (at) => side * angleFrom(foe, at) * 3 - dist(foe, at) * 0.2)
 	},
 	/** 永遠走到兩個範圍都打不到的最近處再出招 */
 	alwaysDodge: (room, uid) => {
 		const p = room.players[uid]
-		const both = room.candidates!.flat()
-		const safe = (at: Vec) => !inAny(both, defOf(room).at, at, uid)
+		const safe = (at: Vec) => !livingFoes(room).some((f) => inAny(f.candidates!.flat(), f, at, uid))
 		if (safe(p)) return p.attacked ? { kind: 'end' } : strike(room, uid)
 		return goThen(
 			room,
@@ -97,8 +105,8 @@ export const POLICIES: Record<string, Policy> = {
 	/** 不管局勢，每回合都往魔王腳邊丟元素再打 */
 	alwaysCast: (room, uid) => {
 		const p = room.players[uid]
-		const def = defOf(room)
-		const at = { x: def.at.x, z: def.at.z + def.foot + 0.6 }
+		const foe = leadFoe(room)
+		const at = { x: foe.x, z: foe.z + kindOf(room, foe).foot + 0.6 }
 		const element = heroOf(p).elements[room.turnNo % 2]
 		if (canCast(room, uid, element, at) && p.ap > CAST_COST) return { kind: 'cast', element, ...at }
 		return strike(room, uid)

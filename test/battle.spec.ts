@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canStand, dist, findPath, onFloor, type Vec } from '../src/rules/arena.js'
 import {
 	activeSeats,
-	BOSSES,
+	ENCOUNTERS,
 	type BossRoomState,
 	bossTick,
 	damageFrom,
@@ -22,27 +22,18 @@ import {
 	submitBossBeat,
 	TURN_AP,
 	WHIFF_MS,
+	leadFoe,
 } from '../src/rules/battle.js'
 import { readBoard, spots, tickBossRoom } from '../src/rules/battleBot.js'
-import type { BossDef } from '../src/rules/bossdata.js'
-import { HERLAN } from '../src/rules/bosses/herlan.js'
+import type { Encounter, FoeDef } from '../src/rules/bossdata.js'
+import { GATE_FIGHT, HERLAN } from '../src/rules/bosses/herlan.js'
 
 // 一隻完全不同的假魔王：圓心在場中、沒有石柱與特殊區域、只有兩招
-const DUMMY: BossDef = {
+const DUMMY: FoeDef = {
 	id: 'dummy',
 	name: '假人',
 	hp: [60, 120, 180, 240],
 	power: [0.85, 1, 1, 1],
-	at: { x: 10, z: 10 },
-	floor: [{ x0: 4, x1: 16, z0: 11.5, z1: 18 }],
-	zones: [],
-	start: [
-		{ x: 9, z: 13 },
-		{ x: 11, z: 13 },
-		{ x: 8, z: 15 },
-		{ x: 12, z: 15 },
-	],
-	props: [],
 	turn: 0.4,
 	near: 4,
 	foot: 1.5,
@@ -65,7 +56,20 @@ const DUMMY: BossDef = {
 		},
 	],
 }
-BOSSES.dummy = DUMMY
+ENCOUNTERS.dummy = {
+	id: 'dummy',
+	name: '假人',
+	floor: [{ x0: 4, x1: 16, z0: 11.5, z1: 18 }],
+	zones: [],
+	start: [
+		{ x: 9, z: 13 },
+		{ x: 11, z: 13 },
+		{ x: 8, z: 15 },
+		{ x: 12, z: 15 },
+	],
+	props: [],
+	foes: [{ id: 'dummy', foe: DUMMY, at: { x: 10, z: 10 } }],
+} satisfies Encounter
 
 function room(n = 1, bossId = 'herlan'): BossRoomState {
 	const r = newBossRoom(bossId)
@@ -79,9 +83,9 @@ const end = (r: BossRoomState, uid = 'p0', now = 1000) =>
 	submitBossBeat(r, uid, { kind: 'end' }, now)
 
 describe('走位', () => {
-	const { floor } = HERLAN
+	const { floor } = GATE_FIGHT
 	it('全程踩在地上，不會橫越懸空', () => {
-		const pillars = HERLAN.props[0].spots.map((s) => ({
+		const pillars = GATE_FIGHT.props[0].spots.map((s) => ({
 			kind: 'pillar' as const,
 			...s,
 			standing: true,
@@ -148,8 +152,8 @@ describe('行動點', () => {
 	})
 	it('沒用完的最多帶兩點', () => {
 		const r = room(1, 'dummy')
-		r.boss.move = 'poke'
-		r.candidates = [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 0, to: 4 }]]
+		leadFoe(r).move = 'poke'
+		leadFoe(r).candidates = [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 0, to: 4 }]]
 		put(r, 'p0', { x: 15, z: 17.5 })
 		end(r)
 		bossTick(r, 1000 + 5000)
@@ -194,8 +198,8 @@ describe('傷害看位置', () => {
 describe('魔王回合', () => {
 	it('全員都在範圍外也會推進，且等他揮完', () => {
 		const r = room(2, 'dummy')
-		r.boss.move = 'poke'
-		r.candidates = [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 0, to: 4 }]]
+		leadFoe(r).move = 'poke'
+		leadFoe(r).candidates = [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 0, to: 4 }]]
 		put(r, 'p0', { x: 15, z: 17.5 })
 		put(r, 'p1', { x: 13.5, z: 17.5 })
 		end(r, 'p0')
@@ -210,28 +214,31 @@ describe('魔王回合', () => {
 	})
 	it('範圍內全擋觸發反擊', () => {
 		const r = room(1, 'dummy')
-		r.boss.move = 'poke'
-		r.candidates = [[{ type: 'ring', from: 0, to: 40 }], [{ type: 'ring', from: 0, to: 40 }]]
+		leadFoe(r).move = 'poke'
+		leadFoe(r).candidates = [
+			[{ type: 'ring', from: 0, to: 40 }],
+			[{ type: 'ring', from: 0, to: 40 }],
+		]
 		end(r)
 		const { hits } = r.pendingHits.p0
-		const hp = r.boss.hp
+		const hp = leadFoe(r).hp
 		const inputs = hits.map((at) => ({ at, mode: 'parry' }))
 		submitBossBeat(r, 'p0', { kind: 'defend', inputs }, 1000 + 5000)
 		expect(r.lastDefense!.counterTriggered).toBe(true)
-		expect(r.boss.hp).toBeLessThan(hp)
+		expect(leadFoe(r).hp).toBeLessThan(hp)
 		expect(r.players.p0.hp).toBe(r.players.p0.maxHp)
 	})
 	it('實際範圍與種子在我方回合不外洩', () => {
 		const view = publicBossView(room())
 		expect(view.strike).toBeNull()
-		expect(view.candidates).toHaveLength(2)
+		expect(view.foes[0].candidates).toHaveLength(2)
 		expect('seed' in view).toBe(false)
 	})
 	it('候選機率不超過七成', () => {
 		const r = room(4)
 		for (const u of r.seatOrder) r.players[u].stay = 9
-		expect(oddsOfFirst(r)).toBeLessThanOrEqual(0.7)
-		expect(oddsOfFirst(r)).toBeGreaterThanOrEqual(0.3)
+		expect(oddsOfFirst(r, leadFoe(r))).toBeLessThanOrEqual(0.7)
+		expect(oddsOfFirst(r, leadFoe(r))).toBeGreaterThanOrEqual(0.3)
 	})
 	it('同一招不會連出', () => {
 		for (let seed = 1; seed < 60; seed++)
@@ -262,10 +269,10 @@ describe('隊伍', () => {
 	})
 	it('多人逾時結束回合，不會代替出招', () => {
 		const r = room(2)
-		const hp = r.boss.hp
+		const hp = leadFoe(r).hp
 		bossTick(r, PLAYER_TIMEOUT_MS)
 		expect(r.phase).toBe('boss_turn')
-		expect(r.boss.hp).toBe(hp)
+		expect(leadFoe(r).hp).toBe(hp)
 	})
 	it('單人帶三位 AI 打得完，AI 不出非法的一步', () => {
 		for (const id of ['herlan', 'dummy']) {
@@ -300,8 +307,8 @@ describe('餘波、重擊與階段', () => {
 	const disc = (x: number, z: number, r = 0.1) => ({ type: 'disc' as const, x, z, r })
 	/** 指定招式與落點，直接進魔王回合 */
 	const strike = (r: BossRoomState, move: string, shapes = [disc(0, -1)]) => {
-		r.boss.move = move
-		r.candidates = [shapes, shapes]
+		leadFoe(r).move = move
+		leadFoe(r).candidates = [shapes, shapes]
 		for (const u of r.seatOrder) end(r, u)
 	}
 	it('站在範圍外仍要擋最後一段，傷害較輕，不踉蹌也不能反擊', () => {
@@ -320,9 +327,9 @@ describe('餘波、重擊與階段', () => {
 		const s = room()
 		s.props = [{ kind: 'pillar', x: 0, z: 4, standing: true }]
 		put(s, 'p0', { x: 0, z: 5.2 })
-		s.boss.move = 'sweep'
+		leadFoe(s).move = 'sweep'
 		const ring = [{ type: 'ring' as const, from: 0, to: 5.8 }]
-		s.candidates = [ring, ring]
+		leadFoe(s).candidates = [ring, ring]
 		end(s)
 		expect(s.pendingHits).toEqual({})
 		bossTick(s, 60_000)
@@ -397,10 +404,10 @@ describe('餘波、重擊與階段', () => {
 			const rocks = r.props.filter((c) => c.kind === 'boulder' && c.standing)
 			expect(rocks.length).toBeGreaterThan(0)
 			expect(rocks.length).toBeLessThanOrEqual(
-				HERLAN.props.find((q) => q.kind === 'boulder')!.count,
+				GATE_FIGHT.props.find((q) => q.kind === 'boulder')!.count,
 			)
 			for (const c of rocks) expect(dist(c, r.players.p0)).toBeGreaterThan(1)
-			expect(findPath(HERLAN.floor, r.props, r.players.p0, HERLAN.start[3])).toBeTruthy()
+			expect(findPath(GATE_FIGHT.floor, r.props, r.players.p0, GATE_FIGHT.start[3])).toBeTruthy()
 		}
 	})
 	it('落石不壓在倒地的隊友身上，救起來之後走得動', () => {
@@ -415,7 +422,7 @@ describe('餘波、重擊與階段', () => {
 		expect(dist(rock, r.players.p1)).toBeGreaterThanOrEqual(1.2)
 		put(r, 'p0', { x: 0, z: 4.5 })
 		expect(submitBossBeat(r, 'p0', { kind: 'rescue', target: 'p1' }, 61_000).accepted).toBe(true)
-		expect(findPath(HERLAN.floor, r.props, r.players.p1, { x: 0, z: -1 })).toBeTruthy()
+		expect(findPath(GATE_FIGHT.floor, r.props, r.players.p1, { x: 0, z: -1 })).toBeTruthy()
 	})
 	it('血量跨過門檻就換階段，新招才會出現', () => {
 		const ids = (stage: number) =>
@@ -423,11 +430,11 @@ describe('餘波、重擊與階段', () => {
 		expect(ids(0)).toEqual(new Set(HERLAN.phases[0].moves))
 		expect(ids(1)).toContain('drag')
 		const r = room()
-		r.boss.hp = Math.ceil(r.boss.maxHp * 0.65) + 1
+		leadFoe(r).hp = Math.ceil(leadFoe(r).maxHp * 0.65) + 1
 		put(r, 'p0', { x: 0, z: -1 })
 		submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady', qte: 'perfect' }, 1000)
-		expect(r.boss.stage).toBe(1)
-		expect(r.boss.raged).toBe(false)
+		expect(leadFoe(r).stage).toBe(1)
+		expect(leadFoe(r).raged).toBe(false)
 	})
 	it('別的魔王沒寫餘波與階段，範圍外就沒事', () => {
 		const r = room(1, 'dummy')

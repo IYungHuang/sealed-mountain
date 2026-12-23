@@ -129,7 +129,8 @@ BossCine.createTerrain = (THREE, env) => {
 	geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
 	geo.setIndex(idx)
 	const ground = fxMesh(geo, 'zones', 5)
-	ground.fx.uBoss.value.set(def.at.x, 0, def.at.z)
+	const { at: foeAt } = def.foes[0]
+	ground.fx.uBoss.value.set(foeAt.x, 0, foeAt.z)
 	stageRig.add(ground)
 	const shown = { a: 0, b: 0, hot: 0 }
 
@@ -374,9 +375,9 @@ BossCine.createTerrain = (THREE, env) => {
 			const t = 0.52
 			if (c.fling)
 				c.v.set(
-					(def.at.x - x) / t + Math.cos(a) * 1.1,
+					(foeAt.x - x) / t + Math.cos(a) * 1.1,
 					3.4 + (i % 3) * 0.9,
-					(def.at.z + 1 - z) / t - (i % 2) * 1.4,
+					(foeAt.z + 1 - z) / t - (i % 2) * 1.4,
 				)
 			else c.v.set(Math.cos(a) * 2.4, 1.4 + (i % 4) * 0.7, 0.4 + Math.sin(a) * 2.0)
 			c.w.set(Math.sin(a) * 5, Math.cos(a) * 3, Math.sin(a * 2) * 4.5)

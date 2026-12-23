@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-	BOSSES,
+	ENCOUNTERS,
 	bossTick,
 	type BossRoomState,
 	joinBossRoom,
@@ -11,6 +11,7 @@ import {
 	setBossBots,
 	startBossMatch,
 	submitBossBeat,
+	leadFoe,
 } from '../src/rules/battle.js'
 import { enter, exit } from '../server/rooms.js'
 
@@ -65,9 +66,9 @@ describe('第一關教學', () => {
 	it('守衛的血量只看進度', () => {
 		const r = start()
 		expect(strike(r, 'perfect')).toBe(true)
-		expect(r.boss.hp).toBe(270)
+		expect(leadFoe(r).hp).toBe(270)
 		strike(r, 'miss')
-		expect(r.boss.hp).toBe(300)
+		expect(leadFoe(r).hp).toBe(300)
 	})
 	it.each(['parry', 'dodge', 'feint', 'counter'])('%s：沒接住就回到示範，不會死', (id) => {
 		const r = upTo(id)
@@ -160,6 +161,6 @@ describe('第一關教學', () => {
 		const odd = [go('t-b', '__proto__'), go('t-c', 'nope'), go('t-d')]
 		expect(odd.map((x) => x.boss)).toEqual(['herlan', 'herlan', 'herlan'])
 		for (const x of [a, ...odd]) x.close()
-		expect(Object.keys(BOSSES)).toContain('sentinel')
+		expect(Object.keys(ENCOUNTERS)).toContain('sentinel')
 	})
 })
