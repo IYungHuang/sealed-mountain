@@ -14,6 +14,15 @@ export const RECIPES = {
 	beam: [L('fire', 2, 0.45), L('charge', 2, 0.14, 0, 1.5)],
 	blast: [L('burst', 1, 0.38), L('rockbreak', 2, 0.22, 0.03), L('fire', 2, 0.16, 0, 0.7)],
 	arrow: [L('swing', 3, 0.3, 0, 1.6)],
+	// 揮擊的風聲：劍、鎚
+	swish: [L('swing', 3, 0.34, 0, 0.92)],
+	swoosh: [L('swing', 3, 0.42, 0, 0.6), L('swing', 3, 0.18, 0.03, 0.8)],
+	// 命中分層：武器本身的聲音＋重的時候墊一層低頻＋完美時多一聲亮的
+	cut: [L('clang', 3, 0.26, 0, 1.12), L('slam', 3, 0.3, 0, 1.15)],
+	crush: [L('slam', 3, 0.55, 0, 0.78), L('clang', 3, 0.14, 0, 0.62)],
+	heavy: [L('slam', 3, 0.5, 0, 0.5), L('rockbreak', 2, 0.24, 0.02, 0.6)],
+	crit: [L('clang', 3, 0.24, 0, 1.75), L('burst', 1, 0.16, 0, 1.3)],
+	hurt: [L('slam', 3, 0.6, 0, 0.66), L('clang', 3, 0.2, 0, 0.7), L('swing', 3, 0.2, 0.02, 0.6)],
 	arrowHit: [L('slam', 3, 0.3, 0, 1.4), L('clang', 3, 0.1, 0, 1.6)],
 	frost: [L('frost', 2, 0.4), L('charge', 2, 0.18, 0, 1.25)],
 	rally: [L('gong', 1, 0.3), L('charge', 2, 0.2, 0.05, 0.8)],
@@ -81,8 +90,8 @@ export function createSampler(env) {
 		last[key] = i
 		return l.pick + '_' + (i + 1)
 	}
-	/** 回傳 false 代表素材還沒好，呼叫端改用合成音 */
-	function play(name) {
+	/** 回傳 false 代表素材還沒好，呼叫端改用合成音。mix：這一次的音量與音高倍率 */
+	function play(name, { gain = 1, rate = 1 } = {}) {
 		const recipe = RECIPES[name]
 		if (!recipe) return false
 		if (!env.enabled()) return true
@@ -98,8 +107,8 @@ export function createSampler(env) {
 			const src = ctx.createBufferSource(),
 				g = ctx.createGain()
 			src.buffer = buffers[picks[i]]
-			src.playbackRate.value = l.rate * (0.96 + random() * 0.08)
-			g.gain.value = l.gain
+			src.playbackRate.value = l.rate * rate * (0.96 + random() * 0.08)
+			g.gain.value = l.gain * gain
 			src.connect(g)
 			g.connect(output(ctx))
 			src.start(now + l.at)

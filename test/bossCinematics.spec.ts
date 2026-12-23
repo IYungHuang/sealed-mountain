@@ -581,3 +581,60 @@ describe('hero move table', () => {
 		}
 	})
 })
+
+describe('hit weight', () => {
+	const steps = (p: object, end: number) =>
+		Array.from({ length: end / 5 }, (_, i) => Cine.heldAt(p, i * 5))
+
+	it('holds the pose on contact without moving any beat or the end of the move', () => {
+		for (let kind = 0; kind < 4; kind++)
+			for (const card of ['steady', 'power', 'smash'])
+				for (const grade of ['good', 'perfect']) {
+					const p = { kind, hero: kind, card, grade, style: 'melee' }
+					const at = steps(p, 1500)
+					for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThanOrEqual(at[i - 1]!)
+					Cine.beatsOf(p).forEach((b: number, i: number) => {
+						expect(Cine.stopOf(p, i)).toBeGreaterThan(0)
+						expect(Cine.heldAt(p, b)).toBeCloseTo(b, 5)
+						expect(Cine.heldAt(p, b + 12)).toBeLessThan(b + 3)
+					})
+					expect(Cine.heldAt(p, 1300)).toBe(1300)
+				}
+	})
+
+	it('gives a hammer more weight than an arrow, and a whiff none', () => {
+		const of = (kind: number, card: string, grade = 'good') =>
+			Cine.heftOf({ kind, hero: kind, card, grade, style: 'melee' }, 0)
+		expect(of(3, 'smash')).toBeGreaterThan(of(0, 'power'))
+		expect(of(0, 'power')).toBeGreaterThan(of(2, 'steady'))
+		expect(of(3, 'smash', 'miss')).toBe(0)
+	})
+
+	it('sounds every swing once, ahead of its hit', () => {
+		const log: string[] = []
+		const d = Cine.createDirector({
+			kind: () => 0,
+			onSwing: (_p: object, i: number) => log.push('swing' + i),
+			onImpact: () => log.push('hit0'),
+			onBeat: (_p: object, i: number) => log.push('hit' + i),
+		})
+		d.enabled = true
+		d.action({ roll: { card: 'steady', qte: 'good' } }, 1, false)
+		for (let i = 0; i < 200; i++) d.step(10)
+		expect(log).toEqual(['swing0', 'hit0', 'swing1', 'hit1', 'swing2', 'hit2'])
+	})
+
+	it('never freezes the view for a teammate while I am choosing', () => {
+		for (const busy of [true, false]) {
+			const d = Cine.createDirector({ kind: () => 0, busy: () => busy })
+			d.enabled = true
+			d.action({ roll: { card: 'power', qte: 'perfect' } }, 1, false)
+			let froze = false
+			for (let i = 0; i < 80; i++) {
+				d.step(10)
+				froze ||= d.clock.frozen()
+			}
+			expect(froze).toBe(!busy)
+		}
+	})
+})

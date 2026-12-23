@@ -10,28 +10,7 @@
 	<body>
 		<div id="boss-stage" class="boss-stage">
 			<canvas id="boss-cv"></canvas>
-			<div class="boss-hud">
-				<div class="boss-party-pill">
-					<div class="boss-party-row">
-						<span>我</span><span id="boss-party-hp-txt">100/100</span>
-					</div>
-					<div class="boss-party-bar">
-						<div class="boss-party-fill" id="boss-party-hp-fill"></div>
-					</div>
-					<span id="boss-ability" class="boss-ability"></span>
-				</div>
-				<div class="boss-ds-bar">
-					<div class="boss-ds-head">
-						<span class="boss-hp-name">赫蘭</span>
-						<span id="boss-intent" class="boss-intent-banner"></span>
-						<span class="boss-hp-txt" id="boss-hp-txt">120/120</span>
-					</div>
-					<div class="boss-hp-bar"><div class="boss-hp-fill" id="boss-hp-fill"></div></div>
-					<div class="boss-charge-bar">
-						<div class="boss-charge-fill" id="boss-charge-fill"></div>
-					</div>
-				</div>
-			</div>
+			<div class="boss-tags" id="boss-tags"></div>
 			<div class="boss-hud-center">
 				<div id="boss-quality" class="boss-quality"></div>
 				<div id="boss-countdown" class="boss-countdown"></div>
@@ -74,7 +53,6 @@
 		<div id="party-bar">
 			<div id="boss-st"></div>
 			<div id="boss-round-lbl" class="muted"></div>
-			<div id="boss-team" class="boss-team"></div>
 			<div class="row">
 				<button class="btn pri" id="boss-start">開始討伐</button>
 				<button class="btn sm" id="boss-mute">音效：開</button>

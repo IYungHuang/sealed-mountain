@@ -11,6 +11,8 @@ export const BossCine = (() => {
 		LAST_PARRY_FREEZE: 130, // 這一輪最後一刀，後面沒有要判定的了
 		COUNTER_FREEZE: 90,
 		BLOW_FREEZE: 50, // 反擊第二拍
+		HURT_HOLD: 60, // 霸王砍中人或被格住：手臂停住這麼久
+		SWING_LEAD: 110, // 揮擊的風聲比命中早這麼久
 		COUNTER_IMPACT: 1180,
 		COUNTER_SLOW: 520,
 		COUNTER_SCALE: 0.25,
@@ -375,6 +377,44 @@ export const BossCine = (() => {
 		const b = beatsOf(p)
 		return b[b.length - 1]
 	}
+	// ── 重量 ──  每一拍命中時動作停住的毫秒數；聲音輕重、霸王後仰前的停頓、鏡頭震動都跟著它
+	const STOPS = [
+		{ steady: [42, 42, 72], power: [95], smash: [72, 115] },
+		{ steady: [24, 24, 44], power: [70], smash: [44, 44, 100] },
+		{ steady: [16, 16, 40], power: [76], smash: [34, 34, 62] },
+		{ steady: [84, 122], power: [108], smash: [150] },
+	]
+	function gradeAt(p, i) {
+		return (p.grades && p.grades[i]) || p.grade || 'good'
+	}
+	/** 第 i 拍停多久；沒打中或輔助招式不停 */
+	function stopOf(p, i) {
+		const g = gradeAt(p, i)
+		if (g === 'miss' || p.style === 'support') return 0
+		const s = p.style === 'shove' ? [90] : (STOPS[kindOf(p)] || {})[p.card] || [0]
+		return (s[Math.min(i, s.length - 1)] || 0) * (g === 'perfect' ? 1.2 : 1)
+	}
+	/** 0（箭雨的一支）到 1（聖騎士的重錘） */
+	function heftOf(p, i) {
+		return clamp(stopOf(p, i) / 150, 0, 1)
+	}
+	/** 停 stop 毫秒，再於 end 之前追上 */
+	function holdAt(s, stop, end) {
+		if (s <= 0 || s >= end || !stop) return s
+		return s < stop ? s * 0.06 : lerp(stop * 0.06, end, (s - stop) / (end - stop))
+	}
+	/**
+	 * 命中後經過 q 毫秒時，畫面上的動作該演到哪。只給畫面用：判定、拍點、鏡頭與收場照真實時間，
+	 * 每一拍都在下一拍之前追上，接觸格永遠準時
+	 */
+	function heldAt(p, q) {
+		const b = beatsOf(p)
+		let i = b.length - 1
+		while (i > 0 && b[i] > q) i--
+		const gap = i < b.length - 1 ? b[i + 1] - b[i] : Infinity,
+			stop = Math.min(stopOf(p, i), gap * 0.4)
+		return b[i] + holdAt(q - b[i], stop, Math.min(stop * 3.2, gap * 0.9))
+	}
 	/** 第 i 拍還有幾毫秒命中；按住型還沒放開時是無限遠 */
 	function moteLeft(p, i) {
 		const b = beatsOf(p)[i]
@@ -494,7 +534,7 @@ export const BossCine = (() => {
 				if (!p || !p.live) return
 				p.live = false
 				p.grade = grade
-				if (grade === 'perfect' && p.cam) clock.freeze(T.PERFECT_FREEZE)
+				if (grade === 'perfect' && seen(p)) clock.freeze(T.PERFECT_FREEZE)
 			},
 			abortOwn() {
 				const p = d.own()
@@ -564,6 +604,12 @@ export const BossCine = (() => {
 				clock.step(realMs)
 				const dt = clock.dDir
 				for (const p of perfs.slice()) {
+					const swings = beatsOf(p).length
+					if (p.swung === undefined) p.swung = 0
+					while (!p.abort && p.swung < swings && moteLeft(p, p.swung) <= T.SWING_LEAD) {
+						const i = p.swung++
+						if (h.onSwing) h.onSwing(p, i)
+					}
 					if (p.impactT === null) {
 						if (p.own) continue
 						p.t += dt
@@ -657,10 +703,14 @@ export const BossCine = (() => {
 				return true
 			},
 		}
+		/** 這一招有沒有佔著我的畫面。自己在走位或選招時，隊友的命中不可以讓畫面停住 */
+		function seen(p) {
+			return p.cam && (p.own || !(h.busy && h.busy()))
+		}
 		function impact(p, grade) {
 			p.grade = grade
 			p.impactT = p.t
-			if (grade === 'perfect' && p.cam && !p.live) clock.freeze(T.PERFECT_FREEZE)
+			if (grade === 'perfect' && seen(p) && !p.live) clock.freeze(T.PERFECT_FREEZE)
 			if (h.onImpact) h.onImpact(p, p.act)
 		}
 		return d
@@ -741,6 +791,7 @@ export const BossCine = (() => {
 			}
 		}
 		const q = p.t - p.impactT,
+			hq = heldAt(p, q),
 			hitK = windOf(Object.assign({}, p, { t: p.impactT })).k
 		if (p.abort) {
 			const from = windupPos(start, c, hitK, melee),
@@ -758,8 +809,8 @@ export const BossCine = (() => {
 		const from = windupPos(start, c, hitK, melee)
 		const land =
 				mv && melee
-					? recoverHeavy(home, c, q, last)
-					: recoverPos(home, c, melee ? q : q - last, melee, mv && mv.back),
+					? recoverHeavy(home, c, hq, last)
+					: recoverPos(home, c, melee ? hq : hq - last, melee, mv && mv.back),
 			snapK = smooth(0, 60, q + 20)
 		return {
 			pos: {
@@ -768,10 +819,11 @@ export const BossCine = (() => {
 				z: lerp(from.z, land.z, snapK),
 			},
 			clip: q < (mv ? (mv.end - mv.contact) * 1000 : 760) ? clip : null,
-			clipT: mv ? Math.min(mv.end, mv.contact + q / 1000) : Math.min(0.8, contact + q * 0.0006),
+			clipT: mv ? Math.min(mv.end, mv.contact + hq / 1000) : Math.min(0.8, contact + hq * 0.0006),
 			lean: melee
 				? body *
-					(0.3 * (1 - smooth(60, 380, q)) - 0.16 * Math.sin(clamp((q - 400) / 560, 0, 1) * Math.PI))
+					(0.3 * (1 - smooth(60, 380, hq)) -
+						0.16 * Math.sin(clamp((hq - 400) / 560, 0, 1) * Math.PI))
 				: 0,
 			snap: q < 40,
 			dash: melee && (mv ? q > 660 + last && q < 960 + last : q > 430 && q < 800),
@@ -1702,10 +1754,10 @@ export const BossCine = (() => {
 	function strikeRear(lead) {
 		return lerp(-0.25, 1.15, smooth(T.STRIKE_CONTACT, 0, lead)) * (1 - smooth(-60, -400, lead))
 	}
-	function bossPose(el, hits, results, at, feintAt) {
+	function bossPose(el, hits, results, ats, feintAt) {
 		let past = null
 		for (let i = 0; i < hits.length; i++) {
-			const lead = visualLead(hits[i] - el, results[i], at[i])
+			const lead = visualLead(hits[i] - el, results[i], ats[i])
 			// 快刀：前一刀剛接觸時不可被下一刀的抬手蓋掉
 			const since = i > 0 ? el - hits[i - 1] : Infinity
 			if (since < T.RECOVER) break
@@ -1737,14 +1789,19 @@ export const BossCine = (() => {
 						smooth(T.WINDUP_LEAD, T.STRIKE_CONTACT, lead),
 					),
 				}
-			if (lead > -400)
+			if (lead > -400) {
+				// 砍進肉裡或撞上兵器才停，揮空照樣劈過去
+				const solid = results[i] === 'hit' || results[i] === 'parry',
+					next = i + 1 < hits.length ? hits[i + 1] - hits[i] : Infinity,
+					at = solid ? -holdAt(-lead, T.HURT_HOLD, Math.min(200, next * 0.9)) : lead
 				past = {
 					hit: i,
 					clip: 'Strike',
-					clipT: clamp((T.STRIKE_CONTACT - lead) / 1000, 0.033, 0.667),
+					clipT: clamp((T.STRIKE_CONTACT - at) / 1000, 0.033, 0.667),
 					lead,
-					rear: strikeRear(lead),
+					rear: strikeRear(at),
 				}
+			}
 		}
 		return past
 	}
@@ -2075,6 +2132,10 @@ export const BossCine = (() => {
 		totalGrade,
 		beatsOf,
 		lastBeat,
+		gradeAt,
+		stopOf,
+		heftOf,
+		heldAt,
 		windOf,
 		moteLeft,
 		frame,

@@ -19,6 +19,7 @@ import {
 	specularColorBlended,
 	specularF90,
 	texture,
+	uniform,
 	uv,
 	vec3,
 	vec4,
@@ -84,6 +85,10 @@ class InkLighting extends THREE.LightingModel {
 		reflectedLight.indirectSpecular.addAssign(
 			rim.mul(band).mul(base.mul(0.75).add(0.1)).mul(this.ink.rim),
 		)
+		if (this.ink.hit)
+			reflectedLight.indirectSpecular.addAssign(
+				this.ink.hit.mul(band.mul(1.1).add(edge.pow(4).mul(0.15))),
+			)
 		// 金屬沒有環境貼圖也要有東西可反射：上冷下暖的兩段漸層
 		const up = reflectVector.y
 		const env = mix(
@@ -96,6 +101,9 @@ class InkLighting extends THREE.LightingModel {
 		)
 	}
 }
+
+// 命中時整圈輪廓亮起的顏色；stage.js 每幀寫入
+export const hitLight = uniform(new THREE.Color(0, 0, 0))
 
 export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 	static get type() {

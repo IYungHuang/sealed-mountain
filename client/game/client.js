@@ -5,7 +5,7 @@ import './terrain.js'
 import { createCloth } from './cloth.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
-import { inkModel, stoneMaterial } from '../gfx/ink.js'
+import { hitLight, inkModel, stoneMaterial } from '../gfx/ink.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
 import { createGate } from '../world/gate.js'
@@ -341,8 +341,8 @@ export const ready = (async () => {
 	})
 	for (const name in RECIPES) {
 		const synth = sfx[name]
-		sfx[name] = () => {
-			if (!sampler.play(name) && synth) synth()
+		sfx[name] = (mix) => {
+			if (!sampler.play(name, mix) && synth) synth()
 		}
 	}
 	sampler.load()
@@ -367,23 +367,42 @@ export const ready = (async () => {
 		return S.status === 'finished' && !resultHold ? 'end' : 'fight'
 	}
 
-	/** 一次出手的聲音，依英雄與招式分開：法師、弓手不該有刀劍聲 */
-	function strikeSound(p) {
+	/** 我正在走位或選招：隊友的演出讓到一邊 */
+	const choosing = () => !!stage3d && (stage3d.menuOpen() || (isMyTurnReady() && mode === 'field'))
+	/** 自己的最清楚；我在走位時，隊友的只當背景 */
+	const loud = (p) => (p.own ? 1 : choosing() ? 0.4 : 0.8)
+	/** 揮擊的風聲在命中之前就到 */
+	function swingSound(p, i) {
+		if (p.style !== 'melee') return
+		const heft = BossCine.heftOf(p, i),
+			mix = { gain: loud(p) * (0.75 + heft * 0.5), rate: 1.12 - heft * 0.35 }
+		if (BossCine.kindOf(p) === 3) sfx.swoosh(mix)
+		else sfx.swish(mix)
+	}
+	/** 第 i 拍命中的聲音，依英雄與招式分開：法師、弓手不該有刀劍聲。越重越低沉 */
+	function strikeSound(p, i) {
 		const kind = BossCine.kindOf(p),
-			hit = p.grade !== 'miss'
+			grade = BossCine.gradeAt(p, i),
+			hit = grade !== 'miss',
+			heft = BossCine.heftOf(p, i),
+			vol = loud(p),
+			mix = { gain: vol * (0.8 + heft * 0.45), rate: 1.1 - heft * 0.28 }
+		if (hit && heft > 0.45) sfx.heavy({ gain: vol * heft, rate: 1.15 - heft * 0.25 })
+		if (hit && heft && grade === 'perfect') sfx.crit({ gain: vol })
+		if (p.own && heft && api.haptic) api.haptic(12 + heft * 40, 0.3 + heft * 0.5, 0.3)
 		if (p.style === 'support') {
-			if (kind === 1 && p.card === 'guard') sfx.frost()
-			else sfx.rally()
-		} else if (p.style === 'shove') sfx.slam()
+			if (kind === 1 && p.card === 'guard') sfx.frost({ gain: vol })
+			else sfx.rally({ gain: vol })
+		} else if (p.style === 'shove') sfx.slam({ gain: vol })
 		else if (kind === 1) {
-			sfx.beam()
-			if (hit) sfx.blast()
+			sfx.beam(mix)
+			if (hit) sfx.blast(mix)
 		} else if (kind === 2) {
-			sfx.arrow()
-			if (hit) sfx.arrowHit()
-		} else {
-			sfx.slash()
-			if (hit) sfx.clash()
+			sfx.arrow(mix)
+			if (hit) sfx.arrowHit(mix)
+		} else if (hit) {
+			if (kind === 3) sfx.crush(mix)
+			else sfx.cut(mix)
 		}
 	}
 	/** 反擊畫面的主角決定用哪種聲音 */
@@ -393,17 +412,19 @@ export const ready = (async () => {
 	const director = BossCine.createDirector({
 		kind: kindOfSeat,
 		reduced: () => reducedMotion(),
+		busy: choosing,
+		onSwing: swingSound,
 		onImpact(p, act) {
 			if (p) {
 				if (stage3d) stage3d.cine.onImpact(p)
 				if (p.style === 'shove' && stage3d && p.post) stage3d.terrain.topple(p.post.i)
-				strikeSound(p)
+				strikeSound(p, 0)
 			}
 			if (act) syncBossHp()
 		},
 		onBeat(p, i) {
 			if (stage3d) stage3d.cine.onBeat(p, i)
-			strikeSound(p)
+			strikeSound(p, i)
 		},
 		onCounterStart() {
 			sfx.counter()
@@ -445,11 +466,51 @@ export const ready = (async () => {
 	}
 	function renderBossHp() {
 		if (!S) return
-		const hp = shownBossHp === null ? S.boss.hp : shownBossHp,
-			fill = $('boss-hp-fill'),
-			txt = $('boss-hp-txt')
-		if (fill) fill.style.width = clamp((hp / S.boss.maxHp) * 100, 0, 100) + '%'
-		if (txt) txt.textContent = Math.ceil(hp) + '/' + S.boss.maxHp
+		fillTag('boss', shownBossHp === null ? S.boss.hp : shownBossHp, S.boss.maxHp)
+	}
+	// ── 隨身血條 ──  跟著本人走，畫面角落不留任何血量。marks：身上的狀態，一字一個
+	const tags = {}
+	function tagOf(id) {
+		if (!tags[id]) {
+			const el = document.createElement('div')
+			el.className = 'boss-tag' + (id === 'boss' ? ' foe' : id === myUid ? ' me' : '')
+			el.innerHTML = '<b></b><i><s></s><u></u></i><span></span><em></em>'
+			$('boss-tags').appendChild(el)
+			const [name, bar, num, marks] = el.children
+			tags[id] = { el, name, drain: bar.children[0], fill: bar.children[1], num, marks, at: 0 }
+		}
+		return tags[id]
+	}
+	function fillTag(id, hp, max) {
+		const t = tagOf(id),
+			v = Math.ceil(hp)
+		if (t.hp === v && t.max === max) return
+		if (t.hp !== undefined && t.max === max) t.at = nowMs()
+		t.hp = v
+		t.max = max
+		t.fill.style.width = t.drain.style.width = clamp((hp / max) * 100, 0, 100) + '%'
+		t.num.textContent = v
+	}
+	function renderTags() {
+		renderBossHp()
+		const foe = tagOf('boss')
+		foe.name.textContent = '赫蘭'
+		foe.marks.textContent = S.status === 'playing' ? moveOf(S).name : ''
+		for (const id in tags)
+			if (id !== 'boss' && !S.seatOrder.includes(id)) {
+				tags[id].el.remove()
+				delete tags[id]
+			}
+		for (const uid of S.seatOrder) {
+			const p = S.players[uid]
+			if (!p) continue
+			fillTag(uid, p.hp, p.maxHp)
+			const t = tagOf(uid)
+			t.name.textContent = uid === myUid || p.bot ? '' : p.name
+			t.el.classList.toggle('down', !!p.downed)
+			t.marks.innerHTML =
+				(p.guarded ? '<q class="guard">守</q>' : '') + (p.buff > 0 ? '<q class="rage">吼</q>' : '')
+		}
 	}
 	function reducedMotion() {
 		return prefersReducedMotion() || !!(api.reducedMotion && api.reducedMotion())
@@ -838,6 +899,12 @@ export const ready = (async () => {
 				else if (g === 'good') sfx.flipHit()
 				else sfx.flipMiss()
 				if (stage3d) stage3d.cine.onTick(g)
+				// 打到之後才按準：命中時還不知道是完美，這時補上
+				const p = director.own()
+				if (g === 'perfect' && p && p.impactT !== null && p.beatNo > i) {
+					if (stage3d) stage3d.cine.onLate(p)
+					sfx.crit()
+				}
 			}
 		})
 		q.grades = now
@@ -1035,7 +1102,8 @@ export const ready = (async () => {
 				if (stage3d) stage3d.dodge(i)
 				flashQuality('閃避！', 'boss-q-good')
 			} else {
-				sfx.slam()
+				sfx.hurt()
+				if (api.haptic) api.haptic(70, 0.8, 0.4)
 				if (stage3d) stage3d.cine.onHit()
 				flashQuality(r.leads[i] > 0 ? '太早了！' : '命中受擊', 'boss-q-miss')
 			}
@@ -1184,42 +1252,7 @@ export const ready = (async () => {
 		if (rl) {
 			rl.textContent = S.status === 'playing' ? '第 ' + S.turnNo + ' 回合' : ''
 		}
-		renderBossHp()
-		const pFill = $('boss-party-hp-fill'),
-			pTxt = $('boss-party-hp-txt')
-		const pMe = getMe(),
-			pMax = pMe ? pMe.maxHp : S.partyMaxHp || 100,
-			pHp = pMe ? pMe.hp : S.partyHp
-		if (pFill) pFill.style.width = clamp((pHp / pMax) * 100, 0, 100) + '%'
-		if (pTxt) pTxt.textContent = Math.ceil(pHp) + '/' + pMax
-		const intentEl = $('boss-intent')
-		if (intentEl) {
-			intentEl.textContent = S.status === 'playing' ? moveOf(S).name : ''
-			intentEl.className = 'boss-intent-banner' + (S.phase === 'boss_turn' ? ' slam' : '')
-		}
-		const ab = $('boss-ability')
-		if (ab) {
-			const tag = !pMe ? '' : pMe.guarded ? '守護' : pMe.buff > 0 ? '戰吼' : ''
-			ab.textContent = tag
-			ab.className = 'boss-ability' + (tag ? ' show ' + (pMe.guarded ? 'shield' : 'rage') : '')
-		}
-		const teamEl = $('boss-team')
-		if (teamEl) {
-			let html = ''
-			for (const uid of S.seatOrder) {
-				const p = S.players[uid]
-				if (!p || uid === myUid) continue
-				html +=
-					'<span class="boss-mate' +
-					(p.downed ? ' stunned' : '') +
-					'">' +
-					esc(p.name) +
-					' <span class="boss-mate-e">' +
-					(p.downed ? '倒地' : '' + p.hp) +
-					'</span></span>'
-			}
-			teamEl.innerHTML = html
-		}
+		renderTags()
 		const res = $('boss-result')
 		if (res) {
 			if (S.status === 'finished' && !resultHold) {
@@ -1795,7 +1828,15 @@ export const ready = (async () => {
 		bossGroup.add(bossModelSlot)
 		loadGlb('boss_lich.glb').then((res) => {
 			if (!res || !res.scene) return
-			inkModel(res.scene, { flat: 0.42, sat: 0.8, gain: 1.05, brush: 5, rim: 1.5, glow: 7 })
+			inkModel(res.scene, {
+				flat: 0.42,
+				sat: 0.8,
+				gain: 1.05,
+				brush: 5,
+				rim: 1.5,
+				glow: 7,
+				hit: hitLight,
+			})
 			const m = normalizeGlb(res.scene, 14.5)
 			bossModelSlot.add(m)
 			bossAnim = attachAnimRig(res.scene, res.animations)
@@ -1841,7 +1882,42 @@ export const ready = (async () => {
 			getBossAnim: () => bossAnim,
 			mySeat: () => seatOf(myUid),
 			reduced: reducedMotion,
+			hit: hitLight,
 		})
+
+		/** 把血條釘在本人頭上。特寫時頭常在畫面外，就沿著邊緣停住；只留這個鏡頭裡用得到的 */
+		const TAG_SHOW = 1700 // 特寫裡霸王扣血後，血條亮多久
+		function placeTags() {
+			const on = !!S && S.status === 'playing',
+				W = cv.clientWidth,
+				H = cv.clientHeight,
+				view = cine.shot ? 'shot' : cine.guard ? 'guard' : menuW > 0.3 ? 'menu' : 'field',
+				now = nowMs()
+			for (const id in tags) {
+				const t = tags[id],
+					foe = id === 'boss',
+					v = foe ? null : villagers[S.seatOrder.indexOf(id)],
+					hurt = t.at && now - t.at < TAG_SHOW
+				let show = on && (foe || (v && v.group.visible))
+				if (view === 'shot') show = show && foe && hurt
+				else if (view === 'guard') show = show && id === myUid
+				else if (view === 'menu') show = show && (foe || id === myUid)
+				if (show) {
+					if (foe) tmpV.set(0, BossCine.HEAD.y + 2.6, BossCine.HEAD.z)
+					else tmpV.copy(v.group.position).setY(v.group.position.y + (v.downed ? 0.9 : 2.15))
+					stageRig.localToWorld(tmpV).project(camera)
+					show = tmpV.z < 1
+				}
+				t.el.classList.toggle('on', !!show)
+				if (!show) continue
+				t.el.classList.toggle('bare', view === 'shot')
+				const half = foe ? 70 : 34,
+					x = clamp(((tmpV.x + 1) / 2) * W, half + 14, W - half - 14),
+					y = clamp(((1 - tmpV.y) / 2) * H, foe ? 28 : 34, H - 70)
+				t.el.style.transform =
+					'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,-100%)'
+			}
+		}
 
 		// ── 選招選單，見 ring.js ──
 		let seenState = false,
@@ -2207,10 +2283,6 @@ export const ready = (async () => {
 			} else if (!qteActive && qteWrapEl && qteWrapEl.classList.contains('show')) {
 				qteWrapEl.className = 'boss-qte-wrap'
 			}
-			if (chargeEl) {
-				chargeEl.style.width = S && S.phase === 'boss_turn' ? '100%' : qteActive ? '65%' : '0%'
-			}
-
 			if (resolving && resolveAct) {
 				const el = (director.clock.vis - resolveStart) / 1000
 				// 隊友的多段招式：結果字樣等最後一下打到才出現（自己的結果本來就在最後一拍之後才回來）
@@ -2283,7 +2355,7 @@ export const ready = (async () => {
 					!moving()
 				),
 				narrow: camera.aspect < 1.05,
-				menuOpen: ring.open || (isMyTurnReady() && mode === 'field'),
+				menuOpen: choosing(),
 				postNear,
 				stance(i) {
 					if (!S || S.status !== 'playing') return null
@@ -2422,6 +2494,7 @@ export const ready = (async () => {
 			}
 			cine.camera(baseCam)
 			stepAim()
+			placeTags()
 			// 特寫或選招時，擋在鏡頭與主角之間的隊友淡出；切鏡當下直接換，不留殘影
 			const close = cine.shot || (cine.guard ? 'guard' : menuW > 0.3 ? 'menu' : ''),
 				star = villagers[cine.shot ? cine.star : Math.max(0, seatOf(myUid))]
@@ -2561,6 +2634,7 @@ export const ready = (async () => {
 					ring.flow.skip()
 				}
 			}, // 進房或重新整理：選單直接就位
+			menuOpen: () => ring.open,
 			homes() {
 				return villagers.map((v) => v.home)
 			},

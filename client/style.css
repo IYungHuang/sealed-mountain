@@ -224,31 +224,6 @@ body {
 	cursor: not-allowed;
 	box-shadow: none;
 }
-.boss-intent-banner {
-	font-size: 10.5px;
-	font-weight: 800;
-	padding: 1px 7px;
-	border-radius: 999px;
-	background: rgba(255, 209, 102, 0.14);
-	border: 1px solid rgba(255, 209, 102, 0.4);
-	color: #ffe066;
-	white-space: nowrap;
-}
-.boss-intent-banner.slam {
-	border-color: rgba(255, 107, 107, 0.8);
-	color: #ff8787;
-	background: rgba(70, 12, 16, 0.78);
-}
-.boss-intent-banner.shield {
-	border-color: rgba(127, 212, 255, 0.8);
-	color: #91d5ff;
-	background: rgba(12, 32, 56, 0.78);
-}
-.boss-intent-banner.rage {
-	border-color: rgba(255, 146, 43, 0.85);
-	color: #ffc078;
-	background: rgba(68, 24, 8, 0.82);
-}
 .tug-lock-badge {
 	display: inline-block;
 	margin-left: 4px;
@@ -283,118 +258,6 @@ body {
 	width: 100%;
 	height: 100%;
 	display: block;
-}
-.boss-hud {
-	position: absolute;
-	top: 8px;
-	left: 10px;
-	right: 10px;
-	display: flex;
-	justify-content: center;
-	align-items: flex-start;
-	pointer-events: none;
-	z-index: 5;
-}
-.boss-party-pill {
-	position: absolute;
-	left: 0;
-	top: 0;
-	background: rgba(10, 6, 14, 0.62);
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	border-radius: 10px;
-	padding: 4px 8px;
-	min-width: 124px;
-	backdrop-filter: blur(4px);
-}
-.boss-party-row {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 6px;
-	font-size: 10.5px;
-	font-weight: 800;
-	color: #9ef0c8;
-	margin-bottom: 2px;
-}
-.boss-party-bar {
-	position: relative;
-	height: 6px;
-	border-radius: 999px;
-	background: rgba(0, 0, 0, 0.6);
-	overflow: hidden;
-}
-.boss-party-fill {
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 100%;
-	border-radius: 999px;
-	background: linear-gradient(90deg, #2b8a3e, #51cf66);
-	transition: width 0.22s;
-}
-.boss-ds-bar {
-	width: min(56%, 440px);
-	background: rgba(8, 5, 12, 0.56);
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	border-radius: 10px;
-	padding: 4px 10px 6px;
-	backdrop-filter: blur(4px);
-}
-.boss-ds-head {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
-	margin-bottom: 3px;
-}
-.boss-hp-name {
-	font-size: 11.5px;
-	font-weight: 900;
-	color: #f8d4c4;
-	letter-spacing: 0.4px;
-	white-space: nowrap;
-}
-.boss-hp-txt {
-	font-size: 10.5px;
-	font-weight: 800;
-	color: #fff;
-	white-space: nowrap;
-}
-.boss-hp-bar {
-	position: relative;
-	height: 8px;
-	border-radius: 999px;
-	background: rgba(0, 0, 0, 0.65);
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	overflow: hidden;
-}
-.boss-hp-fill {
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 100%;
-	border-radius: 999px;
-	background: linear-gradient(90deg, #a61e22, #e03131, #ff6b57);
-	transition: width 0.22s;
-}
-.boss-charge-bar {
-	position: relative;
-	height: 4px;
-	border-radius: 999px;
-	background: rgba(0, 0, 0, 0.55);
-	margin-top: 3px;
-	overflow: hidden;
-}
-.boss-charge-fill {
-	position: absolute;
-	left: 0;
-	top: 0;
-	bottom: 0;
-	width: 0%;
-	border-radius: 999px;
-	background: linear-gradient(90deg, #fab005, #ff6b2b, #ff2b2b);
 }
 /* ── 33 號遠征隊 QTE 光環與格擋/閃避列 ── */
 .boss-qte-wrap {
@@ -741,30 +604,6 @@ body {
 	opacity: 0.35;
 	cursor: default;
 }
-.boss-ability {
-	margin-top: 3px;
-	font-size: 10px;
-	font-weight: 800;
-	padding: 1px 6px;
-	border-radius: 999px;
-	background: rgba(10, 6, 14, 0.72);
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	color: #ffd166;
-	display: inline-block;
-	opacity: 0;
-	transition: opacity 0.2s;
-}
-.boss-ability.show {
-	opacity: 1;
-}
-.boss-ability.rage {
-	color: #ff6b6b;
-	border-color: rgba(255, 107, 107, 0.5);
-}
-.boss-ability.shield {
-	color: #7fd4ff;
-	border-color: rgba(127, 212, 255, 0.5);
-}
 .boss-hud-center {
 	position: absolute;
 	top: 52px;
@@ -814,37 +653,6 @@ body {
 	text-shadow: 0 3px 18px rgba(0, 0, 0, 0.7);
 	pointer-events: none;
 	z-index: 6;
-}
-.boss-team {
-	display: flex;
-	gap: 6px;
-	flex-wrap: wrap;
-	margin-top: 6px;
-}
-.boss-mate {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	padding: 4px 9px;
-	border-radius: 9px;
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	background: rgba(255, 255, 255, 0.05);
-	font-size: 11.5px;
-	font-weight: 700;
-	color: #dfe7f0;
-}
-.boss-mate.me {
-	border-color: rgba(255, 209, 102, 0.6);
-	color: #ffe066;
-}
-.boss-mate .boss-mate-e {
-	font-size: 10px;
-	color: #9aa7b8;
-	font-weight: 800;
-}
-.boss-mate.stunned {
-	border-color: rgba(255, 120, 120, 0.6);
-	color: #ff9d9d;
 }
 .boss-result {
 	position: absolute;
@@ -913,70 +721,6 @@ body {
 	max-width: 420px;
 	color: var(--bone);
 	font-size: 12px;
-}
-.boss-hud {
-	top: 22px;
-}
-.boss-ds-bar,
-.boss-party-pill {
-	background: none;
-	border: 0;
-	backdrop-filter: none;
-	padding: 0;
-	text-shadow: 0 1px 6px #000;
-}
-.boss-ds-bar {
-	width: min(46%, 620px);
-}
-.boss-ds-head {
-	margin-bottom: 7px;
-}
-.boss-hp-name {
-	font: 900 24px/1 var(--serif);
-	letter-spacing: 0.35em;
-	color: var(--bone);
-}
-.boss-hp-txt {
-	color: var(--ash);
-	font-weight: 600;
-}
-.boss-hp-bar,
-.boss-party-bar {
-	height: 3px;
-	border: 0;
-	border-radius: 0;
-	background: rgba(233, 226, 211, 0.18);
-	overflow: visible;
-}
-.boss-hp-fill,
-.boss-party-fill {
-	border-radius: 0;
-	background: var(--ember);
-	box-shadow: 0 0 12px rgba(255, 110, 40, 0.7);
-}
-.boss-party-fill {
-	background: var(--bone);
-	box-shadow: none;
-}
-.boss-party-pill {
-	left: 18px;
-	min-width: 170px;
-}
-.boss-party-row {
-	color: var(--bone);
-	font-size: 12px;
-	margin-bottom: 6px;
-}
-.boss-intent-banner,
-.boss-intent-banner.slam,
-.boss-intent-banner.shield,
-.boss-intent-banner.rage {
-	background: none;
-	border: 0;
-	padding: 0;
-	font: 700 14px/1 var(--serif);
-	letter-spacing: 0.12em;
-	color: var(--ember);
 }
 .boss-ring-panel.side,
 .boss-ring-panel.strip {
@@ -1128,11 +872,112 @@ body {
 	box-shadow: 0 0 9px #ff4a26;
 }
 /* 招名貼著名字放：正上方俯視時，血條中央就是他的臉 */
-.boss-ds-head {
-	justify-content: flex-start;
-	align-items: baseline;
-	gap: 16px;
+
+/* ── 隨身血條：一條細線、一個數字，跟著本人 ── */
+.boss-tags {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 4;
 }
-.boss-hp-txt {
-	margin-left: auto;
+.boss-tag {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 56px;
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: end;
+	gap: 2px 5px;
+	font:
+		600 11px/1.1 system-ui,
+		sans-serif;
+	color: var(--bone);
+	text-shadow:
+		0 0 3px #000,
+		0 1px 5px #000;
+	opacity: 0;
+	transition: opacity 0.18s;
+}
+.boss-tag.on {
+	opacity: 1;
+}
+.boss-tag b {
+	font: 700 11px/1.1 var(--serif);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.boss-tag span {
+	grid-column: 2;
+	grid-row: 1;
+	font-variant-numeric: tabular-nums;
+}
+.boss-tag > i {
+	grid-column: 1 / -1;
+	grid-row: 2;
+	position: relative;
+	height: 3px;
+	background: rgba(5, 7, 14, 0.72);
+	box-shadow: 0 0 0 1px rgba(5, 7, 14, 0.5);
+}
+.boss-tag s,
+.boss-tag u {
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: 100%;
+	background: var(--bone);
+	transition: width 0.1s;
+}
+/* 剛扣掉的那一段先留著，再慢慢收 */
+.boss-tag s {
+	background: #ff3d22;
+	transition: width 0.5s 0.45s;
+}
+.boss-tag em {
+	grid-column: 1 / -1;
+	grid-row: 3;
+	font-style: normal;
+	min-height: 13px;
+}
+.boss-tag.bare em {
+	visibility: hidden;
+}
+.boss-tag q {
+	quotes: none;
+	font: 700 11px/13px var(--serif);
+	margin-right: 4px;
+	color: var(--ember);
+}
+.boss-tag q.guard {
+	color: #aac4ff;
+}
+.boss-tag.down {
+	color: #ff6a50;
+}
+.boss-tag.foe {
+	width: 132px;
+	grid-template-columns: auto 1fr auto;
+}
+.boss-tag.foe span {
+	grid-column: 3;
+}
+.boss-tag.foe b {
+	font-size: 14px;
+	letter-spacing: 0.2em;
+}
+.boss-tag.foe u {
+	background: var(--ember);
+}
+.boss-tag.foe s {
+	background: var(--bone);
+}
+.boss-tag.foe em {
+	grid-column: 2;
+	grid-row: 1;
+	min-height: 0;
+	font: 700 11px/13px var(--serif);
+	letter-spacing: 0.1em;
+	color: var(--ember);
 }
