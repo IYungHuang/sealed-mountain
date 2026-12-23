@@ -10,6 +10,7 @@
 | ---------- | ------------------------------- | --------------------------------------------------------------------- |
 | 狀態       | `status.ts` `StatusEffect`      | 加子類別：幾回合、擋住哪些狀態、消失後變成什麼、怎麼改出手段數        |
 | 元素反應   | `reactions.ts` `ReactionRule`   | 加子類別並放進 `REACTIONS`：傷害、附加狀態、地面怎麼變                |
+| 地面       | `ground.ts` `GroundBehaviour`   | 加子類別：站著多痛、每回合怎麼變、碰到別的地面會怎樣（蔓延）          |
 | 招式效果   | `moves.ts` `MoveEffect`         | 加子類別，招式資料的 `effects` 引用；能做的事限於 `MoveContext`       |
 | 地形物件   | `props.ts` `TerrainProp`        | 加子類別：半徑、掩護距離、推倒傷害；畫面大小在 `terrain.js` 的 `LOOK` |
 | 魔王與階段 | `bossdata.ts` `BossDef.phases`  | 純資料：血量門檻、可用招式、餘波段數、快刀機率                        |

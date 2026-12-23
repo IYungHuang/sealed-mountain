@@ -10,11 +10,13 @@ export interface Surface extends Vec {
 	high: boolean
 	/** 還會撐過幾次魔王出手 */
 	left: number
+	/** 有油助燃：燒得更旺、更久，還會往外蔓延 */
+	fed?: boolean
 	/** 誰放的；魔王留下的是空字串 */
 	by: string
 }
-/** 反應發生的地方。blast 爆燃、steam 蒸汽、freeze 凍結 */
-export type ReactionType = 'blast' | 'steam' | 'freeze'
+/** 反應發生的地方。blast 爆燃、flare 助燃、steam 蒸汽、freeze 凍結 */
+export type ReactionType = 'blast' | 'flare' | 'steam' | 'freeze'
 export interface Reaction extends Vec {
 	type: ReactionType
 	r: number

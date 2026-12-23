@@ -17,7 +17,7 @@ export const HERLAN: BossDef = {
 	id: 'herlan',
 	name: '赫蘭',
 	hp: [360, 840, 1330, 1800],
-	power: [0.9, 1.15, 1.36, 1.75],
+	power: [0.9, 1.1, 1.36, 1.75],
 	at: { x: 0, z: -5.6 },
 	floor: [
 		{ x0: -3.2, x1: 3.2, z0: -1.9, z1: 9 },

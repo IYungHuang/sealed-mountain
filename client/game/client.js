@@ -318,11 +318,15 @@ export const ready = (async () => {
 			tone(170, 0.16, 0.1, 'sine', 300, 0.05)
 			tone(140, 0.18, 0.08, 'sine', 250, 0.17)
 		},
+		flare() {
+			hiss(0.9, 0.42, 'lowpass', 500, 2600, 0.7)
+			tone(70, 0.5, 0.16, 'sine', 120)
+		},
 		steam() {
 			hiss(1.3, 0.24, 'highpass', 1500, 3600, 0.5)
 			hiss(0.5, 0.2, 'bandpass', 700, 1500, 0.6)
 		},
-		heavy() {
+		omen() {
 			tone(88, 0.5, 0.24, 'sawtooth', 60)
 			tone(660, 0.34, 0.08, 'triangle', 990, 0.04)
 		},
@@ -1686,7 +1690,8 @@ export const ready = (async () => {
 		}
 		if (newDef && stage3d) {
 			for (const u in df.burned) stage3d.cine.react(seatOf(u), 'Hit')
-			if (df.burnedBoss || Object.keys(df.burned).length) sfx.burn()
+			if (df.spread) sfx.flare()
+			else if (df.burnedBoss || Object.keys(df.burned).length) sfx.burn()
 		}
 		if (newAct) {
 			lastActionSeq = act.seq
@@ -2558,7 +2563,7 @@ export const ready = (async () => {
 						ds.warned[i] = true
 						sfx.windup()
 						if (ds.pat.heavy[i]) {
-							sfx.heavy()
+							sfx.omen()
 							cine.onHeavy()
 						}
 					}

@@ -891,6 +891,31 @@ BossCine.createStage = (THREE, env) => {
 				})
 			}
 			shake = Math.max(shake, 1.2)
+		} else if (type === 'flare') {
+			// 油倒進火裡：火舌往上竄，沒有衝擊波
+			star({ x, y: 1.2, z, size: 3.4, color: 0xffa040, life: 320 })
+			sparks({
+				...at,
+				count: 70,
+				speed: 3,
+				dy: 7,
+				color: 0xffa94a,
+				life: 1.1,
+				size: 0.04,
+				spread: r,
+			})
+			for (let i = 0; i < 5; i++) {
+				const a = i * 1.26 + x
+				smoke({
+					x: x + Math.cos(a) * r * 0.5,
+					y: 0.8,
+					z: z + Math.sin(a) * r * 0.5,
+					size: 1.7,
+					color: i % 2 ? 0xff7a1c : 0xffb347,
+					vy: 3.4,
+					life: 560,
+				})
+			}
 		} else if (type === 'freeze') {
 			frost({ ...at, y: 0.42, size: r + 0.6, life: 1300 })
 			sparks({ ...at, count: 40, speed: 3, dy: 1.6, color: 0xc8f4ff, life: 0.7, spread: 1.6 })

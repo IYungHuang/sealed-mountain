@@ -20,6 +20,7 @@ import {
 } from './arena.js'
 import type { BossDef, BossMove, BossPhase, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
+import { ageGround, GROUND } from './ground.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf } from './reactions.js'
@@ -102,8 +103,6 @@ export const PARTY_HP = 100
 export const CAST_COST = 1
 export const CAST_RANGE = 7
 /** 魔王出手後，還站在火裡的人與腳邊著火的魔王各掉多少 */
-export const BURN_HERO = 10
-export const BURN_BOSS = 7
 /** 餘波的傷害比直接打中輕 */
 export const REACH_SCALE = 0.8
 /** 有擋下任何一段，下回合多幾點 */
@@ -226,6 +225,8 @@ export interface BossDefenseRecord {
 	/** 站在火裡的人掉的血；腳邊著火的魔王記在 burnedBoss */
 	burned: Record<string, number>
 	burnedBoss: number
+	/** 火勢蔓延，又燒起幾塊 */
+	spread: number
 	at: number
 }
 /** 最近一次往地上放東西：畫面照這份演出 */
@@ -438,6 +439,14 @@ export const isHigh = (def: BossDef, p: Vec): boolean => (zoneAt(def, p)?.y ?? 0
 const inKind = (room: BossRoomState, kind: Surface['kind'], at: Vec): boolean =>
 	standingIn(room.surfaces, kind, at, isHigh(defOf(room), at))
 export const burningAt = (room: BossRoomState, at: Vec): boolean => inKind(room, 'fire', at)
+/** 站在這裡，魔王出手後會被地面燒掉多少；重疊只算最痛的一塊 */
+export const burnAt = (room: BossRoomState, at: Vec): number => {
+	const high = isHigh(defOf(room), at)
+	return Math.max(
+		0,
+		...room.surfaces.filter((s) => inSurface(s, at, high)).map((s) => GROUND[s.kind].hero(s)),
+	)
+}
 export const steamAt = (room: BossRoomState, at: Vec): boolean => inKind(room, 'steam', at)
 /** 這塊地面有沒有碰到魔王腳邊 */
 export const atFoot = (def: BossDef, s: Vec & { r: number; high: boolean }): boolean =>
@@ -983,6 +992,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		pulled: [],
 		burned: {},
 		burnedBoss: 0,
+		spread: 0,
 		at: now,
 	}
 	const power = powerOf(room)
@@ -1027,7 +1037,9 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		hurtBoss(room, rec.counterDamage)
 	}
 	burn(room, rec)
-	room.surfaces = room.surfaces.map((s) => ({ ...s, left: s.left - 1 })).filter((s) => s.left > 0)
+	const aged = ageGround(room.surfaces)
+	room.surfaces = aged.list
+	rec.spread = aged.lit
 	// 新留下的火這回合不燒人，給大家一回合離開
 	effects((e) => e.onDone(ctx))
 	room.lastDefense = rec
@@ -1102,13 +1114,19 @@ function moveContext(room: BossRoomState, rec: BossDefenseRecord, now: number): 
 function burn(room: BossRoomState, rec: BossDefenseRecord): void {
 	for (const uid of activeSeats(room)) {
 		const p = room.players[uid]
-		if (!burningAt(room, p)) continue
-		rec.burned[uid] = Math.min(p.hp, BURN_HERO)
-		harm(p, BURN_HERO)
+		const hurt = burnAt(room, p)
+		if (!hurt) continue
+		rec.burned[uid] = Math.min(p.hp, hurt)
+		harm(p, hurt)
 	}
-	if (footHas(room, 'fire')) {
-		rec.burnedBoss = Math.min(room.boss.hp, BURN_BOSS)
-		hurtBoss(room, BURN_BOSS)
+	const def = defOf(room)
+	const hot = Math.max(
+		0,
+		...room.surfaces.filter((s) => atFoot(def, s)).map((s) => GROUND[s.kind].boss(s)),
+	)
+	if (hot) {
+		rec.burnedBoss = Math.min(room.boss.hp, hot)
+		hurtBoss(room, hot)
 	}
 }
 function harm(p: BossPlayerState, dmg: number): void {

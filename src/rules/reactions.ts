@@ -1,4 +1,5 @@
 // 元素相遇的反應。每條規則是一個類別，放下元素時依序詢問；新增元素就是多幾條規則。
+import { oilFire } from './ground.js'
 import type { StatusId } from './status.js'
 import {
 	type Element,
@@ -34,22 +35,45 @@ export abstract class ReactionRule {
 export const BLAST_HERO = 16
 export const BLAST_BOSS = 30
 
-/** 火＋油：一起炸光，不留火；相連的油一路引爆。要再炸就得重新鋪 */
+/** 從這幾塊油開始，相連的油全部燒起來。油每燒一塊就少一塊，一定會停 */
+function ignite(oils: Surface[], type: ReactionType, pool: Pool): void {
+	pool.remove(oils)
+	const queue = [...oils]
+	for (let oil = queue.shift(); oil; oil = queue.shift()) {
+		pool.note(type, oil)
+		const next = pool.near(oil, 'oil')
+		pool.remove(next)
+		queue.push(...next)
+		pool.settle(oilFire(oil))
+	}
+}
+/** 火丟到油上：每塊油炸一次，然後整片燒成油火 */
 class Blast extends ReactionRule {
 	readonly type = 'blast'
 	override readonly hero = BLAST_HERO
 	override readonly boss = BLAST_BOSS
 	react(now: Surface, pool: Pool): boolean {
-		if (now.kind !== 'oil' && now.kind !== 'fire') return false
-		const met = pool.near(now, now.kind === 'oil' ? 'fire' : 'oil')
-		if (!met.length) return false
-		pool.remove(met)
-		const queue = now.kind === 'oil' ? [now] : met
-		for (let oil = queue.shift(); oil; oil = queue.shift()) {
-			pool.note('blast', oil)
-			const next = pool.near(oil, 'oil')
-			pool.remove([...next, ...pool.near(oil, 'fire')])
-			queue.push(...next)
+		const oils = now.kind === 'fire' ? pool.near(now, 'oil') : []
+		if (!oils.length) return false
+		ignite(oils, this.type, pool)
+		return true
+	}
+}
+/** 油倒進火裡：不爆炸，火勢竄高並重新燒起。已經在燒的地方炸不起來，所以不能每回合重複引爆 */
+class Flare extends ReactionRule {
+	readonly type = 'flare'
+	react(now: Surface, pool: Pool): boolean {
+		const fires = now.kind === 'oil' ? pool.near(now, 'fire') : []
+		if (!fires.length) return false
+		pool.remove(fires)
+		for (const f of fires) pool.settle(oilFire(f))
+		// 幾乎倒在火的正中央：那團火自己變旺，不另外多一塊
+		const heart = fires.find((f) => touching(f, now, 0.6))
+		if (!heart) ignite([now], this.type, pool)
+		else {
+			pool.note(this.type, heart)
+			const more = pool.near(now, 'oil')
+			if (more.length) ignite(more, this.type, pool)
 		}
 		return true
 	}
@@ -91,10 +115,15 @@ class Freeze extends ReactionRule {
 }
 
 /** 依序詢問 */
-export const REACTIONS: readonly ReactionRule[] = [new Blast(), new Steam(), new Freeze()]
+export const REACTIONS: readonly ReactionRule[] = [
+	new Blast(),
+	new Flare(),
+	new Steam(),
+	new Freeze(),
+]
 export const ruleOf = (type: ReactionType): ReactionRule => REACTIONS.find((r) => r.type === type)!
 
-/** 放下一塊元素，回傳新的地面與過程中的反應；先放哪個結果都一樣，沒有規則的組合並存 */
+/** 放下一塊元素，回傳新的地面與過程中的反應；油與火看先後，其餘先放哪個都一樣；沒有規則的組合並存 */
 export function pour(
 	list: readonly Surface[],
 	add: Omit<Surface, 'id' | 'kind'> & { kind: Element },
@@ -112,8 +141,11 @@ export function pour(
 	}
 	if (!rules.some((r) => r.react(now, pool))) {
 		// 同一種幾乎疊在一起：換成新的，不累積
-		out = out.filter((o) => !(o.kind === now.kind && touching(o, now, 0.6)))
-		out.push(now)
+		const same = out.filter((o) => o.kind === now.kind && touching(o, now, 0.6))
+		out = out.filter((o) => !same.includes(o))
+		// 油火上再放一把火，不會變小
+		const big = same.find((o) => o.fed)
+		out.push(big && !now.fed ? { ...big, id: now.id } : now)
 	}
 	return { list: out.slice(-MAX_SURFACES), reactions }
 }

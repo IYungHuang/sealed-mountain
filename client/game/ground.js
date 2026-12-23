@@ -2,9 +2,12 @@
 import { fxMesh } from '../gfx/fx.js'
 import { spotAt, spotOf, SPOTS, toStage } from '../gfx/ground.js'
 import { onFloor } from '../../src/rules/arena.ts'
+import { SURFACE_R } from '../../src/rules/surfaces.ts'
 
 const TOP = 0.35
-const FLAMES = 9
+const FLAMES = 18
+/** 普通的火只用前幾叢，油火才全開 */
+const PLAIN = 9
 const CHANNEL = { water: 'x', oil: 'y', ice: 'z', fire: 'w' }
 export const ELEMENT_COLOR = { fire: 0xff6a24, water: 0x3f9fe0, oil: 0xc9912e, ice: 0xa8ecff }
 
@@ -14,7 +17,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 	// 火舌的落點：中間一叢、外圍一圈，固定位置才不會每次長得不一樣
 	const spread = Array.from({ length: FLAMES }, (_, i) => {
 		const a = i * 2.4,
-			r = 0.2 + 1.02 * Math.sqrt(i / FLAMES)
+			// 前九叢鋪滿整塊，後九叢補在縫裡
+			r = 0.2 + 1.08 * Math.sqrt(((i % PLAIN) + (i < PLAIN ? 0 : 0.5)) / PLAIN)
 		return { x: Math.cos(a) * r, z: Math.sin(a) * r, w: 0.8 + 0.4 * ((i * 7) % 5) * 0.2 }
 	})
 	const fire = flames(
@@ -43,12 +47,19 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			let slot = slots.find((q) => q.key === key)
 			if (slot) {
 				slot.live = true
+				// 火勢變大，或又添了油：竄一下
+				if (s.r > slot.r + 0.01 || (s.fed && s.left > slot.left)) slot.flare = instant ? 0 : 1
+				slot.goal = s.r
+				slot.left = s.left
+				slot.fed = s.fed
 				continue
 			}
 			slot = slots.find((q) => !q.key) || slots.find((q) => !q.live)
 			if (!slot) continue
 			Object.assign(slot, s, {
 				key,
+				goal: s.r,
+				fed: !!s.fed,
 				live: true,
 				grow: instant ? 1 : 0,
 				on: instant ? 1 : 0,
@@ -72,6 +83,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			if (q.key) {
 				q.grow = Math.min(1, q.grow + dv / 420)
 				q.flare *= Math.exp(-dv * 0.0045)
+				q.r += (q.goal - q.r) * (1 - Math.exp(-dv * 0.0035))
 				q.on += ((q.live ? 1 : 0) - q.on) * (1 - Math.exp(-dv * (q.live ? 0.012 : 0.004)))
 				if (!q.live && q.on < 0.02) q.key = ''
 			}
@@ -85,19 +97,26 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			for (let n = 0; n < FLAMES; n++) {
 				const k = i * FLAMES + n,
 					f = spread[n],
-					x = (q.x || 0) + f.x,
-					z = (q.z || 0) + f.z
+					wide = (q.r || SURFACE_R) / SURFACE_R,
+					x = (q.x || 0) + f.x * wide,
+					z = (q.z || 0) + f.z * wide
 				// 橋緣外沒有東西可燒；隔著一層的也不算
 				const on =
-					burning && onFloor(floor, { x, z }) && Math.abs(TOP + lift(x, z) - q.y) < 0.6 ? q.on : 0
+					burning &&
+					(n < PLAIN || q.fed) &&
+					onFloor(floor, { x, z }) &&
+					Math.abs(TOP + lift(x, z) - q.y) < 0.6
+						? q.on
+						: 0
 				fireAt.setXYZ(k, x, on ? TOP + lift(x, z) - 0.04 : -50, z)
 				fireSize.setXYZW(
 					k,
-					f.w * on,
+					f.w * on * (0.5 + 0.5 * wide) * (q.fed ? 1.15 : 1),
 					(close ? 0.5 : 1.25) *
 						(0.75 + 0.5 * ((n * 0.37) % 1)) *
 						on *
 						q.grow *
+						(q.fed ? 1.45 : 1) *
 						(1 + 1.4 * (q.flare || 0)),
 					k * 3.71,
 					0.8,

@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
 	type BossRoomState,
-	BURN_BOSS,
-	BURN_HERO,
 	bossTick,
 	footHas,
 	joinBossRoom,
@@ -15,6 +13,7 @@ import {
 	WHIFF_MS,
 } from '../src/rules/battle.js'
 import { BLAST_BOSS, BLAST_HERO, pour } from '../src/rules/reactions.js'
+import { ageGround, OIL_FIRE_TURNS, SPREAD_MAX } from '../src/rules/ground.js'
 import { addStatus, hasStatus } from '../src/rules/status.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
 import { type Element, HERO_ELEMENTS, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
@@ -47,6 +46,8 @@ function room(n = 1, hero = 0): BossRoomState {
 	r.props = []
 	return r
 }
+const BURN_HERO = 10
+const BURN_BOSS = 7
 const FOOT = { x: 0, z: -1 }
 const cast = (r: BossRoomState, element: Element, to = FOOT, uid = 'p0') =>
 	submitBossBeat(r, uid, { kind: 'cast', element, ...to }, 1000).accepted
@@ -59,7 +60,6 @@ function pass(r: BossRoomState) {
 
 describe('元素反應', () => {
 	it.each([
-		['oil', 'fire', ['blast'], []],
 		['water', 'fire', ['steam'], ['steam']],
 		['water', 'ice', ['freeze'], ['ice', 'ice']],
 	] as const)('%s 與 %s：先放哪個結果都一樣', (a, b, types, kinds) => {
@@ -84,7 +84,7 @@ describe('元素反應', () => {
 		const oils = Array.from({ length: 6 }, (_, i) => at('oil', i * 2.4))
 		const r = pourAll(...oils, at('fire', -1.5))
 		expect(r.types).toEqual(Array(6).fill('blast'))
-		expect(r.kinds).toEqual([])
+		expect(r.kinds).toEqual(Array(6).fill('fire'))
 	})
 	it('高台與橋面互不影響，數量有上限', () => {
 		expect(pourAll(at('oil'), at('fire', 0, 0, true)).types).toEqual([])
@@ -276,4 +276,69 @@ it('剛解凍的下一回合凍不住，再下一回合又可以', () => {
 	pass(r)
 	addStatus(r.boss, 'frozen')
 	expect(hasStatus(r.boss, 'frozen')).toBe(true)
+})
+
+describe('油助燃與蔓延', () => {
+	it('火丟到油上：炸一次，整片燒成更旺更久的火', () => {
+		const r = pourAll(at('oil'), at('fire', 1))
+		expect(r.types).toEqual(['blast'])
+		expect(r.list).toMatchObject([{ kind: 'fire', x: 0, fed: true, left: OIL_FIRE_TURNS }])
+	})
+	it('油倒進火裡：不爆炸，火勢延長；連油也一起燒過去', () => {
+		const r = pourAll(at('fire'), at('oil', 1))
+		expect(r.types).toEqual(['flare'])
+		expect(r.list.every((s) => s.kind === 'fire' && s.fed && s.left === OIL_FIRE_TURNS)).toBe(true)
+		const chain = pourAll(at('fire'), at('oil', 5), at('oil', 2.5))
+		expect(chain.types).toEqual(['flare', 'flare'])
+		expect(chain.kinds).toEqual(['fire', 'fire', 'fire'])
+	})
+	it('倒在火的正中央：同一團火變旺，不疊成兩塊', () => {
+		const r = pourAll(at('oil'), at('fire'), at('oil', 0.1))
+		expect(r.types).toEqual(['blast', 'flare'])
+		expect(r.list).toHaveLength(1)
+	})
+	it('不能每回合重複引爆：腳邊還在燒時，再倒油只會助燃', () => {
+		const r = room()
+		Object.assign(r.players.p0, { x: 0, z: 4 })
+		cast(r, 'oil')
+		pass(r)
+		cast(r, 'fire')
+		pass(r)
+		const { hp } = r.boss
+		cast(r, 'oil')
+		expect(r.spill!.reactions.map((e) => e.type)).toEqual(['flare'])
+		expect(r.boss.hp).toBe(hp)
+	})
+	it('在油火上再放一把火，不會把它變小', () => {
+		const r = pourAll(at('oil'), at('fire'), at('fire', 0.2))
+		expect(r.list).toMatchObject([{ fed: true, left: OIL_FIRE_TURNS }])
+	})
+	it('油火每回合往外擴，碰到別灘油就燒過去；普通的火不會', () => {
+		const list = [
+			{ ...at('fire'), id: 1, left: 3, fed: true },
+			{ ...at('oil', 3.3), id: 2 },
+			{ ...at('oil', 6.6), id: 3 },
+		]
+		const one = ageGround(list)
+		expect(one.lit).toBe(1)
+		expect(one.list.map((s) => s.kind)).toEqual(['fire', 'fire', 'oil'])
+		expect(one.list[0].r).toBeGreaterThan(1.5)
+		expect(ageGround([{ ...list[0], fed: false }, list[1]]).lit).toBe(0)
+		let big = list.slice(0, 1).map((s) => ({ ...s, left: 20 }))
+		for (let i = 0; i < 9; i++) big = ageGround(big).list as typeof big
+		expect(big[0].r).toBe(SPREAD_MAX)
+	})
+	it('旁邊有水或冰，火勢就擴不出去', () => {
+		const fire = { ...at('fire'), id: 1, left: 3, fed: true }
+		expect(ageGround([fire, { ...at('ice', 2.8), id: 2 }]).list[0].r).toBe(1.5)
+	})
+	it('油火燒得比較痛', () => {
+		const r = room()
+		Object.assign(r.players.p0, { x: 0, z: 0 })
+		r.surfaces = [{ ...at('fire', 0, -1), id: 1, left: 3, fed: true }]
+		const { hp } = r.boss
+		pass(r)
+		expect(r.players.p0.hp).toBe(86)
+		expect(hp - r.boss.hp).toBe(10)
+	})
 })

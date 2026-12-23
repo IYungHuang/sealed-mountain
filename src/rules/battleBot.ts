@@ -5,9 +5,7 @@ import {
 	atFoot,
 	type BossActId,
 	botSeats,
-	BURN_BOSS,
-	BURN_HERO,
-	burningAt,
+	burnAt,
 	canCast,
 	CAST_COST,
 	bossTick,
@@ -36,6 +34,7 @@ import {
 	TURN_AP,
 	zoneAt,
 } from './battle.js'
+import { GROUND } from './ground.js'
 import { ruleOf } from './reactions.js'
 import { hasStatus, withStatus } from './status.js'
 import { type Element, HERO_ELEMENTS } from './surfaces.js'
@@ -47,7 +46,7 @@ export interface BotSkill {
 	perfect: number
 }
 /** 和一般玩家差不多，真人才是主角；調高會變成 AI 帶真人贏 */
-export const BOT_SKILL: BotSkill = { parry: 0.35, dodge: 0.1, perfect: 0.2 }
+export const BOT_SKILL: BotSkill = { parry: 0.3, dodge: 0.1, perfect: 0.2 }
 
 /** 出手節奏（毫秒） */
 export const BOT_FIRST_MS = 2000
@@ -91,7 +90,8 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
 	if (melee && dist(def.at, at) > def.reach) sum -= 9
 	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < 45 ? 1.5 : 1)
-	if (burningAt(room, at)) sum -= scared(BURN_HERO)
+	const burn = burnAt(room, at)
+	if (burn) sum -= scared(burn)
 	room.candidates.forEach((shapes, i) => {
 		const { count: n, inside, cover } = hitsAt(room, shapes, at, uid)
 		// 掩護只能用一次，用掉也算一點代價
@@ -158,15 +158,15 @@ function bestCast(
 	/** 之後的局勢：每個人站在原地等的分數，加上魔王腳邊的狀態 */
 	const worth = (r: BossRoomState) => {
 		const has = (kind: string) => r.surfaces.some((s) => s.kind === kind && atFoot(def, s))
-		const turns = Math.max(
+		const burn = Math.max(
 			0,
-			...r.surfaces.filter((s) => s.kind === 'fire' && atFoot(def, s)).map((s) => s.left),
+			...r.surfaces.filter((s) => atFoot(def, s)).map((s) => s.left * GROUND[s.kind].boss(s)),
 		)
 		// 腳邊的油與水要有人能接下去才值得；冰只是讓他慢一點
 		const next = (e: Element) => seats.some((u) => HERO_ELEMENTS[r.players[u].hero].includes(e))
 		return (
 			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste), 0) +
-			turns * BURN_BOSS +
+			burn +
 			(has('oil') && next('fire') ? 12 : 0) +
 			(has('water') && next('ice') ? 5 : 0) +
 			(has('ice') ? 3 : 0) +
