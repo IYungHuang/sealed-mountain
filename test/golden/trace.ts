@@ -24,26 +24,26 @@ const view = (r: BossRoomState) =>
 		}),
 	].join('|')
 
-export function traces(): Record<string, string> {
-	const out: Record<string, string> = {}
-	for (const policy of ['mixed', 'alwaysCast', 'dodgeCast'])
-		for (const [players, bots] of [
-			[1, 0],
-			[2, 0],
-			[4, 0],
-			[1, 3],
-		]) {
-			const h = createHash('sha256')
-			const r = simulate(POLICIES[policy], 0.6, {
-				players,
-				bots,
-				n: 20,
-				watch: (room) => h.update(view(room) + '\n'),
-			})
-			out[`${policy} ${players}+${bots}`] =
-				`${h.digest('hex').slice(0, 16)} win ${r2(r.win)} turns ${r2(r.turns)}`
-		}
-	return out
+export const HABITS = ['mixed', 'alwaysCast', 'dodgeCast']
+export const PARTIES = [
+	[1, 0],
+	[2, 0],
+	[4, 0],
+	[1, 3],
+] as const
+export function trace(policy: string, players: number, bots: number): string {
+	const h = createHash('sha256')
+	const r = simulate(POLICIES[policy], 0.6, {
+		players,
+		bots,
+		n: 20,
+		watch: (room) => h.update(view(room) + '\n'),
+	})
+	return `${h.digest('hex').slice(0, 16)} win ${r2(r.win)} turns ${r2(r.turns)}`
 }
-if (process.argv[1] === fileURLToPath(import.meta.url))
-	writeFileSync(FILE, JSON.stringify(traces(), null, '\t') + '\n')
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+	const out = HABITS.flatMap((k) =>
+		PARTIES.map(([p, b]) => [`${k} ${p}+${b}`, trace(k, p, b)] as const),
+	)
+	writeFileSync(FILE, JSON.stringify(Object.fromEntries(out), null, '\t') + '\n')
+}
