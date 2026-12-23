@@ -1,0 +1,162 @@
+// 聲音：取樣混音與配樂。素材來源見 assets/ATTRIBUTION.md
+// 每個事件疊 2～3 層短音，同一層隨機換變體並微調音高，連續出招才不會聽起來一模一樣。
+// 抬手與刀光提示、判定音、勝負樂句不在此表，維持合成音，格擋時機才好認。
+
+// pick_1..pick_n 為變體；gain 音量、at 延遲秒數、rate 基準音高
+const L = (pick, n, gain, at = 0, rate = 1) => ({ pick, n, gain, at, rate })
+export const RECIPES = {
+	slash: [L('swing', 3, 0.42), L('swing', 3, 0.16, 0.04, 1.3)],
+	clash: [L('clang', 3, 0.3), L('slam', 3, 0.3)],
+	parry: [L('clang', 3, 0.5), L('clang', 3, 0.18, 0.015, 1.35), L('slam', 3, 0.22)],
+	dodge: [L('swing', 3, 0.35, 0, 0.82)],
+	slam: [L('slam', 3, 0.55), L('rockfall', 3, 0.25, 0.04, 0.85)],
+	cast: [L('charge', 2, 0.3)],
+	beam: [L('fire', 2, 0.45), L('charge', 2, 0.14, 0, 1.5)],
+	blast: [L('burst', 1, 0.38), L('rockbreak', 2, 0.22, 0.03), L('fire', 2, 0.16, 0, 0.7)],
+	arrow: [L('swing', 3, 0.3, 0, 1.6)],
+	arrowHit: [L('slam', 3, 0.3, 0, 1.4), L('clang', 3, 0.1, 0, 1.6)],
+	frost: [L('frost', 2, 0.4), L('charge', 2, 0.18, 0, 1.25)],
+	rally: [L('gong', 1, 0.3), L('charge', 2, 0.2, 0.05, 0.8)],
+	roar: [L('roar', 2, 0.4, 0, 0.78), L('roar', 2, 0.2, 0.03, 0.55)],
+	crumble: [
+		L('rockbreak', 2, 0.55),
+		L('rockfall', 3, 0.35, 0.12),
+		L('rockfall', 3, 0.22, 0.3, 0.8),
+	],
+	collapse: [
+		L('rockbreak', 2, 0.55, 0, 0.7),
+		L('rockfall', 3, 0.45, 0.18, 0.75),
+		L('rockfall', 3, 0.35, 0.45, 0.6),
+		L('slam', 3, 0.3, 0, 0.6),
+	],
+	select: [L('ui', 1, 0.25)],
+}
+/** 混音表用到的所有檔名（不含副檔名） */
+export const SAMPLES = [
+	...new Set(
+		Object.values(RECIPES)
+			.flat()
+			.flatMap((l) => Array.from({ length: l.n }, (_, i) => l.pick + '_' + (i + 1))),
+	),
+]
+// 同一事件在這段時間內重複觸發只響一次
+const GAP = 0.04
+
+/** env：getCtx、enabled、fetch，測試可另給 random */
+export function createSampler(env) {
+	const random = env.random || Math.random
+	const buffers = {},
+		last = {},
+		played = {}
+	let bus = null,
+		loading = null
+	function load() {
+		if (loading) return loading
+		const ctx = env.getCtx()
+		if (!ctx) return Promise.resolve()
+		loading = Promise.all(
+			SAMPLES.map(async (n) => {
+				try {
+					const r = await env.fetch('/sfx/' + n + '.wav')
+					if (r.ok) buffers[n] = await ctx.decodeAudioData(await r.arrayBuffer())
+				} catch {
+					// 少一個取樣時，用到它的事件會退回合成音
+				}
+			}),
+		)
+		return loading
+	}
+	function output(ctx) {
+		if (bus) return bus
+		bus = ctx.createGain()
+		bus.gain.value = 0.9
+		const comp = ctx.createDynamicsCompressor()
+		bus.connect(comp)
+		comp.connect(ctx.destination)
+		return bus
+	}
+	function variant(key, l) {
+		let i = Math.floor(random() * l.n)
+		if (l.n > 1 && i === last[key]) i = (i + 1) % l.n
+		last[key] = i
+		return l.pick + '_' + (i + 1)
+	}
+	/** 回傳 false 代表素材還沒好，呼叫端改用合成音 */
+	function play(name) {
+		const recipe = RECIPES[name]
+		if (!recipe) return false
+		if (!env.enabled()) return true
+		const ctx = env.getCtx()
+		if (!ctx) return false
+		load()
+		const picks = recipe.map((l, i) => variant(name + i, l))
+		if (picks.some((n) => !buffers[n])) return false
+		const now = ctx.currentTime
+		if (played[name] !== undefined && now - played[name] < GAP) return true
+		played[name] = now
+		recipe.forEach((l, i) => {
+			const src = ctx.createBufferSource(),
+				g = ctx.createGain()
+			src.buffer = buffers[picks[i]]
+			src.playbackRate.value = l.rate * (0.96 + random() * 0.08)
+			g.gain.value = l.gain
+			src.connect(g)
+			g.connect(output(ctx))
+			src.start(now + l.at)
+		})
+		return true
+	}
+	return { load, play }
+}
+
+/** 各段戰況的配樂音量。防守時壓低，刀光提示音才聽得清楚 */
+export const MOODS = { lobby: 0.45, fight: 0.8, defend: 0.4, end: 0.3 }
+
+/** env：ctx、doc、makeAudio、fetch、toUrl */
+export function createMusic(env) {
+	const { ctx, doc } = env
+	const audio = env.makeAudio()
+	audio.loop = true
+	const vol = ctx.createGain()
+	vol.gain.value = 0
+	ctx.createMediaElementSource(audio).connect(vol)
+	vol.connect(ctx.destination)
+	let on = true,
+		mood = '',
+		loaded = false
+	function sync() {
+		if (!loaded) return
+		if (!on || doc.hidden) {
+			audio.pause()
+			return
+		}
+		// 第一次操作前瀏覽器會擋下播放，之後的操作再補
+		if (audio.paused) audio.play().catch(() => {})
+	}
+	for (const type of ['pointerdown', 'keydown', 'visibilitychange'])
+		doc.addEventListener(type, sync)
+	return {
+		/** 整首先抓成 blob：循環要能跳回開頭，不必靠伺服器支援分段下載 */
+		async load(url) {
+			try {
+				const r = await env.fetch(url)
+				if (!r.ok) return
+				audio.src = env.toUrl(await r.blob())
+				loaded = true
+				sync()
+			} catch {
+				// 沒有配樂也能玩
+			}
+		},
+		setOn(v) {
+			on = v
+			sync()
+		},
+		/** 每幀呼叫；戰況沒變就不動作 */
+		setMood(m) {
+			if (m === mood) return
+			mood = m
+			vol.gain.setTargetAtTime(MOODS[m], ctx.currentTime, m === 'defend' ? 0.12 : 0.6)
+		},
+	}
+}

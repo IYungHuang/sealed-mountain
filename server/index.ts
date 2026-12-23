@@ -17,6 +17,8 @@ const TYPES: Record<string, string> = {
 	'.glb': 'model/gltf-binary',
 	'.jpg': 'image/jpeg',
 	'.png': 'image/png',
+	'.wav': 'audio/wav',
+	'.m4a': 'audio/mp4',
 }
 
 const http = createServer()

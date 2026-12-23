@@ -3,6 +3,7 @@ import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
 import { BossRing } from './ring.js'
+import { createMusic, createSampler, RECIPES } from './sound.js'
 import { gemMaterial } from '../gfx/fx.js'
 import { inkModel, stoneMaterial } from '../gfx/ink.js'
 import { createPost } from '../gfx/post.js'
@@ -206,7 +207,20 @@ export const ready = (async () => {
 	let selectedCard = 'steady',
 		ringSpecial = null // ringSpecial：環上選到的地形行動 topple｜rescue
 	let focusAlloc = 0
-	let muted = false
+	const remembered = (key) => {
+		try {
+			return localStorage.getItem(key) === 'off'
+		} catch {
+			return false
+		}
+	}
+	const remember = (key, off) => {
+		try {
+			localStorage.setItem(key, off ? 'off' : 'on')
+		} catch {}
+	}
+	let muted = remembered('sfx')
+	let musicOff = remembered('music')
 	let resolving = false
 	let resolveStart = 0
 	let resolveCine = false
@@ -388,6 +402,61 @@ export const ready = (async () => {
 		},
 	}
 
+	// ── 取樣混音蓋在合成音上面：素材沒載到就退回原本的合成音 ──
+	const sampler = createSampler({
+		getCtx: ensureAudio,
+		enabled: sfxOk,
+		fetch: (u) => fetch(u),
+	})
+	for (const name in RECIPES) {
+		const synth = sfx[name]
+		sfx[name] = () => {
+			if (!sampler.play(name) && synth) synth()
+		}
+	}
+	sampler.load()
+	const musicCtx = ensureAudio()
+	const music =
+		musicCtx &&
+		createMusic({
+			ctx: musicCtx,
+			doc: document,
+			makeAudio: () => new Audio(),
+			fetch: (u) => fetch(u),
+			toUrl: (blob) => URL.createObjectURL(blob),
+		})
+	if (music) {
+		music.setOn(!musicOff)
+		music.load('/bgm/boss.m4a')
+	}
+	function moodNow() {
+		if (!S || S.status === 'lobby') return 'lobby'
+		if (defSession) return 'defend'
+		return S.status === 'finished' && !resultHold ? 'end' : 'fight'
+	}
+
+	/** 一次出手的聲音，依英雄與招式分開：法師、弓手不該有刀劍聲 */
+	function strikeSound(p) {
+		const kind = BossCine.kindOf(p),
+			hit = p.grade !== 'miss'
+		if (p.style === 'support') {
+			if (kind === 1 && p.card === 'guard') sfx.frost()
+			else sfx.rally()
+		} else if (p.style === 'shove') sfx.slam()
+		else if (kind === 1) {
+			sfx.beam()
+			if (hit) sfx.blast()
+		} else if (kind === 2) {
+			sfx.arrow()
+			if (hit) sfx.arrowHit()
+		} else {
+			sfx.slash()
+			if (hit) sfx.clash()
+		}
+	}
+	/** 反擊畫面的主角決定用哪種聲音 */
+	const counterKind = () => kindOfSeat(stage3d ? stage3d.cine.lead() : seatOf(myUid))
+
 	// ── 電影化演出佇列（時間軸與規則見 core.js）──
 	const director = BossCine.createDirector({
 		kind: kindOfSeat,
@@ -396,17 +465,13 @@ export const ready = (async () => {
 			if (p) {
 				if (stage3d) stage3d.cine.onImpact(p)
 				if (p.style === 'shove' && stage3d) stage3d.terrain.topple()
-				if (p.style === 'ranged') sfx.beam()
-				else if (p.style === 'melee') sfx.slash()
-				if (p.grade !== 'miss') sfx.clash()
+				strikeSound(p)
 			}
 			if (act) syncBossHp()
 		},
 		onBeat(p, i) {
 			if (stage3d) stage3d.cine.onBeat(p, i)
-			if (p.style === 'ranged') sfx.beam()
-			else sfx.slash()
-			sfx.clash()
+			strikeSound(p)
 		},
 		onCounterStart() {
 			sfx.counter()
@@ -415,7 +480,10 @@ export const ready = (async () => {
 		},
 		onCounterHit() {
 			if (stage3d) stage3d.cine.onCounterHit()
-			sfx.slash()
+			const k = counterKind()
+			if (k === 1) sfx.blast()
+			else if (k === 2) sfx.arrowHit()
+			else sfx.slash()
 			sfx.slam()
 			if (api.haptic) api.haptic(60, 0.7, 0.5)
 			if (S && S.lastDefense && S.lastDefense.counterTriggered)
@@ -427,8 +495,11 @@ export const ready = (async () => {
 		},
 		onCounterBeat(i) {
 			if (stage3d) stage3d.cine.onCounterBeat(i)
+			const k = counterKind()
 			sfx.slam()
-			sfx.clash()
+			if (k === 1) sfx.beam()
+			else if (k === 2) sfx.arrow()
+			else sfx.clash()
 			if (api.haptic) api.haptic(40, 0.6, 0.5)
 		},
 		onIdle() {
@@ -845,6 +916,7 @@ export const ready = (async () => {
 			startedAt: nowMs(),
 		}
 		stageEl.classList.add('boss-qte-on')
+		if (kind === 1) sfx.cast()
 		plannedLane = null
 		if (move !== null) sentLane = move
 		director.beginOwn(seat, act, move !== null ? from : null)
@@ -1071,6 +1143,7 @@ export const ready = (async () => {
 			feinted: false,
 			sent: false,
 		}
+		sfx.roar()
 		const bar = $('boss-defend-bar')
 		if (bar) bar.className = 'boss-defend-bar show'
 		renderHitPips()
@@ -2279,6 +2352,8 @@ export const ready = (async () => {
 				drawQte(now)
 			}
 
+			if (music) music.setMood(moodNow())
+
 			// ── 33 號遠征隊式：霸王連擊前搖與格擋／閃避紅圈（只看真實時間；揮擊姿勢與斬波由 cine 依同一個 lead 推算）──
 			if (defSession && !defSession.sent) {
 				const el = now - defSession.startedAt
@@ -3039,8 +3114,23 @@ export const ready = (async () => {
 		btnMute.addEventListener('click', (e) => {
 			e.currentTarget.blur()
 			muted = !muted
-			btnMute.textContent = muted ? '音效：關' : '音效：開'
+			remember('sfx', muted)
+			showSoundButtons()
 		})
+	const btnMusic = $('boss-music')
+	if (btnMusic)
+		btnMusic.addEventListener('click', () => {
+			btnMusic.blur()
+			musicOff = !musicOff
+			remember('music', musicOff)
+			if (music) music.setOn(!musicOff)
+			showSoundButtons()
+		})
+	function showSoundButtons() {
+		if (btnMute) btnMute.textContent = muted ? '音效：關' : '音效：開'
+		if (btnMusic) btnMusic.textContent = musicOff ? '音樂：關' : '音樂：開'
+	}
+	showSoundButtons()
 	document.addEventListener('click', (e) => {
 		if (e.target.closest && e.target.closest('#boss-again'))
 			api.post('tugboss/start').catch(() => {})
