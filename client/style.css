@@ -561,25 +561,6 @@ body {
 	border-color: #ff6b57;
 	box-shadow: 0 0 24px rgba(255, 82, 82, 0.9);
 }
-.boss-qte-lbl {
-	position: absolute;
-	bottom: -26px;
-	left: 50%;
-	transform: translateX(-50%);
-	white-space: nowrap;
-	font-size: 12px;
-	font-weight: 900;
-	color: #ffe066;
-	text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95);
-	background: rgba(10, 6, 14, 0.72);
-	padding: 2px 10px;
-	border-radius: 999px;
-	border: 1px solid rgba(255, 209, 102, 0.45);
-}
-.boss-qte-wrap.boss .boss-qte-lbl {
-	color: #ff8787;
-	border-color: rgba(255, 107, 107, 0.65);
-}
 .boss-defend-bar {
 	position: absolute;
 	left: 50%;
@@ -1062,11 +1043,6 @@ body {
 /* 空的文字不留底框；學會防守後只剩段數 */
 #boss-st:empty,
 #boss-round-lbl:empty,
-.boss-qte-lbl:empty,
-#boss-qte-lbl:empty,
-.boss-defend-bar.learned .boss-defend-btns {
-	display: none;
-}
 
 /* ── 走位：下緣的行動點與按鈕、跟著游標的預估 ── */
 .boss-turnbar {
@@ -1078,6 +1054,12 @@ body {
 	display: flex;
 	align-items: center;
 	gap: 18px;
+}
+/* 選招時讓開中間，環狀選單的最後一類才不會被蓋住 */
+.boss-turnbar.aside {
+	left: auto;
+	right: 26px;
+	transform: none;
 }
 .boss-turnbar .ftk-lock-btn {
 	font-size: 15px;
@@ -1144,4 +1126,13 @@ body {
 	background: #ff4a26;
 	border-color: #ff4a26;
 	box-shadow: 0 0 9px #ff4a26;
+}
+/* 招名貼著名字放：正上方俯視時，血條中央就是他的臉 */
+.boss-ds-head {
+	justify-content: flex-start;
+	align-items: baseline;
+	gap: 16px;
+}
+.boss-hp-txt {
+	margin-left: auto;
 }

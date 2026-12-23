@@ -46,25 +46,17 @@ export const ready = (async () => {
 			name: '騎士',
 			color: '#ff8a5c',
 			basic: '疾風連斬',
-			how: '三段快斬・跟著刀按三下',
-			cue: '連按三下！',
-			// 專屬招式：how 放在說明最前面；hold＝按住型四個階段的提示（等按、蓄力、可放、過頭）；look＝判定圈外觀
+			// 專屬招式：look＝判定圈外觀
 			acts: {
 				power: {
 					name: '斷空斬',
-					how: '按住舉劍，滿了放開',
-					cue: '按住舉劍',
 					look: 'cut',
-					hold: ['按住舉劍', '舉劍…', '斬！', '手沉了！'],
 				},
-				smash: { name: '旋身碎擊', how: '一掃一砸，重按兩下', cue: '一掃・一砸！' },
-				guard: { name: '鐵壁', how: '劍落地時按一下', cue: '插劍！' },
+				smash: { name: '旋身碎擊' },
+				guard: { name: '鐵壁' },
 				rally: {
 					name: '戰吼',
-					how: '按住吸氣，亮了放開',
-					cue: '按住吸氣',
 					look: 'roar',
-					hold: ['按住吸氣', '吸氣…', '吼！', '憋太久！'],
 				},
 			},
 		},
@@ -72,77 +64,55 @@ export const ready = (async () => {
 			name: '法師',
 			color: '#6fd6ff',
 			basic: '星火',
-			how: '按住聚光・三顆亮起再放開',
-			cue: '按住聚光',
-			hold: ['按住聚光', '聚光中…', '放開！', '過熱！'],
 			acts: {
 				power: {
 					name: '指星',
-					how: '按住舉手聚光，滿了放開',
-					cue: '按住聚光',
 					look: 'star',
-					hold: ['按住聚光', '聚光…', '指！', '光散了！'],
 				},
-				smash: { name: '天墜', how: '三顆隕石，跟著落點按三下', cue: '三連墜！' },
-				guard: { name: '冰霜緩刀', how: '杖落地時按一下', cue: '頓地！' },
-				rally: { name: '祈喚', how: '按地一下，舉天一下', cue: '低・高！' },
+				smash: { name: '天墜' },
+				guard: { name: '冰霜緩刀' },
+				rally: { name: '祈喚' },
 			},
 		},
 		{
 			name: '弓手',
 			color: '#9be86a',
 			basic: '三連矢',
-			how: '按住拉弓・滿弦瞬間放開',
-			cue: '按住拉弓',
-			hold: ['按住拉弓', '拉弓…', '放箭！', '手抖了！'],
 			acts: {
 				power: {
 					name: '滿弦',
-					how: '按住拉三段，全亮再放',
-					cue: '按住拉弦',
 					look: '',
-					hold: ['按住拉弦', '一段一段拉…', '放！', '弦要斷了！'],
 				},
-				smash: { name: '迴旋躍射', how: '躍起、下墜、落地，連按三箭', cue: '連射三箭！' },
-				guard: { name: '煙幕', how: '箭釘地面時按一下', cue: '放煙！' },
-				rally: { name: '信號箭', how: '射出按一下，炸開再一下', cue: '射・炸！' },
+				smash: { name: '迴旋躍射' },
+				guard: { name: '煙幕' },
+				rally: { name: '信號箭' },
 			},
 		},
 		{
 			name: '聖騎士',
 			color: '#ffc850',
 			basic: '掃盾',
-			how: '錘接盾・兩下重拍',
-			cue: '兩下重拍！',
 			acts: {
 				power: {
 					name: '審判',
-					how: '按住聚聖光，三段全亮放開',
-					cue: '按住聚光',
 					look: '',
-					hold: ['按住聚光', '聖光聚集…', '審判！', '舉太久！'],
 				},
-				smash: { name: '天槌', how: '轉完一圈，落槌時重按一下', cue: '等落槌…' },
+				smash: { name: '天槌' },
 				guard: {
 					name: '聖盾',
-					how: '按住舉盾，滿了放開砸下',
-					cue: '按住舉盾',
 					look: '',
-					hold: ['按住舉盾', '舉盾…', '砸下！', '手痠了！'],
 				},
-				rally: { name: '聖誓', how: '錘敲盾面，跟著按三下', cue: '咚・咚・咚！' },
+				rally: { name: '聖誓' },
 			},
 		},
 	]
-	/** 這個角色的這一招叫什麼、怎麼按；沒有專屬設計的用共用卡名與單擊 */
+	/** 這個角色的這一招叫什麼；沒有專屬設計的用共用卡名 */
 	function actOf(kind, card) {
 		const h = HEROES[kind]
-		if (card === 'steady') return { name: h.basic, how: '', cue: h.cue, hold: h.hold, look: '' }
+		if (card === 'steady') return { name: h.basic, look: '' }
 		return (
 			(h.acts && h.acts[card]) || {
 				name: CARD_MAP[card] ? CARD_MAP[card].name : '',
-				how: '',
-				cue: '空白鍵 / 點擊！',
 				look: '',
 			}
 		)
@@ -557,6 +527,14 @@ export const ready = (async () => {
 	}
 	/** 沒打到自己的那一擊：照樣揮完給人看，只是不用按 */
 	const watching = () => !!(defSession && defSession.watch)
+	/** 他要揮空，但還在等人走到定位。伺服器不等，這時收到的下一回合要先收著，否則這一刀就不見了 */
+	const swingDue = () =>
+		!!S &&
+		S.phase === 'boss_turn' &&
+		!defSession &&
+		!myPending() &&
+		director.gateKey() !== null &&
+		director.gateKey() === S.turnNo
 	/** 魔王回合到了：等進攻與走位演完（最多 3 秒）才開始揮 */
 	function myPending() {
 		return S && S.pendingHits ? S.pendingHits[myUid] || null : null
@@ -798,13 +776,11 @@ export const ready = (async () => {
 		if (kind === 1) sfx.cast()
 		director.beginOwn(seat, act, post)
 		sfx.launch()
-		const qw = $('boss-qte-wrap'),
-			ql = $('boss-qte-lbl')
+		const qw = $('boss-qte-wrap')
 		if (qw) {
 			qw.className = 'boss-qte-wrap show ' + pat.type + ' ' + (actOf(kind, act).look || '')
 			qw.style.setProperty('--hc', HEROES[kind].color)
 		}
-		if (ql) ql.textContent = learned.has(kind + act) ? '' : actOf(kind, act).cue
 		qteKey = ''
 		renderActionBar()
 	}
@@ -815,7 +791,6 @@ export const ready = (async () => {
 				? { kind: 'topple', qte: grade }
 				: { kind: 'attack', card: qteActive.card, qte: grade }
 		const live = director.own() && director.own().live
-		if (grade !== 'miss') learn(qteActive.kind + qteActive.card)
 		qteActive = null
 		stageEl.classList.remove('boss-qte-on')
 		mode = 'field'
@@ -935,12 +910,10 @@ export const ready = (async () => {
 			pat = q.pat,
 			ringEl = $('boss-qte-ring'),
 			dots = $('boss-qte-dots'),
-			lbl = $('boss-qte-lbl'),
 			wrap = $('boss-qte-wrap')
 		const say = actOf(q.kind, q.card)
 		let cls = 'boss-qte-wrap show ' + pat.type + ' ' + (say.look || ''),
-			marks = [],
-			text = say.cue
+			marks = []
 		if (pat.type === 'tap') {
 			let i = pat.beats.findIndex((b, n) => !q.grades[n] && el < b + pat.good)
 			if (i < 0) i = pat.beats.length - 1
@@ -961,7 +934,6 @@ export const ready = (async () => {
 			if (ringEl)
 				ringEl.style.transform =
 					'scale(' + (full ? 0.72 : 1 - (0.28 * h) / pat.steps[2]).toFixed(3) + ')'
-			text = say.hold[q.waiting ? 0 : full ? (h > pat.over ? 3 : 2) : 1]
 		} else {
 			const h = q.released === null ? el : q.released,
 				gap =
@@ -970,22 +942,11 @@ export const ready = (async () => {
 			if (wrap) wrap.style.setProperty('--gap', gap.toFixed(1) + 'px')
 			if (Math.abs(h - pat.full) <= pat.perfect) cls += ' ready'
 			else if (h > pat.full) cls += ' hot'
-			text =
-				say.hold[
-					q.waiting
-						? 0
-						: h > pat.full + pat.perfect
-							? 3
-							: Math.abs(h - pat.full) <= pat.perfect
-								? 2
-								: 1
-				]
 		}
-		const key = cls + '|' + marks.join() + '|' + text
+		const key = cls + '|' + marks.join()
 		if (key === qteKey) return
 		qteKey = key
 		if (wrap) wrap.className = cls
-		if (lbl) lbl.textContent = learned.has(q.kind + q.card) ? '' : text
 		if (dots) dots.innerHTML = marks.map((m) => '<i class="' + m + '"></i>').join('')
 	}
 	/** 斬波飛向誰：自己優先，其次是範圍裡的人，都沒有就飛向範圍中央 */
@@ -1154,6 +1115,7 @@ export const ready = (async () => {
 			'boss-turnbar',
 			mine && !qteActive && !director.own() && !director.counter() && !defSession,
 		)
+		$('boss-turnbar').classList.toggle('aside', menu)
 		if (!mine) return
 		const want = ready && hover && hover.plan ? hover.plan.cost : 0,
 			key = me.ap + '/' + want + '/' + ready + mode + canAct()
@@ -1457,7 +1419,7 @@ export const ready = (async () => {
 	}
 	function applyState(s) {
 		if (!s) return
-		if (watching() && s.status !== 'lobby') {
+		if ((watching() || swingDue()) && s.status !== 'lobby') {
 			held.push(s)
 			return
 		}
@@ -1886,6 +1848,7 @@ export const ready = (async () => {
 			menuShot = null,
 			menuW = 0,
 			fieldW = 0,
+			climbW = 0,
 			lastClose = ''
 		let lastItems = []
 		const tmpV = new THREE.Vector3(),
@@ -2120,6 +2083,8 @@ export const ready = (async () => {
 			baseCamZ = 8.4,
 			backZ = 5
 		const FIELD = { pos: [0, 13.8, 16], look: [0, 0, 0.5], fov: 52 }
+		/** 爬梯時靠過去看側影 */
+		const CLIMB = { pos: [-0.3, 2.7, 10.9], look: [-3.2, 2.05, 6.9], fov: 50 }
 		/** uid → 目前畫面上的位置 */
 		function heroSpots() {
 			const o = {}
@@ -2160,8 +2125,7 @@ export const ready = (async () => {
 		}
 		const chargeEl = $('boss-charge-fill')
 		const qteWrapEl = $('boss-qte-wrap'),
-			qteRingEl = $('boss-qte-ring'),
-			qteLblEl = $('boss-qte-lbl')
+			qteRingEl = $('boss-qte-ring')
 		function frame() {
 			rafId = requestAnimationFrame(frame)
 			if (manualNow === null) {
@@ -2238,7 +2202,6 @@ export const ready = (async () => {
 					const ratio = clamp(0.44 + ((ds.hits[activeIdx] - el) / RING_LEAD_MS) * 0.62, 0.34, 1.1)
 					if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss show'
 					if (qteRingEl) qteRingEl.style.transform = 'scale(' + ratio.toFixed(3) + ')'
-					if (qteLblEl) qteLblEl.textContent = learned.has('defend') ? '' : '格擋'
 				} else if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss'
 				if (el >= ds.all[ds.all.length - 1] + 420) finishBossDefense()
 			} else if (!qteActive && qteWrapEl && qteWrapEl.classList.contains('show')) {
@@ -2402,7 +2365,10 @@ export const ready = (async () => {
 			baseCam.pos.x += leanAt.x * 0.4 * lean
 			baseCam.pos.y += leanAt.y * 0.16 * lean
 			// 俯視走位：輪到自己時升上去，不跟滑鼠，地面才點得準
-			const field = fighting && isPlanning() && mode === 'field'
+			// 點數剛好用完也等人走到定位才落下
+			const walk = villagers[Math.max(0, seatOf(myUid))]?.walk
+			const field =
+				fighting && !defSession && ((isPlanning() && mode === 'field') || !!(walk && fieldW))
 			fieldW =
 				(field && cine.sway < 0.5) || (reduced && field)
 					? 1
@@ -2413,6 +2379,16 @@ export const ready = (async () => {
 				baseCam.pos.lerp(tmpV.set(0, FIELD.pos[1], FIELD.pos[2]), e)
 				baseCam.look.lerp(tmpV.set(0, FIELD.look[1], FIELD.look[2]), e)
 				baseCam.fov += (FIELD.fov - baseCam.fov) * e
+			}
+			const at = field && walk ? walk.segs.findIndex((s) => s.climb) : -1,
+				climbing =
+					at === 0 || (at === 1 && walk.segs[0].len * (1 - walk.segs[0].t / 1000) < 1.6) ? 1 : 0
+			climbW = reduced ? 0 : climbW + (climbing - climbW) * (1 - Math.exp(-rdt * 6))
+			if (climbW > 0.002) {
+				const e = BossCine.smooth(0, 1, climbW)
+				baseCam.pos.lerp(tmpV.set(CLIMB.pos[0], CLIMB.pos[1], CLIMB.pos[2]), e)
+				baseCam.look.lerp(tmpV.set(CLIMB.look[0], CLIMB.look[1], CLIMB.look[2]), e)
+				baseCam.fov += (CLIMB.fov - baseCam.fov) * e
 			}
 			// 選招鏡位：亮出選單時決定機位，選單開著就不換邊
 			const mv = villagers[Math.max(0, seatOf(myUid))]
@@ -2487,7 +2463,10 @@ export const ready = (async () => {
 						close &&
 						star &&
 						(BossCine.segDist(tmpV, star.group.position, post) < 1.15 ||
-							BossCine.segDist(tmpV, BossCine.HEAD, post) < 0.95 ||
+							// 他的頭與兩肩都不能被擋
+							[-1.7, 0, 1.7].some(
+								(x) => BossCine.segDist(tmpV, { x, z: BossCine.HEAD.z }, post) < 0.95,
+							) ||
 							Math.hypot(tmpV.x - post.x, tmpV.z - post.z) < (close === 'guard' ? 2.9 : 1.9) ||
 							(close === 'guard' &&
 								BossCine.segDist(tmpV, { x: star.home.x * 0.94, z: star.home.z - 0.95 }, post) <
@@ -2506,7 +2485,7 @@ export const ready = (async () => {
 										) < 1.15,
 								)
 							)),
-					to = hide ? 0.22 : 1
+					to = hide ? 0.06 : 1
 				post.seen =
 					close !== lastClose && cine.shot
 						? to
@@ -2561,7 +2540,7 @@ export const ready = (async () => {
 		cine.warm([stageRig, uiRig], () => {
 			draw()
 			// 石柱半透明時不寫深度，是另一條管線
-			terrain.pillars.forEach((_, i) => terrain.seePillar(i, 0.22))
+			terrain.pillars.forEach((_, i) => terrain.seePillar(i, 0.06))
 			draw()
 			terrain.pillars.forEach((_, i) => terrain.seePillar(i, 1))
 		})
