@@ -12,6 +12,7 @@
 
 - [docs/design.md](docs/design.md)：主要設計，包括故事、五隻魔王、站位、階段、聲音、順序
 - [docs/hero-identity.md](docs/hero-identity.md)：四位英雄的招式、鏡頭與特效語言（沿用自原型）
+- [docs/positioning-sample.md](docs/positioning-sample.md)：站位樣本的動工設計
 - [docs/progression-rules.md](docs/progression-rules.md)：裝備、魂、死亡懲罰、buff（沿用自原型；站位與回合規則已由 design.md 取代）
 
 ## 原型
