@@ -1,0 +1,265 @@
+// AI 隊友：看局勢選位、出手節奏。席位的增減在 battle.ts。
+import { dist, moveCost, onFloor, type Rect, type Vec } from './arena.js'
+import {
+	activeSeats,
+	type BossActId,
+	botSeats,
+	bossTick,
+	type BossRoomState,
+	type BossSubmitInput,
+	COST,
+	COUNTER_DMG,
+	COUNTER_NEAR,
+	coverAt,
+	damageFrom,
+	type DefenseInput,
+	defOf,
+	isMelee,
+	MAX_AP,
+	moveOf,
+	oddsOfFirst,
+	pillarNear,
+	planMove,
+	rollBossSlot,
+	submitBossBeat,
+	threatened,
+	TOUCH,
+	TURN_AP,
+	zoneAt,
+} from './battle.js'
+
+/** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
+export const BOT_PARRY = 0.45
+export const BOT_DODGE = 0.12
+export const BOT_PERFECT = 0.2
+
+/** 出手節奏（毫秒） */
+export const BOT_FIRST_MS = 2000
+/** 走動之間 */
+export const BOT_STEP_MS = 900
+/** 真人還在想：隊友輪流出手，不占鏡頭 */
+export const BOT_GAP_MS = 1100
+/** 真人都結束了：等上一段出招演完，鏡頭才不會在隊友間亂切 */
+export const BOT_SHOW_MS = 2100
+/** 剛觸發反擊：等反擊演完 */
+export const BOT_AFTER_COUNTER_MS = 3200
+/** 最後一擊之後多久回報防守 */
+export const BOT_DEFEND_MS = 180
+
+/** 場上每隔多遠取一個落腳點來評估 */
+const STEP = 0.8
+export function spots(room: BossRoomState): Vec[] {
+	const out: Vec[] = []
+	for (const r of defOf(room).floor)
+		for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += STEP)
+			for (let z = r.z0 + 0.3; z <= r.z1 - 0.2; z += STEP) out.push({ x, z })
+	return out
+}
+
+export interface Taste {
+	/** 每段擋得住的把握，決定敢不敢留在範圍內搏反擊 */
+	parry: number
+	/** 多怕受傷：1 是一點血換一點傷害 */
+	fear: number
+}
+
+/** 站在 at 等魔王出手，預期划不划算（反擊的期望值減掉受傷） */
+function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
+	if (!room.candidates) return 0
+	const p = room.players[uid]
+	const def = defOf(room)
+	const move = moveOf(room)
+	const pa = oddsOfFirst(room)
+	const melee = isMelee(p.hero)
+	// 眼光放遠一回合：遠程先占高處，近戰別退到搆不著的地方
+	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
+	if (melee && dist(def.at, at) > def.reach) sum -= 9
+	room.candidates.forEach((shapes, i) => {
+		if (!threatened(room, shapes, at, uid)) return
+		const covered = move.hitOffsetsMs.length > 1 && !!coverAt(room, shapes, at)
+		const n = move.hitOffsetsMs.length - (covered ? 1 : 0)
+		const loss = n * (1 - t.parry) * move.dmg * (p.guarded ? 0.5 : 1)
+		// 快倒的人把倒地算得很重
+		const fear = t.fear * (p.hp <= n * move.dmg ? 2.5 : p.hp < 45 ? 1.5 : 1)
+		const near = dist(def.at, at) <= def.near ? COUNTER_NEAR : 1
+		const gain = covered
+			? 0
+			: t.parry ** n * COUNTER_DMG * near * (room.boss.shieldActive ? 1.4 : 1)
+		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear)
+	})
+	return sum
+}
+
+/** 還沒出招時，從 at 用 ap 點能打出的最好一招 */
+function bestStrike(
+	room: BossRoomState,
+	uid: string,
+	at: Vec,
+	ap: number,
+): { card: BossActId; value: number } | null {
+	const p = room.players[uid]
+	let best: { card: BossActId; value: number } | null = null
+	const offer = (card: BossActId, value: number) => {
+		if (COST[card] <= ap && value > 0 && (!best || value > best.value)) best = { card, value }
+	}
+	const lost = room.boss.shieldActive ? 12 : 0
+	offer('steady', damageFrom(room, uid, 'steady', at))
+	offer('power', damageFrom(room, uid, 'power', at))
+	offer('smash', damageFrom(room, uid, 'smash', at) + lost)
+	const hurt = activeSeats(room)
+		.map((u) => room.players[u])
+		.filter((m) => dist(m, at) <= 4 || m === p)
+	offer(
+		'rally',
+		hurt.reduce((n, m) => n + Math.min(15, m.maxHp - m.hp) * 0.9 + (m.buff > 0 ? 0 : 9), 0),
+	)
+	return best
+}
+
+/** 有人倒地先救人，真人優先 */
+export function rescueTarget(room: BossRoomState): string | undefined {
+	const down = room.seatOrder.filter((u) => room.players[u].downed)
+	return down.find((u) => !room.players[u].bot) ?? down[0]
+}
+
+const r0 = (r: Rect, p: Vec): boolean => onFloor([r], p)
+
+/** 往目標走近，直到搆得到 */
+function approach(room: BossRoomState, uid: string, to: Vec, keep: number): BossSubmitInput | null {
+	let best: { at: Vec; d: number; cost: number } | null = null
+	for (const at of spots(room)) {
+		const d = Math.max(TOUCH - 0.2, dist(at, to))
+		if (d >= dist(room.players[uid], to) - 0.3 || (best && d > best.d)) continue
+		const plan = planMove(room, uid, at)
+		if (!plan || plan.cost > room.players[uid].ap - keep) continue
+		if (!best || d < best.d || plan.cost < best.cost) best = { at, d, cost: plan.cost }
+	}
+	return best && { kind: 'move', ...best.at }
+}
+
+/** 看局勢的下一步。每做一步就重新評估，所以隊友先動了也跟得上 */
+export function readBoard(
+	room: BossRoomState,
+	uid: string,
+	taste: Taste = { parry: 0.5, fear: 1 },
+): BossSubmitInput {
+	const p = room.players[uid]
+	const down = rescueTarget(room)
+	if (down && p.ap >= COST.rescue) {
+		if (dist(p, room.players[down]) <= TOUCH) return { kind: 'rescue', target: down }
+		const near = approach(room, uid, room.players[down], COST.rescue)
+		if (near) return near
+	}
+	// 估算點數：不繞石柱，但上下高台要算梯子與攀爬
+	const def = defOf(room)
+	const rough = (a: Vec, b: Vec, spare: number) => {
+		const za = zoneAt(def, a)
+		const zb = zoneAt(def, b)
+		const gate =
+			za === zb ? undefined : def.floor.find((r) => r.gate && (r0(r, a) || r0(r, b)))?.gate
+		const len = gate ? dist(a, gate) + dist(gate, b) : dist(a, b)
+		return moveCost(len, spare) + (za !== zb ? (zb?.climb ?? 0) : 0)
+	}
+	// 留下的點數最多帶 2 點到下回合，超過就浪費了
+	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5
+	const all = [{ x: p.x, z: p.z }, ...spots(room)]
+	const holds = all.map((at) => hold(room, uid, at, taste))
+	// 出招後還能走到哪裡等
+	const after = (from: Vec, ap: number, spare: number) => {
+		let best = -Infinity
+		for (let i = 0; i < all.length; i++) {
+			const left = ap - rough(from, all[i], spare)
+			if (left >= 0) best = Math.max(best, holds[i] + keep(left))
+		}
+		return best
+	}
+	let top: { score: number; act: BossSubmitInput } = {
+		score: holds[0] + keep(p.ap) + 0.01,
+		act: { kind: 'end' },
+	}
+	const consider = (score: number, act: BossSubmitInput) => {
+		if (score > top.score + 0.01) top = { score, act }
+	}
+	if (p.ap >= COST.topple && pillarNear(room, p) >= 0)
+		consider(damageFrom(room, uid, 'topple') + after(p, p.ap - COST.topple, p.spare), {
+			kind: 'topple',
+		})
+	if (!p.attacked) {
+		const s = bestStrike(room, uid, p, p.ap)
+		if (s)
+			consider(s.value + after(p, p.ap - COST[s.card], p.spare), { kind: 'attack', card: s.card })
+	}
+	// 先換位再出招，或純粹換位等魔王
+	const ranked = all
+		.slice(1)
+		.map((at, i) => {
+			const ap = p.ap - rough(p, at, p.spare)
+			if (ap < 0) return null
+			const s = p.attacked ? null : bestStrike(room, uid, at, ap)
+			const wait = holds[i + 1] + keep(ap)
+			const strike = s ? s.value + after(at, ap - COST[s.card], 0) : -Infinity
+			return { at, score: Math.max(wait, strike) }
+		})
+		.filter((r) => r !== null && r.score > top.score)
+		.sort((a, b) => b!.score - a!.score)
+	for (const r of ranked.slice(0, 12)) {
+		const plan = planMove(room, uid, r!.at)
+		if (!plan || plan.cost > rough(p, r!.at, p.spare)) continue
+		consider(r!.score, { kind: 'move', ...r!.at })
+		break
+	}
+	return top.act
+}
+
+/** 可重現的亂數，席位編號與伺服器其他用途錯開 */
+const botRoll = (room: BossRoomState, uid: string, slot: number): number =>
+	rollBossSlot(room.seed, room.turnNo, 60 + room.seatOrder.indexOf(uid), slot)
+
+export function botAction(room: BossRoomState, uid: string): BossSubmitInput {
+	const r = botRoll(room, uid, 0)
+	const qte = r < BOT_PERFECT ? 'perfect' : r < 0.9 ? 'good' : 'miss'
+	return { ...readBoard(room, uid, { parry: BOT_PARRY, fear: 1.6 }), qte }
+}
+
+export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
+	const inputs: DefenseInput[] = []
+	;(room.pendingHits[uid]?.hits ?? []).forEach((at, i) => {
+		const r = botRoll(room, uid, 1 + i)
+		if (r < BOT_PARRY) inputs.push({ at, mode: 'parry' })
+		else if (r < BOT_PARRY + BOT_DODGE) inputs.push({ at, mode: 'dodge' })
+	})
+	return { kind: 'defend', inputs }
+}
+
+/** 到時間就讓一位 AI 做一件事 */
+export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
+	if (room.status !== 'playing') return false
+	const bot = (u: string) => room.players[u]?.bot
+	if (room.phase === 'boss_turn') {
+		const uid = Object.keys(room.pendingHits).find((u) => bot(u) && !room.defendedUids.includes(u))
+		if (!uid) return false
+		// 連擊打完才能回報，太早會被當成全中
+		const last = room.pendingHits[uid].hits.at(-1) ?? 0
+		if (now < room.phaseStartedAt + last + BOT_DEFEND_MS) return false
+		return submitBossBeat(room, uid, botDefense(room, uid), now).accepted
+	}
+	const waiting = activeSeats(room).filter((u) => !room.actedUids.includes(u))
+	const uid = waiting.find(bot)
+	if (!uid) return false
+	const act = room.lastAction && room.lastAction.at >= room.phaseStartedAt ? room.lastAction : null
+	const countered =
+		room.lastDefense?.counterTriggered && room.lastDefense.at === room.phaseStartedAt
+	const opened = room.phaseStartedAt + (countered ? BOT_AFTER_COUNTER_MS : BOT_FIRST_MS)
+	const shown = act ? act.at + (waiting.some((u) => !bot(u)) ? BOT_GAP_MS : BOT_SHOW_MS) : 0
+	if (now < Math.max(opened, shown, room.botAt ?? 0)) return false
+	room.botAt = now + BOT_STEP_MS
+	if (submitBossBeat(room, uid, botAction(room, uid), now).accepted) return true
+	// 只有一位真人時沒有逾時，被拒就一定要結束，否則回合會卡死
+	return submitBossBeat(room, uid, { kind: 'end' }, now).accepted
+}
+
+/** 房間時鐘：AI 行動＋逾時保護 */
+export function tickBossRoom(room: BossRoomState, now = Date.now()): boolean {
+	const bots = botSeats(room).length > 0 && stepBossBots(room, now)
+	return bossTick(room, now) || bots
+}
