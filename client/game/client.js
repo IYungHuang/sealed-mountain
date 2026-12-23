@@ -2258,6 +2258,8 @@ export const ready = (async () => {
 			{ passive: false },
 		)
 
+		const leanTo = { x: 0, y: 0 },
+			leanAt = { x: 0, y: 0 }
 		const spYaw = { pos: 0, vel: 0 },
 			spPitch = { pos: 0, vel: 0 },
 			spRoll = { pos: 0, vel: 0 },
@@ -2587,9 +2589,8 @@ export const ready = (async () => {
 			stepSpring(spRoll, dt)
 			stepSpring(spDolly, dt)
 			const sway = reduced ? 0 : cine.sway * (1 - menuW * 0.7)
-			const oYaw =
-				sway * (Math.sin(t * 0.78) * 0.04 + Math.sin(t * 0.34) * 0.02 + ptrX * 0.085 + spYaw.pos)
-			const oPitch = sway * (Math.cos(t * 0.62) * 0.02 - ptrY * 0.048 + spPitch.pos)
+			const oYaw = sway * (Math.sin(t * 0.78) * 0.04 + Math.sin(t * 0.34) * 0.02 + spYaw.pos)
+			const oPitch = sway * (Math.cos(t * 0.62) * 0.02 + spPitch.pos)
 			const oRoll = sway * (Math.sin(t * 0.49 + 0.7) * 0.009 + spRoll.pos)
 			stageRig.rotation.set(oPitch, oYaw, oRoll)
 			gate.root.position.set(-oYaw * 2.0, oPitch * 1.0, 0)
@@ -2597,6 +2598,15 @@ export const ready = (async () => {
 			baseCam.pos.set(cine.camX * 0.42, 2.05, baseCamZ)
 			baseCam.look.set(cine.camX * 0.12, 3.85, -6.2)
 			baseCam.fov = CAM_FOV
+			// 滑鼠只讓鏡頭緩緩平移，視線仍鎖著赫蘭。兩段緩衝讓起步與停下都平順；選招時不跟，選項才不會在游標下移動
+			const ease = 1 - Math.exp(-rdt * 5),
+				lean = reduced ? 0 : cine.sway * (1 - menuW)
+			leanTo.x += (ptrX - leanTo.x) * ease
+			leanTo.y += (ptrY - leanTo.y) * ease
+			leanAt.x += (leanTo.x - leanAt.x) * ease
+			leanAt.y += (leanTo.y - leanAt.y) * ease
+			baseCam.pos.x += leanAt.x * 0.4 * lean
+			baseCam.pos.y += leanAt.y * 0.16 * lean
 			// 選招鏡位：亮出選單時決定機位，選單開著就不換邊
 			const mv = villagers[Math.max(0, seatOf(myUid))]
 			if (
@@ -2793,6 +2803,15 @@ export const ready = (async () => {
 			dodge(i) {
 				const pl = terrain.pillarStanding()
 				cine.onDodge(i, pl >= 0 ? BossCine.pillarX(pl) : null)
+			},
+			/** 赫蘭頭部與自己在畫面上的位置（像素），量鏡頭晃動用 */
+			debugScreen() {
+				const me = villagers[Math.max(0, seatOf(myUid))].group.position
+				return [BossCine.HEAD, { x: me.x, y: me.y + 1, z: me.z }].map((o) => {
+					const q = new THREE.Vector3(o.x, o.y, o.z)
+					stageRig.localToWorld(q).project(camera)
+					return [((q.x + 1) / 2) * cv.clientWidth, ((1 - q.y) / 2) * cv.clientHeight]
+				})
 			},
 			debugFacing(seat) {
 				let sk = null
