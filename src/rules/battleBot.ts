@@ -37,7 +37,7 @@ import {
 import { GROUND } from './ground.js'
 import { ruleOf } from './reactions.js'
 import { hasStatus, withStatus } from './status.js'
-import { type Element, HERO_ELEMENTS } from './surfaces.js'
+import { type Element, HERO_ELEMENTS, type Surface } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
 export interface BotSkill {
@@ -78,6 +78,8 @@ export interface Taste {
 	parry: number
 	/** 多怕受傷：1 是一點血換一點傷害 */
 	fear: number
+	/** 不澆熄自己人的火，除非能救人一命 */
+	keepFire?: boolean
 }
 
 /** 站在 at 等魔王出手，預期划不划算（反擊的期望值減掉受傷） */
@@ -138,6 +140,22 @@ function bestStrike(
 	return best
 }
 
+/** 自己人點的、或吃了油正在蔓延的火：留著燒。魔王留下的野火才可以滅 */
+const ourFire = (s: Surface): boolean => s.kind === 'fire' && (!!s.by || !!s.fed)
+
+/** 換成 next 的地面，有沒有替一個「再挨一下就倒」的人擋掉攻擊 */
+function saves(room: BossRoomState, next: BossRoomState): boolean {
+	const { dmg } = moveOf(room)
+	return activeSeats(room).some((u) => {
+		const p = room.players[u]
+		return (room.candidates ?? []).some((c) => {
+			const now = hitsAt(room, c, p, u)
+			const one = dmg * (now.inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room)
+			return now.count > 0 && one >= p.hp && hitsAt(next, c, p, u).count < now.count
+		})
+	})
+}
+
 /** 往地上放一塊元素划不划算：推算反應後，把傷到誰、之後會燒到誰、替誰遮住都換成分數 */
 function bestCast(
 	room: BossRoomState,
@@ -181,6 +199,10 @@ function bestCast(
 		for (const to of at) {
 			if (!canCast(room, uid, element, to)) continue
 			const { surfaces, reactions } = planPour(room, uid, element, to)
+			if (taste.keepFire && element === 'water') {
+				const lost = room.surfaces.some((s) => ourFire(s) && !surfaces.some((o) => o.id === s.id))
+				if (lost && !saves(room, { ...room, surfaces })) continue
+			}
 			let statuses = room.boss.statuses
 			for (const e of reactions) {
 				const { status } = ruleOf(e.type)
@@ -303,7 +325,7 @@ const botRoll = (room: BossRoomState, uid: string, slot: number): number =>
 export function botAction(room: BossRoomState, uid: string): BossSubmitInput {
 	const r = botRoll(room, uid, 0)
 	const qte = r < BOT_SKILL.perfect ? 'perfect' : r < 0.9 ? 'good' : 'miss'
-	return { ...readBoard(room, uid, { parry: BOT_SKILL.parry, fear: 1.6 }), qte }
+	return { ...readBoard(room, uid, { parry: BOT_SKILL.parry, fear: 1.6, keepFire: true }), qte }
 }
 
 /** 上了假動作的當：先空揮一下，下一刀改用閃的 */
