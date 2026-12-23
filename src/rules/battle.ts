@@ -1046,7 +1046,11 @@ function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: 
 		reactions,
 	}
 	for (const e of reactions) {
-		for (const u in e.hurt) harm(room.players[u], e.hurt[u])
+		// 記下真正扣掉的量：連環爆裡已經倒下的人不再受傷
+		for (const u in e.hurt) {
+			e.hurt[u] = Math.min(room.players[u].hp, e.hurt[u])
+			harm(room.players[u], e.hurt[u])
+		}
 		if (e.type === 'freeze' && atFoot(defOf(room), e)) room.boss.frozen = true
 		if (!e.boss) continue
 		if (by && room.players[by]) deal(room, by, e.boss)

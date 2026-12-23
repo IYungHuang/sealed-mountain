@@ -625,12 +625,16 @@ export const ready = (async () => {
 	function seatBusy(i) {
 		return (
 			(stage3d && stage3d.cine.walking(i)) ||
+			airborne.some((x) => x.seat === i) ||
 			!!director.counter() ||
 			director.perfs().some((p) => p.hero === i && !p.abort)
 		)
 	}
 	function moving() {
-		return !!stage3d && todo.some((q, i) => q.length > 0 || stage3d.cine.walking(i))
+		return (
+			!!stage3d &&
+			(airborne.length > 0 || todo.some((q, i) => q.length > 0 || stage3d.cine.walking(i)))
+		)
 	}
 	function playTodo() {
 		todo.forEach((q, i) => {
@@ -659,6 +663,7 @@ export const ready = (async () => {
 	function playSpill(x, seat) {
 		const s = x.spill,
 			last = s.reactions.length
+		x.seat = seat
 		airborne.push(x)
 		if (seat >= 0) sfx.toss()
 		stage3d.cine.pour(
@@ -687,6 +692,7 @@ export const ready = (async () => {
 				showGround()
 				syncBossHp()
 				renderTags()
+				stage3d.stand()
 			},
 		)
 	}
@@ -989,7 +995,12 @@ export const ready = (async () => {
 			}))
 		return S.seatOrder.map((u) => {
 			const p = S.players[u]
-			return { x: p.x, z: p.z, y: stage3d ? stage3d.terrain.lift(p.x, p.z) : 0, downed: p.downed }
+			return {
+				x: p.x,
+				z: p.z,
+				y: stage3d ? stage3d.terrain.lift(p.x, p.z) : 0,
+				downed: p.downed && !unseen(u),
+			}
 		})
 	}
 	function getMe() {
@@ -2263,8 +2274,10 @@ export const ready = (async () => {
 		function stepAim() {
 			const on = inside && mode === 'field' && isMyTurnReady() && fieldW > 0.97 && !overBar
 			if (!on) {
+				const marked = hover && hover.pour
 				hover = null
 				aimKey = ''
+				if (marked) renderTags()
 			} else {
 				const key = ptrPx + '|' + ptrPy + '|' + S.players[myUid].steps + '|' + S.actionSeq
 				if (key !== aimKey) {
@@ -2635,7 +2648,13 @@ export const ready = (async () => {
 						? ringSel()
 						: 'steady'
 				},
-				won: !!(S && S.status === 'finished' && S.winner === 'village' && director.settled()),
+				won: !!(
+					S &&
+					S.status === 'finished' &&
+					S.winner === 'village' &&
+					director.settled() &&
+					!acting()
+				),
 			})
 			if (S && !director.pendingImpact() && !qteActive) terrain.sync(S, false)
 			const fighting = !!(S && S.status === 'playing'),
@@ -2709,7 +2728,9 @@ export const ready = (async () => {
 			// 點數剛好用完也等人走到定位才落下
 			const walk = villagers[Math.max(0, seatOf(myUid))]?.walk
 			const field =
-				fighting && !defSession && ((isPlanning() && mode === 'field') || !!(walk && fieldW))
+				(fighting && !defSession && ((isPlanning() && mode === 'field') || !!(walk && fieldW))) ||
+				// 致命的那一炸：留在俯視看完
+				(!!resultHold && fieldW > 0 && nowMs() < resultHold.until && director.settled())
 			fieldW =
 				(field && cine.sway < 0.5) || (reduced && field)
 					? 1
@@ -2906,6 +2927,8 @@ export const ready = (async () => {
 			menuOpen: () => ring.open,
 			ground,
 			resetAim: () => (aimKey = ''),
+			/** 倒地要等炸到才躺下 */
+			stand: () => cine.setHomes(goals()),
 			homes() {
 				return villagers.map((v) => v.home)
 			},

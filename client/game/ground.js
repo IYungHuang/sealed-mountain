@@ -37,7 +37,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 	function set(list, instant) {
 		const keys = new Set()
 		for (const s of list) {
-			const key = s.id + s.kind
+			// 編號會重用（清空後從頭算起），要靠位置認
+			const key = [s.kind, s.x, s.z, s.high].join()
 			keys.add(key)
 			let slot = slots.find((q) => q.key === key)
 			if (slot) {

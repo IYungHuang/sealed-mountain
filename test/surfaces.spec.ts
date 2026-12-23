@@ -126,6 +126,19 @@ describe('施放', () => {
 		expect(r.players.p0.hp).toBe(100 - BLAST_HERO)
 		expect(r.spill!.reactions[0]).toMatchObject({ type: 'blast', hurt: { p0: BLAST_HERO } })
 	})
+	it('紀錄的是真正扣掉的血，連環爆不重複算倒下的人', () => {
+		const r = room(2)
+		Object.assign(r.players.p1, { x: 0, z: 0.4, hp: 20 })
+		Object.assign(r.players.p0, { x: 0, z: 4 })
+		r.surfaces = [
+			{ ...at('oil', 0, 0), id: 1 },
+			{ ...at('oil', 0.4, 0), id: 2 },
+			{ ...at('oil', -0.4, 0), id: 3 },
+		]
+		cast(r, 'fire')
+		expect(r.spill!.reactions.map((e) => e.hurt.p1 ?? 0)).toEqual([16, 4, 0])
+		expect(r.players.p1.hp).toBe(0)
+	})
 	it('炸倒最後一個人就結束，不會卡住', () => {
 		const r = room()
 		Object.assign(r.players.p0, { x: 0, z: 0.4, hp: 5 })
