@@ -16,7 +16,8 @@ import { BLAST_BOSS, BLAST_HERO, pour } from '../src/rules/reactions.js'
 import { ageGround, OIL_FIRE_TURNS, SPREAD_MAX } from '../src/rules/ground.js'
 import { addStatus, hasStatus } from '../src/rules/status.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
-import { type Element, HERO_ELEMENTS, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
+import { HEROES } from '../src/rules/heroes.js'
+import { type Element, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
 
 const at = (kind: Element, x = 0, z = 0, high = false) => ({
 	kind,
@@ -92,7 +93,10 @@ describe('元素反應', () => {
 		expect(pourAll(...many).list).toHaveLength(MAX_SURFACES)
 	})
 	it('每位英雄自己的兩種就能反應', () => {
-		for (const [a, b] of HERO_ELEMENTS) expect(pourAll(at(a), at(b)).types).toHaveLength(1)
+		for (const {
+			elements: [a, b],
+		} of HEROES)
+			expect(pourAll(at(a), at(b)).types).toHaveLength(1)
 	})
 })
 

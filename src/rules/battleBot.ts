@@ -7,20 +7,19 @@ import {
 	botSeats,
 	burnAt,
 	canCast,
+	castsLeft,
 	CAST_COST,
 	bossTick,
 	type BossRoomState,
 	type BossSubmitInput,
 	COST,
-	COUNTER_DMG,
-	COUNTER_NEAR,
+	counterFrom,
 	hitsAt,
 	PARRY_AP,
 	REACH_SCALE,
 	damageFrom,
 	type DefenseInput,
 	defOf,
-	isMelee,
 	MAX_AP,
 	moveOf,
 	oddsOfFirst,
@@ -40,7 +39,8 @@ import { GROUND } from './ground.js'
 import { propOf } from './props.js'
 import { ruleOf } from './reactions.js'
 import { hasStatus, withStatus } from './status.js'
-import { type Element, HERO_ELEMENTS, type Surface } from './surfaces.js'
+import { heroOf } from './heroes.js'
+import { type Element, type Surface } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
 export interface BotSkill {
@@ -92,7 +92,7 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	const def = defOf(room)
 	const move = moveOf(room)
 	const pa = oddsOfFirst(room)
-	const melee = isMelee(p.hero)
+	const { melee } = heroOf(p)
 	// 眼光放遠一回合：遠程先占高處，近戰別退到搆不著的地方
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
 	if (melee && dist(def.at, at) > def.reach) sum -= 9
@@ -107,9 +107,10 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < 45 ? 1.5 : 1)
-		const near = dist(def.at, at) <= def.near ? COUNTER_NEAR : 1
 		const counter =
-			inside && !cover ? t.parry ** n * COUNTER_DMG * near * (room.boss.shieldActive ? 1.4 : 1) : 0
+			inside && !cover
+				? t.parry ** n * counterFrom(room, uid, at) * (room.boss.shieldActive ? 1.4 : 1)
+				: 0
 		// 擋下任何一段就多一點行動
 		const gain = counter + (1 - (1 - t.parry) ** n) * PARRY_AP * 4
 		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear - spent)
@@ -171,7 +172,7 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 			...r.surfaces.filter((s) => atFoot(def, s)).map((s) => s.left * GROUND[s.kind].boss(s)),
 		)
 		// 腳邊的油與水要有人能接下去才值得；冰只是讓他慢一點
-		const next = (e: Element) => seats.some((u) => HERO_ELEMENTS[r.players[u].hero].includes(e))
+		const next = (e: Element) => seats.some((u) => heroOf(r.players[u]).elements.includes(e))
 		return (
 			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste), 0) +
 			burn +
@@ -223,7 +224,7 @@ function bestCast(
 ): { value: number; act: BossSubmitInput } | null {
 	const p = room.players[uid]
 	const def = defOf(room)
-	if (p.cast || p.ap < CAST_COST) return null
+	if (castsLeft(p) <= 0 || p.ap < CAST_COST) return null
 	const foot = def.foot + 1
 	const at: Vec[] = [
 		...[-0.4, -0.2, 0, 0.2, 0.4].map((a) => ({
@@ -236,7 +237,7 @@ function bestCast(
 	]
 	const value = valuer(room, taste)
 	let best: { value: number; act: BossSubmitInput } | null = null
-	for (const element of HERO_ELEMENTS[p.hero])
+	for (const element of heroOf(p).elements)
 		for (const to of at) {
 			if (!canCast(room, uid, element, to)) continue
 			const { surfaces, props, reactions } = planPour(room, uid, element, to)
@@ -297,7 +298,7 @@ export function readBoard(
 		const gate =
 			za === zb ? undefined : def.floor.find((r) => r.gate && (r0(r, a) || r0(r, b)))?.gate
 		const len = gate ? dist(a, gate) + dist(gate, b) : dist(a, b)
-		return moveCost(len, spare) + (za !== zb ? (zb?.climb ?? 0) : 0)
+		return moveCost(len, spare, heroOf(p).stride) + (za !== zb ? (zb?.climb ?? 0) : 0)
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5

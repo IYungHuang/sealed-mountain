@@ -29,7 +29,7 @@ export type Shape =
 export const HERO_R = 0.42
 /** 兩人最近能站多近 */
 export const HERO_GAP = 0.9
-/** 1 行動點走多遠 */
+/** 一般人 1 行動點走多遠 */
 export const STRIDE = 2.4
 
 export const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.z - b.z)
@@ -214,9 +214,9 @@ export function pathLength(from: Vec, path: readonly Vec[]): number {
 	}
 	return n
 }
-/** 走這麼遠要花幾點；spare 是上一步沒走完的距離 */
-export const moveCost = (length: number, spare: number): number =>
-	Math.max(0, Math.ceil((length - spare) / STRIDE - 1e-6))
+/** 走這麼遠要花幾點；spare 是上一步沒走完的距離，stride 是一點走多遠 */
+export const moveCost = (length: number, spare: number, stride: number): number =>
+	Math.max(0, Math.ceil((length - spare) / stride - 1e-6))
 
 /** 被推擠或拉扯時，找最近能站的位置 */
 export function nearestSpot(

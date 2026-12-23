@@ -19,7 +19,7 @@ import {
 	bossTick,
 	zoneAt,
 } from '../src/rules/battle.js'
-import { HERO_ELEMENTS } from '../src/rules/surfaces.js'
+import { heroOf } from '../src/rules/heroes.js'
 import {
 	botAction,
 	botDefense,
@@ -99,7 +99,7 @@ export const POLICIES: Record<string, Policy> = {
 		const p = room.players[uid]
 		const def = defOf(room)
 		const at = { x: def.at.x, z: def.at.z + def.foot + 0.6 }
-		const element = HERO_ELEMENTS[p.hero][room.turnNo % 2]
+		const element = heroOf(p).elements[room.turnNo % 2]
 		if (canCast(room, uid, element, at) && p.ap > CAST_COST) return { kind: 'cast', element, ...at }
 		return strike(room, uid)
 	},

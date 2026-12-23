@@ -3,7 +3,6 @@ import {
 	allowed,
 	type BossRoomState,
 	type BossSubmitInput,
-	CAST_RANGE,
 	damageFrom,
 	hitsAt,
 	isFlank,
@@ -16,7 +15,7 @@ import {
 	submitBossBeat,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
-import { HERO_ELEMENTS } from '../src/rules/surfaces.js'
+import { heroOf } from '../src/rules/heroes.js'
 
 const ME = 'p0'
 let now = 0
@@ -85,12 +84,12 @@ function solve(r: BossRoomState) {
 		follow(r)
 		return expect(act(r, { kind: 'rescue', target: 'bot:1' })).toBe(true)
 	}
-	const [a, b] = HERO_ELEMENTS[p.hero]
+	const [a, b] = heroOf(p).elements
 	const last = [a, b].includes('fire') ? 'fire' : 'ice'
 	const first = [a, b].includes('fire') ? 'oil' : 'water'
 	const spot = r.lesson!.goal ?? { x: 0, z: -1.4 }
 	const cast = (element: string, to = spot) => {
-		if (Math.hypot(p.x - to.x, p.z - to.z) > CAST_RANGE - 0.1)
+		if (Math.hypot(p.x - to.x, p.z - to.z) > heroOf(p).castRange - 0.1)
 			expect(act(r, { kind: 'move', x: 0, z: 4 })).toBe(true)
 		expect(act(r, { kind: 'cast', element, ...to }), at(r) + element).toBe(true)
 		act(r, { kind: 'end' })

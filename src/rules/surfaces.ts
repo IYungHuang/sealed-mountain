@@ -23,13 +23,6 @@ export interface Reaction extends Vec {
 	high: boolean
 }
 
-/** 每位英雄帶的兩種元素，自己的兩種就能互相反應：騎士、法師、弓手、聖騎士 */
-export const HERO_ELEMENTS: readonly (readonly [Element, Element])[] = [
-	['oil', 'fire'],
-	['ice', 'water'],
-	['fire', 'oil'],
-	['water', 'fire'],
-]
 export const SURFACE_R = 1.5
 export const SURFACE_TURNS = 2
 export const MAX_SURFACES = 10

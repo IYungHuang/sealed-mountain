@@ -23,7 +23,7 @@ import {
 	burningAt,
 	canCast,
 	CAST_COST,
-	CAST_RANGE,
+	castsLeft,
 	COST,
 	coverAt,
 	damageFrom,
@@ -41,9 +41,10 @@ import {
 	threatened,
 	TOUCH,
 } from '../../src/rules/battle.ts'
+import { HEROES as HERO_RULES, heroOf } from '../../src/rules/heroes.ts'
 import { propOf } from '../../src/rules/props.ts'
 import { STATUSES } from '../../src/rules/status.ts'
-import { BLAST_REACH, HERO_ELEMENTS, SURFACE_R } from '../../src/rules/surfaces.ts'
+import { BLAST_REACH, SURFACE_R } from '../../src/rules/surfaces.ts'
 
 export const ready = (async () => {
 	'use strict'
@@ -943,7 +944,7 @@ export const ready = (async () => {
 	}
 	const canPour = () => {
 		const me = getMe()
-		return isMyTurnReady() && allowed(S, 'cast') && !me.cast && me.ap >= CAST_COST
+		return isMyTurnReady() && allowed(S, 'cast') && castsLeft(me) > 0 && me.ap >= CAST_COST
 	}
 	/** 拿起一種元素；再按一次同一個就放下 */
 	function takeElement(e) {
@@ -982,7 +983,7 @@ export const ready = (async () => {
 		}
 		let to = snap(q)
 		const d = Math.hypot(to.x - me.x, to.z - me.z),
-			far = CAST_RANGE - 0.05
+			far = heroOf(me).castRange - 0.05
 		if (d > far)
 			to = snap({ x: me.x + ((to.x - me.x) * far) / d, z: me.z + ((to.z - me.z) * far) / d })
 		to = { x: Math.round(to.x * 100) / 100, z: Math.round(to.z * 100) / 100 }
@@ -1529,7 +1530,7 @@ export const ready = (async () => {
 		stageEl.classList.toggle('no-act', field && !allowed(S, 'attack') && !allowed(S, 'rescue'))
 		stageEl.classList.toggle('no-cast', field && !allowed(S, 'cast'))
 		if (!mine) return
-		if (pouring && (me.cast || me.downed)) pouring = null
+		if (pouring && (!castsLeft(me) || me.downed)) pouring = null
 		const want = !ready ? 0 : pouring ? CAST_COST : hover && hover.plan ? hover.plan.cost : 0,
 			key = [me.ap, want, ready, mode, canAct(), pouring, canPour(), me.hero, fieldCue()].join('/')
 		if (key === pipKey) return
@@ -1538,7 +1539,7 @@ export const ready = (async () => {
 		for (let i = 0; i < Math.max(4, me.ap); i++)
 			html += '<i class="' + (i >= me.ap ? '' : i >= me.ap - want ? 'use' : 'on') + '"></i>'
 		$('boss-ap').innerHTML = html
-		$('boss-elements').innerHTML = HERO_ELEMENTS[me.hero < 0 ? myKind() : me.hero]
+		$('boss-elements').innerHTML = HERO_RULES[me.hero < 0 ? myKind() : me.hero].elements
 			.map(
 				(e) =>
 					`<button type="button" class="boss-element ${e}${pouring === e ? ' on' : ''}" data-element="${e}" aria-label="${ELEMENTS[e]}" aria-pressed="${pouring === e}"${canPour() ? '' : ' disabled'}>${ELEMENTS[e]}</button>`,
@@ -1561,9 +1562,9 @@ export const ready = (async () => {
 			{ goal, guided } = S.lesson
 		if (finish === 'cast') {
 			if (pouring) return null
-			const own = HERO_ELEMENTS[me.hero]
-			if (!guided) return goal && !me.cast ? fuelOf(own) : null
-			return goal && !me.cast ? sparkOf(own) : 'end'
+			const own = heroOf(me).elements
+			if (!guided) return goal && !me.casts ? fuelOf(own) : null
+			return goal && !me.casts ? sparkOf(own) : 'end'
 		}
 		if (!guided) return null
 		return finish && goal && Math.hypot(goal.x - me.x, goal.z - me.z) <= SLACK ? finish : null
@@ -2879,7 +2880,7 @@ export const ready = (async () => {
 					fieldW > 0.5 &&
 					S.phase === 'player_turn' &&
 					S.lesson &&
-					!(getMe() && getMe().cast)
+					!(getMe() && getMe().casts)
 						? S.lesson.goal
 						: null,
 			})
@@ -3340,7 +3341,7 @@ export const ready = (async () => {
 			return
 		}
 		if (S && S.status === 'playing' && (e.code === 'KeyQ' || e.code === 'KeyW')) {
-			if (getMe()) takeElement(HERO_ELEMENTS[myKind()][e.code === 'KeyQ' ? 0 : 1])
+			if (getMe()) takeElement(HERO_RULES[myKind()].elements[e.code === 'KeyQ' ? 0 : 1])
 			return
 		}
 		if (e.code === 'Escape') {

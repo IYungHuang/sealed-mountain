@@ -15,7 +15,6 @@ import {
 	onFloor,
 	pathLength,
 	type Shape,
-	STRIDE,
 	type Vec,
 } from './arena.js'
 import type { ArenaContext } from './arenaChanges.js'
@@ -24,6 +23,7 @@ import { HERLAN } from './bosses/herlan.js'
 import { SENTINEL } from './bosses/sentinel.js'
 import { WARDEN } from './bosses/warden.js'
 import { ageGround, GROUND } from './ground.js'
+import { HEROES, heroOf } from './heroes.js'
 import { ageProps, type Ground, kindle, splash } from './kindle.js'
 import {
 	firstLesson,
@@ -41,7 +41,6 @@ import { addStatus, spendStrikes, type StatusState, strikesWith, tickStatuses } 
 import {
 	BLAST_REACH,
 	type Element,
-	HERO_ELEMENTS,
 	icyLength,
 	inSurface,
 	type Reaction,
@@ -100,10 +99,6 @@ export const BOSS_QTE_MULT: Record<BossQteGrade, number> = { perfect: 1.3, good:
 export const SETTLED = 1.5
 export const FLANK_ANGLE = 0.6
 export const FLANK_MULT = 1.25
-/** 近戰離開近身、遠程踏進近身都打八折 */
-export const OFF_RANGE = 0.8
-/** 站著不走會被看穿：連續幾回合沒換位置，傷害打幾折 */
-export const STAY_MULT = [1, 0.85, 0.7] as const
 export const SHIELD_RESIST = 0.35
 export const RALLY_MULT = 1.35
 export const RALLY_HEAL = 15
@@ -115,10 +110,8 @@ export const COUNTER_DMG = 26
 export const COUNTER_NEAR = 1.5
 /** 第幾次被救起，回多少血：越救越虛弱 */
 export const RESCUE_RATIOS = [0.3, 0.2, 0.1]
-export const PARTY_HP = 100
-/** 對地面施元素：每回合一次，與出招分開算 */
+/** 對地面施元素：次數與距離看角色，與出招分開算 */
 export const CAST_COST = 1
-export const CAST_RANGE = 7
 /** 魔王出手後，還站在火裡的人與腳邊著火的魔王各掉多少 */
 /** 餘波的傷害比直接打中輕 */
 export const REACH_SCALE = 0.8
@@ -139,10 +132,6 @@ export const LESSON_REST_MS = 1300
 const LESSON_SURFACE_TURNS = 99
 export const BOSS_MIN_PLAYERS = 1
 export const BOSS_MAX_BOTS = 3
-export const BOSS_HERO_COUNT = 4
-export const BOSS_HERO_NAMES = ['騎士', '法師', '弓手', '聖騎士'] as const
-/** 騎士與聖騎士是近戰 */
-export const isMelee = (hero: number): boolean => hero === 0 || hero === 3
 
 export interface BossPlayerState extends Vec {
 	uid: string
@@ -158,8 +147,8 @@ export interface BossPlayerState extends Vec {
 	spare: number
 	/** 這回合出過招了 */
 	attacked: boolean
-	/** 這回合施過元素了 */
-	cast: boolean
+	/** 這回合施過幾次元素 */
+	casts: number
 	/** 連續幾回合沒走動：越久越容易被盯上 */
 	stay: number
 	/** 回合開始時的位置 */
@@ -535,12 +524,13 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	const len = pathLength(p, path)
 	if (len < 0.05) return null
 	// 冰上滑過去的那一段不花力氣
+	const { stride } = heroOf(p)
 	const far = len - icyLength(room.surfaces, p, path, (q) => isHigh(def, q))
-	const walk = moveCost(far, p.spare)
+	const walk = moveCost(far, p.spare, stride)
 	const zone = zoneAt(def, to)
 	const climb = zone?.climb && zoneAt(def, p) !== zone ? zone.climb : 0
 	if (walk + climb > p.ap) return null
-	return { path, cost: walk + climb, spare: Math.max(0, p.spare + walk * STRIDE - far) }
+	return { path, cost: walk + climb, spare: Math.max(0, p.spare + walk * stride - far) }
 }
 
 /** 魔王沒面向的那一側 */
@@ -549,7 +539,7 @@ export const isFlank = (room: BossRoomState, at: Vec): boolean =>
 
 /** 這回合走開夠遠就重新算起 */
 export const stayMult = (p: BossPlayerState, at: Vec): number =>
-	dist(at, p.from) >= SETTLED ? 1 : STAY_MULT[Math.min(p.stay, STAY_MULT.length - 1)]
+	heroOf(p).footing(dist(at, p.from) >= SETTLED, p.stay)
 
 /** 從某處出這一招的傷害（節奏「好」）；打不到是 0 */
 export function damageFrom(
@@ -565,14 +555,16 @@ export function damageFrom(
 		return i < 0 ? 0 : propOf(room.props[i]).topple
 	}
 	const d = dist(def.at, at)
-	const melee = isMelee(p.hero)
+	const hero = heroOf(p)
+	const { melee } = hero
 	const near = d <= def.near
 	if (melee && d > def.reach) return 0
 	const zone = zoneAt(def, at)
 	const shield = room.boss.shieldActive && card !== 'smash' ? SHIELD_RESIST : 1
 	return (
 		BASE_DMG[card] *
-		(melee === near ? 1 : OFF_RANGE) *
+		hero.might *
+		hero.atRange(near) *
 		(isFlank(room, at) ? FLANK_MULT : 1) *
 		(melee ? 1 : (zone?.ranged ?? 1)) *
 		(zone?.out ?? 1) *
@@ -580,6 +572,13 @@ export function damageFrom(
 		stayMult(p, at) *
 		shield
 	)
+}
+
+/** 在某處擋下整套，反擊打多少 */
+export function counterFrom(room: BossRoomState, uid: string, at: Vec): number {
+	const def = defOf(room)
+	const near = dist(def.at, at) <= def.near ? COUNTER_NEAR : 1
+	return COUNTER_DMG * near * heroOf(room.players[uid]).riposte
 }
 
 /** 站在這裡會不會被某一組範圍打到 */
@@ -669,13 +668,13 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		bot,
 		x: 0,
 		z: 0,
-		hp: PARTY_HP,
-		maxHp: PARTY_HP,
+		hp: HEROES[hero].maxHp,
+		maxHp: HEROES[hero].maxHp,
 		downed: false,
 		ap: TURN_AP,
 		spare: 0,
 		attacked: false,
-		cast: false,
+		casts: 0,
 		stay: 0,
 		from: { x: 0, z: 0 },
 		path: [],
@@ -783,10 +782,10 @@ export function botSeats(room: BossRoomState): string[] {
 /** 還沒人用的角色，都有人用就回到第一個 */
 function freeHero(room: BossRoomState): number {
 	const taken = room.seatOrder.map((u) => room.players[u].hero)
-	return Array.from({ length: BOSS_HERO_COUNT }, (_, i) => i).find((i) => !taken.includes(i)) ?? 0
+	return Array.from({ length: HEROES.length }, (_, i) => i).find((i) => !taken.includes(i)) ?? 0
 }
 
-const botName = (hero: number): string => `AI ${BOSS_HERO_NAMES[hero]}`
+const botName = (hero: number): string => `AI ${HEROES[hero].name}`
 
 /** 教學裡等人救的隊友。不算在「最多幾人」裡，大廳也看不到 */
 function seatMate(room: BossRoomState): void {
@@ -821,20 +820,26 @@ export function setBossBots(room: BossRoomState, byUid: string, count: unknown):
 	return true
 }
 
+/** 換成另一位英雄，血量跟著換 */
+function become(p: BossPlayerState, hero: number): void {
+	p.hero = hero
+	p.hp = p.maxHp = HEROES[hero].maxHp
+}
 /** 選角：開打後不能換 */
 export function chooseBossHero(room: BossRoomState, uid: string, hero: unknown): boolean {
 	const p = room.players[uid]
 	if (!p || room.status === 'playing') return false
-	if (!Number.isInteger(hero) || (hero as number) < 0 || (hero as number) >= BOSS_HERO_COUNT) {
+	if (!Number.isInteger(hero) || (hero as number) < 0 || (hero as number) >= HEROES.length) {
 		return false
 	}
 	// 選到 AI 正在用的角色：兩邊互換，隊伍才不會無故重複
 	const holder = botSeats(room).find((u) => u !== uid && room.players[u].hero === hero)
 	if (holder) {
-		room.players[holder].hero = p.hero
+		become(room.players[holder], p.hero)
 		room.players[holder].name = botName(p.hero)
 	}
-	p.hero = hero as number
+	become(p, hero as number)
+	syncPartyHp(room)
 	return true
 }
 
@@ -1004,7 +1009,7 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 		p.rally = 0
 		p.spare = 0
 		p.attacked = false
-		p.cast = false
+		p.casts = 0
 		p.hops = 0
 		p.guarded = false
 		if (p.buff > 0) p.buff -= 1
@@ -1022,7 +1027,7 @@ function lessonView(room: BossRoomState, uid: string): LessonView {
 	const mate = botSeats(room).map((u) => room.players[u])[0]
 	let near: (Vec & { cost: number })[] | null = null
 	return {
-		me: { uid, x: p.x, z: p.z, elements: HERO_ELEMENTS[p.hero] },
+		me: { uid, x: p.x, z: p.z, elements: heroOf(p).elements },
 		boss: def.at,
 		foot: def.foot,
 		mate: mate && { x: mate.x, z: mate.z },
@@ -1202,10 +1207,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		rec.totalHitsTaken += sub.hitsTaken
 		if (sub.fullParry) {
 			rec.counterTriggered = true
-			rec.counterDamage = Math.max(
-				rec.counterDamage,
-				COUNTER_DMG * (dist(def.at, p) <= def.near ? COUNTER_NEAR : 1),
-			)
+			rec.counterDamage = Math.max(rec.counterDamage, counterFrom(room, uid, p))
 		}
 		if (sub.parries) p.rally = PARRY_AP
 		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * power)
@@ -1591,18 +1593,20 @@ function deal(room: BossRoomState, uid: string, damage: number): void {
 	hurtBoss(room, damage)
 }
 
+/** 這回合還能放幾次元素 */
+export const castsLeft = (p: BossPlayerState): number => heroOf(p).casts - p.casts
 /** 能不能把這種元素放到那裡 */
 export function canCast(room: BossRoomState, uid: string, element: unknown, at: Vec): boolean {
 	const p = room.players[uid]
 	return (
 		canAct(room, uid) &&
-		!p.cast &&
+		castsLeft(p) > 0 &&
 		p.ap >= CAST_COST &&
-		HERO_ELEMENTS[p.hero].includes(element as Element) &&
+		heroOf(p).elements.includes(element as Element) &&
 		Number.isFinite(at.x) &&
 		Number.isFinite(at.z) &&
 		onFloor(defOf(room).floor, at) &&
-		dist(p, at) <= CAST_RANGE
+		dist(p, at) <= heroOf(p).castRange
 	)
 }
 function executeCast(
@@ -1615,7 +1619,7 @@ function executeCast(
 	if (!canCast(room, uid, input.element, at)) return false
 	const p = room.players[uid]
 	p.ap -= CAST_COST
-	p.cast = true
+	p.casts += 1
 	spill(room, uid, input.element as Element, at, now)
 	return true
 }
