@@ -1,7 +1,7 @@
 // 場地幾何：走位、路徑、攻擊範圍、掩體。伺服器、AI、模擬與前端預覽共用，不可依賴 node。
 // 座標沿用舞台：x 橫向、z 縱深，魔王在 -z。角度以魔王正前方（+z）為 0，往 +x 為正。
 
-import { propOf, type PropState } from './props.js'
+import { propOf, type PropState, shelterOf } from './props.js'
 
 export interface Vec {
 	x: number
@@ -69,8 +69,8 @@ export const inAny = (shapes: readonly Shape[], boss: Vec, p: Vec, uid = ''): bo
 /** 哪一個替他擋刀；沒有則 -1。打不打得到、擋不擋得住由呼叫端先判斷 */
 export function coverFor(props: readonly PropState[], boss: Vec, p: Vec): number {
 	return props.findIndex((c) => {
-		const { cover, radius } = propOf(c)
-		if (!c.standing || dist(c, p) > cover) return false
+		const { radius } = propOf(c)
+		if (!c.standing || dist(c, p) > shelterOf(c)) return false
 		const s = segment(boss, p, c)
 		return s.d < radius + 0.2 && s.k < 1
 	})

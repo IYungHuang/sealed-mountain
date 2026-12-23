@@ -1,5 +1,6 @@
 // 一隻魔王由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
+import type { ArenaChange } from './arenaChanges.js'
 import type { Lesson } from './lessons.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
@@ -55,6 +56,8 @@ export interface BossPhase {
 	reach: number
 	/** 出快刀的機率 */
 	quick: number
+	/** 進入這個階段時場地怎麼變 */
+	enter?: readonly ArenaChange[]
 }
 
 export interface PropSet {

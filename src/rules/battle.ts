@@ -18,11 +18,13 @@ import {
 	STRIDE,
 	type Vec,
 } from './arena.js'
+import type { ArenaContext } from './arenaChanges.js'
 import type { BossDef, BossMove, BossPhase, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
 import { SENTINEL } from './bosses/sentinel.js'
 import { WARDEN } from './bosses/warden.js'
 import { ageGround, GROUND } from './ground.js'
+import { ageProps, type Ground, kindle, splash } from './kindle.js'
 import {
 	firstLesson,
 	type Lesson,
@@ -256,6 +258,8 @@ export interface Spill extends Vec {
 	by: string
 	element: Element
 	high: boolean
+	/** 推過去的東西潑出來的：第幾個 */
+	prop?: number
 	reactions: (Reaction & { hurt: Record<string, number>; boss: number })[]
 }
 interface Submission {
@@ -330,6 +334,8 @@ export interface BossRoomState {
 	winner: 'village' | 'boss' | null
 	/** 教學進度；一般戰鬥沒有 */
 	lesson?: LessonState
+	/** 場地已經變到第幾階段 */
+	arenaStage: number
 	/** AI 下一步最早的時間 */
 	botAt?: number
 }
@@ -708,6 +714,7 @@ function clearMatch(room: BossRoomState): void {
 	room.strike = null
 	room.props = []
 	room.surfaces = []
+	room.arenaStage = 0
 	room.spill = null
 	room.cover = Object.fromEntries(def.zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
 	room.threat = {}
@@ -1212,8 +1219,12 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	}
 	burn(room, rec)
 	const aged = ageGround(room.surfaces)
-	room.surfaces = aged.list
-	rec.spread = aged.lit
+	const lit = room.props.filter((c) => c.burn).length
+	const next = ageProps({ surfaces: aged.list, props: room.props, reactions: [] })
+	const burst = room.props.find((c, i) => c.burn && !next.props[i].standing)
+	rec.spread = aged.lit + Math.max(0, next.props.filter((c) => c.burn).length - lit)
+	if (next.reactions.length) publish(room, '', 'fire', burst ?? def.at, now, weigh(room, '', next))
+	else Object.assign(room, { surfaces: next.surfaces, props: next.props })
 	// 新留下的火這回合不燒人，給大家一回合離開
 	effects((e) => e.onDone(ctx))
 	room.lastDefense = rec
@@ -1226,6 +1237,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 			fooled: rec.struck.some((u) => !!room.pendingDefenses[u]?.fooled),
 			ground: room.surfaces.length > 0,
 		})
+	changeArena(room, now)
 	syncPartyHp(room)
 	if (checkEnd(room)) return
 	// 轉向這回合打他最痛的人
@@ -1235,6 +1247,20 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		room.boss.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
 	}
 	startPlayerTurn(room, now, graded !== null)
+}
+
+/** 魔王換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
+function changeArena(room: BossRoomState, now: number): void {
+	const def = defOf(room)
+	const ctx: ArenaContext = {
+		raise: (kind, near) => raiseProp(room, kind, near),
+		collapse: (zone) => (room.cover[zone] = 0),
+		leave: (element, at) => spill(room, '', element, at, now),
+	}
+	while (room.boss.hp > 0 && room.arenaStage < room.boss.stage) {
+		room.arenaStage += 1
+		for (const c of def.phases[room.arenaStage].enter ?? []) c.apply(ctx)
+	}
 }
 
 /** 在附近立起一個東西：不壓到人、不貼著別的東西，也不能把任何人的路堵死 */
@@ -1319,6 +1345,7 @@ function harm(room: BossRoomState, p: BossPlayerState, dmg: number): void {
 }
 export interface PourPlan {
 	surfaces: Surface[]
+	props: PropState[]
 	reactions: Spill['reactions']
 }
 /** 在某處放下元素會變成什麼樣子、炸到誰；只推算不改狀態，前端拿來預覽 */
@@ -1333,9 +1360,16 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 		left: SURFACE_TURNS,
 		by,
 	})
+	// 魔王留下的火不會當場引爆油桶，大家還有一回合
+	return weigh(room, by, kindle({ surfaces: list, props: room.props, reactions }, by, !!by))
+}
+/** 這些反應炸到誰、傷魔王多少 */
+function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
+	const def = defOf(room)
 	return {
-		surfaces: list,
-		reactions: reactions.map((e) => {
+		surfaces: g.surfaces,
+		props: g.props,
+		reactions: g.reactions.map((e) => {
 			const area = { ...e, id: 0, kind: 'fire' as const, left: 0, by, r: e.r + BLAST_REACH }
 			const near = activeSeats(room).filter((u) =>
 				inSurface(area, room.players[u], isHigh(def, room.players[u])),
@@ -1349,9 +1383,54 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 		}),
 	}
 }
+export interface TopplePlan extends PourPlan {
+	/** 推的是第幾個 */
+	prop: number
+	/** 砸在魔王腳邊的哪裡 */
+	at: Vec
+	/** 潑出來的元素；沒有就只是砸過去 */
+	element?: Element
+}
+/** 從 from 推倒身旁的東西會怎樣；沒有推得動的就是 null。前端拿來預覽 */
+export function planTopple(
+	room: BossRoomState,
+	uid: string,
+	from: Vec = room.players[uid],
+): TopplePlan | null {
+	const def = defOf(room)
+	const prop = propNear(room, from)
+	if (prop < 0) return null
+	const it = room.props[prop]
+	const k = (def.foot + 1) / Math.max(0.1, dist(def.at, it))
+	const at = { x: def.at.x + (it.x - def.at.x) * k, z: def.at.z + (it.z - def.at.z) * k }
+	const load = propOf(it).load(!!it.burn)
+	const { burn: _, ...rest } = it
+	const props = room.props.map((c, i) => (i === prop ? { ...rest, standing: false } : c))
+	const wet = splash(room.surfaces, at, load, uid)
+	const plan = weigh(
+		room,
+		uid,
+		load.length ? kindle({ ...wet, props }, uid, true) : { ...wet, props },
+	)
+	return { ...plan, prop, at, element: load.at(-1) }
+}
 function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: number): void {
-	const { surfaces, reactions } = planPour(room, by, element, at)
+	publish(room, by, element, at, now, planPour(room, by, element, at))
+}
+/** 把推算好的地面變成現況，並照反應扣血 */
+function publish(
+	room: BossRoomState,
+	by: string,
+	element: Element,
+	at: Vec,
+	now: number,
+	{ surfaces, props, reactions }: PourPlan,
+	prop?: number,
+): void {
 	room.surfaces = surfaces
+	room.props = props
+	// 魔王這一擊同時留下好幾樣：併成一筆，前面的反應才不會漏演
+	const same = !by && room.spill?.at === now && !room.spill.by ? room.spill.reactions : []
 	room.spill = {
 		seq: (room.spill?.seq ?? 0) + 1,
 		at: now,
@@ -1360,7 +1439,8 @@ function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: 
 		x: at.x,
 		z: at.z,
 		high: isHigh(defOf(room), at),
-		reactions,
+		reactions: [...same, ...reactions],
+		...(prop === undefined ? {} : { prop }),
 	}
 	for (const e of reactions) {
 		// 記下真正扣掉的量：連環爆裡已經倒下的人不再受傷
@@ -1528,15 +1608,17 @@ function executeTopple(
 	now: number,
 ): boolean {
 	const p = room.players[uid]
-	const prop = propNear(room, p)
-	if (prop < 0 || p.ap < COST.topple) return false
+	const plan = planTopple(room, uid)
+	if (!plan || p.ap < COST.topple) return false
+	const { prop } = plan
 	p.ap -= COST.topple
-	room.props[prop].standing = false
 	const shieldBroken = room.boss.shieldActive
 	room.boss.shieldActive = false
 	const qte = grade(input.qte)
 	const damage = Math.round(propOf(room.props[prop]).topple * BOSS_QTE_MULT[qte])
 	deal(room, uid, damage)
+	if (plan.element) publish(room, uid, plan.element, plan.at, now, plan, prop)
+	else room.props = plan.props
 	record(room, uid, now, { card: 'topple', qte, damage, shieldBroken, prop })
 	return true
 }

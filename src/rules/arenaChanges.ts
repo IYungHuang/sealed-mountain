@@ -1,0 +1,48 @@
+// 換階段時場地怎麼變。階段只是一串這裡的元件，規則核心在下一回合預告之前依序套用。
+import type { Vec } from './arena.js'
+import type { PropKind } from './props.js'
+import type { Element } from './surfaces.js'
+
+/** 場地變化能動用的規則核心功能 */
+export interface ArenaContext {
+	/** 在附近立起一個東西；沒空位或會堵住路就算了 */
+	raise(kind: PropKind, near: Vec): void
+	/** 這一區的掩護垮掉 */
+	collapse(zone: string): void
+	leave(element: Element, at: Vec): void
+}
+export abstract class ArenaChange {
+	abstract apply(ctx: ArenaContext): void
+}
+
+/** 山崖上的東西被震下來 */
+export class Drop extends ArenaChange {
+	constructor(
+		private readonly kind: PropKind,
+		private readonly spots: readonly Vec[],
+	) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		for (const at of this.spots) ctx.raise(this.kind, at)
+	}
+}
+export class Collapse extends ArenaChange {
+	constructor(private readonly zone: string) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.collapse(this.zone)
+	}
+}
+export class Erupt extends ArenaChange {
+	constructor(
+		private readonly element: Element,
+		private readonly spots: readonly Vec[],
+	) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		for (const at of this.spots) ctx.leave(this.element, at)
+	}
+}

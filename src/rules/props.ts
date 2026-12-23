@@ -1,10 +1,21 @@
 // 場上立著的東西。房間裡只存 { kind, x, z, standing }；擋不擋路、能不能躲、能不能推倒由這裡的類別決定。
 import type { Vec } from './arena.js'
+import type { Element } from './surfaces.js'
 
 export type PropKind = 'pillar' | 'boulder'
 export interface PropState extends Vec {
 	kind: PropKind
 	standing: boolean
+	/** 著火了，還會燒幾回合 */
+	burn?: number
+}
+
+/** 著火或燒完之後變成什麼樣子 */
+export interface PropFate {
+	standing: boolean
+	burn?: number
+	/** 在原地潑出的元素，依序 */
+	pours?: readonly Element[]
 }
 
 export abstract class TerrainProp {
@@ -16,6 +27,18 @@ export abstract class TerrainProp {
 	readonly cover: number = 0
 	/** 推向魔王的傷害；0 是推不動 */
 	readonly topple: number = 0
+	/** 被火碰到；null 是燒不起來。direct：有人親手點的，不是火自己蔓延過來 */
+	catchFire(_direct: boolean): PropFate | null {
+		return null
+	}
+	/** 燒到最後一回合 */
+	burnOut(): PropFate {
+		return { standing: false }
+	}
+	/** 推到魔王腳邊會潑出什麼，依序 */
+	load(_burning: boolean): readonly Element[] {
+		return []
+	}
 }
 
 class Pillar extends TerrainProp {
@@ -39,4 +62,6 @@ export const PROPS: Record<PropKind, TerrainProp> = {
 	pillar: new Pillar(),
 	boulder: new Boulder(),
 }
+/** 現在躲在後面多近才算有掩護：燒起來的東西擋不了 */
+export const shelterOf = (p: PropState): number => (p.burn ? 0 : propOf(p).cover)
 export const propOf = (p: Pick<PropState, 'kind'>): TerrainProp => PROPS[p.kind]
