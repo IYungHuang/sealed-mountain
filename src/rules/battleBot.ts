@@ -41,9 +41,13 @@ import { hasStatus, withStatus } from './status.js'
 import { type Element, HERO_ELEMENTS } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
-export const BOT_PARRY = 0.45
-export const BOT_DODGE = 0.12
-export const BOT_PERFECT = 0.2
+export interface BotSkill {
+	parry: number
+	dodge: number
+	perfect: number
+}
+/** 和一般玩家差不多，真人才是主角；調高會變成 AI 帶真人贏 */
+export const BOT_SKILL: BotSkill = { parry: 0.35, dodge: 0.1, perfect: 0.2 }
 
 /** 出手節奏（毫秒） */
 export const BOT_FIRST_MS = 2000
@@ -296,8 +300,8 @@ const botRoll = (room: BossRoomState, uid: string, slot: number): number =>
 
 export function botAction(room: BossRoomState, uid: string): BossSubmitInput {
 	const r = botRoll(room, uid, 0)
-	const qte = r < BOT_PERFECT ? 'perfect' : r < 0.9 ? 'good' : 'miss'
-	return { ...readBoard(room, uid, { parry: BOT_PARRY, fear: 1.6 }), qte }
+	const qte = r < BOT_SKILL.perfect ? 'perfect' : r < 0.9 ? 'good' : 'miss'
+	return { ...readBoard(room, uid, { parry: BOT_SKILL.parry, fear: 1.6 }), qte }
 }
 
 export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
@@ -305,8 +309,9 @@ export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 	const pend = room.pendingHits[uid]
 	pend?.hits.forEach((at, i) => {
 		const r = botRoll(room, uid, 1 + i)
-		if (r < BOT_PARRY) inputs.push({ at, mode: 'parry' })
-		else if (r < BOT_PARRY + BOT_DODGE) inputs.push({ at, mode: pend.heavy[i] ? 'parry' : 'dodge' })
+		if (r < BOT_SKILL.parry) inputs.push({ at, mode: 'parry' })
+		else if (r < BOT_SKILL.parry + BOT_SKILL.dodge)
+			inputs.push({ at, mode: pend.heavy[i] ? 'parry' : 'dodge' })
 	})
 	return { kind: 'defend', inputs }
 }

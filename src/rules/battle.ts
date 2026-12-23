@@ -95,7 +95,8 @@ export const GUARD_SCALE = 0.5
 export const TOUCH = 1.9
 export const COUNTER_DMG = 26
 export const COUNTER_NEAR = 1.5
-export const RESCUE_RATIO = 0.3
+/** 第幾次被救起，回多少血：越救越虛弱 */
+export const RESCUE_RATIOS = [0.3, 0.2, 0.1]
 export const PARTY_HP = 100
 /** 對地面施元素：每回合一次，與出招分開算 */
 export const CAST_COST = 1
@@ -152,6 +153,8 @@ export interface BossPlayerState extends Vec {
 	buff: number
 	/** 下回合少幾點 */
 	stagger: number
+	/** 這一場被救起過幾次 */
+	rescued: number
 	/** 擋下攻擊，下回合多幾點 */
 	rally: number
 	perfects: number
@@ -611,6 +614,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		buff: 0,
 		stagger: 0,
 		rally: 0,
+		rescued: 0,
 		perfects: 0,
 		parries: 0,
 		dealt: 0,
@@ -1347,7 +1351,8 @@ function executeRescue(
 	if (!mate?.downed || p.ap < COST.rescue || dist(p, mate) > TOUCH) return false
 	p.ap -= COST.rescue
 	mate.downed = false
-	mate.hp = Math.round(mate.maxHp * RESCUE_RATIO)
+	mate.hp = Math.round(mate.maxHp * RESCUE_RATIOS[Math.min(mate.rescued, RESCUE_RATIOS.length - 1)])
+	mate.rescued += 1
 	if (!room.actedUids.includes(mate.uid)) room.actedUids.push(mate.uid)
 	record(room, uid, now, { card: 'rescue', target: mate.uid })
 	return true

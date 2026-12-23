@@ -29,3 +29,22 @@ export function balanceSuite(players: number, n: number, fair: [number, number])
 		})
 	})
 }
+
+/** 帶 AI 隊友：他們是幫手，不能替真人打贏 */
+export function helperSuite(bots: number, n: number) {
+	const run = (k: string, skill: number) =>
+		simulate(POLICIES[k], skill, { players: 1, bots, n }).win
+	describe(`1 真人＋${bots} AI 平衡`, () => {
+		it('站著不動又不擋，AI 帶不贏', () => {
+			expect(run('neverMove', 0)).toBeLessThan(0.2)
+		})
+		it('會走位但完全不擋，輸多贏少', () => {
+			expect(run('mixed', 0)).toBeLessThan(0.5)
+		})
+		it('四成格擋率的勝率落在目標範圍', () => {
+			const win = run('mixed', 0.4)
+			expect(win).toBeGreaterThanOrEqual(0.45)
+			expect(win).toBeLessThanOrEqual(0.92)
+		})
+	})
+}

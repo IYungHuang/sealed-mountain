@@ -399,3 +399,18 @@ describe('餘波、重擊與階段', () => {
 		expect(r.pendingHits).toEqual({})
 	})
 })
+
+it('同一個人越救越虛弱，換人倒地重新算', () => {
+	const r = room(3)
+	const save = (uid: string) => {
+		put(r, 'p0', { x: 0, z: 4 })
+		put(r, uid, { x: 0, z: 3 })
+		Object.assign(r.players[uid], { hp: 0, downed: true })
+		r.players.p0.ap = MAX_AP
+		expect(submitBossBeat(r, 'p0', { kind: 'rescue', target: uid }, 1000).accepted).toBe(true)
+		put(r, uid, { x: 2, z: 7 })
+		return r.players[uid].hp
+	}
+	expect([save('p1'), save('p1'), save('p1'), save('p1')]).toEqual([30, 20, 10, 10])
+	expect(save('p2')).toBe(30)
+})
