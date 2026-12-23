@@ -145,6 +145,9 @@ export class RescueLesson extends FieldLesson {
 /** 用來引發反應的那一種：會用火的點火，法師結冰 */
 export const sparkOf = (elements: readonly Element[]): Element =>
 	elements.includes('fire') ? 'fire' : 'ice'
+/** 引發之前要先鋪的那一種 */
+export const fuelOf = (elements: readonly Element[]): Element =>
+	elements.includes('fire') ? 'oil' : 'water'
 
 /**
  * 元素接起來用。示範時地上已經有一灘，補上另一種；實做時兩種都帶的人要自己鋪。
@@ -156,7 +159,7 @@ export class ElementLesson extends SwungLesson {
 	override scene(v: LessonView, guided: boolean): LessonScene {
 		const { elements } = v.me
 		const fire = sparkOf(elements) === 'fire'
-		const own = fire ? elements.includes('oil') : elements.includes('water')
+		const own = elements.includes(fuelOf(elements))
 		const edge = { x: v.boss.x, z: v.boss.z + v.foot + 0.6 }
 		if (!guided && own) return { props: [], surfaces: [] }
 		if (!fire) return { props: [], surfaces: [{ kind: 'water', ...edge }] }
@@ -169,9 +172,13 @@ export class ElementLesson extends SwungLesson {
 			],
 		}
 	}
-	/** 示範時亮出該放的那一灘；放下去之後就只剩等 */
+	/** 示範亮出該引發的那一灘；自己鋪的那一遍只提示先鋪在哪，引發留給玩家 */
 	override goal(v: LessonView, guided: boolean): Vec | undefined {
-		if (!guided || v.surfaces.some((s) => s.kind === 'fire' || s.kind === 'ice')) return undefined
+		if (!guided) {
+			const bare = !v.surfaces.length && v.me.elements.includes(fuelOf(v.me.elements))
+			return bare ? { x: v.boss.x, z: v.boss.z + v.foot + 0.6 } : undefined
+		}
+		if (v.surfaces.some((s) => s.kind === 'fire' || s.kind === 'ice')) return undefined
 		const near = [...v.surfaces].sort((a, b) => dist(a, v.me) - dist(b, v.me))[0]
 		return near && { x: near.x, z: near.z }
 	}

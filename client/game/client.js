@@ -7,7 +7,7 @@ import { BowLayer } from './pose/bow.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
-import { sparkOf } from '../../src/rules/fieldLessons.ts'
+import { fuelOf, SLACK, sparkOf } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
@@ -845,7 +845,7 @@ export const ready = (async () => {
 		const post = propNear(S, me)
 		if (post >= 0 && allowed(S, 'topple'))
 			add('topple', 'field', '推倒' + propOf(S.props[post]).name, true)
-		if (downedMate()) add('rescue', 'field', '救起隊友', true)
+		if (downedMate() && allowed(S, 'rescue')) add('rescue', 'field', '救起隊友', true)
 		return out
 	}
 	function ringSel() {
@@ -1528,14 +1528,17 @@ export const ready = (async () => {
 	/** 走位課的示範：現在該按哪一個（end、act 或元素名）；還在路上就只看地上的落點 */
 	function fieldCue() {
 		const me = getMe()
-		if (!me || !S.lesson || !S.lesson.guided || !isMyTurnReady()) return null
+		if (!me || !S.lesson || !isMyTurnReady()) return null
 		const { finish } = lessonOf(S),
-			{ goal } = S.lesson
+			{ goal, guided } = S.lesson
 		if (finish === 'cast') {
 			if (pouring) return null
-			return goal && !me.cast ? sparkOf(HERO_ELEMENTS[me.hero]) : 'end'
+			const own = HERO_ELEMENTS[me.hero]
+			if (!guided) return goal && !me.cast ? fuelOf(own) : null
+			return goal && !me.cast ? sparkOf(own) : 'end'
 		}
-		return finish && goal && Math.hypot(goal.x - me.x, goal.z - me.z) < 0.9 ? finish : null
+		if (!guided) return null
+		return finish && goal && Math.hypot(goal.x - me.x, goal.z - me.z) <= SLACK ? finish : null
 	}
 	// ── 俯視走位：滑到哪裡就預覽哪裡 ──
 	let hover = null // { x, z, plan, hot, gain }
@@ -2827,8 +2830,15 @@ export const ready = (async () => {
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
 				me: fighting && fieldW > 0.5 && !mine.walk ? mine.home : null,
+				// 放下去之後就不必再指著那裡
 				goal:
-					fighting && fieldW > 0.5 && S.phase === 'player_turn' && S.lesson ? S.lesson.goal : null,
+					fighting &&
+					fieldW > 0.5 &&
+					S.phase === 'player_turn' &&
+					S.lesson &&
+					!(getMe() && getMe().cast)
+						? S.lesson.goal
+						: null,
 			})
 			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuW > 0.3))
 			ground.preview(hover && hover.pour, BLAST_REACH)

@@ -747,7 +747,8 @@ export function joinBossRoom(room: BossRoomState, player: { uid: string; name: s
 	if (room.seatOrder.length >= seatsOf(room)) {
 		// 滿房時 AI 讓位給真人
 		const bots = botSeats(room)
-		if (bots.length === 0) return false
+		// 教學裡等人救的隊友不讓位，那是單人關
+		if (bots.length === 0 || defOf(room).mate) return false
 		dropBot(room, bots[bots.length - 1])
 	}
 	room.players[player.uid] = freshBossPlayer(player.uid, player.name, freeHero(room))

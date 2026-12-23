@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+	allowed,
 	type BossRoomState,
 	type BossSubmitInput,
 	CAST_RANGE,
@@ -131,6 +132,8 @@ describe('第二關教學', () => {
 	it('示範都有落點，而且走得到', () => {
 		for (const id of ['walk', 'evade', 'flank', 'cover', 'rescue', 'element'])
 			expect(upTo(id).lesson?.goal, id).toBeDefined()
+		for (const id of ['evade', 'flank', 'cover'])
+			expect(allowed(upTo(id), 'rescue'), id).toBe(false)
 		expect(upTo('evade', false).lesson?.goal).toBeUndefined()
 	})
 	it.each(['walk', 'evade', 'flank', 'cover'])('%s：什麼都不做就結束，回到示範，不會死', (id) => {
@@ -148,7 +151,7 @@ describe('第二關教學', () => {
 			const r = upTo(id)
 			const { x, z } = r.lesson!.goal!
 			const a = (i / 8) * Math.PI * 2
-			const to = { x: x + Math.cos(a) * 0.4, z: z + Math.sin(a) * 0.4 }
+			const to = { x: x + Math.cos(a) * 0.55, z: z + Math.sin(a) * 0.55 }
 			if (!planMove(r, ME, to)) continue
 			act(r, { kind: 'move', ...to })
 			if (id === 'flank') act(r, { kind: 'attack', card: 'steady' })
@@ -174,6 +177,29 @@ describe('第二關教學', () => {
 		swing(r, true)
 		expect(at(r)).toBe('element?')
 		expect(r.surfaces.map((s) => s.kind)).toEqual(['oil', 'oil'])
+	})
+	it.each([
+		[0, true],
+		[1, true],
+		[2, true],
+		[3, false],
+	])('角色 %i 實做時提示先鋪哪裡：%s，鋪好就不再提示', (hero, own) => {
+		const r = upTo('element', false, hero)
+		expect(!!r.lesson!.goal).toBe(own)
+		if (!own) return
+		Object.assign(r.players[ME], { x: 0, z: 4 })
+		const element = hero === 1 ? 'water' : 'oil'
+		expect(act(r, { kind: 'cast', element, ...r.lesson!.goal! })).toBe(true)
+		act(r, { kind: 'end' })
+		swing(r, true)
+		expect(at(r)).toBe('element')
+		expect(r.lesson!.goal).toBeUndefined()
+	})
+	it('打完之後別人進不來', () => {
+		const r = upTo('element')
+		r.status = 'finished'
+		expect(joinBossRoom(r, { uid: 'p1', name: 'B' })).toBe(false)
+		expect(r.seatOrder).toEqual([ME, 'bot:1'])
 	})
 	it('火要自己燒過去，不是點著就過關', () => {
 		const r = upTo('element')
