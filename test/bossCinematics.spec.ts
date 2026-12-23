@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { BossCine } from '../client/game/core.js'
-import { BOT_SHOW_MS } from '../src/rules/tugbossBot.js'
-import { BOSS_PATTERNS, BOSS_STAY_MULT, judgeDefense, tempoHits } from '../src/rules/tugboss.js'
+import { judgeDefense, tempoHits } from '../src/rules/battle.js'
+import { BOT_SHOW_MS } from '../src/rules/battleBot.js'
+import { HERLAN } from '../src/rules/bosses/herlan.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const Cine: any = BossCine
@@ -118,6 +119,10 @@ describe('boss cinematics core', () => {
 		expect(d.pollGate(T.DEFENSE_CAP)).toBe(true)
 		expect(d.busy()).toBe(false)
 		expect(hooks.onImpact).toHaveBeenCalledTimes(1)
+		// 還有人在走位也要等，一樣有上限
+		d.armGate('walk', 0)
+		expect(d.pollGate(T.DEFENSE_CAP - 1, true)).toBe(false)
+		expect(d.pollGate(T.DEFENSE_CAP, true)).toBe(true)
 		d.action(act('mate', 'good', 'power'), 1, false)
 		d.armGate('t2', 0)
 		run(T.REMOTE_WINDUP + T.POST + 20)
@@ -126,7 +131,7 @@ describe('boss cinematics core', () => {
 	})
 
 	it('delayed defence always fits inside the server timeout', () => {
-		for (const p of Object.values(BOSS_PATTERNS)) {
+		for (const p of HERLAN.moves) {
 			expect(T.DEFENSE_CAP + p.hitOffsetsMs.at(-1)! + 420).toBeLessThan(10000 - 1500)
 		}
 	})
@@ -183,7 +188,7 @@ describe('boss cinematics core', () => {
 	})
 
 	it('boss strike reaches its contact frame exactly at every judgement time', () => {
-		for (const p of Object.values(BOSS_PATTERNS)) {
+		for (const p of HERLAN.moves) {
 			const none = p.hitOffsetsMs.map(() => null)
 			p.hitOffsetsMs.forEach((at, i) => {
 				const pose = Cine.bossPose(at, p.hitOffsetsMs, none, none)
@@ -268,7 +273,7 @@ describe('boss terrain client contract', () => {
 	})
 
 	it('shows the contact frame of every strike in every tempo', () => {
-		for (const pat of Object.values(BOSS_PATTERNS))
+		for (const pat of HERLAN.moves)
 			for (const tempo of ['quick', 'even', 'late'] as const) {
 				const hits = tempoHits(pat.hitOffsetsMs, tempo)
 				const none = hits.map(() => null)
@@ -282,27 +287,14 @@ describe('boss terrain client contract', () => {
 	})
 
 	it('a feint raises the arm but never swings or throws a wave', () => {
-		const hits = tempoHits(BOSS_PATTERNS.wolnir_slam.hitOffsetsMs, 'late')
+		const hits = tempoHits(HERLAN.moves.find((m) => m.id === 'slam')!.hitOffsetsMs, 'late')
 		const feintAt = Math.round((hits[0] + hits[1]) / 2) - 60
 		const pose = Cine.bossPose(feintAt - 40, hits, ['parry', null], [0, null], feintAt)
 		expect(pose.clip).toBe('Windup')
 		expect(Cine.waveAt(hits[1] - feintAt, null)).toBeNull()
 	})
 
-	it('moving attack leaves from the old lane and lands in the new one', () => {
-		const from = { x: -2.4, z: 1.6 }
-		const home = { x: 0, z: 1.6 }
-		const { d } = director()
-		const p = d.beginOwn(0, 'steady', from)
-		expect(Cine.heroPose(p, home).pos.x).toBeCloseTo(from.x)
-		p.t = 760
-		d.impactOwn('good')
-		p.t = 760 + T.POST
-		expect(Cine.heroPose(p, home).pos.x).toBeCloseTo(home.x)
-	})
-
-	it('client mirrors the stay multipliers and the raw boss room is never sent to clients', () => {
-		expect(CLIENT_JS).toContain('STAY_MULT = [' + BOSS_STAY_MULT.join(', ') + ']')
+	it('the raw boss room is never sent to clients', () => {
 		const rooms = readFileSync(new URL('../server/rooms.ts', import.meta.url), 'utf8')
 		expect(rooms).toContain('publicBossView(room.boss)')
 		expect(rooms).not.toMatch(/tugBoss: room\.boss\b/)

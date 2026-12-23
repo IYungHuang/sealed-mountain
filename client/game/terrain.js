@@ -1,17 +1,36 @@
-// 橋面三道、石柱、裂橋與符文
+// 戰場地面：石橋、兩側岩台、高台與梯子、斷牆、可推倒的石柱、範圍預告與走位標記。形狀一律讀規則資料
 import { fxMesh, fxTime as uTime } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 
+/** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
+export function shapeVec(s, heroes) {
+	if (!s) return [0, 0, 0, 0]
+	if (s.type === 'ring') return [1, s.from, s.to, 0]
+	if (s.type === 'beam') return [2, s.angle, s.half, 0]
+	if (s.type === 'disc') return [3, s.x, s.z, s.r]
+	const at = heroes[s.uid]
+	return at ? [3, at.x, at.z, 0.95] : [0, 0, 0, 0]
+}
+
 BossCine.createTerrain = (THREE, env) => {
 	'use strict'
-	const { clamp, lerp, smooth, LANE_X, pillarX } = BossCine
-	const { stageRig, causeway, stone, hooks } = env
+	const { lerp } = BossCine
+	const { stageRig, causeway, stone, hooks, def, load, ink } = env
 	const TOP = 0.35,
 		DECK_L = 14.2,
 		DECK_Z = 1.8,
 		SEGS = 6
+	const FLOOR = def.floor
+	const onFloor = (p) =>
+		FLOOR.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1) ||
+		(Math.abs(p.x) < 3.7 && p.z > -4)
+	/** 這裡的地面比橋面高多少 */
+	function lift(x, z) {
+		const q = def.zones.find((o) => x >= o.at.x0 && x <= o.at.x1 && z >= o.at.z0 && z <= o.at.z1)
+		return (q && q.y) || 0
+	}
 
-	// ── 石橋：建模時就切成 3 路 × 6 段，才能局部坍塌（tools/world/build_causeway.py）──
+	// ── 石橋與岩台：岩台用同一批石板鋪，底下是同一種岩壁 ──
 	const segL = DECK_L / SEGS
 	const block = (name) => {
 		const m = causeway.getObjectByName(name)
@@ -20,98 +39,169 @@ BossCine.createTerrain = (THREE, env) => {
 		m.castShadow = m.receiveShadow = true
 		return m
 	}
+	const segZ = (s) => DECK_Z - DECK_L / 2 + segL * (s + 0.5)
 	stageRig.add(block('approach'))
-	const lanes = LANE_X.map((x, lane) => {
-		const group = new THREE.Group()
-		stageRig.add(group)
-		const parts = []
+	const slabs = []
+	// 通往岩台的那幾段不立矮牆
+	const open = { 0: [1, 4, 5], 2: [1, 4, 5] }
+	for (let lane = 0; lane < 3; lane++)
 		for (let s = 0; s < SEGS; s++) {
 			const m = block(`slab_${lane}_${s}`)
-			m.position.set(x, -0.2, DECK_Z - DECK_L / 2 + segL * (s + 0.5))
-			group.add(m)
-			parts.push({
-				mesh: m,
-				home: m.position.clone(),
-				delay: Math.abs(s - 2.4) * 110,
-				spin: ((s * 37 + lane * 11) % 10) / 10 - 0.5,
-			})
+			m.position.set((lane - 1) * 2.4, -0.2, segZ(s))
+			stageRig.add(m)
+			slabs.push(m)
 			const c = lane !== 1 && block(`curb_${lane}_${s}`)
-			if (c) {
-				c.position.set(lane === 0 ? -3.75 : 3.75, 0.42, m.position.z)
-				group.add(c)
-				parts.push({
-					mesh: c,
-					home: c.position.clone(),
-					delay: Math.abs(s - 2.4) * 110 + 60,
-					spin: 0.4,
-				})
-			}
+			if (!c || open[lane].includes(s)) continue
+			c.position.set(lane === 0 ? -3.75 : 3.75, 0.42, segZ(s))
+			stageRig.add(c)
 		}
-		return {
-			group,
-			parts,
-			x,
-			fallT: -1,
-			quake: 0,
-			shown: null,
-			id: null,
-			threat: 0,
-			target: 0,
-			runeOn: 0,
-			crackOn: 0,
-			plan: 0,
-			pillarGone: true,
+	function pave(i, x, y, z, sx, sz, turn) {
+		const m = slabs[i].clone()
+		m.position.set(x, y - 0.2, z)
+		m.scale.set(sx, 1, sz)
+		m.rotation.y = turn ? Math.PI : 0
+		stageRig.add(m)
+	}
+	const zone = (id) => def.zones.find((q) => q.id === id)
+	const HIGH = zone('high')
+	pave(1, -4.78, zone('left').y, -1.8, 1.04, 1.24, true)
+	pave(13, 4.78, zone('right').y, -1.8, 1.04, 1.24)
+	for (const [i, z] of [
+		[3, 6.0],
+		[8, 8.15],
+	])
+		pave(i, -4.7, HIGH.y, z, 1.18, 0.95, i > 5)
+	for (const [i, z] of [
+		[10, 6.0],
+		[16, 8.15],
+	])
+		pave(i, 4.8, 0, z, 1.04, 0.95, i > 12)
+
+	const wall = new THREE.Group()
+	stageRig.add(wall)
+	load('cliff.glb').then((res) => {
+		if (!res) return
+		ink(res.scene)
+		/** 岩石外框高 1.913、置中；w 是橫向縮放 */
+		const rock = (parent, x, top, z, h, w, ry, squash = 1) => {
+			const c = res.scene.clone(),
+				s = h / 1.913
+			c.scale.set(s * w, s, s * w * squash)
+			c.position.set(x, top - 0.952 * s, z)
+			c.rotation.y = ry
+			c.traverse((o) => (o.castShadow = o.receiveShadow = true))
+			parent.add(c)
 		}
+		rock(stageRig, -4.9, 0.42, -1.8, 9, 0.62, 0.7)
+		rock(stageRig, 4.9, 0.42, -1.8, 9, 0.62, 2.6)
+		rock(stageRig, -4.95, 1.5, 7, 11, 0.62, 3.4)
+		rock(stageRig, 5, 0.02, 7.1, 10, 0.66, 1.2)
+		// 斷牆：立在站位前面，朝魔王那側
+		rock(wall, 4.0, 2.35, 4.8, 6, 0.5, 1.1, 0.6)
+		rock(wall, 5.35, 1.7, 4.7, 6, 0.52, 4.0, 0.6)
+	})
+	load('ladder.glb').then((res) => {
+		if (!res) return
+		const g = FLOOR.find((r) => r.gate).gate
+		ink(res.scene, true)
+		const l = res.scene
+		l.position.set(g.x + 0.14, TOP - 0.03, g.z)
+		l.rotation.y = Math.PI / 2
+		l.traverse((o) => (o.castShadow = o.receiveShadow = true))
+		stageRig.add(l)
 	})
 
-	// ── 地面圖樣 ──
-	function decal(w, l, kind, order) {
-		const m = fxMesh(new THREE.PlaneGeometry(w, l), kind, order)
-		m.fx.uSize.value.set(w, l, 0)
+	// ── 範圍預告：一張貼著地面的網，形狀由著色器依規則畫 ──
+	const geo = new THREE.BufferGeometry(),
+		at = [],
+		idx = []
+	for (const r of FLOOR) {
+		const wide = r.x1 - r.x0
+		if (wide < 0.5) continue
+		const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
+			y = TOP + 0.035 + lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2),
+			n = at.length / 3
+		at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
+		at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
+		idx.push(n, n + 2, n + 1, n, n + 3, n + 2)
+	}
+	geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+	geo.setIndex(idx)
+	const ground = fxMesh(geo, 'zones', 5)
+	ground.fx.uBoss.value.set(def.at.x, 0, def.at.z)
+	stageRig.add(ground)
+	const shown = { a: 0, b: 0, hot: 0 }
+
+	// ── 走位標記：落點一個大圈，路線是一串小圈 ──
+	function decal(w, order) {
+		const m = fxMesh(new THREE.PlaneGeometry(w, w), 'plan', order)
+		m.fx.uSize.value.set(w, w, 0)
 		m.rotation.x = -Math.PI / 2
+		stageRig.add(m)
 		return m
 	}
-	// 依序：砸擊預告、裂橋熔光、符文、換位落點
-	for (const L of lanes) {
-		L.threatM = decal(2.24, 8.4, 'threat', 5)
-		L.threatM.position.set(L.x, TOP + 0.03, -0.4)
-		L.crackM = decal(2.3, 5.2, 'crack', 4)
-		L.crackM.position.set(L.x, TOP + 0.018, 0.3)
-		L.runeM = decal(2.36, 2.36, 'rune', 6)
-		L.runeM.position.set(L.x, TOP + 0.036, 1.3)
-		L.planM = decal(1.7, 1.7, 'plan', 7)
-		L.planM.position.set(L.x, TOP + 0.042, 1.6)
-		for (const m of [L.threatM, L.crackM, L.runeM, L.planM]) stageRig.add(m)
+	const goal = decal(1.5, 7),
+		here = decal(1.25, 7),
+		dots = Array.from({ length: 18 }, () => decal(0.36, 7))
+	function lay(m, x, z, on) {
+		m.position.set(x, TOP + 0.05 + lift(x, z), z)
+		show(m, on)
+	}
+	/** plan：{ from, path } 或 null */
+	function mark(plan) {
+		let n = 0
+		if (plan) {
+			let a = plan.from,
+				left = 0.75
+			for (const b of plan.path) {
+				const len = Math.hypot(b.x - a.x, b.z - a.z)
+				while (left < len && n < dots.length) {
+					lay(dots[n++], lerp(a.x, b.x, left / len), lerp(a.z, b.z, left / len), 0.9)
+					left += 0.6
+				}
+				left -= len
+				a = b
+			}
+			lay(goal, a.x, a.z, 1)
+		} else show(goal, 0)
+		for (; n < dots.length; n++) show(dots[n], 0)
 	}
 
-	// ── 石柱（每場只有一根）與碎塊 ──
-	const pillar = new THREE.Group()
-	pillar.visible = false
-	stageRig.add(pillar)
+	// ── 石柱：每根各有自己的模型與碎塊 ──
 	const CHUNKS = 12,
-		chunks = []
-	let pillarLane = 0,
-		pillarState = 'none',
+		pillars = []
+	let proto = null,
 		tipT = 0
-	const pillarMats = []
-	/** proto：正規化後高 1 的石柱 */
-	function setPillarModel(proto) {
+	function addPillar() {
+		const g = new THREE.Group()
+		g.visible = false
+		stageRig.add(g)
+		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1 }
+		pillars.push(P0)
 		const p = proto.clone(true)
 		p.scale.set(1.75, 2.9, 1.75)
-		p.rotation.y = 0.6
-		pillar.add(p)
+		p.rotation.y = 0.6 + pillars.length * 1.9
+		g.add(p)
 		// 透明先開好，擋鏡頭時只改 opacity，不重編著色器
 		p.traverse((o) => {
 			if (o.isMesh) {
 				o.material = o.material.clone()
 				o.material.transparent = true
-				pillarMats.push(o.material)
+				P0.mats.push(o.material)
 			}
 		})
-		fracture(p)
+		fracture(P0, p)
+		return P0
+	}
+	/** unit：正規化後高 1 的石柱 */
+	function setPillarModel(unit) {
+		proto = unit
+		for (let i = 0; i < def.pillars.count; i++) addPillar()
 	}
 	/** 依最近的種子點把三角形分成碎片；碎片原點放在自己的重心，才能各自翻滾 */
-	function fracture(root) {
+	function fracture(P0, root) {
+		const pillar = P0.group,
+			chunks = P0.chunks
 		const seeds = []
 		for (let i = 0; i < CHUNKS; i++) {
 			const a = i * 2.4,
@@ -192,34 +282,36 @@ BossCine.createTerrain = (THREE, env) => {
 			})
 		}
 	}
-	function placePillar(lane) {
-		pillar.position.set(pillarX(lane), TOP - 0.06, 0.35)
-		pillar.rotation.set(0, 0, 0)
-	}
-	/** fling：推倒時碎塊飛向霸王；否則散落在原地 */
-	function shatter(fling) {
-		if (pillarState !== 'intact') return
-		pillarState = 'gone'
-		pillar.visible = false
-		const x = pillar.position.x
-		chunks.forEach((c, i) => {
+	/** fling：推倒時碎塊飛向魔王；否則散落在原地 */
+	function shatter(P0, fling) {
+		if (P0.state !== 'intact') return
+		P0.state = 'gone'
+		P0.group.visible = false
+		const { x, z } = P0
+		P0.chunks.forEach((c, i) => {
 			const a = Math.atan2(c.at.z, c.at.x)
 			c.g.visible = true
 			c.rest = false
 			c.k = 1
 			c.g.scale.setScalar(1)
 			c.fling = fling && i % 4 !== 0
-			c.g.position.copy(c.at).add(pillar.position)
+			c.g.position.copy(c.at).add(P0.group.position)
 			c.g.rotation.set(0, 0, 0)
+			// 飛行時間固定，遠近都砸得到
+			const t = 0.52
 			if (c.fling)
-				c.v.set((0 - x) * 2.2 + Math.cos(a) * 1.1, 2.8 + (i % 3) * 0.9, -9.5 - (i % 2) * 1.8)
+				c.v.set(
+					(def.at.x - x) / t + Math.cos(a) * 1.1,
+					3.4 + (i % 3) * 0.9,
+					(def.at.z + 1 - z) / t - (i % 2) * 1.4,
+				)
 			else c.v.set(Math.cos(a) * 2.4, 1.4 + (i % 4) * 0.7, 0.4 + Math.sin(a) * 2.0)
 			c.w.set(Math.sin(a) * 5, Math.cos(a) * 3, Math.sin(a * 2) * 4.5)
 		})
 		hooks.sparks({
 			x,
 			y: 1.6,
-			z: 0.4,
+			z,
 			count: 70,
 			speed: 6,
 			color: 0xd8b48a,
@@ -228,134 +320,107 @@ BossCine.createTerrain = (THREE, env) => {
 			size: 0.034,
 		})
 		hooks.sound('crumble')
-		if (fling) tipT = 430
-	}
-	function resetPillar(lane) {
-		pillarLane = lane
-		pillarState = 'intact'
-		placePillar(lane)
-		pillar.visible = true
-		for (const c of chunks) {
-			c.g.visible = false
-			c.rest = true
-		}
+		if (fling) tipT = 500
 	}
 
 	/** 對齊伺服器狀態。instant：剛載入或重開，不播演出 */
 	function sync(S, instant) {
-		if (!S || !S.terrain) return
-		S.terrain.forEach((t, i) => {
-			const L = lanes[i]
-			if (t.id === 'pillar') {
-				if (t.state === 'intact') {
-					if (pillarState !== 'intact' || pillarLane !== i) resetPillar(i)
-				} else if (pillarState === 'intact') {
-					if (instant) {
-						pillarState = 'gone'
-						pillar.visible = false
-					} else shatter(false)
+		if (!S || !S.pillars) return
+		S.pillars.forEach((c, i) => {
+			const P0 = pillars[i]
+			if (!P0) return
+			if (c.standing) {
+				if (P0.state === 'intact' && P0.x === c.x && P0.z === c.z) return
+				P0.x = c.x
+				P0.z = c.z
+				P0.state = 'intact'
+				P0.group.position.set(c.x, TOP - 0.06, c.z)
+				P0.group.visible = true
+				for (const k of P0.chunks) {
+					k.g.visible = false
+					k.rest = true
 				}
-			}
-			L.runeOn = t.id === 'rune' && t.state === 'intact' ? (t.hits ? 0.55 : 1) : 0
-			L.crackOn = t.id === 'bridge' && t.state === 'intact' ? 1 : 0
-			if (t.state === 'collapsed') {
-				if (L.fallT < 0) {
-					L.fallT = instant ? 99999 : 0
-					if (!instant) hooks.sound('collapse')
-				}
-			} else if (L.fallT >= 0) {
-				L.fallT = -1
-				L.quake = 0
-				for (const p of L.parts) {
-					p.mesh.visible = true
-					p.mesh.position.copy(p.home)
-					p.mesh.rotation.set(0, 0, 0)
-				}
+			} else if (P0.state === 'intact') {
+				if (instant) {
+					P0.state = 'gone'
+					P0.group.visible = false
+				} else shatter(P0, false)
 			}
 		})
+		if (!S.pillars.length)
+			for (const P0 of pillars) {
+				P0.state = 'none'
+				P0.group.visible = false
+			}
+		wall.visible = !S.cover || S.cover.wall !== 0
 	}
 
-	/** f: { dv, candidates, strikeLane, planLane } */
+	/** f: { dv, a, b（兩組範圍）, odds（a 的機率）, hot, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
-			dt = dv / 1000
-		const k = 1 - Math.exp(-dv * 0.008)
-		lanes.forEach((L, i) => {
-			const down = L.fallT >= 0
-			L.threat +=
-				((!down && (f.strikeLane === null ? f.candidates.includes(i) : f.strikeLane === i)
-					? 1
-					: 0) -
-					L.threat) *
-				k
-			L.target += ((f.strikeLane === i ? 1 : 0) - L.target) * k
-			L.plan += ((f.planLane === i && !down ? 1 : 0) - L.plan) * k
-			const beat = 0.72 + 0.28 * Math.sin(uTime.value * 3.4)
-			show(L.threatM, L.threat * lerp(beat * 0.75, 1, L.target))
-			L.threatM.fx.uHot.value = L.target
-			show(L.planM, L.plan)
-			const ru = L.runeM.fx.uOn,
-				cr = L.crackM.fx.uOn
-			show(L.runeM, ru.value + ((down ? 0 : L.runeOn) - ru.value) * k)
-			show(L.crackM, down ? 0 : cr.value + (L.crackOn - cr.value) * k)
-			// 坍塌：由受擊點往前後逐段墜落
-			if (L.quake > 0 && !down) {
-				for (const p of L.parts) {
-					p.mesh.position.y = p.home.y - 0.05 * Math.abs(Math.sin(uTime.value * 31 + p.delay))
-					p.mesh.rotation.z = Math.sin(uTime.value * 27 + p.delay) * 0.012
-				}
-			}
-			if (down && L.fallT < 6000) {
-				L.fallT += dv
-				for (const p of L.parts) {
-					const s = Math.max(0, L.fallT - p.delay) / 1000
-					p.mesh.position.y = p.home.y - 5.4 * s * s
-					p.mesh.rotation.set(p.spin * s * 1.3, 0, p.spin * s * 0.9)
-					p.mesh.visible = s < 2.2
-				}
-			} else if (down) for (const p of L.parts) p.mesh.visible = false
-		})
+			dt = dv / 1000,
+			k = 1 - Math.exp(-dv * 0.01)
+		const u = ground.fx
+		const put = (list, x, y) => {
+			x.value.fromArray(shapeVec(list[0], f.heroes))
+			y.value.fromArray(shapeVec(list[1], f.heroes))
+		}
+		if (f.a) put(f.a, u.uA0, u.uA1)
+		if (f.b) put(f.b, u.uB0, u.uB1)
+		const beat = 0.86 + 0.14 * Math.sin(uTime.value * 3.2)
+		const strong = (p) => lerp(0.42, 1, Math.min(1, Math.max(0, (p - 0.3) / 0.4)))
+		shown.a += ((f.a ? (f.hot ? 1.2 : strong(f.odds) * beat) : 0) - shown.a) * k
+		shown.b += ((f.b ? strong(1 - f.odds) * beat : 0) - shown.b) * k
+		shown.hot += ((f.hot ? 1 : 0) - shown.hot) * k
+		u.uOnA.value = shown.a
+		u.uOnB.value = shown.b
+		u.uHot.value = shown.hot
+		ground.visible = shown.a > 0.01 || shown.b > 0.01
+		mark(f.plan)
+		if (f.me) lay(here, f.me.x, f.me.z, 0.55)
+		else show(here, 0)
 		if (tipT > 0) {
 			tipT -= dv
 			if (tipT <= 0) hooks.onRubble(false)
 		}
-		for (const c of chunks) {
-			// 落地後慢慢碎小、陷進地面，不遮住預告光
-			if (c.rest) {
-				if (c.g.visible && c.k > 0.42) {
-					c.k = Math.max(0.42, c.k - dt * 0.55)
-					c.g.scale.setScalar(c.k)
-					c.g.position.y = TOP + c.r * 0.55 * c.k
+		for (const { chunks } of pillars)
+			for (const c of chunks) {
+				// 落地後慢慢碎小、陷進地面，不遮住預告光
+				if (c.rest) {
+					if (c.g.visible && c.k > 0.42) {
+						c.k = Math.max(0.42, c.k - dt * 0.55)
+						c.g.scale.setScalar(c.k)
+						c.g.position.y = TOP + c.r * 0.55 * c.k
+					}
+					continue
 				}
-				continue
-			}
-			c.v.y -= 11 * dt
-			c.g.position.addScaledVector(c.v, dt)
-			c.g.rotation.x += c.w.x * dt
-			c.g.rotation.y += c.w.y * dt
-			c.g.rotation.z += c.w.z * dt
-			if (c.fling) {
-				if (c.g.position.z < -4.4) {
-					c.g.visible = false
-					c.rest = true
-				}
-				continue
-			}
-			const floor = TOP + c.r * 0.8
-			if (c.g.position.y < floor && c.v.y < 0) {
-				if (Math.abs(c.g.position.x) > 3.9) {
-					if (c.g.position.y < -8) {
+				c.v.y -= 11 * dt
+				c.g.position.addScaledVector(c.v, dt)
+				c.g.rotation.x += c.w.x * dt
+				c.g.rotation.y += c.w.y * dt
+				c.g.rotation.z += c.w.z * dt
+				if (c.fling) {
+					if (c.g.position.z < -4.4) {
 						c.g.visible = false
 						c.rest = true
 					}
 					continue
 				}
-				c.g.position.y = floor
-				c.v.set(c.v.x * 0.45, -c.v.y * 0.28, c.v.z * 0.45)
-				c.w.multiplyScalar(0.4)
-				if (c.v.y < 0.5) c.rest = true
+				const floor = TOP + c.r * 0.8
+				if (c.g.position.y < floor && c.v.y < 0) {
+					if (!onFloor(c.g.position)) {
+						if (c.g.position.y < -8) {
+							c.g.visible = false
+							c.rest = true
+						}
+						continue
+					}
+					c.g.position.y = floor
+					c.v.set(c.v.x * 0.45, -c.v.y * 0.28, c.v.z * 0.45)
+					c.w.multiplyScalar(0.4)
+					if (c.v.y < 0.5) c.rest = true
+				}
 			}
-		}
 	}
 	function show(m, on) {
 		m.fx.uOn.value = on
@@ -366,42 +431,46 @@ BossCine.createTerrain = (THREE, env) => {
 		setPillarModel,
 		sync,
 		update,
-		shards() {
-			return chunks.map((c) => c.g)
-		},
+		lift,
+		shards: () => (pillars[0] ? pillars[0].chunks.map((c) => c.g) : []),
 		/** 特寫時藏起擋在鏡頭與主角之間的落地碎塊；star 為 null 表示全部顯示 */
 		clearView(cam, star) {
-			for (const c of chunks) {
-				const p = c.g.position
-				c.g.layers.mask =
+			for (const m of wall.children) {
+				const on =
 					star &&
-					!c.fling &&
-					(Math.hypot(cam.x - p.x, cam.z - p.z) < 1.5 || BossCine.segDist(cam, star, p) < 0.75)
+					(Math.hypot(cam.x - m.position.x, cam.z - m.position.z) < 2.2 ||
+						BossCine.segDist(cam, star, m.position) < 1.3)
 						? 0
 						: 1
+				m.traverse((o) => (o.layers.mask = on))
 			}
+			for (const { chunks } of pillars)
+				for (const c of chunks) {
+					const p = c.g.position
+					c.g.layers.mask =
+						star &&
+						!c.fling &&
+						(Math.hypot(cam.x - p.x, cam.z - p.z) < 1.5 || BossCine.segDist(cam, star, p) < 0.75)
+							? 0
+							: 1
+				}
 		},
-		/** 出招命中石柱：碎塊飛向霸王 */
-		topple() {
-			shatter(true)
+		/** 推倒第 i 根：碎塊飛向魔王 */
+		topple(i) {
+			if (pillars[i]) shatter(pillars[i], true)
 		},
-		/** 霸王第一刀砸在石柱上 */
-		breakPillar(lane) {
-			if (pillarLane === lane) shatter(false)
-		},
-		/** 重砸命中裂橋：先震動，等伺服器結果才墜落 */
-		quake(lane) {
-			lanes[lane].quake = 1
+		/** 魔王第一刀砸在第 i 根上 */
+		breakPillar(i) {
+			if (pillars[i]) shatter(pillars[i], false)
 		},
 		/** 擋住鏡頭時淡出（1＝完整）。變淡時不寫深度，否則後面的光點與火花會被整片吃掉 */
-		seePillar(v) {
-			for (const m of pillarMats) {
+		seePillar(i, v) {
+			for (const m of pillars[i] ? pillars[i].mats : []) {
 				m.opacity = v
 				m.depthWrite = v > 0.98
 			}
 		},
-		pillarStanding() {
-			return pillarState === 'intact' ? pillarLane : -1
-		},
+		standing: () => pillars.filter((p) => p.state === 'intact'),
+		pillars,
 	}
 }

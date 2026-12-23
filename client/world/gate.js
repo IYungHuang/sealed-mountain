@@ -215,7 +215,8 @@ export function createGate({ scene, load }) {
 	const lights = addLights(scene)
 	const root = new THREE.Group()
 	scene.add(root)
-	const sides = []
+	const sides = [],
+		drag = { mesh: null, link: 1, size: 1 }
 
 	const sea = new THREE.Mesh(new THREE.PlaneGeometry(70, 80), additive(new THREE.NodeMaterial()))
 	const glare = blaze(uv(), fxTime)
@@ -349,7 +350,15 @@ export function createGate({ scene, load }) {
 		chain.castShadow = true
 		chain.frustumCulled = false
 		root.add(chain)
+		// 赫蘭甩出去的那一條：平常藏著，由舞台擺位
+		drag.link = link
+		drag.mesh = new THREE.InstancedMesh(geo, mesh.material, Math.ceil(16 / link))
+		drag.mesh.frustumCulled = false
+		drag.mesh.castShadow = true
+		drag.mesh.visible = false
+		drag.size = 1.3
+		root.add(drag.mesh)
 	})
 
-	return { root, lights, sides, ready: Promise.all([gate, cliffs, chains]) }
+	return { root, lights, sides, drag, ready: Promise.all([gate, cliffs, chains]) }
 }

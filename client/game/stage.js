@@ -7,6 +7,9 @@ BossCine.createStage = (THREE, env) => {
 	const { T, clamp, lerp, smooth } = BossCine
 	const { scene, camera, stageRig, heroes, bossGroup } = env
 	const kindAt = (i) => (heroes[i] ? heroes[i].kind : i)
+	const lift = env.lift
+	/** 貼著地面或人身上的特效跟著那塊地升高；從武器射出的（夠高）已經是實際位置 */
+	const upon = (o) => (o.y < 2 ? o.y + lift(o.x, o.z) : o.y)
 	const fxRoot = new THREE.Group()
 	stageRig.add(fxRoot)
 	// 四人的代表色：餘燼紅、奧術青、葉綠、聖金；STAR_AT 是霸王身上的三個命中點
@@ -82,7 +85,7 @@ BossCine.createStage = (THREE, env) => {
 		m.userData.sweep = o.sweep || 150
 		m.userData.grow = o.grow || 0.12
 		m.userData.size = o.size
-		m.position.set(o.x, o.y, o.z)
+		m.position.set(o.x, upon(o), o.z)
 		m.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0)
 		m.userData.ry = o.ry || 0
 		setCol(u.uCol, o.color)
@@ -123,20 +126,21 @@ BossCine.createStage = (THREE, env) => {
 		return m
 	})
 	const WAVE_STYLE = {
-		abyss_slash: [
-			{ rz: 2.5, s: 2.5 },
-			{ rz: -2.5, s: 2.5 },
+		sweep: [
+			{ rz: 2.5, s: 2.7 },
+			{ rz: -2.5, s: 2.7 },
 		],
-		wolnir_slam: [
+		cleave: [
+			{ rz: 1.45, s: 2.8 },
+			{ rz: 1.7, s: 3.3 },
+		],
+		slam: [
 			{ rz: 0, s: 2.9, ground: 1 },
 			{ rz: 0, s: 3.5, ground: 1 },
 		],
-		void_barrage: [
-			{ rz: 1.95, s: 2.0 },
-			{ rz: -1.95, s: 2.0 },
-			{ rz: 3.14, s: 2.6 },
-		],
-		shield_ritual: [{ rz: 0, s: 3.2, ground: 1 }],
+		// 石雨與拖拽有自己的東西（stepRain、stepDrag），不用斬波
+		rain: [],
+		drag: [],
 	}
 
 	// ── 衝擊環 ──
@@ -152,7 +156,7 @@ BossCine.createStage = (THREE, env) => {
 			u = m.fx
 		m.userData.age = o.age || 40
 		m.userData.life = o.life || 520
-		m.position.set(o.x, o.y, o.z)
+		m.position.set(o.x, upon(o), o.z)
 		m.rotation.set(o.ground ? -Math.PI / 2 : o.rx || 0, 0, 0)
 		m.userData.ground = !!o.ground
 		m.scale.setScalar(o.size)
@@ -184,7 +188,7 @@ BossCine.createStage = (THREE, env) => {
 			u = m.fx
 		m.userData.age = 25
 		m.userData.life = o.life || 340
-		m.position.set(o.x, o.y, o.z)
+		m.position.set(o.x, upon(o), o.z)
 		u.uSize.value = o.size
 		u.uRot.value = o.rot || 0
 		setCol(u.uCol, o.color || 0xffc23d)
@@ -331,7 +335,8 @@ BossCine.createStage = (THREE, env) => {
 	let sNext = 0
 	const tmpC = new THREE.Color()
 	function sparks(o) {
-		const n = o.count || 40,
+		const y0 = upon(o),
+			n = o.count || 40,
 			t0 = uTime.value - (o.age === undefined ? 0.03 : o.age),
 			sp = o.speed || 6
 		tmpC.set(o.color || 0xffb52e).convertLinearToSRGB()
@@ -345,7 +350,7 @@ BossCine.createStage = (THREE, env) => {
 			sPos.setXYZ(
 				k,
 				o.x + (Math.random() - 0.5) * (o.spread || 0.2),
-				o.y + (Math.random() - 0.5) * (o.spread || 0.2),
+				y0 + (Math.random() - 0.5) * (o.spread || 0.2),
 				o.z + (Math.random() - 0.5) * (o.spread || 0.2),
 			)
 			sVel.setXYZ(
@@ -465,7 +470,7 @@ BossCine.createStage = (THREE, env) => {
 		vig = 0,
 		reel = 0,
 		sink = 0,
-		stuck = 0
+		facing = 0
 	// ── 蓄力光：掛在指尖、弓弦或錘頭，按住越久越亮，分段蓄力一段跳一級 ──
 	const glows = pool(4, () => {
 		const m = fxMesh(ringGeo, 'mote', 32)
@@ -689,7 +694,7 @@ BossCine.createStage = (THREE, env) => {
 		d.vx = o.vx || 0
 		d.vy = o.vy === undefined ? 0.35 : o.vy
 		d.vz = o.vz || 0
-		m.position.set(o.x, o.y, o.z)
+		m.position.set(o.x, upon(o), o.z)
 		u.uSeed.value = Math.random() * 40
 		u.uRot.value = Math.random() * 6.28
 		setCol(u.uCol, o.color)
@@ -724,7 +729,7 @@ BossCine.createStage = (THREE, env) => {
 		const m = take(frosts)
 		m.userData.age = 0
 		m.userData.life = o.life || 1300
-		m.position.set(o.x, o.y, o.z)
+		m.position.set(o.x, upon(o), o.z)
 		m.rotation.set(-Math.PI / 2, 0, 0)
 		m.scale.setScalar(o.size)
 		setCol(m.fx.uCol, 0x9fe4ff)
@@ -2140,20 +2145,102 @@ BossCine.createStage = (THREE, env) => {
 			rot: 0.4,
 		})
 	}
-	function onAftershock(lane) {
-		ring({
-			x: BossCine.LANE_X[lane],
-			y: 0.44,
-			z: 0.8,
-			size: 5.2,
-			color: 0xff4a22,
-			ground: true,
-			life: 620,
+	/** 一段攻擊落地：沿著實際範圍炸開，沒站在裡面的人也看得出打到哪 */
+	function onLand(shapes, boss, spots) {
+		const hot = 0xff4a22
+		const burst = (x, z, size, n) => {
+			ring({ x, y: 0.44, z, size, color: hot, ground: true, life: 620 })
+			sparks({
+				x,
+				y: 0.6,
+				z,
+				count: n,
+				speed: 5,
+				dy: 3.5,
+				color: hot,
+				life: 0.7,
+				spread: size * 0.8,
+			})
+		}
+		for (const s of shapes) {
+			if (s.type === 'disc') burst(s.x, s.z, s.r * 1.15, 70)
+			else if (s.type === 'beam')
+				for (const d of [4.4, 7.6, 10.8])
+					burst(boss.x + Math.sin(s.angle) * d, boss.z + Math.cos(s.angle) * d, s.half * 1.4, 34)
+			else if (s.type === 'ring' && s.to < 20)
+				for (const a of [-0.36, 0, 0.36]) {
+					const d = Math.max(3.9, (s.from + s.to) / 2)
+					burst(boss.x + Math.sin(a) * d, boss.z + Math.cos(a) * d, 2, 26)
+				}
+			else if (s.type === 'mark' && spots[s.uid]) burst(spots[s.uid].x, spots[s.uid].z, 1.6, 60)
+		}
+		thud = Math.max(thud, 1.4)
+	}
+	// ── 石雨：每一段各落一批，散在範圍裡；拖拽：鎖鏈從赫蘭手上甩向被點名的人 ──
+	const RAIN_FLY = 520,
+		RAIN_EACH = 4
+	const rain = pool(RAIN_EACH, () => {
+		const m = fxMesh(rockGeo, 'rock', 21)
+		setCol(m.fx.uCol, 0xff5a26)
+		m.fx.uSeed.value = Math.random() * 9
+		fxRoot.add(m)
+		return m
+	})
+	function stepRain(D) {
+		const i = D && D.id === 'rain' ? D.hits.findIndex((h) => h > D.el) : -1,
+			left = i < 0 ? 0 : D.hits[i] - D.el,
+			on = i >= 0 && left < RAIN_FLY
+		rain.forEach((m, n) => {
+			m.visible = on
+			if (!on) return
+			const far = n === RAIN_EACH - 1, // 最後一顆砸在橋的後段
+				a = (n * 2.1 + i * 1.3) % 6.283,
+				c = D.shapes.find((s) => s.type === 'disc') || { x: 0, z: 1.6, r: 2 },
+				r = c.r * (n ? 0.55 : 0.1),
+				x = far ? (i - 1) * 1.8 : c.x + Math.cos(a) * r,
+				z = far ? 6.6 : c.z + Math.sin(a) * r,
+				k = 1 - left / RAIN_FLY
+			m.position.set(x - 2.5 * (1 - k), 0.5 + 13 * (1 - k * k), z - 3 * (1 - k))
+			m.scale.setScalar(0.34 + 0.16 * ((n * 7 + i) % 3))
+			m.rotation.set(uTime.value * 6 + n, uTime.value * 4, n)
 		})
+	}
+	const chain = env.chain
+	const LINK = new THREE.Vector3(1, 0, 0)
+	function stepDrag(D) {
+		if (!chain.mesh) return
+		chain.mesh.visible = false
+		if (!D || D.id !== 'drag') return
+		const left = D.hits[0] - D.el
+		if (left > 420 || left < -420) return
+		const from = v3c.set(-1.2, 4.4, -4.3),
+			reach = left > 0 ? 1 - left / 420 : 1 - smooth(120, 420, -left),
+			to = { x: D.to.x, y: D.to.y + 1.5, z: D.to.z },
+			n = chain.mesh.count,
+			len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) * reach,
+			use = Math.min(n, Math.ceil(len / (chain.link * chain.size))),
+			dir = v3a.set(to.x - from.x, to.y - from.y, to.z - from.z).normalize(),
+			q = new THREE.Quaternion().setFromUnitVectors(LINK, dir),
+			m = new THREE.Matrix4(),
+			at = new THREE.Vector3(),
+			one = new THREE.Vector3().setScalar(chain.size),
+			none = new THREE.Vector3()
+		for (let i = 0; i < n; i++) {
+			const d = i * chain.link * chain.size,
+				sag =
+					Math.sin((d / Math.max(0.1, len)) * Math.PI) *
+					(left > 0 ? Math.sin(uTime.value * 26 + i * 0.7) * 0.22 : 0.05)
+			at.copy(dir).multiplyScalar(d).add(from)
+			at.y += sag
+			m.compose(at, q, i < use ? one : none)
+			chain.mesh.setMatrixAt(i, m)
+		}
+		chain.mesh.instanceMatrix.needsUpdate = true
+		chain.mesh.visible = true
 	}
 	function onHit() {
 		const h = heroes[env.mySeat()] || heroes[0]
-		ring({ x: h.home.x, y: 0.42, z: h.home.z - 0.4, size: 3.4, color: 0xff2a1c, ground: true })
+		ring({ x: h.home.x, y: 0.42, z: h.home.z - 0.4, size: 2.6, color: 0xff2a1c, ground: true })
 		sparks({
 			x: h.home.x,
 			y: 1.4,
@@ -2386,18 +2473,104 @@ BossCine.createStage = (THREE, env) => {
 		})
 	}
 
-	/** 陣位跟著站位走。出招中的人由演出帶位，其他人滑步過去 */
+	// ── 走位：沿著伺服器給的路線跑，步伐由走過的距離推動；高台從梯子上下 ──
+	const RUN_LEN = [3.474, 3.558, 3.586, 3.624], // 一個循環跑多遠（tools/rigging/run_clip.py 量得）
+		RUN_CLIP = 0.633,
+		RUN_SPEED = 5.5,
+		CLIMB_CLIP = 1.8,
+		CLIMB_MS = 1450,
+		WALK_MAX = 2900
+	const gate = env.gate, // { x, z, y }：梯子與台面高度
+		foot = { x: gate.x + 0.65, z: gate.z },
+		ledge = { x: gate.x - 0.73, z: gate.z }
+	function walk(i, path) {
+		const v = heroes[i],
+			segs = v.walk ? v.walk.segs : [],
+			tail = segs[segs.length - 1]
+		let at = tail ? tail.b : { x: v.home.x, z: v.home.z },
+			high = tail ? tail.high : v.home.y > 1
+		const run = (b) => {
+			const len = Math.hypot(b.x - at.x, b.z - at.z)
+			if (len > 0.02) segs.push({ a: at, b: { x: b.x, z: b.z }, len, high, t: 0 })
+			at = { x: b.x, z: b.z }
+		}
+		path.forEach((b, n) => {
+			const next = path[n + 1]
+			if (!next || Math.hypot(b.x - gate.x, b.z - gate.z) > 0.02) return run(b)
+			const up = lift(next.x, next.z) > 1
+			if (up === high) return
+			run(up ? foot : ledge)
+			high = up
+			at = up ? ledge : foot
+			segs.push({ climb: up ? 1 : -1, b: at, high, t: 0 })
+		})
+		const total = segs.reduce((n, s) => n + (s.climb ? CLIMB_MS : (s.len / RUN_SPEED) * 1000), 0)
+		v.walk = segs.length ? { segs, rate: Math.max(1, total / WALK_MAX), gone: 0 } : null
+	}
+	/** 推進一步，回傳這一刻的動作 */
+	function stepWalk(v, dv) {
+		const w = v.walk
+		let left = dv * w.rate,
+			snap = false
+		while (w.segs.length) {
+			const s = w.segs[0],
+				full = s.climb ? CLIMB_MS : (s.len / RUN_SPEED) * 1000,
+				go = Math.min(left, full - s.t)
+			s.t += go
+			left -= go
+			const k = s.t / full
+			if (s.climb) {
+				if (k < 1) {
+					Object.assign(v.home, foot, { y: 0 })
+					return {
+						clip: 'Climb',
+						clipT: CLIMB_CLIP * (s.climb > 0 ? k : 1 - k),
+						snap: s.climb < 0 && s.t < 60,
+						yaw: -Math.PI / 2,
+						turn: s.climb < 0 && s.t < 60 ? 1 : 0.02,
+					}
+				}
+				// 動作本身把人帶到台面上，這一刻換成站在台面的原點，姿勢要立刻接上
+				Object.assign(v.home, s.b, { y: s.climb > 0 ? gate.y : 0 })
+				snap = s.climb > 0
+			} else {
+				w.gone += (RUN_SPEED * go) / 1000
+				v.home.x = lerp(s.a.x, s.b.x, k)
+				v.home.z = lerp(s.a.z, s.b.z, k)
+				v.home.y = s.high ? gate.y : lift(v.home.x, v.home.z)
+				if (k < 1)
+					return {
+						clip: 'Run',
+						clipT: ((w.gone / RUN_LEN[v.kind]) % 1) * RUN_CLIP,
+						snap,
+						yaw: Math.atan2(s.b.x - s.a.x, s.b.z - s.a.z),
+						turn: 0.014,
+					}
+			}
+			w.segs.shift()
+		}
+		v.walk = null
+		return snap ? { clip: null, clipT: 0, snap, yaw: v.yaw, turn: 0 } : null
+	}
+	/** 面向赫蘭 */
+	const facing0 = (p) => Math.atan2(-p.x, -5.6 - p.z)
+	function turnTo(v, yaw, k) {
+		const d = yaw - v.yaw
+		v.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k
+	}
+	/** 陣位跟著站位走。出招中的人由演出帶位；被拉走的人滑過去 */
 	let camX = 0
 	function stepHomes(dv, perfs, counter) {
 		// 反擊中站位坍塌：鏡頭與出手都用舊陣位，收招要退回時才換到新陣位（這一刻位置還沒開始動，不會跳）
 		const hold = counter && counter.t < T.COUNTER_IMPACT + BossCine.COUNTER_HOLD
 		for (let i = 0; i < heroes.length; i++) {
 			const v = heroes[i]
-			if (!v.goal || hold) continue
+			if (!v.goal || hold || v.walk || (env.waiting && env.waiting(i))) continue
 			const k =
 				counter || perfs.some((p) => p.hero === i && !p.abort) ? 1 : 1 - Math.exp(-dv * 0.007)
 			v.home.x += (v.goal.x - v.home.x) * k
 			v.home.z += (v.goal.z - v.home.z) * k
+			v.home.y += (v.goal.y - v.home.y) * k
 		}
 		const me = heroes[env.mySeat()] || heroes[0]
 		camX += (me.home.x - camX) * (1 - Math.exp(-dv * 0.004))
@@ -2463,11 +2636,35 @@ BossCine.createStage = (THREE, env) => {
 				roll = 0,
 				clip = null,
 				clipT = 0,
-				snap = false
+				snap = false,
+				up = v.home.y
+			const step = v.walk && !pose ? stepWalk(v, dv) : null
+			if (step) {
+				x = v.home.x
+				z = v.home.z
+				up = v.home.y
+				turnTo(v, step.yaw, 1 - Math.exp(-dv * step.turn))
+			} else {
+				// 演出中只微微側身，逐招調過的機位才對得上
+				const f0 = facing0(pose ? pose.pos : v.home),
+					off = Math.atan2(Math.sin(f0 - Math.PI), Math.cos(f0 - Math.PI))
+				turnTo(
+					v,
+					Math.PI + (pose ? clamp(off, -0.3, 0.3) : off),
+					1 - Math.exp(-dv * (pose ? 0.03 : 0.01)),
+				)
+			}
 			const r = heroReact[i]
 			v.ghosted = 1
 			v.off = null
-			if (pose) {
+			if (step) {
+				clip = step.clip
+				clipT = step.clipT
+				snap = step.snap
+				heroReact[i] = null
+			} else if (pose) {
+				// 跳下台面往前衝時，高度隨離開的距離收掉
+				up *= 1 - smooth(0.6, 2.2, Math.hypot(pose.pos.x - v.home.x, pose.pos.z - v.home.z))
 				x = pose.pos.x
 				y = pose.pos.y
 				z = pose.pos.z
@@ -2526,9 +2723,10 @@ BossCine.createStage = (THREE, env) => {
 			}
 			v.group.position.set(
 				x,
-				0.35 + y + (pose ? 0 : Math.sin(uTime.value * 2.8 + v.phase) * 0.012),
+				0.35 + up + y + (pose || step ? 0 : Math.sin(uTime.value * 2.8 + v.phase) * 0.012),
 				z,
 			)
+			v.up = up
 			// 倒地：往後躺下，被救起時站回來
 			v.fall = clamp((v.fall || 0) + (v.downed && !pose ? dv / 520 : -dv / 420), 0, 1)
 			if (v.fall > 0) {
@@ -2545,7 +2743,7 @@ BossCine.createStage = (THREE, env) => {
 				}
 			}
 			// 沒有演出時擺起手式：選哪張牌就擺哪個架勢
-			const stance = !clip && f.stance ? BossCine.stanceOf(v.kind, f.stance(i)) : null
+			const stance = !clip && !snap && f.stance ? BossCine.stanceOf(v.kind, f.stance(i)) : null
 			if (stance) {
 				clip = stance
 				clipT = uTime.value % (BossCine.STANCE_LEN[stance] || 2)
@@ -2578,12 +2776,16 @@ BossCine.createStage = (THREE, env) => {
 				D0 && i < D0.hits.length ? BossCine.waveAt(D0.hits[i] - f.defElapsed, D0.results[i]) : null
 			m.visible = !!w
 			if (!w) continue
-			const st = (WAVE_STYLE[D0.id] || WAVE_STYLE.abyss_slash)[i] || { rz: 0, s: 2.4 }
+			const st = (WAVE_STYLE[D0.id] || WAVE_STYLE.sweep)[i]
+			if (!st) {
+				m.visible = false
+				continue
+			}
 			const u = m.fx
 			m.position.set(
-				lerp(0, BossCine.LANE_X[D0.lane] * 0.94, w.k),
-				st.ground ? lerp(0.9, 0.35, Math.min(1, w.k)) : lerp(3.4, 1.35, Math.min(1, w.k)),
-				lerp(-4.2, 1.05, w.k),
+				lerp(0, D0.to.x * 0.94, w.k),
+				lerp(st.ground ? 0.9 : 3.4, (st.ground ? 0.35 : 1.35) + D0.to.y, Math.min(1, w.k)),
+				lerp(-4.2, D0.to.z - 0.55, w.k),
 			)
 			m.rotation.set(st.ground ? -0.25 : 0, st.ground ? 0 : side, st.rz)
 			m.scale.setScalar(st.s * lerp(0.55, 1, Math.min(1, w.k)))
@@ -2602,6 +2804,8 @@ BossCine.createStage = (THREE, env) => {
 					size: 0.02,
 				})
 		}
+		stepRain(D0 && { ...D0, el: f.defElapsed })
+		stepDrag(D0 && { ...D0, el: f.defElapsed })
 		const cr = counter ? BossCine.counterReel(counter.t) : 0
 		reel *= Math.exp(-dv * 0.0052)
 		if (!bossClip) {
@@ -2625,20 +2829,18 @@ BossCine.createStage = (THREE, env) => {
 		if (boss) boss.drive(bossClip, bossT, bossSnap)
 		sink = clamp(sink + (f.won ? dv / 1500 : -dv / 300), 0, 1)
 		const sk = sink * sink
-		// 反擊演完才陷進斷橋，否則霸王往前沉會蓋住落點
-		stuck += ((f.stuck && !counter ? 1 : 0) - stuck) * (1 - Math.exp(-dv * 0.006))
-		const st0 = stuck,
-			strain = st0 * Math.sin(uTime.value * 9) * 0.025
+		// 轉身：有重量，慢慢轉到位
+		facing += (f.facing - facing) * (1 - Math.exp(-dv * 0.0022))
 		out.rear = rear
 		bossGroup.position.set(
 			0,
-			-5.2 + Math.sin(uTime.value * 1.55) * 0.22 * (1 - sk) - sk * 11 - st0 * 1.5,
-			-5.8 + st0 * 0.9 + rear * 0.9 - reel * 0.9 - cr * 0.95 - sk * 1.5,
+			-5.2 + Math.sin(uTime.value * 1.55) * 0.22 * (1 - sk) - sk * 11,
+			-5.8 + rear * 0.9 - reel * 0.9 - cr * 0.95 - sk * 1.5,
 		)
 		bossGroup.rotation.set(
-			0.12 + rear * 0.14 - reel * 0.16 - cr * 0.2 - sk * 0.35 + st0 * 0.16,
-			strain,
-			cr * 0.05 + st0 * 0.09 * (f.stuckLane === 0 ? 1 : -1) + strain,
+			0.12 + rear * 0.14 - reel * 0.16 - cr * 0.2 - sk * 0.35,
+			facing,
+			cr * 0.05,
 		)
 
 		// 鏡位
@@ -2669,7 +2871,7 @@ BossCine.createStage = (THREE, env) => {
 				if (p.cam && !(f.menuOpen && !p.own)) {
 					// 自己正在選招時，隊友出招不搶鏡頭
 					// 出招當下就決定從哪側拍，石柱中途碎掉也不換邊
-					if (p.camPillar === undefined) p.camPillar = f.pillarX
+					if (p.camPillar === undefined) p.camPillar = f.postNear(heroes[p.hero].home)
 					star = p.hero
 					c = BossCine.attackCam(
 						p,
@@ -2686,8 +2888,9 @@ BossCine.createStage = (THREE, env) => {
 		out.star = star
 		out.party = !!(c && c.party)
 		if (c) {
-			cam.pos.set(c.pos.x, c.pos.y, c.pos.z)
-			cam.look.set(c.look.x, c.look.y, c.look.z)
+			const up = heroes[star] ? heroes[star].up || 0 : 0
+			cam.pos.set(c.pos.x, c.pos.y + up, c.pos.z)
+			cam.look.set(c.look.x, c.look.y + up, c.look.z)
 			cam.fov = c.fov
 			cam.roll = c.roll
 		}
@@ -2735,9 +2938,10 @@ BossCine.createStage = (THREE, env) => {
 		baseLook.copy(base.look)
 		const me = heroes[env.mySeat()] || heroes[0],
 			g = BossCine.guardCam(me.home, camera.aspect, me.kind, near)
-		v3a.set(g.pos.x, g.pos.y + rigY, g.pos.z)
+		const gy = rigY + me.home.y
+		v3a.set(g.pos.x, g.pos.y + gy, g.pos.z)
 		basePos.lerp(v3a, dw)
-		v3a.set(g.look.x, g.look.y + rigY, g.look.z)
+		v3a.set(g.look.x, g.look.y + gy, g.look.z)
 		baseLook.lerp(v3a, dw)
 		let fov = lerp(base.fov, g.fov, dw)
 		v3a.copy(cam.pos)
@@ -2784,6 +2988,7 @@ BossCine.createStage = (THREE, env) => {
 			beams,
 			motes,
 			waves,
+			rain,
 			ghosts,
 			glows,
 			meteors,
@@ -2826,18 +3031,31 @@ BossCine.createStage = (THREE, env) => {
 		onCounterBeat: counterFx,
 		onRubble,
 		onGleam,
-		onAftershock,
+		onLand,
+		react(i, kind) {
+			if (heroes[i]) heroReact[i] = { kind, t: 0, dir: 1, from: null }
+		},
+		walk,
+		walking: (i) => !!(heroes[i] && heroes[i].walk),
+		/** 不等了：直接站到目的地 */
+		settle() {
+			for (const v of heroes) {
+				v.walk = null
+				if (v.goal) Object.assign(v.home, v.goal)
+			}
+		},
 		sparks,
-		/** goals: [{ x, z, downed }]，instant 用於開局 */
+		/** goals: [{ x, z, y, downed }]，instant 用於開局 */
 		setHomes(goals, instant) {
 			goals.forEach((g, i) => {
 				const v = heroes[i]
 				if (!v || !g) return
-				v.goal = { x: g.x, z: g.z }
+				v.goal = { x: g.x, z: g.z, y: g.y || 0 }
 				v.downed = !!g.downed
 				if (instant) {
-					v.home.x = g.x
-					v.home.z = g.z
+					v.walk = null
+					Object.assign(v.home, v.goal)
+					v.yaw = facing0(v.home)
 					v.fall = 0
 				}
 			})

@@ -33,6 +33,7 @@ const own = (name, init) =>
 const num = (name) => own(name, 0)
 const col = (name = 'uCol') => own(name, new THREE.Color())
 const v3 = (name) => own(name, new THREE.Vector3())
+const v4 = (name) => own(name, new THREE.Vector4())
 
 /** 特效函式回傳顯示值；轉成線性並放大，亮心才會超過 1、進得了泛光 */
 const glow = (c, gain = 1.7) => vec4(c.rgb.max(0).pow(2.2).mul(gain), c.a)
@@ -64,6 +65,7 @@ const ribbon = (taper) => {
 const solid = [normalView, positionViewDirection, positionGeometry]
 const C = () => new THREE.Color()
 const V = () => new THREE.Vector3()
+const V4 = () => new THREE.Vector4()
 
 /** init：各參數的初值；make：回傳要套在材質上的節點與旗標 */
 const KINDS = {
@@ -161,6 +163,27 @@ const KINDS = {
 	crack: decal('crack', {}, 2.6),
 	rune: decal('rune', {}, 1.6),
 	plan: decal('plan', {}, 1.6),
+	// 魔王兩個候選範圍：與規則共用同一份形狀，整片地面只畫一次
+	zones: {
+		init: { uA0: V4, uA1: V4, uB0: V4, uB1: V4, uOnA: 0, uOnB: 0, uHot: 0, uBoss: V },
+		make: () => ({
+			fragment: glow(
+				shade.zones(
+					positionGeometry.xz,
+					v3('uBoss').xz,
+					v4('uA0'),
+					v4('uA1'),
+					v4('uB0'),
+					v4('uB1'),
+					fxTime,
+					num('uOnA'),
+					num('uOnB'),
+					num('uHot'),
+				),
+				2.0,
+			),
+		}),
+	},
 	// 選招選單的筆觸：畫在介面層，不經色調映射，顏色照原值輸出
 	stroke: {
 		init: {
@@ -263,13 +286,6 @@ export function fxMesh(geo, kind, order = 20, over) {
 	m.frustumCulled = false
 	m.visible = false
 	m.renderOrder = order
-	return m
-}
-
-/** 介面層的寶石：介面直接輸出顯示值，受光材質算出的線性值要自己轉 */
-export function gemMaterial(opts) {
-	const m = new THREE.MeshStandardNodeMaterial(opts)
-	m.outputNode = vec4(sRGBTransferOETF(output.rgb.min(1)), output.a)
 	return m
 }
 

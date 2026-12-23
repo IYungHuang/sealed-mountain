@@ -33,7 +33,7 @@ export const BossCine = (() => {
 		return k * k * (3 - 2 * k)
 	}
 
-	// ── 防守判定：與 src/rules/tugboss.ts 的 judgeDefense 同一份邏輯，改一邊要改兩邊 ──
+	// ── 防守判定：與 src/rules/battle.ts 的 judgeDefense 同一份邏輯，改一邊要改兩邊 ──
 	const J = { PARRY: 145, DODGE: 245, LATE: 165, EARLY_FAIL: 380, COOLDOWN: 260 }
 	function judge(hits, inputs, bonus, until) {
 		const results = hits.map(() => null),
@@ -78,18 +78,7 @@ export const BossCine = (() => {
 	}
 
 	// ── 站位 ──
-	const LANE_X = [-2.4, 0, 2.4]
-	/** 同一路多人時錯開 */
-	function laneSpot(lane, idx, count) {
-		if (count <= 1) return { x: LANE_X[lane], z: 1.6 }
-		const row = Math.floor(idx / 2),
-			inRow = Math.min(2, count - row * 2)
-		return { x: LANE_X[lane] + (inRow === 2 ? (idx % 2 ? 0.52 : -0.52) : 0), z: 1.5 + row * 0.95 }
-	}
-	/** 石柱在站位旁邊，不擋衝刺路線 */
-	function pillarX(lane) {
-		return LANE_X[lane] + [-0.8, 0.98, 0.8][lane]
-	}
+	/** 站在橋的哪一側（0 左、1 中、2 右）：決定鏡頭從哪邊拍、往哪邊閃 */
 	function laneOf(x) {
 		return x < -1.2 ? 0 : x > 1.2 ? 2 : 1
 	}
@@ -440,8 +429,8 @@ export const BossCine = (() => {
 					perfs.some((p) => p.act && p.impactT === null)
 				)
 			},
-			/** from：換位前的陣位（沒換位可省略） */
-			beginOwn(hero, card, from) {
+			/** post：要推倒的石柱位置（其他招式省略） */
+			beginOwn(hero, card, post) {
 				if (!d.enabled) return null
 				// 自己出手優先：隊友的演出讓出鏡頭，殘留的頓幀不能卡住自己的 QTE
 				for (const p of perfs) p.cam = false
@@ -455,7 +444,7 @@ export const BossCine = (() => {
 						cam: true,
 						style: styleFor(kind, card),
 						card,
-						from: from || null,
+						post: post || null,
 						grade: null,
 						grades: null,
 						t: 0,
@@ -521,7 +510,7 @@ export const BossCine = (() => {
 				}
 			},
 			/** 伺服器確認的出招。自己的併入既有演出，隊友的另開一段 */
-			action(act, hero, mine, from) {
+			action(act, hero, mine, post) {
 				if (!d.enabled) {
 					if (h.onImpact) h.onImpact(null, act)
 					return
@@ -537,7 +526,7 @@ export const BossCine = (() => {
 					}
 				}
 				if (counter) {
-					waiting.push({ act, hero, mine, from })
+					waiting.push({ act, hero, mine, post })
 					return
 				}
 				const cam = !perfs.some((p) => p.cam),
@@ -550,7 +539,7 @@ export const BossCine = (() => {
 					cam,
 					style: styleFor(kind, roll.card),
 					card: roll.card,
-					from: from || null,
+					post: post || null,
 					grade: null,
 					t: 0,
 					impactT: null,
@@ -617,7 +606,7 @@ export const BossCine = (() => {
 						counter = null
 						const q = waiting
 						waiting = []
-						for (const w of q) d.action(w.act, w.hero, w.mine, w.from)
+						for (const w of q) d.action(w.act, w.hero, w.mine, w.post)
 						if (h.onIdle) h.onIdle()
 					}
 				}
@@ -657,10 +646,11 @@ export const BossCine = (() => {
 			clearGate() {
 				gate = null
 			},
-			pollGate(now) {
+			/** hold：還有人在走位 */
+			pollGate(now, hold) {
 				if (!gate) return false
 				const late = now - gate.at >= T.DEFENSE_CAP
-				if (d.busy() && !late) return false
+				if ((d.busy() || hold) && !late) return false
 				if (d.busy()) d.fastForward()
 				clock.clear()
 				gate = null
@@ -679,10 +669,18 @@ export const BossCine = (() => {
 	// ── 時間軸取樣（stageRig 座標；英雄位移相對於自己的陣位）──
 	const CONTACT_Z = -2.75
 	const MOVE_LEAP = 0.75 // 專屬動作的騰空高度：太高收招會掉出鏡頭
-	function heroContact(home, style) {
-		if (style === 'shove') return { x: lerp(home.x, pillarX(laneOf(home.x)), 0.5), y: 0, z: 1.2 }
-		if (style === 'ranged') return { x: home.x * 0.92, y: 0, z: home.z - 0.55 }
-		if (style === 'support') return { x: home.x * 0.8, y: 0, z: home.z - 1.0 }
+	function heroContact(home, style, post) {
+		if (style === 'shove' && post) {
+			// 站到石柱靠自己這一側，伸手就推得到
+			const d = Math.hypot(home.x - post.x, home.z - post.z) || 1,
+				k = Math.min(1, 1.05 / d)
+			return { x: post.x + (home.x - post.x) * k, y: 0, z: post.z + (home.z - post.z) * k }
+		}
+		// 橋外的地都不大：留在原地出手，只微微上前
+		const off = Math.abs(home.x) > 3.2
+		if (off && style !== 'melee') return { x: home.x * 0.98, y: 0, z: home.z - 0.2 }
+		if (style === 'ranged') return { x: home.x * 0.92, y: 0, z: Math.max(-1.9, home.z - 0.55) }
+		if (style === 'support') return { x: home.x * 0.8, y: 0, z: Math.max(-1.9, home.z - 1.0) }
 		return { x: home.x * 0.45, y: 1.55, z: CONTACT_Z }
 	}
 	function windupPos(home, c, k, melee) {
@@ -717,8 +715,8 @@ export const BossCine = (() => {
 		const melee = p.style === 'melee'
 		const mv = moveOf(kindOf(p), p.card),
 			body = mv ? 0.3 : 1 // 專屬動作自帶身體前傾
-		const c = heroContact(home, p.style),
-			start = p.from || home
+		const c = heroContact(home, p.style, p.post),
+			start = home
 		if (mv && melee) c.y = mv.leap === undefined ? MOVE_LEAP : mv.leap
 		const last = lastBeat(p),
 			clip = mv ? mv.clip : p.style === 'support' ? 'Cast' : 'Attack'
@@ -739,7 +737,7 @@ export const BossCine = (() => {
 							? smooth(0.4, 0.9, k) * 0.3
 							: 0),
 				snap: false,
-				dash: (melee || !!p.from) && k > 0.12 && k < 0.98,
+				dash: melee && k > 0.12 && k < 0.98,
 			}
 		}
 		const q = p.t - p.impactT,
@@ -835,25 +833,40 @@ export const BossCine = (() => {
 	 * dir：霸王與選單展開的方向（1＝畫面右側）
 	 */
 	function menuCam(home, aspect) {
-		// 英雄固定在左、霸王在右；擋到的隊友與石柱由畫面淡出，不換邊
+		// 英雄在左、霸王在右；擋到的隊友與石柱由畫面淡出，不換邊。站在橋外右側時霸王在左手邊，整個鏡像
 		const narrow = aspect < 1.05,
-			side = home.x < -1 ? -1 : home.x > 1 ? 1 : 0
-		const az = narrow ? [160, 148, 128][side + 1] : [128, 118, 124][side + 1],
-			fov = narrow ? 72 : 56
-		const pos = around({ x: home.x, y: 0.35, z: home.z }, az, narrow ? 3.5 : 3.6, 0.5, 1)
-		pos.x = Math.min(pos.x, 4.9)
+			flip = home.x > 3.2 ? -1 : 1,
+			side = flip < 0 || home.x < -1 ? -1 : home.x > 1 ? 1 : 0
+		// 岩肩緊貼霸王側面：退到英雄正後方、壓低視線，才看得到他的臉
+		const shoulder = Math.abs(home.x) > 3.2 && home.z < 0
+		const az = shoulder ? 166 : (narrow ? [160, 148, 128] : [128, 118, 124])[side + 1],
+			// 越靠近他越要仰頭：放寬視角、英雄往下移，臉才不會頂到血條
+			near = shoulder ? 0 : clamp((1.2 - home.z) / 2.2, 0, 1),
+			// 站在後面兩塊地時橫向角度大：退到更正後方，畫面不夠寬也裝得下他
+			deep = Math.abs(home.x) > 3.2 && home.z > 3 ? clamp(1.9 - aspect, 0.12, 0.6) : 0,
+			fov = (narrow ? 72 : shoulder ? 66 : 56) + near * 9
+		const pos = around(
+			{ x: home.x, y: 0.35, z: home.z },
+			az + deep * 45,
+			narrow ? 3.5 : 3.6,
+			0.5,
+			flip,
+		)
+		pos.x = Math.min(pos.x, Math.max(4.9, home.x + 1.7))
 		return {
 			pos,
 			look: frame(
 				pos,
 				{ x: home.x, y: 1.55, z: home.z },
-				narrow ? [-0.46, 0.05] : [-0.5, -0.25],
+				narrow
+					? [-0.46 * flip, 0.05 - near * 0.12]
+					: [-0.5 * flip, (shoulder ? -0.46 : -0.25) - near * 0.18],
 				fov,
 				aspect,
 			),
 			fov,
 			roll: 0,
-			dir: 1,
+			dir: flip,
 		}
 	}
 
@@ -1018,9 +1031,11 @@ export const BossCine = (() => {
 		},
 	}
 	const WALL = 4.55 // 兩側岩壁，鏡頭不可超過
+	/** 站在岩肩、高台上時，機位可以跟著往外 */
+	const edgeOf = (home) => (Math.abs(home.x) > 3.2 ? Math.abs(home.x) + 2.4 : WALL)
 	/** 從備選方位挑一個：不撞牆、石柱不擋在鏡頭與英雄之間。只看定值，同一鏡內不會換邊 */
 	function pickAz(g, spots, far, pillar) {
-		const post = typeof pillar === 'number' ? { x: pillar, z: 0.35 } : null
+		const post = pillar || null
 		let best = g.az[0],
 			low = Infinity
 		g.az.forEach((az, i) => {
@@ -1029,7 +1044,7 @@ export const BossCine = (() => {
 				for (const n of [0, 1]) {
 					const e = around(c, az[n], g.d[n] * far, 0, 1)
 					cost +=
-						Math.max(0, Math.abs(e.x) - WALL) * 0.6 +
+						Math.max(0, Math.abs(e.x) - edgeOf(spots[0])) * 0.6 +
 						(post
 							? Math.max(0, 0.95 - segDist(e, c, post)) * 5 +
 								Math.max(0, 1.4 - Math.hypot(e.x - post.x, e.z - post.z)) * 3
@@ -1507,7 +1522,7 @@ export const BossCine = (() => {
 			let az = narrow ? g.azN : g.az
 			if (!wall && home.x > 1.2 && az > 92) az = 92 + (az - 92) * (g.r || 0.45) // 右路：機位往側面收，霸王才會留在畫面右邊
 			const o = around(c, az, g.d * (narrow ? 1.1 : 1), g.y, 1)
-			o.x = clamp(o.x, -4.5, wall || 4.5)
+			o.x = clamp(o.x, -edgeOf(home), wall || edgeOf(home))
 			if (wall && az > 90 && o.x === wall)
 				o.z = Math.max(o.z, c.z + Math.sqrt(Math.max(0, 11.5 - (o.x - c.x) * (o.x - c.x)))) // 被岩壁擋住就往後退，不貼著英雄
 			if (wall && az <= 90 && o.x === wall) {
@@ -1515,12 +1530,31 @@ export const BossCine = (() => {
 				o.z = Math.min(o.z, c.z - Math.sqrt(Math.max(0, d * d - (o.x - c.x) * (o.x - c.x))))
 			} // 正面鏡頭則繞到前方，維持原距離
 			o.z = Math.max(o.z, CONTACT_Z - 1.05)
-			o.y = Math.max(o.y, 0.35 + 1.0 * smooth(3.1, 4.1, Math.abs(o.x))) // 場邊有矮牆，機位靠外就得抬高
+			// 場邊兩塊地後面就是牆：被推回來的機位改往旁邊讓，不貼到臉上
+			if (Math.abs(home.x) > 3.2) {
+				const dz = o.z - c.z,
+					dx = o.x - c.x,
+					room = Math.min(2.4, g.d)
+				if (Math.hypot(dx, dz) < room)
+					o.x = c.x + (dx < 0 ? -1 : 1) * Math.sqrt(Math.max(0, room * room - dz * dz))
+			}
+			if (Math.abs(home.x) > 3.2 && o.z < 0.2)
+				o.y = Math.max(o.y, 1.2 * smooth(2.2, 3.3, Math.abs(o.x))) // 岩肩比橋面高，機位不能沉到石板下
+			if (Math.abs(home.x) < 3.2) o.y = Math.max(o.y, 0.35 + 1.0 * smooth(3.1, 4.1, Math.abs(o.x))) // 場邊有矮牆，機位靠外就得抬高
 			return o
 		}
 		const pa = place(a),
 			pb = place(b),
 			pos = { x: lerp(pa.x, pb.x, e), y: lerp(pa.y, pb.y, e), z: lerp(pa.z, pb.z, e) }
+		// 場邊的兩個機位可能分在英雄兩側：直線會穿過他，改成繞過去
+		if (Math.abs(home.x) > 3.2) {
+			const dx = pos.x - anchor.x,
+				dz = pos.z - anchor.z,
+				d = Math.hypot(dx, dz) || 1,
+				k = Math.max(1, 2.1 / d)
+			pos.x = anchor.x + dx * k
+			pos.z = Math.max(anchor.z + dz * k, CONTACT_Z - 1.6)
+		}
 		const fov = lerp(a.fov, b.fov, e) + (narrow ? 10 : 0),
 			n = [lerp(a.n[0], b.n[0], e), lerp(a.n[1], b.n[1], e) * (narrow ? 0.55 : 1)]
 		return { pos, fov, look: frame(pos, anchor, n, fov, aspect) }
@@ -1533,12 +1567,12 @@ export const BossCine = (() => {
 			q = hit ? p.t - p.impactT - last : -last - 1000 * (1 - k)
 		const list = takesOf(kind, p.card),
 			take = list.find((s) => s.until === null || (!hit && k < s.until)),
-			ct = heroContact(home, p.style)
+			ct = heroContact(home, p.style, p.post)
 		const fol = take.follow === undefined ? 1 : take.follow,
 			cx = hit ? ct.x : lerp(ct.x, heroPos.x, fol),
 			cz = hit ? ct.z : lerp(ct.z, heroPos.z, fol)
 		const c = { x: cx, y: 0.35, z: cz },
-			post = typeof pillar === 'number' ? { x: pillar, z: 0.35 } : null,
+			post = pillar || null,
 			far = 1
 		let i = 0
 		const past = (key) =>
@@ -1614,7 +1648,7 @@ export const BossCine = (() => {
 			melee = p.style === 'melee'
 		const shot = hit && (stay || q >= HOLD) ? 'c' : !hit && k < CUT ? 'a' : 'b',
 			g = set[shot],
-			ct = heroContact(home, p.style)
+			ct = heroContact(home, p.style, p.post)
 		const e =
 			shot === 'a'
 				? k / CUT
@@ -1633,7 +1667,7 @@ export const BossCine = (() => {
 			side = yaw < 0 ? -1 : 1
 		const pos = around(c, yaw, lerp(g.d[0], g.d[1], e) * far, g.y, 1)
 		pos.z = Math.max(pos.z, CONTACT_Z - 1.05)
-		pos.x = clamp(pos.x, -WALL, WALL) // 不可鑽進霸王的袍子
+		pos.x = clamp(pos.x, -edgeOf(home), edgeOf(home)) // 不可鑽進霸王的袍子
 		// 側拍把視線往霸王偏，兩人同框；正面特寫把英雄放在三分線上，不被判定圈蓋住臉
 		const duo = shot === 'a' || (melee && shot === 'c') ? 0 : smooth(55, 105, Math.abs(yaw)),
 			third = (narrow ? 0.12 : 0.46) * (1 - duo) * side,
@@ -1973,8 +2007,10 @@ export const BossCine = (() => {
 			narrow ? lerp(0.35, g.y, 0.5) : g.y,
 			s,
 		)
-		pos.x = clamp(pos.x, -3.75, 3.75)
-		pos.y = Math.max(pos.y, 0.35 + 1.1 * smooth(3.1, 4.1, Math.abs(pos.x)))
+		const wall = Math.max(3.75, Math.abs(home.x) + 1.2)
+		pos.x = clamp(pos.x, -wall, wall)
+		if (Math.abs(home.x) < 3.2)
+			pos.y = Math.max(pos.y, 0.35 + 1.1 * smooth(3.1, 4.1, Math.abs(pos.x)))
 		const n = [
 			s * (narrow ? -0.44 : lerp(g.n[0], -0.3, k)),
 			lerp(narrow ? -0.12 : g.n[1], -0.05, k),
@@ -2017,17 +2053,12 @@ export const BossCine = (() => {
 		const k = from ? 1 - smooth(0, 110, t) : 0
 		return { x: k && from.x * k, y: k && from.y * k, z: k && from.z * k, roll: k && from.roll * k }
 	}
-	/** 往有空間的一側閃：邊路往中間，中路避開石柱，沒有石柱就左右輪流 */
+	/** 往有空間的一側閃：場邊的地往那塊地的中間，橋邊往橋中央，中間避開石柱 */
 	function dodgeSide(homeX, pillar, i) {
+		if (Math.abs(homeX) > 3.2) return Math.abs(homeX) > 4.6 === homeX > 0 ? -1 : 1
 		const lane = laneOf(homeX)
 		if (lane !== 1) return lane === 0 ? 1 : -1
-		return typeof pillar === 'number' && Math.abs(pillar) < 1.5
-			? pillar > 0
-				? -1
-				: 1
-			: i % 2
-				? -1
-				: 1
+		return pillar ? (pillar.x > homeX ? -1 : 1) : i % 2 ? -1 : 1
 	}
 	/** 反擊命中後霸王後仰幅度 */
 	function counterReel(t) {
@@ -2051,10 +2082,7 @@ export const BossCine = (() => {
 		takesOf,
 		J,
 		judge,
-		LANE_X,
-		laneSpot,
 		laneOf,
-		pillarX,
 		menuCam,
 		project,
 		segDist,

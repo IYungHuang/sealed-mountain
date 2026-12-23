@@ -835,3 +835,71 @@ export const blaze = /*@__PURE__*/ Fn(
 	},
 	{ vUv: 'vec2', uTime: 'float', return: 'vec4' },
 )
+
+export const inside = /*@__PURE__*/ Fn(
+	([s, p, boss]) => {
+		const d = p.sub(boss)
+		const r = length(d)
+		const si = sin(s.y)
+		const co = cos(s.y)
+		const band = min(r.sub(s.y), s.z.sub(r))
+		const strip = min(s.z.sub(abs(d.x.mul(co).sub(d.y.mul(si)))), d.x.mul(si).add(d.y.mul(co)))
+		const disc = s.w.sub(length(p.sub(vec2(s.y, s.z))))
+
+		return select(
+			s.x.lessThan(0.5),
+			-99.0,
+			select(s.x.lessThan(1.5), band, select(s.x.lessThan(2.5), strip, disc)),
+		)
+	},
+	{ s: 'vec4', p: 'vec2', boss: 'vec2', return: 'float' },
+)
+
+export const zones = /*@__PURE__*/ Fn(
+	([vP, uBoss, uA0, uA1, uB0, uB1, uTime, uOnA, uOnB, uHot]) => {
+		const n = fbm(vec2(vP.x.mul(1.6), vP.y.mul(1.6).sub(uTime.mul(mix(0.4, 1.8, uHot)))))
+		const w = n.sub(0.5).mul(0.24)
+		const a = max(inside(uA0, vP, uBoss), inside(uA1, vP, uBoss)).add(w)
+		const b = max(inside(uB0, vP, uBoss), inside(uB1, vP, uBoss)).add(w)
+		const ra = exp(sq(a.sub(0.1).div(0.09)).negate()).mul(uOnA)
+		const rb = exp(sq(b.sub(0.1).div(0.09)).negate()).mul(uOnB)
+		const hatch = ss(
+			0.55,
+			0.95,
+			sin(
+				vP.x
+					.add(vP.y)
+					.mul(5.0)
+					.sub(uTime.mul(mix(0.8, 6.0, uHot))),
+			),
+		)
+		const fa = ss(-0.02, 0.14, a).mul(uOnA)
+		const fb = ss(-0.02, 0.14, b).mul(uOnB)
+		const body = max(fa, fb)
+		const both = min(fa, fb)
+		const heat = body
+			.mul(add(0.16, mul(0.2, ss(0.4, 0.75, n))).add(mul(0.12, hatch)))
+			.mul(mix(1.0, 1.9, uHot))
+			.add(both.mul(0.22))
+		const rim = max(ra, rb)
+		const c = mix(vec3(0.86, 0.15, 0.06), vec3(1.0, 0.07, 0.04), uHot)
+
+		return vec4(
+			c.mul(heat.add(rim.mul(0.9))).add(vec3(1.0, 0.6, 0.35).mul(pow(rim, 4.0)).mul(0.45)),
+			clamp(heat.mul(0.9).add(rim.mul(0.5)), 0.0, 0.8),
+		)
+	},
+	{
+		vP: 'vec2',
+		uBoss: 'vec2',
+		uA0: 'vec4',
+		uA1: 'vec4',
+		uB0: 'vec4',
+		uB1: 'vec4',
+		uTime: 'float',
+		uOnA: 'float',
+		uOnB: 'float',
+		uHot: 'float',
+		return: 'vec4',
+	},
+)

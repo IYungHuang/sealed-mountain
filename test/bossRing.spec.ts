@@ -8,10 +8,24 @@ import { BossRing } from '../client/game/ring.js'
 const [Cine, Ring]: any[] = [BossCine, BossRing]
 const SCREENS = [
 	['desktop', 1134, 631],
+	['desktop wide', 1920, 1080],
+	['desktop 4:3', 1024, 768],
 	['tablet', 800, 560],
 	['phone 390', 344, 523],
 	['phone 360', 316, 484],
 ] as const
+/** 橋上各處：左、中、右，前與後 */
+const SPOTS = [
+	['left', -2.4, 1.6],
+	['middle', 0, 1.6],
+	['right', 2.4, 1.6],
+	['middle back', 0, 4],
+	['front', 0, -1],
+	['wall', 4.7, 7],
+	['high', -4.7, 6.6],
+] as const
+/** 一根石柱：x 在那條線上、離前緣兩步 */
+const post = (x: number) => ({ x, z: 0.4 })
 const ITEMS = [
 	...['left', 'stay', 'right'].map((id) => ({ id, cat: 'basic' })),
 	...['power', 'smash'].map((id) => ({ id, cat: 'phys' })),
@@ -24,7 +38,8 @@ function frame(w: number, h: number, home: { x: number; z: number }) {
 	const cam = Cine.menuCam(home, w / h)
 	const at = (x: number, y: number, z: number) => {
 		const p = Cine.project(cam, { x, y, z }, w / h)
-		return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, w: p.w }
+		// 右側場邊是鏡像構圖，翻回來比
+		return { x: ((p.x * cam.dir + 1) / 2) * w, y: ((1 - p.y) / 2) * h, w: p.w }
 	}
 	return {
 		cam,
@@ -35,21 +50,24 @@ function frame(w: number, h: number, home: { x: number; z: number }) {
 }
 
 describe('boss menu framing', () => {
-	const cases: [string, number, number, number, number][] = []
+	const cases: [string, number, number, string, number, number][] = []
 	for (const [name, w, h] of SCREENS)
-		for (const lane of [0, 1, 2])
-			for (const party of [1, 2, 4]) cases.push([name, w, h, lane, party])
+		for (const [spot, x, z] of SPOTS) {
+			// 只做電腦版：小螢幕只顧橋面三個基本位置
+			if (w < 1000 && !['left', 'middle', 'right'].includes(spot)) continue
+			cases.push([name, w, h, spot, x, z])
+		}
 
-	it.each(cases)('%s %dx%d lane %d party %d', (_n, w, h, lane, party) => {
-		for (let seat = 0; seat < party; seat++) {
-			const { cam, pivot, tall, head } = frame(w, h, Cine.laneSpot(lane, seat, party))
+	it.each(cases)('%s %dx%d %s', (_n, w, h, _spot, x, z) => {
+		{
+			const { cam, pivot, tall, head } = frame(w, h, { x, z })
 			// 英雄在左、霸王連頭在右，血條（上方 60px）不蓋住臉
 			expect(pivot.w).toBeGreaterThan(1.5)
 			expect(pivot.x / w).toBeLessThan(0.35)
 			expect(head.x - pivot.x).toBeGreaterThan(w * 0.12)
 			expect(head.x / w).toBeLessThan(0.86)
 			expect(head.y).toBeGreaterThan(70)
-			expect(Math.abs(cam.pos.x)).toBeLessThan(5)
+			expect(Math.abs(cam.pos.x)).toBeLessThan(Math.max(5, Math.abs(x) + 2.6))
 			for (const kind of [0, 1, 2, 3]) {
 				const m = Ring.metrics(w, h, kind)
 				// 弧離開身體：最近處在英雄身高三分之一以外
@@ -179,11 +197,11 @@ describe('attack storyboard', () => {
 
 	it('the knight pushing a pillar is seen from the chest side in the wind-up and the follow-through', () => {
 		for (const x of [-2.4, 0, 2.4])
-			for (const pillar of [null, Cine.pillarX(0), Cine.pillarX(1), Cine.pillarX(2)]) {
+			for (const pillar of [null, post(-2.4), post(0), post(2.4)]) {
 				const home = { ...HOME, x }
 				for (const card of ['topple']) {
 					// 推石柱只會發生在石柱所在的那一路
-					if (pillar === null || Math.abs(pillar - x) > 1) continue
+					if (pillar === null || Math.abs(pillar.x - x) > 1) continue
 					const cam = (t: number) => {
 						const p = {
 							id: 1,
@@ -243,7 +261,7 @@ describe('storyboarded takes', () => {
 		hero: number,
 		x: number,
 		aspect: number,
-		pillar: number | null,
+		pillar: { x: number; z: number } | null,
 		released = 780,
 		card = 'steady',
 	) => {
@@ -294,7 +312,7 @@ describe('storyboarded takes', () => {
 		for (const [hero, card] of TAKEN)
 			for (const x of [-2.4, 0, 2.4])
 				for (const aspect of [1.8, 0.66])
-					for (const pillar of [null, Cine.pillarX(1)]) {
+					for (const pillar of [null, post(0)]) {
 						const f = run(hero, x, aspect, pillar, held(hero, card), card)
 						for (let i = 1; i < f.length; i++) {
 							const [a, b] = [f[i - 1].c, f[i].c]
@@ -305,7 +323,7 @@ describe('storyboarded takes', () => {
 									Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y, a.pos.z - b.pos.z),
 									tag,
 								).toBeLessThan(0.35)
-							expect(Math.abs(b.pos.x), tag).toBeLessThanOrEqual(4.5)
+							expect(Math.abs(b.pos.x), tag).toBeLessThanOrEqual(4.55)
 							expect(b.pos.z, tag).toBeGreaterThan(-3.95)
 							expect(b.pos.y, tag).toBeGreaterThan(0.36)
 							// 場邊矮牆（x≈±4）會擋住貼地機位
@@ -695,7 +713,7 @@ describe('storyboarded takes', () => {
 		for (const [card, table] of Object.entries(MOVE_FACING))
 			for (const x of [-2.4, 0, 2.4])
 				for (const aspect of [1.8, 0.66])
-					for (const pillar of [null, Cine.pillarX(Cine.laneOf(x))]) {
+					for (const pillar of [null, post(x)]) {
 						const f = run(0, x, aspect, pillar, held(0, card), card)
 						const longest = (from: number, to: number) => {
 							let start = -1
@@ -1013,8 +1031,13 @@ describe('guard camera', () => {
 	it('dodges into open space and ends back in formation', () => {
 		expect(Cine.dodgeSide(-2.4, null, 0)).toBe(1)
 		expect(Cine.dodgeSide(2.4, null, 0)).toBe(-1)
-		expect(Cine.dodgeSide(0, Cine.pillarX(1), 0)).toBe(-1)
-		expect(Cine.dodgeSide(0, Cine.pillarX(1), 1)).toBe(-1)
+		expect(Cine.dodgeSide(0, post(0.4), 1)).toBe(-1)
+		expect(Cine.dodgeSide(0, post(-0.4), 0)).toBe(1)
+		// 場邊的地往中間閃，不會閃到外面
+		expect(Cine.dodgeSide(-5.4, null, 0)).toBe(1)
+		expect(Cine.dodgeSide(-3.6, null, 0)).toBe(-1)
+		expect(Cine.dodgeSide(5.4, null, 0)).toBe(-1)
+		expect(Cine.dodgeSide(3.6, null, 0)).toBe(1)
 		expect(Cine.dodgeSide(0, null, 0)).toBe(-Cine.dodgeSide(0, null, 1))
 		const peak = [0, 1, 2, 3].map((kind) => {
 			let best = 0

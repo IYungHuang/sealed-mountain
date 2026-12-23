@@ -1,14 +1,27 @@
-// 對戰主體：狀態同步、輸入判定、場景與每幀更新。規則以 src/rules/tugboss.ts 為準
+// 對戰主體：狀態同步、輸入判定、場景與每幀更新。規則直接用 src/rules/battle.ts 的同一份程式
 import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
 import { createCloth } from './cloth.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
-import { gemMaterial } from '../gfx/fx.js'
 import { inkModel, stoneMaterial } from '../gfx/ink.js'
+import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
 import { createGate } from '../world/gate.js'
+import {
+	BOSS_GUARD_BONUS_MS,
+	COST,
+	coverAt,
+	damageFrom,
+	defOf,
+	moveOf,
+	oddsOfFirst,
+	pillarNear,
+	planMove,
+	threatened,
+	TOUCH,
+} from '../../src/rules/battle.ts'
 
 export const ready = (async () => {
 	'use strict'
@@ -19,63 +32,13 @@ export const ready = (async () => {
 	const cv = $('boss-cv')
 	if (!stageEl || !cv) return
 
-	// ── 卡牌（與 src/rules/tugboss.ts 的 BOSS_CARDS 鏡像）──
+	// ── 招式：名稱與分類，點數與傷害看規則 ──
 	const CARDS = [
-		{
-			id: 'steady',
-			name: '疾風連斬',
-			slots: 3,
-			accuracy: 0.8,
-			pullPerHit: 0.75,
-			cost: 0,
-			color: '#4fc08d',
-			short: '普攻・可移動',
-			desc: '',
-		},
-		{
-			id: 'power',
-			name: '全力重擊',
-			slots: 4,
-			accuracy: 0.65,
-			pullPerHit: 1.7,
-			cost: 2,
-			color: '#ff6b57',
-			short: '物攻・最痛',
-			desc: '',
-		},
-		{
-			id: 'smash',
-			name: '破盾重錘',
-			slots: 3,
-			accuracy: 0.75,
-			pullPerHit: 1.2,
-			cost: 2,
-			color: '#ffd166',
-			short: '物攻・破盾',
-			desc: '破盾',
-		},
-		{
-			id: 'guard',
-			name: '守護姿態',
-			slots: 3,
-			accuracy: 0.75,
-			pullPerHit: 0.35,
-			cost: 1,
-			color: '#5aa9e6',
-			short: '技能・減傷',
-			desc: '全隊減傷',
-		},
-		{
-			id: 'rally',
-			name: '戰吼',
-			slots: 4,
-			accuracy: 0.65,
-			pullPerHit: 0.8,
-			cost: 1,
-			color: '#ff922b',
-			short: '技能・回血',
-			desc: '全隊回血',
-		},
+		{ id: 'steady', name: '疾風連斬', cat: 'basic' },
+		{ id: 'power', name: '全力重擊', cat: 'phys' },
+		{ id: 'smash', name: '破盾重錘', cat: 'phys' },
+		{ id: 'guard', name: '守護姿態', cat: 'skill' },
+		{ id: 'rally', name: '戰吼', cat: 'skill' },
 	]
 	// 四個角色：名稱、代表色、普攻名稱與按法（判定規則在 BossCine.PATTERNS）
 	const HEROES = [
@@ -186,28 +149,12 @@ export const ready = (async () => {
 	}
 	const CARD_MAP = {}
 	for (const c of CARDS) CARD_MAP[c.id] = c
-	const INTENT_META = {
-		strike: { text: '橫掃二連', cls: 'boss-intent-banner' },
-		slam: { text: '延遲重砸', cls: 'boss-intent-banner slam' },
-		shield: { text: '岩甲衝擊', cls: 'boss-intent-banner shield' },
-		rage: { text: '虛空三連', cls: 'boss-intent-banner rage' },
-	}
-	const SLAM_PENALTY = 0.2
-	const TOPPLE_COST = 2
-	const STAY_MULT = [1, 0.7, 0.45] // 與伺服器 BOSS_STAY_MULT 相同：同一路待越久，物攻越被看穿
 	const RING_LEAD_MS = 400 // 紅圈出現得比抬手晚：快慢刀要看魔王動作，不能只看圈
-	const LANE_NAMES = ['左路', '中路', '右路']
-	const TERRAIN_META = {
-		pillar: { name: '石柱', spent: '碎石' },
-		bridge: { name: '裂橋', spent: '裂橋' },
-		rune: { name: '符文陣', spent: '熄滅' },
-	}
-
 	let S = null
 	let myUid = ''
-	let selectedCard = 'steady',
-		ringSpecial = null // ringSpecial：環上選到的地形行動 topple｜rescue
-	let focusAlloc = 0
+	// 輪到自己時的兩種畫面：field 俯視走位、menu 選招環
+	let mode = 'field',
+		selected = 'steady'
 	const remembered = (key) => {
 		try {
 			return localStorage.getItem(key) === 'off'
@@ -238,22 +185,21 @@ export const ready = (async () => {
 	let musicOff = remembered('music')
 	let resolving = false
 	let resolveStart = 0
-	let resolveCine = false
 	let resolveAct = null
-	let resolveFlipIdx = -1
-	let resolveClashed = false
+	let resolveShown = false
 	let lastActionSeq = 0
 	let lastDefenseSeq = 0
 	let guardFlash = 0
-	let plannedLane = null // 選好但還沒出手的換位
-	let sentLane = null // 已送出、等伺服器確認的站位
 	let castInFlight = false
+	let held = [] // 魔王揮空的那一段還在演，先收著後面的狀態
+	/** 每個座位排隊等著演的走位與出招 */
+	const todo = [[], [], [], []]
+	let seenSteps = {}
 	let qteActive = null
 	let defSession = null
 	let assetsLoaded = 0
 	const assetsTotal = 6
 	let stage3d = null
-	let ctx2d = null
 	let serverOffsetMs = 0
 	let shownBossHp = null
 	let resultHold = false
@@ -480,7 +426,7 @@ export const ready = (async () => {
 		onImpact(p, act) {
 			if (p) {
 				if (stage3d) stage3d.cine.onImpact(p)
-				if (p.style === 'shove' && stage3d) stage3d.terrain.topple()
+				if (p.style === 'shove' && stage3d && p.post) stage3d.terrain.topple(p.post.i)
 				strikeSound(p)
 			}
 			if (act) syncBossHp()
@@ -523,7 +469,7 @@ export const ready = (async () => {
 	})
 	/** 血條等畫面真的打到才扣 */
 	function syncBossHp() {
-		if (!S || director.pendingImpact()) return
+		if (!S || director.pendingImpact() || acting()) return
 		shownBossHp = S.boss.hp
 		renderBossHp()
 	}
@@ -565,12 +511,53 @@ export const ready = (async () => {
 		qteActive = null
 		defSession = null
 		castInFlight = false
-		plannedLane = null
-		sentLane = null
+		mode = 'field'
+		held = []
+		for (const q of todo) q.length = 0
 		hideQteUi()
 		if (stage3d) stage3d.cine.cancel()
 	}
-	/** 霸王回合到了：等進攻演完（最多 3 秒）才開始防守計時 */
+	// ── 走位與出招依序演：先跑到位，才看得到從那裡出手 ──
+	/** 還有沒演完的走位或排隊中的出招 */
+	function acting() {
+		return todo.some((q) => q.some((x) => x.act))
+	}
+	function seatBusy(i) {
+		return (
+			(stage3d && stage3d.cine.walking(i)) ||
+			!!director.counter() ||
+			director.perfs().some((p) => p.hero === i && !p.abort)
+		)
+	}
+	function moving() {
+		return !!stage3d && todo.some((q, i) => q.length > 0 || stage3d.cine.walking(i))
+	}
+	function playTodo() {
+		todo.forEach((q, i) => {
+			while (q.length && !seatBusy(i)) {
+				const x = q.shift()
+				if (x.path) stage3d.cine.walk(i, x.path)
+				else playAction(x.act, i, false)
+			}
+		})
+	}
+	/** 不等了：全部站到定位，還沒演的出招直接結算 */
+	function flushTodo() {
+		for (const q of todo) q.length = 0
+		if (stage3d) stage3d.cine.settle()
+		syncBossHp()
+	}
+	function playAction(act, seat, mine) {
+		resolving = true
+		resolveStart = director.clock.vis
+		resolveAct = act
+		resolveShown = false
+		const post = act.pillar === undefined ? null : S.pillars[act.pillar]
+		director.action(act, seat, mine, post && { x: post.x, z: post.z, i: act.pillar })
+	}
+	/** 沒打到自己的那一擊：照樣揮完給人看，只是不用按 */
+	const watching = () => !!(defSession && defSession.watch)
+	/** 魔王回合到了：等進攻與走位演完（最多 3 秒）才開始揮 */
 	function myPending() {
 		return S && S.pendingHits ? S.pendingHits[myUid] || null : null
 	}
@@ -581,21 +568,20 @@ export const ready = (async () => {
 			S &&
 			S.status === 'playing' &&
 			S.phase === 'boss_turn' &&
-			S.bossPattern &&
+			S.strike &&
 			key === S.turnNo &&
 			defendedTurn !== S.turnNo &&
 			!defSession &&
-			myPending() &&
-			!(S.defendedUids && S.defendedUids.includes(myUid))
+			!S.defendedUids.includes(myUid)
 		if (!valid) {
 			director.clearGate()
 			clearTimeout(gateTimer)
 			return
 		}
-		if (!director.pollGate(nowMs())) return
+		if (!director.pollGate(nowMs(), moving())) return
 		clearTimeout(gateTimer)
-		syncBossHp()
-		startBossDefenseSession(S.bossPattern)
+		flushTodo()
+		startBossDefenseSession(S.strike)
 		renderHud()
 	}
 	/** 勝負已定：等最後一段演出收尾才蓋上結算面板 */
@@ -603,6 +589,7 @@ export const ready = (async () => {
 		if (!resultHold) return
 		resultHold = false
 		clearTimeout(resultTimer)
+		flushTodo()
 		director.fastForward()
 		shownBossHp = null
 		if (S && S.status === 'finished') {
@@ -612,215 +599,154 @@ export const ready = (async () => {
 		renderHud()
 	}
 
-	// ── 站位 ──
-	function terrainAt(lane) {
-		return S && S.terrain ? S.terrain[lane] || null : null
-	}
-	function laneOpen(lane) {
-		const t = terrainAt(lane)
-		return !!t && t.state !== 'collapsed'
-	}
-	function canReach(from, to) {
-		const open = [0, 1, 2].filter(laneOpen),
-			a = open.indexOf(from),
-			b = open.indexOf(to)
-		return a >= 0 && b >= 0 && Math.abs(a - b) === 1
-	}
-	function planMove(lane) {
-		ringSpecial = null
+	// ── 選單的項目 ──
+	function downedMate() {
 		const me = getMe()
-		if (!me || !isMyTurnReady()) return
-		if (lane === me.lane || lane === plannedLane) {
-			plannedLane = null
-			sfx.select()
-			renderHud()
-			return
-		}
-		if (!canReach(me.lane, lane)) {
-			setCallout(laneOpen(lane) ? '太遠了' : '已坍塌', 'dim')
-			return
-		}
-		plannedLane = lane
-		selectedCard = 'steady'
-		clampFocusAlloc()
-		sfx.select()
-		renderHud()
-	}
-	function planStep(dir) {
-		const me = getMe()
-		if (!me) return
-		const open = [0, 1, 2].filter(laneOpen),
-			next = open[open.indexOf(plannedLane === null ? me.lane : plannedLane) + dir]
-		if (next !== undefined) planMove(next)
-	}
-	function canTopple() {
-		const me = getMe(),
-			t = me && terrainAt(me.lane)
 		return (
-			!!t && t.id === 'pillar' && t.state === 'intact' && me.focus >= TOPPLE_COST && isMyTurnReady()
+			(me &&
+				S.seatOrder.find((u) => {
+					const p = S.players[u]
+					return u !== myUid && p && p.downed && Math.hypot(p.x - me.x, p.z - me.z) <= TOUCH
+				})) ||
+			null
 		)
 	}
-	function downedMate() {
-		return S && S.seatOrder
-			? S.seatOrder.find((u) => u !== myUid && S.players[u] && S.players[u].downed) || null
-			: null
-	}
-	// ── 選單的項目 ──
+	const costOf = (n) => n + ' 點'
 	function ringItems() {
 		const me = getMe()
-		if (!me || !S.terrain) return []
+		if (!me || S.status !== 'playing') return []
 		const out = [],
-			ap = (n) => me.focus >= n,
-			open = [0, 1, 2].filter(laneOpen),
-			at = open.indexOf(me.lane)
-		for (const [id, d] of [
-			['left', -1],
-			['stay', 0],
-			['right', 1],
-		]) {
-			const lane = d ? open[at + d] : me.lane
-			if (lane === undefined || (d && at < 0)) continue
-			const tr = S.terrain[lane],
-				m = TERRAIN_META[tr.id],
-				hot = S.candidates.includes(lane)
-			out.push({
-				id,
-				cat: 'basic',
-				lane,
-				name: d ? (d < 0 ? '左移' : '右移') : HEROES[myKind()].basic,
-				sub: tr.state === 'intact' ? m.name : m.spent,
-				danger: hot,
-				ok: true,
-			})
-		}
-		for (const c of CARDS)
-			if (c.id !== 'steady')
+			add = (id, cat, name, ok) =>
 				out.push({
-					id: c.id,
-					cat: c.id === 'power' || c.id === 'smash' ? 'phys' : 'skill',
-					name: actOf(myKind(), c.id).name,
-					sub: '專注 ' + c.cost,
-					danger: !ap(c.cost),
-					ok: ap(c.cost),
+					id,
+					cat,
+					name,
+					sub: costOf(COST[id]),
+					danger: me.ap < COST[id],
+					ok: ok && me.ap >= COST[id],
 				})
-		const t = terrainAt(me.lane)
-		if (t && t.id === 'pillar' && t.state === 'intact')
-			out.push({
-				id: 'topple',
-				cat: 'field',
-				name: '推倒石柱',
-				sub: '專注 ' + TOPPLE_COST,
-				danger: !ap(TOPPLE_COST),
-				ok: ap(TOPPLE_COST),
-			})
-		if (downedMate()) out.push({ id: 'rescue', cat: 'field', name: '救起隊友', sub: '', ok: true })
+		// 一回合只出一招；出過之後只剩場上的事可做
+		if (!me.attacked)
+			for (const c of CARDS)
+				add(
+					c.id,
+					c.cat,
+					actOf(myKind(), c.id).name,
+					c.cat === 'skill' || damageFrom(S, myUid, c.id) > 0,
+				)
+		if (pillarNear(S, me) >= 0) add('topple', 'field', '推倒石柱', true)
+		if (downedMate()) add('rescue', 'field', '救起隊友', true)
 		return out
 	}
 	function ringSel() {
-		if (ringSpecial) return ringSpecial
-		if (selectedCard !== 'steady') return selectedCard
-		const me = getMe()
-		return plannedLane === null || !me ? 'stay' : plannedLane < me.lane ? 'left' : 'right'
+		const items = ringItems()
+		return (
+			items.find((x) => x.id === selected && x.ok) ||
+			items.find((x) => x.ok) ||
+			items[0] || { id: 'steady' }
+		).id
 	}
+	const canAct = () => ringItems().some((x) => x.ok)
 	/** 選環上的項目；再選一次同一個就出擊 */
 	function pickRing(id, castIfSame) {
 		const it = ringItems().find((x) => x.id === id)
 		if (!it || qteActive || defSession) return
+		if (!it.ok) {
+			sfx.focus(false)
+			return
+		}
 		if (id === ringSel()) {
 			if (castIfSame) strike()
 			return
 		}
-		if (!it.ok) {
-			setCallout('專注不足', 'dim')
-			sfx.focus(false)
-			return
-		}
-		if (id === 'topple' || id === 'rescue') {
-			ringSpecial = id
-			plannedLane = null
-			selectedCard = 'steady'
-			focusAlloc = 0
-			sfx.select()
-			renderHud()
-			return
-		}
-		ringSpecial = null
-		if (it.cat !== 'basic') {
-			selectCard(id, false)
-			return
-		}
-		selectedCard = 'steady'
-		plannedLane = id === 'stay' ? null : it.lane
-		clampFocusAlloc()
+		selected = id
 		sfx.select()
 		renderHud()
 	}
-	/** 滾動一格；專注不足的跳過 */
+	/** 滾動一格；不能用的跳過 */
 	function rollRing(d) {
 		const items = ringItems().filter((x) => x.ok)
 		if (items.length) pickRing(BossRing.roll(items, ringSel(), d), false)
 	}
-	/** 點類別：已在該類別就不動；普攻停在原地那一招，不替玩家決定移動 */
+	/** 點類別：已在該類別就不動 */
 	function pickCat(cat) {
 		const list = ringItems().filter((x) => x.cat === cat)
 		if (list.some((x) => x.id === ringSel())) return
-		const it = list.find((x) => x.id === 'stay') || list.find((x) => x.ok) || list[0]
+		const it = list.find((x) => x.ok) || list[0]
 		if (it) pickRing(it.id, false)
 	}
+	function openMenu() {
+		if (mode === 'menu' || !isMyTurnReady() || !canAct()) return
+		mode = 'menu'
+		sfx.select()
+		renderHud()
+	}
+	function closeMenu() {
+		if (mode !== 'menu' || qteActive) return
+		mode = 'field'
+		sfx.focus(false)
+		renderHud()
+	}
 	function strike(held) {
-		if (ringSpecial === 'topple') {
-			if (canTopple()) startTopple()
-			else ringSpecial = null
-		} else if (ringSpecial === 'rescue') startRescue()
-		else startAttackQte(null, held)
+		if (mode !== 'menu' || !isMyTurnReady()) return
+		const id = ringSel(),
+			it = ringItems().find((x) => x.id === id)
+		if (!it || !it.ok) return
+		if (id === 'rescue') startRescue()
+		else startAttackQte(id, held)
+	}
+	function endTurn() {
+		if (!isMyTurnReady()) return
+		sfx.select()
+		mode = 'field'
+		lockCast(600)
+		sendBossPayload({ kind: 'end' })
+	}
+	/** 走過去：伺服器同意後才開始跑 */
+	function moveTo(to) {
+		if (!isMyTurnReady() || !planMove(S, myUid, to)) return
+		sfx.select()
+		lockCast(500)
+		sendBossPayload({ kind: 'move', x: to.x, z: to.z })
+	}
+	/** 送出後先鎖住，等伺服器回覆；沒回也會自己解開 */
+	function lockCast(ms) {
+		castInFlight = true
+		clearTimeout(lockCast.t)
+		lockCast.t = setTimeout(() => {
+			castInFlight = false
+			renderActionBar()
+		}, ms)
+		renderActionBar()
 	}
 	/** 目前選的招式要不要按住 */
 	function needsHold() {
-		return !ringSpecial && BossCine.patternOf(myKind(), selectedCard).type !== 'tap'
-	}
-	function startTopple() {
-		if (canTopple()) {
-			plannedLane = null
-			startAttackQte('topple')
-		}
+		const id = ringSel()
+		return id !== 'rescue' && BossCine.patternOf(myKind(), id).type !== 'tap'
 	}
 	function startRescue() {
 		const mate = downedMate()
-		if (!mate || !isMyTurnReady()) return
-		ringSpecial = null
-		castInFlight = true
+		if (!mate) return
+		mode = 'field'
+		lockCast(600)
 		sendBossPayload({ kind: 'rescue', target: mate })
-		setTimeout(() => {
-			castInFlight = false
-			renderActionBar()
-		}, 600)
-		renderActionBar()
 	}
-	/** 每個座位的陣位；自己已出手但伺服器還沒確認時，以送出的站位為準 */
-	function laneGoals() {
+	/** 每個座位的陣位 */
+	function goals() {
 		if (!S) return []
-		// 大廳還沒選路：排成一列，每個人都看得到
+		// 大廳還沒開打：排成一列，每個人都看得到
 		if (S.status === 'lobby')
 			return S.seatOrder.map((u, i, a) => ({
 				x: (i - (a.length - 1) / 2) * 1.12,
 				z: 1.6,
+				y: 0,
 				downed: false,
 			}))
-		const at = (u) =>
-			u === myUid && sentLane !== null ? sentLane : S.players[u] ? S.players[u].lane : 1
 		return S.seatOrder.map((u) => {
-			const mates = S.seatOrder.filter((x) => at(x) === at(u)),
-				p = S.players[u]
-			return Object.assign(BossCine.laneSpot(at(u), mates.indexOf(u), mates.length), {
-				downed: !!(p && p.downed),
-			})
+			const p = S.players[u]
+			return { x: p.x, z: p.z, y: stage3d ? stage3d.terrain.lift(p.x, p.z) : 0, downed: p.downed }
 		})
 	}
-	function homeOf(seat) {
-		const h = stage3d && stage3d.homes()[seat]
-		return h ? { x: h.x, z: h.z } : null
-	}
-
 	function getMe() {
 		return S && S.players ? S.players[myUid] || null : null
 	}
@@ -828,52 +754,10 @@ export const ready = (async () => {
 		if (!S || S.status !== 'playing' || S.phase !== 'player_turn' || !getMe() || getMe().downed)
 			return false
 		// 上一段出招還在演（含等待伺服器確認）時不可再開一段
-		if (director.counter() || director.own()) return false
+		if (director.counter() || director.own() || defSession) return false
+		const seat = seatOf(myUid)
+		if (todo[seat].length || (stage3d && stage3d.cine.walking(seat))) return false
 		return !(S.actedUids && S.actedUids.includes(myUid)) && !castInFlight && !qteActive
-	}
-	function maxAllocFor(cardId) {
-		const me = getMe(),
-			meta = CARD_MAP[cardId] || CARDS[0]
-		if (!me) return 0
-		return Math.min(Math.max(0, me.focus - meta.cost), meta.slots)
-	}
-	function effectiveAcc(meta) {
-		const me = getMe()
-		return clamp(meta.accuracy - (me && me.debuffTurns > 0 ? SLAM_PENALTY : 0), 0.15, 0.98)
-	}
-	function clampFocusAlloc() {
-		focusAlloc = clamp(focusAlloc, 0, maxAllocFor(selectedCard))
-	}
-
-	function selectCard(cardId, allowCastIfSame) {
-		if (!CARD_MAP[cardId] || qteActive || defSession) return
-		const me = getMe(),
-			meta = CARD_MAP[cardId]
-		if (S && S.status === 'playing' && me && me.focus < meta.cost) {
-			setCallout('專注不足', 'dim')
-			return
-		}
-		if (allowCastIfSame && selectedCard === cardId && isMyTurnReady()) {
-			startAttackQte()
-			return
-		}
-		if (cardId !== 'steady' && plannedLane !== null) {
-			plannedLane = null
-		}
-		ringSpecial = null
-		selectedCard = cardId
-		clampFocusAlloc()
-		sfx.select()
-		renderHud()
-	}
-	function changeFocus(delta) {
-		if (qteActive || defSession || ringSpecial) return
-		const next = clamp(focusAlloc + delta, 0, maxAllocFor(selectedCard))
-		if (next !== focusAlloc) {
-			focusAlloc = next
-			sfx.focus(delta > 0)
-			renderActionBar()
-		}
 	}
 	function sendBossPayload(payload) {
 		if (api.sendWs && api.isWsOpen && api.isWsOpen()) {
@@ -892,23 +776,10 @@ export const ready = (async () => {
 		}
 	}
 	/** held：由按住的手勢直接開始（法師、弓手） */
-	function startAttackQte(special, held) {
-		if (!isMyTurnReady()) return
-		const me = getMe(),
-			meta = CARD_MAP[selectedCard] || CARDS[0]
-		if (!special && me.focus < meta.cost) {
-			selectedCard = 'steady'
-			focusAlloc = 0
-		}
-		clampFocusAlloc()
-		const act = special || selectedCard,
-			seat = seatOf(myUid),
-			from = homeOf(seat)
-		const move =
-			act === 'steady' && plannedLane !== null && canReach(me.lane, plannedLane)
-				? plannedLane
-				: null
-		ringSpecial = null
+	function startAttackQte(act, held) {
+		const seat = seatOf(myUid),
+			near = act === 'topple' ? pillarNear(S, getMe()) : -1,
+			post = near >= 0 ? { x: S.pillars[near].x, z: S.pillars[near].z, i: near } : null
 		const kind = myKind(),
 			pat = BossCine.patternOf(kind, act)
 		qteActive = {
@@ -921,18 +792,11 @@ export const ready = (async () => {
 			released: null,
 			presses: [],
 			grades: [],
-			focus: special ? 0 : focusAlloc,
-			move,
 			startedAt: nowMs(),
 		}
 		stageEl.classList.add('boss-qte-on')
 		if (kind === 1) sfx.cast()
-		plannedLane = null
-		if (move !== null) sentLane = move
-		director.beginOwn(seat, act, move !== null ? from : null)
-		if (stage3d) stage3d.cine.setHomes(laneGoals())
-		const co = $('boss-callout')
-		if (co) co.className = 'boss-callout'
+		director.beginOwn(seat, act, post)
 		sfx.launch()
 		const qw = $('boss-qte-wrap'),
 			ql = $('boss-qte-lbl')
@@ -949,13 +813,12 @@ export const ready = (async () => {
 		const payload =
 			qteActive.card === 'topple'
 				? { kind: 'topple', qte: grade }
-				: { kind: 'attack', card: qteActive.card, focus: qteActive.focus, qte: grade }
-		if (qteActive.move !== null) payload.move = qteActive.move
+				: { kind: 'attack', card: qteActive.card, qte: grade }
 		const live = director.own() && director.own().live
 		if (grade !== 'miss') learn(qteActive.kind + qteActive.card)
 		qteActive = null
 		stageEl.classList.remove('boss-qte-on')
-		castInFlight = true
+		mode = 'field'
 		if (live) director.finishOwn(grade)
 		else director.impactOwn(grade)
 		const qw = $('boss-qte-wrap')
@@ -971,12 +834,8 @@ export const ready = (async () => {
 			flashQuality('失手', 'boss-q-miss')
 		}
 		if (api.haptic) api.haptic(grade === 'perfect' ? 28 : 14, 0.35, 0.2)
+		lockCast(350)
 		sendBossPayload(payload)
-		setTimeout(() => {
-			castInFlight = false
-			renderActionBar()
-		}, 350)
-		renderActionBar()
 	}
 	/** 按下。單擊型立刻結算；連拍型記一拍；按住型開始蓄力 */
 	function triggerAttackQteInput() {
@@ -1027,7 +886,6 @@ export const ready = (async () => {
 		qteActive = null
 		stageEl.classList.remove('boss-qte-on')
 		director.abortOwn()
-		sentLane = null
 		const w = $('boss-qte-wrap')
 		if (w) w.className = 'boss-qte-wrap'
 		renderHud()
@@ -1130,24 +988,44 @@ export const ready = (async () => {
 		if (lbl) lbl.textContent = learned.has(q.kind + q.card) ? '' : text
 		if (dots) dots.innerHTML = marks.map((m) => '<i class="' + m + '"></i>').join('')
 	}
+	/** 斬波飛向誰：自己優先，其次是範圍裡的人，都沒有就飛向範圍中央 */
+	function strikeAt(pat) {
+		const def = defOf(S),
+			lift = (x, z) => (stage3d ? stage3d.terrain.lift(x, z) : 0),
+			uid = S.pendingHits[myUid] ? myUid : Object.keys(S.pendingHits)[0],
+			p = uid && S.players[uid]
+		if (p) return { x: p.x, z: p.z, y: lift(p.x, p.z) }
+		const s = pat.shapes[pat.shapes.length - 1]
+		if (!s || s.type === 'mark') return { x: 0, z: 2, y: 0 }
+		if (s.type === 'disc') return { x: s.x, z: s.z, y: 0 }
+		const a = s.type === 'beam' ? s.angle : 0,
+			d = s.type === 'beam' ? 7 : (s.from + Math.min(s.to, 12)) / 2 + 1
+		return { x: def.at.x + Math.sin(a) * d, z: def.at.z + Math.cos(a) * d, y: 0 }
+	}
 	function startBossDefenseSession(pat) {
-		const mine = myPending()
-		if (!pat || !mine || !mine.hits.length) return
-		const all = pat.hitOffsetsMs
+		if (!pat) return
+		const mine = myPending(),
+			hits = mine ? mine.hits : [],
+			all = pat.hits,
+			covers = Object.keys(S.pendingHits)
+				.filter((u) => S.pendingHits[u].covered)
+				.map((u) => coverAt(S, pat.shapes, S.players[u]))
+				.filter((x) => x && 'pillar' in x)
+				.map((x) => x.pillar)
 		defSession = {
 			pat,
-			hits: mine.hits,
+			watch: !mine,
+			hits,
 			all,
-			skip: all.length - mine.hits.length, // 前幾段不是打我的（石柱擋下或砸在別路）
-			covered: mine.covered,
-			aftershock: mine.aftershock,
-			lane: S.strikeLane,
-			bonus: S.partyGuardTurns > 0 ? 45 : 0,
+			skip: all.length - hits.length, // 前幾段不是打我的（掩體擋下，或我不在範圍內）
+			covers,
+			to: strikeAt(pat),
+			bonus: getMe() && getMe().guarded ? BOSS_GUARD_BONUS_MS : 0,
 			startedAt: nowMs(),
 			inputs: [],
 			lastInputAt: -9999,
-			results: mine.hits.map(() => null),
-			leads: mine.hits.map(() => 0),
+			results: hits.map(() => null),
+			leads: hits.map(() => 0),
 			warned: all.map(() => false),
 			gleamed: all.map(() => false),
 			landed: all.map(() => false),
@@ -1155,6 +1033,7 @@ export const ready = (async () => {
 			sent: false,
 		}
 		sfx.roar()
+		if (!mine) return
 		const bar = $('boss-defend-bar')
 		if (bar) bar.className = 'boss-defend-bar show' + (learned.has('defend') ? ' learned' : '')
 		renderHitPips()
@@ -1203,7 +1082,7 @@ export const ready = (async () => {
 		if (changed) renderHitPips()
 	}
 	function triggerDefenseInput(mode) {
-		if (!defSession || defSession.sent) return false
+		if (!defSession || defSession.sent || defSession.watch) return false
 		const at = nowMs() - defSession.startedAt
 		if (at - defSession.lastInputAt < BossCine.J.COOLDOWN) return true
 		defSession.lastInputAt = at
@@ -1213,8 +1092,16 @@ export const ready = (async () => {
 	}
 	function finishBossDefense() {
 		if (!defSession || defSession.sent) return
-		defSession.sent = true
 		defendedTurn = S ? S.turnNo : 0
+		if (defSession.watch) {
+			// 揮完了：把收著的狀態依序補上
+			defSession = null
+			const later = held
+			held = []
+			for (const x of later) applyState(x)
+			return
+		}
+		defSession.sent = true
 		const ds = defSession
 		const qw = $('boss-qte-wrap'),
 			bar = $('boss-defend-bar')
@@ -1225,14 +1112,6 @@ export const ready = (async () => {
 		defSession = null
 	}
 
-	function setCallout(text, kind) {
-		const el = $('boss-callout')
-		if (!el) return
-		el.textContent = text
-		el.className = 'boss-callout show' + (kind === 'dim' ? ' boss-callout-dim' : '')
-		clearTimeout(setCallout.t)
-		setCallout.t = setTimeout(() => (el.className = 'boss-callout'), 1200)
-	}
 	function flashQuality(text, cls) {
 		const el = $('boss-quality')
 		if (!el) return
@@ -1243,151 +1122,95 @@ export const ready = (async () => {
 			el.className = 'boss-quality ' + cls
 		}, 950)
 	}
-	function renderHtmlCards() {
-		const me = getMe(),
-			playing = S && S.status === 'playing' && S.phase === 'player_turn' && !!me
-		document.querySelectorAll('#boss-cards button[data-card]').forEach((b) => {
-			const meta = CARD_MAP[b.dataset.card]
-			if (!meta) return
-			b.disabled = playing && !(me && me.focus >= meta.cost && isMyTurnReady())
-			b.style.borderColor = selectedCard === meta.id ? '#ffd166' : ''
-			b.style.boxShadow = selectedCard === meta.id ? '0 0 12px rgba(255,209,102,.45)' : ''
-		})
-	}
+	let hintKey = '',
+		pipKey = ''
 	function renderActionBar() {
-		const meta = CARD_MAP[selectedCard] || CARDS[0],
-			me = getMe()
-		const bar = $('boss-action-bar'),
-			hint = $('boss-sel-hint')
-		renderLanes()
-		const inBossTurn = S && S.status === 'playing' && S.phase === 'boss_turn'
-		// 只在輪到自己選招時出現
-		const staging = director.own() || director.counter() || (S && S.status === 'finished')
-		if (bar)
-			bar.style.display = !isMyTurnReady() || inBossTurn || staging || qteActive ? 'none' : 'flex'
-		if (hint) {
-			hint.style.display = !isMyTurnReady() || inBossTurn || staging || qteActive ? 'none' : ''
-			const debuff = me && me.debuffTurns > 0
-			const sel = ringSel(),
-				move = sel === 'left' || sel === 'right'
-			const html =
-				ringSpecial === 'topple'
-					? '<b>推倒石柱</b><i>耗 ' + TOPPLE_COST + ' 專注</i>'
-					: ringSpecial === 'rescue'
-						? '<b>救起隊友</b>'
-						: '<b>' +
-							actOf(myKind(), meta.id).name +
-							'</b><i>命中 ' +
-							Math.round(effectiveAcc(meta) * 100) +
-							'%' +
-							(debuff ? ' ▼' : '') +
-							(meta.cost ? '・耗 ' + meta.cost + ' 專注' : '') +
-							'</i>' +
-							(move || meta.desc
-								? '<span>' + (move ? '移到' + LANE_NAMES[plannedLane] : meta.desc) + '</span>'
-								: '')
+		const me = getMe(),
+			ready = isMyTurnReady(),
+			menu = ready && mode === 'menu',
+			show = (id, on) => {
+				const el = $(id)
+				if (el) el.style.display = on ? '' : 'none'
+				return el
+			}
+		show('boss-action-bar', menu)
+		const hint = show('boss-sel-hint', menu)
+		if (menu && hint) {
+			const id = ringSel(),
+				dmg = id === 'rescue' ? 0 : Math.round(damageFrom(S, myUid, id)),
+				name = ringItems().find((x) => x.id === id)
+			const html = '<b>' + (name ? name.name : '') + '</b>' + (dmg ? '<i>' + dmg + '</i>' : '')
 			if (html !== hintKey) {
 				hintKey = html
 				hint.innerHTML = html
 			}
 		}
-		const ready = isMyTurnReady()
-		const avail = me ? Math.max(0, me.focus - meta.cost) : 0
-		const fl = $('boss-focus-lbl'),
-			fm = $('boss-focus-minus'),
-			fp = $('boss-focus-plus')
-		if (fl) fl.textContent = '專注 ' + focusAlloc + '/' + avail
-		if (fm) fm.disabled = !ready || focusAlloc <= 0
-		if (fp) fp.disabled = !ready || focusAlloc >= maxAllocFor(selectedCard)
 		const lb = $('boss-lock')
-		if (lb) {
-			if (!S || S.status !== 'playing') {
-				lb.disabled = true
-				lb.textContent = S && S.status === 'finished' ? '結束' : '等待開戰'
-			} else if (qteActive) {
-				lb.disabled = false
-				lb.textContent = !qteActive.hold ? '點擊判定' : qteActive.waiting ? '按住' : '放開'
-			} else if (!me) {
-				lb.disabled = true
-				lb.textContent = '觀戰中'
-			} else if (me.downed) {
-				lb.disabled = true
-				lb.textContent = '倒地中'
-			} else if (!ready) {
-				lb.disabled = true
-				lb.textContent = S.seatOrder.length > 1 ? '等待隊友…' : '稍候…'
-			} else {
-				lb.disabled = false
-				lb.textContent = (needsHold() ? '按住' : '') + (plannedLane !== null ? '移動出擊' : '出擊')
-			}
+		if (lb) lb.textContent = needsHold() ? '按住' : '出擊'
+		// 下緣：行動點與兩個按鈕
+		const playing = !!(S && S.status === 'playing' && me && !me.downed),
+			mine = playing && S.phase === 'player_turn' && !S.actedUids.includes(myUid)
+		show(
+			'boss-turnbar',
+			mine && !qteActive && !director.own() && !director.counter() && !defSession,
+		)
+		if (!mine) return
+		const want = ready && hover && hover.plan ? hover.plan.cost : 0,
+			key = me.ap + '/' + want + '/' + ready + mode + canAct()
+		if (key === pipKey) return
+		pipKey = key
+		let html = ''
+		for (let i = 0; i < Math.max(4, me.ap); i++)
+			html += '<i class="' + (i >= me.ap ? '' : i >= me.ap - want ? 'use' : 'on') + '"></i>'
+		$('boss-ap').innerHTML = html
+		$('boss-act').disabled = !ready || !canAct()
+		$('boss-act').textContent = mode === 'menu' ? '走位' : '出招'
+		$('boss-end').disabled = !ready
+	}
+	// ── 俯視走位：滑到哪裡就預覽哪裡 ──
+	let hover = null // { x, z, plan, hot, gain }
+	function aimAt(p) {
+		if (!p) {
+			hover = null
+			return
+		}
+		const to = { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 },
+			plan = planMove(S, myUid, to)
+		if (!plan) {
+			hover = { ...to, plan: null }
+			return
+		}
+		const now = damageFrom(S, myUid, 'steady'),
+			then = damageFrom(S, myUid, 'steady', to)
+		hover = {
+			...to,
+			plan,
+			hot: S.candidates.some((c) => threatened(S, c, to, myUid)),
+			gain: !then ? '✕' : !now ? '' : Math.round((then / now - 1) * 100),
 		}
 	}
-	let lanesKey = '',
-		hintKey = ''
-	function renderLanes() {
-		const box = $('boss-lanes')
-		if (!box) return
-		const me = getMe(),
-			choosing = !!(
-				S &&
-				S.status === 'playing' &&
-				S.phase === 'player_turn' &&
-				me &&
-				!me.downed &&
-				!qteActive &&
-				!director.own() &&
-				!director.counter()
-			)
-		const mate = choosing ? downedMate() : null,
-			top = canTopple()
-		const key = choosing
-			? JSON.stringify([
-					S.terrain,
-					S.candidates,
-					me.lane,
-					me.stay,
-					plannedLane,
-					top,
-					mate,
-					isMyTurnReady(),
-				])
-			: ''
-		if (key === lanesKey) return
-		lanesKey = key
-		box.style.display = choosing ? 'flex' : 'none'
-		$('boss-lane-acts').style.display = choosing && !stage3d ? 'flex' : 'none'
-		if (!choosing) return
-		for (let i = 0; i < 3; i++) {
-			const b = $('boss-lane-' + i),
-				t = S.terrain[i],
-				m = TERRAIN_META[t.id],
-				gone = t.state === 'collapsed',
-				here = me.lane === i
-			const danger = S.candidates.includes(i)
-			b.className =
-				'boss-lane' +
-				(danger ? ' danger' : '') +
-				(here ? ' here' : '') +
-				(plannedLane === i ? ' plan' : '')
-			b.disabled = gone || (!here && !canReach(me.lane, i))
-			b.innerHTML =
-				'<b>' +
-				(gone ? '坍塌' : t.state === 'intact' ? m.name : m.spent) +
-				'</b><span>' +
-				(here
-					? '你在這' +
-						(me.stay > 0 ? '・物攻' + Math.round(STAY_MULT[Math.min(2, me.stay)] * 100) + '%' : '')
-					: plannedLane === i
-						? '要去這'
-						: LANE_NAMES[i]) +
-				(danger ? '・可能' : '') +
-				'</span>'
-		}
-		const tb = $('boss-topple'),
-			rb = $('boss-rescue')
-		tb.style.display = top ? '' : 'none'
-		rb.style.display = mate ? '' : 'none'
-		if (mate) rb.textContent = '救起 ' + S.players[mate].name + ' [F]'
+	let cursorKey = ''
+	function drawCursor(x, y, on) {
+		const el = $('boss-cursor')
+		if (!el) return
+		const plan = on && hover && hover.plan
+		el.style.display = plan ? '' : 'none'
+		if (!plan) return
+		el.style.transform = 'translate(' + Math.round(x + 18) + 'px,' + Math.round(y - 14) + 'px)'
+		const g = hover.gain,
+			key = plan.cost + '|' + g + hover.hot
+		if (key === cursorKey) return
+		cursorKey = key
+		el.className = 'boss-cursor' + (hover.hot ? ' hot' : '')
+		el.innerHTML =
+			'<span>' +
+			'<i></i>'.repeat(plan.cost) +
+			'</span>' +
+			(g === '✕'
+				? '<b class="down">✕</b>'
+				: g
+					? '<b class="' + (g > 0 ? 'up' : 'down') + '">' + (g > 0 ? '+' : '') + g + '%</b>'
+					: '')
 	}
 	function renderHud() {
 		if (!S) return
@@ -1409,45 +1232,14 @@ export const ready = (async () => {
 		if (pTxt) pTxt.textContent = Math.ceil(pHp) + '/' + pMax
 		const intentEl = $('boss-intent')
 		if (intentEl) {
-			if (S.phase === 'boss_turn' && S.bossPattern) {
-				intentEl.textContent = S.bossPattern.name
-				intentEl.className = 'boss-intent-banner slam'
-			} else if (S.stuckTurns > 0) {
-				intentEl.textContent = '卡住了'
-				intentEl.className = 'boss-intent-banner shield'
-			} else {
-				const im = INTENT_META[S.boss.nextIntent] || INTENT_META.strike
-				intentEl.textContent = im.text
-				intentEl.className = im.cls
-			}
+			intentEl.textContent = S.status === 'playing' ? moveOf(S).name : ''
+			intentEl.className = 'boss-intent-banner' + (S.phase === 'boss_turn' ? ' slam' : '')
 		}
 		const ab = $('boss-ability')
 		if (ab) {
-			if (S.partyGuardTurns > 0) {
-				ab.textContent = '守護姿態'
-				ab.className = 'boss-ability show shield'
-			} else if (S.partyBuffTurns > 0) {
-				ab.textContent = '戰吼增傷'
-				ab.className = 'boss-ability show rage'
-			} else if (S.boss.shieldActive) {
-				ab.textContent = '岩甲護盾'
-				ab.className = 'boss-ability show shield'
-			} else ab.className = 'boss-ability'
-		}
-		const eMe = $('boss-energy-me')
-		if (eMe) {
-			const me = getMe(),
-				e = me ? me.focus : 0,
-				mx = me ? me.maxFocus : 6
-			let html = ''
-			for (let i = 0; i < mx; i++)
-				html += '<span class="boss-pip' + (i < e ? ' on' : '') + '"></span>'
-			eMe.innerHTML = html
-		}
-		const sk = $('boss-streak')
-		if (sk) {
-			const me = getMe()
-			sk.textContent = me && me.debuffTurns > 0 ? '命中 -20%' : ''
+			const tag = !pMe ? '' : pMe.guarded ? '守護' : pMe.buff > 0 ? '戰吼' : ''
+			ab.textContent = tag
+			ab.className = 'boss-ability' + (tag ? ' show ' + (pMe.guarded ? 'shield' : 'rage') : '')
 		}
 		const teamEl = $('boss-team')
 		if (teamEl) {
@@ -1457,7 +1249,7 @@ export const ready = (async () => {
 				if (!p || uid === myUid) continue
 				html +=
 					'<span class="boss-mate' +
-					(p.debuffTurns > 0 ? ' stunned' : '') +
+					(p.downed ? ' stunned' : '') +
 					'">' +
 					esc(p.name) +
 					' <span class="boss-mate-e">' +
@@ -1488,12 +1280,12 @@ export const ready = (async () => {
 						html +=
 							'<div class="boss-res-row">' +
 							esc(p.name) +
-							'：格擋 ' +
-							(p.totalParries || 0) +
-							' 次・命中 ' +
-							p.totalHits +
-							'/' +
-							p.totalSlots +
+							'：傷害 ' +
+							p.dealt +
+							'・格擋 ' +
+							p.parries +
+							'・完美 ' +
+							p.perfects +
 							'</div>'
 				}
 				html +=
@@ -1506,7 +1298,6 @@ export const ready = (async () => {
 			}
 		}
 		renderHeroPick()
-		renderHtmlCards()
 		renderActionBar()
 	}
 	function myKind() {
@@ -1606,7 +1397,9 @@ export const ready = (async () => {
 	}
 	/** 進行中（含剛分出勝負的那一包）的新出招／防守結果 → 演出與閘門 */
 	function applyCombat(prevBossHp) {
-		const act = S.lastAction,
+		// 演出層認得的是「這一招、按得多準」
+		const last = S.lastAction,
+			act = last && { ...last, roll: { card: last.card, qte: last.qte } },
 			df = S.lastDefense,
 			ended = S.status === 'finished'
 		const newAct = act && act.seq > lastActionSeq,
@@ -1616,7 +1409,6 @@ export const ready = (async () => {
 		if (qteActive && (mine || ended || S.phase !== 'player_turn')) {
 			qteActive = null
 			hideQteUi()
-			sentLane = null
 			if (!mine) director.abortOwn()
 		}
 		if (defSession && (ended || S.phase === 'player_turn')) {
@@ -1627,31 +1419,19 @@ export const ready = (async () => {
 		if (newDef) {
 			lastDefenseSeq = df.seq
 			if (df.counterTriggered) director.startCounter()
-			if (df.collapsed && stage3d) stage3d.cine.onRubble(true)
+			// 隊友挨打或擋下，畫面上也要有反應
+			if (stage3d)
+				for (const u of df.struck)
+					if (u !== myUid) stage3d.cine.react(seatOf(u), df.damageBy[u] ? 'Hit' : 'Parry')
 		}
 		if (newAct) {
 			lastActionSeq = act.seq
-			if (mine) {
-				castInFlight = false
-				focusAlloc = 0
-				const me = getMe()
-				if (me && me.focus < (CARD_MAP[selectedCard] || CARDS[0]).cost) selectedCard = 'steady'
-			}
-			resolving = true
-			resolveStart = director.clock.vis
-			resolveAct = act
-			resolveFlipIdx = -1
-			resolveClashed = false
-			resolveCine = director.enabled
-			if (mine) sentLane = null
-			director.action(
-				act,
-				seatOf(act.uid),
-				mine,
-				act.fromLane !== act.lane ? homeOf(seatOf(act.uid)) : null,
-			)
+			const seat = seatOf(act.uid)
+			if (mine) castInFlight = false
+			if (mine || !stage3d) playAction(act, seat, mine)
+			else todo[seat].push({ act })
 		}
-		if (!director.pendingImpact()) shownBossHp = null
+		if (!director.pendingImpact() && !acting()) shownBossHp = null
 		if (ended) {
 			castInFlight = false
 			director.clearGate()
@@ -1663,11 +1443,10 @@ export const ready = (async () => {
 			}
 		} else if (
 			S.phase === 'boss_turn' &&
-			S.bossPattern &&
+			S.strike &&
 			!defSession &&
 			defendedTurn !== S.turnNo &&
-			myPending() &&
-			!(S.defendedUids && S.defendedUids.includes(myUid))
+			!S.defendedUids.includes(myUid)
 		) {
 			if (director.gateKey() !== S.turnNo) {
 				director.armGate(S.turnNo, nowMs())
@@ -1678,14 +1457,20 @@ export const ready = (async () => {
 	}
 	function applyState(s) {
 		if (!s) return
+		if (watching() && s.status !== 'lobby') {
+			held.push(s)
+			return
+		}
 		const prevStatus = S ? S.status : null
 		const prevBossHp = S ? S.boss.hp : null
+		const prevPhase = S ? S.phase : null
 		S = s
 		ensureJoin()
 		if (S.status === 'playing' && prevStatus !== 'playing') {
 			cancelCinematics()
-			focusAlloc = 0
-			selectedCard = 'steady'
+			selected = 'steady'
+			seenSteps = {}
+			for (const u of S.seatOrder) seenSteps[u] = S.players[u].steps
 			lastActionSeq = S.actionSeq || 0
 			lastDefenseSeq = S.defenseSeq || 0
 			if (S.phase === 'boss_turn') {
@@ -1697,21 +1482,24 @@ export const ready = (async () => {
 		} else if (S.status === 'lobby' || prevStatus !== 'finished') {
 			cancelCinematics()
 		}
-		if (
-			plannedLane !== null &&
-			!(getMe() && S.phase === 'player_turn' && canReach(getMe().lane, plannedLane))
-		)
-			plannedLane = null
-		if (
-			(ringSpecial === 'topple' && !(S.phase === 'player_turn' && canTopple())) ||
-			(ringSpecial === 'rescue' && !downedMate()) ||
-			S.phase !== 'player_turn'
-		)
-			ringSpecial = null
-		clampFocusAlloc()
+		// 誰走動了：排進他自己的演出順序。被拉走的不用跑，由舞台滑過去
+		const pulled = (S.lastDefense && S.lastDefense.pulled) || []
+		if (S.status !== 'lobby')
+			S.seatOrder.forEach((u, i) => {
+				const p = S.players[u]
+				if (p.steps === seenSteps[u]) return
+				const dragged = S.phase === 'player_turn' && prevPhase === 'boss_turn' && pulled.includes(u)
+				if (stage3d && seenSteps[u] !== undefined && !dragged) {
+					todo[i].push({ path: p.path })
+				}
+				if (u === myUid) castInFlight = false
+				seenSteps[u] = p.steps
+			})
+		if (S.phase !== 'player_turn') mode = 'field'
+		hover = null
+		pipKey = ''
 		renderHud()
 		if (stage3d) stage3d.onState(S, prevStatus !== 'playing' && S.status !== 'finished')
-		if (ctx2d) ctx2d.onState(S)
 	}
 
 	// ── 程序化貼圖工廠（暮藍大氣層、石橋法線、體積迷霧、卡牌銘牌）──
@@ -1760,7 +1548,7 @@ export const ready = (async () => {
 		camera.lookAt(0, 3.85, -6.2)
 		scene.add(camera)
 
-		// 介面層（選招選單、命中骰）另外算圖，不吃場景的光、霧與調色
+		// 介面層（選招選單）另外算圖，不吃場景的光、霧與調色
 		const uiScene = new THREE.Scene()
 		uiScene.add(new THREE.HemisphereLight(0xffffff, 0x8890a8, 3))
 
@@ -1864,10 +1652,30 @@ export const ready = (async () => {
 		const causeway = await loadGlb('causeway.glb')
 		if (!causeway) return null
 		const { attribute } = await import('three/tsl')
+		const def = defOf(S || (await stateReady))
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
 			stone: stoneMaterial(attribute('color')),
+			def,
+			load: loadGlb,
+			ink: (o, wood) =>
+				inkModel(
+					o,
+					wood
+						? { flat: 0.4, sat: 0.7, gain: 1.7, brush: 9, rim: 0.8, bump: false, metal: 0 }
+						: {
+								flat: 0.5,
+								sat: 0.25,
+								tint: 0x7d8fb4,
+								tintBy: 0.8,
+								gain: 0.95,
+								brush: 3,
+								rim: 0.8,
+								bump: false,
+								metal: 0,
+							},
+				),
 			hooks: {
 				sparks: (o) => cine.sparks(o),
 				sound: (n) => sfx[n](),
@@ -1877,6 +1685,7 @@ export const ready = (async () => {
 				},
 			},
 		})
+		const ladder = def.floor.find((q) => q.gate)
 
 		const gate = createGate({ scene, load: loadGlb })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
@@ -1914,12 +1723,6 @@ export const ready = (async () => {
 		const HERO_FILES = ['hero_knight.glb', 'hero_mage.glb', 'hero_archer.glb', 'hero_paladin.glb']
 		// 騎士的甲冑幾乎全黑、聖騎士幾乎全白，各自調到同一個明度範圍
 		const HERO_GAIN = [2.6, 1.3, 1.5, 0.62]
-		const V_SPOTS = [
-			{ x: -1.15, z: 1.6 },
-			{ x: 1.15, z: 1.6 },
-			{ x: -2.25, z: 2.4 },
-			{ x: 2.25, z: 2.4 },
-		]
 		const villagers = []
 		for (let i = 0; i < 4; i++) {
 			const g = new THREE.Group()
@@ -1927,8 +1730,8 @@ export const ready = (async () => {
 			sh.rotation.x = -Math.PI / 2
 			sh.position.y = 0.02
 			g.add(sh)
-			g.position.set(V_SPOTS[i].x, 0.35, V_SPOTS[i].z)
-			const yaw = Math.PI + (V_SPOTS[i].x > 0 ? 0.14 : -0.14)
+			g.position.set(0, 0.35, 1.6)
+			const yaw = Math.PI
 			g.rotation.order = 'YXZ'
 			g.rotation.y = yaw
 			stageRig.add(g)
@@ -1940,7 +1743,7 @@ export const ready = (async () => {
 				load: 0,
 				phase: i * 1.1,
 				anim: null,
-				home: { x: V_SPOTS[i].x, z: V_SPOTS[i].z },
+				home: { x: 0, y: 0, z: 1.6 },
 				yaw,
 				shadow: sh,
 				skinned: null,
@@ -2016,10 +1819,9 @@ export const ready = (async () => {
 			side: THREE.DoubleSide,
 		})
 		const guardDome = new THREE.Mesh(
-			new THREE.SphereGeometry(2.8, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.52),
+			new THREE.SphereGeometry(1.35, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
 			guardDomeMat,
 		)
-		guardDome.position.set(0, 0.35, 1.8)
 		guardDome.visible = false
 		stageRig.add(guardDome)
 
@@ -2060,35 +1862,8 @@ export const ready = (async () => {
 		bossGroup.add(shieldRing)
 		stageRig.add(bossGroup)
 
-		// 3D 水晶擲骰槽＋赤道光環（掛在鏡頭上：運鏡、傾斜時仍固定在畫面下緣，不擋英雄與霸王）
-		const diceRig = new THREE.Group()
 		const uiRig = new THREE.Group()
-		uiRig.add(diceRig)
 		uiScene.add(uiRig)
-		const MAX_SLOTS = 4,
-			tokens = []
-		const tkGeo = new THREE.OctahedronGeometry(0.34, 0),
-			ringGeo = new THREE.TorusGeometry(0.48, 0.035, 6, 20)
-		for (let i = 0; i < MAX_SLOTS; i++) {
-			const mat = gemMaterial({
-				color: 0x6c7f99,
-				flatShading: true,
-				roughness: 0.22,
-				metalness: 0.32,
-			})
-			const mesh = new THREE.Mesh(tkGeo, mat)
-			const haloMat = new THREE.MeshBasicMaterial({
-				color: 0xffe066,
-				transparent: true,
-				opacity: 0,
-			})
-			const halo = new THREE.Mesh(ringGeo, haloMat)
-			halo.rotation.x = Math.PI / 2
-			mesh.add(halo)
-			mesh.visible = false
-			diceRig.add(mesh)
-			tokens.push({ mesh, mat, haloMat })
-		}
 
 		const cine = BossCine.createStage(THREE, {
 			scene,
@@ -2097,6 +1872,10 @@ export const ready = (async () => {
 			heroes: villagers,
 			bossGroup,
 			overlay: post.uniforms,
+			lift: terrain.lift,
+			gate: { ...ladder.gate, y: terrain.lift(ladder.gate.x - 0.5, ladder.gate.z) },
+			chain: gate.drag,
+			waiting: (i) => todo[i].length > 0,
 			getBossAnim: () => bossAnim,
 			mySeat: () => seatOf(myUid),
 			reduced: reducedMotion,
@@ -2106,8 +1885,8 @@ export const ready = (async () => {
 		let seenState = false,
 			menuShot = null,
 			menuW = 0,
-			lastClose = '',
-			pillarSeen = 1
+			fieldW = 0,
+			lastClose = ''
 		let lastItems = []
 		const tmpV = new THREE.Vector3(),
 			ringAt = new THREE.Vector3(),
@@ -2137,13 +1916,15 @@ export const ready = (async () => {
 			e.target.closest('button') ||
 			e.target.closest('.ftk-action-bar') ||
 			e.target.closest('.boss-defend-bar') ||
-			e.target.closest('.boss-lanes')
+			e.target.closest('.boss-turnbar')
 		// 環：點選、拖曳滾動、滾輪滾動
 		let drag = null,
 			wheelAcc = 0,
 			wheelAt = 0
 		stageEl.addEventListener('pointermove', (e) => {
 			locate(e)
+			inside = true
+			overBar = !!onUi(e)
 			if (drag && drag.id === e.pointerId) {
 				const d = ptrPy - drag.y
 				if (Math.abs(d) > 38) {
@@ -2151,10 +1932,62 @@ export const ready = (async () => {
 					drag.y = ptrPy
 					rollRing(d < 0 ? 1 : -1)
 				}
-			} else if (e.pointerType !== 'touch')
+			} else if (mode === 'menu')
 				stageEl.style.cursor = ring.hoverAt(ptrPx, ptrPy) ? 'pointer' : 'default'
 		})
+		// ── 俯視走位：游標落在哪塊地上 ──
+		const ray = new THREE.Raycaster(),
+			rayAt = new THREE.Vector3(),
+			rayTo = new THREE.Vector3(),
+			levels = [...new Set([0, ...def.zones.map((q) => q.y || 0)])].sort((a, b) => b - a)
+		/** 回傳地上的點；指著赫蘭回傳 'boss'；都不是回傳 null */
+		function pick(nx, ny) {
+			ray.setFromCamera(new THREE.Vector2(nx, ny), camera)
+			stageRig.updateWorldMatrix(true, false)
+			rayAt.copy(ray.ray.origin)
+			rayTo.copy(ray.ray.origin).add(ray.ray.direction)
+			stageRig.worldToLocal(rayAt)
+			stageRig.worldToLocal(rayTo).sub(rayAt)
+			if (rayTo.y > -0.01) return null
+			for (const y of levels) {
+				const k = (0.35 + y - rayAt.y) / rayTo.y,
+					q = { x: rayAt.x + rayTo.x * k, z: rayAt.z + rayTo.z * k }
+				if (onFloor(def.floor, q) && terrain.lift(q.x, q.z) === y) return q
+			}
+			const k = (def.at.z + 1 - rayAt.z) / rayTo.z,
+				y = rayAt.y + rayTo.y * k
+			return Math.abs(rayAt.x + rayTo.x * k) < 3 && y > -2 && y < 9 ? 'boss' : null
+		}
+		let aimKey = '',
+			inside = false
+		stageEl.addEventListener('pointerenter', () => (inside = true))
+		/** 每幀：鏡頭到位後才算，畫面還在移動時不預覽 */
+		function stepAim() {
+			const on = inside && mode === 'field' && isMyTurnReady() && fieldW > 0.97 && !overBar
+			if (!on) {
+				hover = null
+				aimKey = ''
+			} else {
+				const key = ptrPx + '|' + ptrPy + '|' + S.players[myUid].steps + '|' + S.actionSeq
+				if (key !== aimKey) {
+					aimKey = key
+					const q = pick(ptrX, ptrY)
+					aimAt(q === 'boss' ? null : q)
+					stageEl.style.cursor =
+						q === 'boss'
+							? canAct()
+								? 'pointer'
+								: 'default'
+							: hover && hover.plan
+								? 'crosshair'
+								: 'default'
+				}
+			}
+			drawCursor(ptrPx, ptrPy, on)
+		}
+		let overBar = false
 		stageEl.addEventListener('pointerleave', () => {
+			inside = false
 			ptrX = 0
 			ptrY = 0
 			ring.leave()
@@ -2168,6 +2001,21 @@ export const ready = (async () => {
 				return
 			}
 			locate(e)
+			if (e.button === 2) {
+				closeMenu()
+				return
+			}
+			if (mode === 'field') {
+				if (e.button || !isMyTurnReady() || fieldW < 0.97) return
+				const q = pick(ptrX, ptrY)
+				if (q === 'boss') openMenu()
+				else if (q) {
+					aimAt(q)
+					if (hover && hover.plan) moveTo(hover)
+					else sfx.focus(false)
+				}
+				return
+			}
 			drag = ring.over(ptrPx, ptrPy) ? { id: e.pointerId, y: ptrPy, moved: false } : null
 		})
 		window.addEventListener('pointerup', (e) => {
@@ -2189,7 +2037,7 @@ export const ready = (async () => {
 		window.addEventListener('blur', releaseAttack)
 		// 長按時不可跳出選單、捲動或選字
 		stageEl.addEventListener('contextmenu', (e) => {
-			if (qteActive || needsHold()) e.preventDefault()
+			if (S && S.status === 'playing') e.preventDefault()
 		})
 		// 只在環上攔截，環外照常捲動頁面
 		stageEl.addEventListener(
@@ -2269,7 +2117,42 @@ export const ready = (async () => {
 		}
 		let rafId = 0,
 			lastT = nowMs(),
-			baseCamZ = 8.4
+			baseCamZ = 8.4,
+			backZ = 5
+		const FIELD = { pos: [0, 13.8, 16], look: [0, 0, 0.5], fov: 52 }
+		/** uid → 目前畫面上的位置 */
+		function heroSpots() {
+			const o = {}
+			if (S) S.seatOrder.forEach((u, i) => (o[u] = villagers[i].home))
+			return o
+		}
+		/** 會擋到這個位置的石柱 */
+		function postNear(p) {
+			let best = null,
+				low = 3.4
+			for (const q of terrain.standing()) {
+				const d = Math.hypot(q.x - p.x, q.z - p.z)
+				if (d < low) {
+					low = d
+					best = { x: q.x, z: q.z }
+				}
+			}
+			return best
+		}
+		/** 還輪到自己（含自己正在走位） */
+		function isPlanning() {
+			const me = getMe()
+			return (
+				S.phase === 'player_turn' &&
+				!!me &&
+				!me.downed &&
+				!S.actedUids.includes(myUid) &&
+				!director.counter() &&
+				!director.own() &&
+				!qteActive &&
+				!defSession
+			)
+		}
 		const baseCam = {
 			pos: new THREE.Vector3(),
 			look: new THREE.Vector3(0, 3.85, -6.2),
@@ -2291,12 +2174,14 @@ export const ready = (async () => {
 			lastT = now
 			// 進攻 QTE 期間衝刺跟著真實時間走，光環縮到底的瞬間就是揮擊接觸點
 			if (qteActive) tickAttack(now)
+			playTodo()
 			director.step(realDt)
 			pollDefenseGate()
 			if (
 				resultHold &&
 				now >= resultHold.until &&
 				!director.busy() &&
+				!moving() &&
 				(S.winner !== 'village' || cine.sunk())
 			)
 				releaseResult()
@@ -2333,15 +2218,8 @@ export const ready = (async () => {
 					}
 					if (lead <= 0 && !ds.landed[i]) {
 						ds.landed[i] = true
-						if (i === 0) terrain.breakPillar(ds.lane)
-						if (i === ds.all.length - 1 && ds.aftershock) cine.onAftershock(ds.lane)
-						if (
-							i === ds.all.length - 1 &&
-							ds.pat.id === 'wolnir_slam' &&
-							S.terrain[ds.lane].id === 'bridge' &&
-							S.terrain[ds.lane].state === 'intact'
-						)
-							terrain.quake(ds.lane)
+						if (i === 0) for (const n of ds.covers) terrain.breakPillar(n)
+						cine.onLand(ds.pat.shapes, def.at, heroSpots())
 						if (i < ds.skip) {
 							sfx.slam()
 							spPitch.vel += 0.25
@@ -2349,7 +2227,7 @@ export const ready = (async () => {
 					}
 				}
 				// 假動作也有抬手聲，但沒有刀光
-				if (ds.pat.feintAtMs && !ds.feinted && el >= ds.pat.feintAtMs - 220) {
+				if (ds.pat.feintAt && !ds.feinted && el >= ds.pat.feintAt - 220) {
 					ds.feinted = true
 					sfx.windup()
 				}
@@ -2372,111 +2250,45 @@ export const ready = (async () => {
 
 			if (resolving && resolveAct) {
 				const el = (director.clock.vis - resolveStart) / 1000
-				const roll = resolveAct.roll
-				if (roll && roll.slots) {
-					const n = roll.slots.length,
-						flip0 = resolveCine ? 0.08 : 0.24,
-						flipStep = resolveCine ? 0.09 : 0.14,
-						flipIdx = Math.floor((el - flip0) / flipStep)
-					if (flipIdx >= 0 && flipIdx < n && flipIdx > resolveFlipIdx) {
-						resolveFlipIdx = flipIdx
-						const out = roll.slots[flipIdx]
-						if (out === 'focus') {
-							sfx.flipFocus()
-						} else if (out === 'hit') {
-							sfx.flipHit()
-						} else {
-							sfx.flipMiss()
-						}
-					}
-					for (let i = 0; i < MAX_SLOTS; i++) {
-						const tk = tokens[i]
-						if (i >= n) {
-							tk.mesh.visible = false
-							continue
-						}
-						tk.mesh.visible = true
-						tk.mesh.position.set((i - (n - 1) * 0.5) * 0.95, Math.sin(el * 6 + i) * 0.05, 0)
-						const flipAt = flip0 + i * flipStep
-						if (el < flipAt) {
-							tk.mat.color.setHex(0x6c7f99)
-							tk.mat.emissive.setHex(0x162235)
-							tk.mat.emissiveIntensity = 0.35
-							tk.haloMat.opacity = 0
-							tk.mesh.rotation.y = el * 12 + i
-							tk.mesh.scale.setScalar(0.85)
-						} else {
-							const out = roll.slots[i]
-							if (out === 'focus') {
-								tk.mat.color.setHex(0xffe066)
-								tk.mat.emissive.setHex(0xf59f00)
-								tk.mat.emissiveIntensity = 1.25
-								tk.haloMat.color.setHex(0xffe066)
-								tk.haloMat.opacity = 0.85
-							} else if (out === 'hit') {
-								tk.mat.color.setHex(0x59d999)
-								tk.mat.emissive.setHex(0x2b8a3e)
-								tk.mat.emissiveIntensity = 0.95
-								tk.haloMat.color.setHex(0x96f2d7)
-								tk.haloMat.opacity = 0.55
-							} else {
-								tk.mat.color.setHex(0x3b4252)
-								tk.mat.emissive.setHex(0x11151d)
-								tk.mat.emissiveIntensity = 0.1
-								tk.haloMat.opacity = 0
-							}
-							tk.mesh.scale.setScalar(1.0 + Math.max(0, 1 - (el - flipAt) * 5.0) * 0.5)
-							tk.mesh.rotation.y = (el - flipAt) * 2.4
-						}
-					}
-				}
 				// 隊友的多段招式：結果字樣等最後一下打到才出現（自己的結果本來就在最後一拍之後才回來）
 				const lag =
-					resolveCine && resolveAct.uid !== myUid
+					director.enabled && resolveAct.uid !== myUid
 						? BossCine.lastBeat({
 								hero: kindOfSeat(seatOf(resolveAct.uid)),
 								card: resolveAct.roll.card,
 							}) / 1000
 						: 0
-				if (el >= (resolveCine ? 0.52 + lag : 0.78) && !resolveClashed) {
-					resolveClashed = true
+				if (el >= 0.3 + lag && !resolveShown) {
+					resolveShown = true
 					const who = S.players[resolveAct.uid],
-						actName = actOf(who ? who.hero : 0, resolveAct.roll.card).name
-					const msg =
-						resolveAct.roll.card === 'rescue'
-							? '救起隊友'
-							: resolveAct.shieldBroken
-								? '破盾 -' + Math.round(resolveAct.damage)
-								: resolveAct.guarded
-									? actName + '・全隊減傷'
-									: resolveAct.rallied
-										? actName + '・全隊回血'
-										: resolveAct.damage > 0
-											? '-' + Math.round(resolveAct.damage)
-											: '未造成傷害'
-					flashQuality(
-						msg,
-						resolveAct.guarded || resolveAct.roll.card === 'rescue'
-							? 'boss-q-good'
-							: 'boss-q-perfect',
-					)
+						card = resolveAct.card
+					if (resolveAct.damage > 0)
+						flashQuality(
+							(resolveAct.shieldBroken ? '破盾 -' : '-') + resolveAct.damage,
+							'boss-q-perfect',
+						)
+					else
+						flashQuality(
+							card === 'rescue' ? '救起' : actOf(who ? who.hero : 0, card).name,
+							'boss-q-good',
+						)
 				}
 				if (el >= 1.15 + lag) {
 					resolving = false
 					resolveAct = null
-					for (const tk of tokens) tk.mesh.visible = false
 				}
-			} else {
-				for (const tk of tokens) tk.mesh.visible = false
 			}
 
 			guardFlash *= Math.exp(-dt * 3.5)
 			const seatCount = S ? Math.max(1, S.seatOrder.length) : 2
 			for (let i = 0; i < villagers.length; i++) villagers[i].group.visible = i < seatCount
-			const guardActive = !!(S && S.partyGuardTurns > 0)
+			const mine = villagers[Math.max(0, seatOf(myUid))],
+				guardActive = !!(S && S.status === 'playing' && getMe() && getMe().guarded)
 			guardDome.visible = guardActive || guardFlash > 0.04
+			guardDome.position.set(mine.group.position.x, 0.35 + mine.home.y, mine.group.position.z)
 			guardDomeMat.opacity = guardActive
-				? 0.24 + Math.sin(t * 6) * 0.06 + guardFlash * 0.45
+				? (0.16 + Math.sin(t * 6) * 0.04) * (cine.shot || mode === 'menu' ? 0.3 : 1) +
+					guardFlash * 0.45
 				: guardFlash * 0.5
 
 			const ds = defSession && !defSession.sent ? defSession : null
@@ -2489,38 +2301,52 @@ export const ready = (async () => {
 				def: ds
 					? {
 							id: ds.pat.id,
-							lane: ds.lane,
+							to: ds.to,
+							shapes: ds.pat.shapes,
 							hits: ds.all,
-							feintAt: ds.pat.feintAtMs,
+							feintAt: ds.pat.feintAt,
 							results: ds.all.map((_, i) => (i < ds.skip ? 'pass' : ds.results[i - ds.skip])),
 							at: ds.all.map((_, i) => (i < ds.skip ? 0 : ds.leads[i - ds.skip])),
 						}
 					: null,
-				stuck: !!(S && S.status === 'playing' && S.stuckTurns > 0),
-				stuckLane: S && S.lastDefense ? S.lastDefense.lane : 1,
+				facing: S && S.status === 'playing' ? S.boss.facing * def.turn : 0,
 				defElapsed: ds ? now - ds.startedAt : 0,
-				defending: !!(S && S.status === 'playing' && S.phase === 'boss_turn' && !director.busy()),
+				defending: !!(
+					S &&
+					S.status === 'playing' &&
+					S.phase === 'boss_turn' &&
+					myPending() &&
+					!director.busy() &&
+					!moving()
+				),
 				narrow: camera.aspect < 1.05,
-				menuOpen: ring.open,
-				pillarX: terrain.pillarStanding() >= 0 ? BossCine.pillarX(terrain.pillarStanding()) : null,
+				menuOpen: ring.open || (isMyTurnReady() && mode === 'field'),
+				postNear,
 				stance(i) {
 					if (!S || S.status !== 'playing') return null
 					const uid = S.seatOrder[i]
 					if (S.phase !== 'player_turn' || S.actedUids.includes(uid)) return 'defend'
-					return uid === myUid ? selectedCard : 'steady'
+					return uid === myUid &&
+						mode === 'menu' &&
+						ringSel() !== 'topple' &&
+						ringSel() !== 'rescue'
+						? ringSel()
+						: 'steady'
 				},
 				won: !!(S && S.status === 'finished' && S.winner === 'village' && director.settled()),
 			})
 			if (S && !director.pendingImpact() && !qteActive) terrain.sync(S, false)
-			const fighting = !!(S && S.status === 'playing')
+			const fighting = !!(S && S.status === 'playing'),
+				told = fighting && !defSession && !(defendedTurn === S.turnNo) ? S.candidates : null
 			terrain.update({
 				dv: director.clock.dVis,
-				candidates: fighting && S.phase === 'player_turn' ? S.candidates : [],
-				strikeLane:
-					fighting && S.phase === 'boss_turn' && (defSession || !director.busy())
-						? S.strikeLane
-						: null,
-				planLane: qteActive ? qteActive.move : plannedLane,
+				a: defSession ? defSession.pat.shapes : told && told[0],
+				b: told && told[1],
+				odds: told ? oddsOfFirst(S) : 0.5,
+				hot: !!defSession,
+				heroes: heroSpots(),
+				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
+				me: fighting && fieldW > 0.5 && !mine.walk ? mine.home : null,
 			})
 			for (const v of villagers) if (v.anim) v.anim.blend(rdt)
 			if (bossAnim) bossAnim.blend(rdt)
@@ -2528,14 +2354,13 @@ export const ready = (async () => {
 			for (let mi = 0; mi < mixers.length; mi++) mixers[mi].update(dt)
 			for (const v of villagers)
 				if (v.cloth && v.group.visible)
-					v.cloth.step(director.clock.dVis / 1000, v.group.parent.position.y + 0.35)
+					v.cloth.step(director.clock.dVis / 1000, v.group.parent.position.y + 0.35 + v.home.y)
 			gate.lights.ember.intensity =
 				(isRaged ? 95 : 60) +
 				Math.abs(cine.rear || 0) * 40 +
 				Math.sin(t * 2.4) * 6 +
 				Math.sin(t * 7.1) * 3
-			const intent = S ? S.boss.nextIntent : 'strike'
-			shieldRing.visible = !!(S && (S.boss.shieldActive || intent === 'shield'))
+			shieldRing.visible = !!(S && S.boss.shieldActive)
 			if (shieldRing.visible)
 				shieldRing.children.forEach((m, i) => {
 					const a = t * 0.8 + (i / 8) * Math.PI * 2
@@ -2548,34 +2373,57 @@ export const ready = (async () => {
 			stepSpring(spPitch, dt)
 			stepSpring(spRoll, dt)
 			stepSpring(spDolly, dt)
-			const sway = reduced ? 0 : cine.sway * (1 - menuW * 0.7)
+			const sway = reduced ? 0 : cine.sway * (1 - menuW * 0.7) * (1 - fieldW)
 			const oYaw = sway * (Math.sin(t * 0.78) * 0.04 + Math.sin(t * 0.34) * 0.02 + spYaw.pos)
 			const oPitch = sway * (Math.cos(t * 0.62) * 0.02 + spPitch.pos)
 			const oRoll = sway * (Math.sin(t * 0.49 + 0.7) * 0.009 + spRoll.pos)
 			stageRig.rotation.set(oPitch, oYaw, oRoll)
 			gate.root.position.set(-oYaw * 2.0, oPitch * 1.0, 0)
 			baseCamZ += (8.4 - spDolly.pos * 0.45 - baseCamZ) * Math.min(1, dt * 7)
-			baseCam.pos.set(cine.camX * 0.42, 2.05, baseCamZ)
-			baseCam.look.set(cine.camX * 0.12, 3.85, -6.2)
+			if (fighting) {
+				// 觀戰：退到所有人身後，看得到整座戰場
+				let back = 5
+				for (const v of villagers) if (v.group.visible) back = Math.max(back, v.home.z)
+				backZ += (back - backZ) * (1 - Math.exp(-rdt * 2))
+				baseCam.pos.set(cine.camX * 0.35, 5.6, backZ + 5.4 + baseCamZ - 8.4)
+				baseCam.look.set(cine.camX * 0.1, 2.5, -4.6)
+			} else {
+				baseCam.pos.set(cine.camX * 0.42, 2.05, baseCamZ)
+				baseCam.look.set(cine.camX * 0.12, 3.85, -6.2)
+			}
 			baseCam.fov = CAM_FOV
 			// 滑鼠只讓鏡頭緩緩平移，視線仍鎖著赫蘭。兩段緩衝讓起步與停下都平順；選招時不跟，選項才不會在游標下移動
 			const ease = 1 - Math.exp(-rdt * 5),
-				lean = reduced ? 0 : cine.sway * (1 - menuW)
+				lean = reduced ? 0 : cine.sway * (1 - menuW) * (1 - fieldW)
 			leanTo.x += (ptrX - leanTo.x) * ease
 			leanTo.y += (ptrY - leanTo.y) * ease
 			leanAt.x += (leanTo.x - leanAt.x) * ease
 			leanAt.y += (leanTo.y - leanAt.y) * ease
 			baseCam.pos.x += leanAt.x * 0.4 * lean
 			baseCam.pos.y += leanAt.y * 0.16 * lean
+			// 俯視走位：輪到自己時升上去，不跟滑鼠，地面才點得準
+			const field = fighting && isPlanning() && mode === 'field'
+			fieldW =
+				(field && cine.sway < 0.5) || (reduced && field)
+					? 1
+					: fieldW + ((field ? 1 : 0) - fieldW) * (1 - Math.exp(-rdt * 5))
+			if (Math.abs(fieldW - (field ? 1 : 0)) < 0.004) fieldW = field ? 1 : 0
+			if (fieldW) {
+				const e = BossCine.smooth(0, 1, fieldW)
+				baseCam.pos.lerp(tmpV.set(0, FIELD.pos[1], FIELD.pos[2]), e)
+				baseCam.look.lerp(tmpV.set(0, FIELD.look[1], FIELD.look[2]), e)
+				baseCam.fov += (FIELD.fov - baseCam.fov) * e
+			}
 			// 選招鏡位：亮出選單時決定機位，選單開著就不換邊
 			const mv = villagers[Math.max(0, seatOf(myUid))]
 			if (
 				ring.open &&
 				mv &&
-				(!menuShot || menuShot.lane !== mv.home.x || menuShot.aspect !== camera.aspect)
+				(!menuShot || menuShot.at !== mv.home.x + mv.home.z || menuShot.aspect !== camera.aspect)
 			) {
 				menuShot = BossCine.menuCam(mv.home, camera.aspect)
-				menuShot.lane = mv.home.x
+				menuShot.at = mv.home.x + mv.home.z
+				menuShot.y = mv.home.y
 				menuShot.aspect = camera.aspect
 			}
 			if (!ring.open && menuW < 0.02) menuShot = null
@@ -2591,12 +2439,13 @@ export const ready = (async () => {
 							: menuW + ((ring.open ? 1 : 0) - menuW) * (1 - Math.exp(-rdt * 5.5))
 			if (menuShot) {
 				const m = menuShot,
-					ry = stageRig.position.y
+					ry = stageRig.position.y + m.y
 				baseCam.pos.lerp(tmpV.set(m.pos.x, m.pos.y + ry, m.pos.z), menuW)
 				baseCam.look.lerp(tmpV.set(m.look.x, m.look.y + ry, m.look.z), menuW)
 				baseCam.fov += (m.fov - baseCam.fov) * menuW
 			}
 			cine.camera(baseCam)
+			stepAim()
 			// 特寫或選招時，擋在鏡頭與主角之間的隊友淡出；切鏡當下直接換，不留殘影
 			const close = cine.shot || (cine.guard ? 'guard' : menuW > 0.3 ? 'menu' : ''),
 				star = villagers[cine.shot ? cine.star : Math.max(0, seatOf(myUid))]
@@ -2631,18 +2480,13 @@ export const ready = (async () => {
 			// 石柱擋在鏡頭與主角、或鏡頭與霸王之間時變淡
 			terrain.clearView(tmpV, close && star ? star.group.position : null)
 			// 整段特寫都收起來，開場與結束都落在切鏡或鏡頭離開時，不會在鏡頭裡憑空消失
-			for (const m of gate.sides) m.visible = !(cine.shot && !cine.path)
-			const pl = terrain.pillarStanding()
-			if (pl >= 0) {
-				const post = { x: BossCine.pillarX(pl), z: 0.2 },
-					hide =
+			for (const m of gate.sides)
+				m.visible = !((cine.shot && !cine.path) || (close && star && star.home.x > 3))
+			for (const post of terrain.standing()) {
+				const hide =
 						close &&
 						star &&
-						((cine.shot &&
-							!cine.party &&
-							BossCine.laneOf(star.home.x) === pl &&
-							onStage.some((p) => p.cam && p.style === 'ranged')) ||
-							BossCine.segDist(tmpV, star.group.position, post) < 1.15 ||
+						(BossCine.segDist(tmpV, star.group.position, post) < 1.15 ||
 							BossCine.segDist(tmpV, BossCine.HEAD, post) < 0.95 ||
 							Math.hypot(tmpV.x - post.x, tmpV.z - post.z) < (close === 'guard' ? 2.9 : 1.9) ||
 							(close === 'guard' &&
@@ -2663,11 +2507,11 @@ export const ready = (async () => {
 								)
 							)),
 					to = hide ? 0.22 : 1
-				pillarSeen =
+				post.seen =
 					close !== lastClose && cine.shot
 						? to
-						: pillarSeen + (to - pillarSeen) * (1 - Math.exp(-rdt * 10))
-				terrain.seePillar(pillarSeen)
+						: post.seen + (to - post.seen) * (1 - Math.exp(-rdt * 10))
+				terrain.seePillar(terrain.pillars.indexOf(post), post.seen)
 			}
 			// 補光放在主角與鏡頭之間偏上、偏側
 			const sl = gate.lights.star
@@ -2677,43 +2521,26 @@ export const ready = (async () => {
 			tmpV.copy(camera.position).sub(starAt).setLength(2.3)
 			starSide.set(0, 1, 0).cross(tmpV).setLength(1.5)
 			// 躲開石柱那一側，石柱才不會搶亮
-			if (pl >= 0 && starSide.x * (BossCine.pillarX(pl) - starAt.x) > 0) starSide.negate()
+			const block = postNear(lit.home)
+			if (block && starSide.x * (block.x - starAt.x) > 0) starSide.negate()
 			sl.position.copy(starAt).add(tmpV).add(starSide)
 			sl.position.y += 1.1
 			sl.intensity += ((close ? 12 : 4) - sl.intensity) * (1 - Math.exp(-rdt * 9))
 			lastClose = close
-			// 骰槽固定在畫面下緣：依當下 FOV 與寬高比換算，隨鏡頭縮放大小不變
-			const dz = 1.6,
-				halfH = Math.tan((camera.fov * Math.PI) / 360) * dz,
-				ds1 = halfH * Math.min(0.2, (0.2 * camera.aspect) / 1.2)
-			diceRig.position.set(0, -halfH * 0.66, -dz)
-			diceRig.scale.setScalar(ds1)
-			diceRig.visible = !ring.open // 隊友的命中骰不壓在選單上
-
-			const me = getMe()
-			const acting =
-				!!me &&
-				S.status === 'playing' &&
-				!me.downed &&
-				S.phase === 'player_turn' &&
-				!(S.actedUids && S.actedUids.includes(myUid))
-			const mine = villagers[Math.max(0, seatOf(myUid))],
-				items = acting ? ringItems() : lastItems
+			const planning = mode === 'menu' && isMyTurnReady(),
+				items = planning ? ringItems() : lastItems
 			if (items.length) lastItems = items
-			ringAt.set(mine.home.x, stageRig.position.y + 0.35 + 1.0, mine.home.z)
-			const sp = ringSpecial || (qteActive && qteActive.card === 'topple' ? 'topple' : null)
+			ringAt.set(mine.home.x, stageRig.position.y + mine.home.y + 0.35 + 1.0, mine.home.z)
 			ring.update(nowMs(), rdt, {
 				reduced,
 				items: lastItems,
 				at: ringAt,
-				dir: 1,
+				dir: menuShot ? menuShot.dir : 1,
 				kind: myKind(),
 				color: HEROES[myKind()].color,
 				cast: qteActive,
 				sel: ringSel(),
-				show: acting && !castInFlight && !qteActive && !director.counter() && !director.own(),
-				focus: focusAlloc,
-				slots: sp ? 0 : (CARD_MAP[selectedCard] || CARDS[0]).slots,
+				show: planning,
 			})
 			placePanel()
 
@@ -2734,9 +2561,9 @@ export const ready = (async () => {
 		cine.warm([stageRig, uiRig], () => {
 			draw()
 			// 石柱半透明時不寫深度，是另一條管線
-			terrain.seePillar(0.22)
+			terrain.pillars.forEach((_, i) => terrain.seePillar(i, 0.22))
 			draw()
-			terrain.seePillar(1)
+			terrain.pillars.forEach((_, i) => terrain.seePillar(i, 1))
 		})
 		await renderer.backend.device?.queue.onSubmittedWorkDone()
 		lastT = nowMs()
@@ -2748,7 +2575,7 @@ export const ready = (async () => {
 			scene,
 			onState(s, instant) {
 				syncHeroes(s)
-				cine.setHomes(laneGoals(), instant)
+				cine.setHomes(goals(), instant)
 				if (instant) terrain.sync(s, true)
 				if (!seenState) {
 					seenState = true
@@ -2761,8 +2588,8 @@ export const ready = (async () => {
 			/** 英雄胸口朝向（度，局部座標；0＝朝霸王，正值＝朝 +x）與鏡頭看到的夾角（0＝正對胸口） */
 			/** 閃避：往有空間的一側，不撞石柱與岩壁 */
 			dodge(i) {
-				const pl = terrain.pillarStanding()
-				cine.onDodge(i, pl >= 0 ? BossCine.pillarX(pl) : null)
+				const at = villagers[Math.max(0, seatOf(myUid))].home
+				cine.onDodge(i, postNear(at))
 			},
 			/** 赫蘭頭部與自己在畫面上的位置（像素），量鏡頭晃動用 */
 			debugScreen() {
@@ -2866,66 +2693,9 @@ export const ready = (async () => {
 		}
 	}
 
-	function build2d() {
-		const ctx = cv.getContext('2d')
-		if (!ctx) return null
-		function resize() {
-			const w = stageEl.clientWidth || 640,
-				h = stageEl.clientHeight || 460,
-				dpr = Math.min(window.devicePixelRatio || 1, 2)
-			cv.width = w * dpr
-			cv.height = h * dpr
-			ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-		}
-		resize()
-		let rafId = 0
-		function frame() {
-			rafId = requestAnimationFrame(frame)
-			const w = stageEl.clientWidth || 640,
-				h = stageEl.clientHeight || 460
-			ctx.fillStyle = '#141224'
-			ctx.fillRect(0, 0, w, h)
-			ctx.fillStyle = '#332d3d'
-			ctx.beginPath()
-			ctx.moveTo(w * 0.36, h * 0.5)
-			ctx.lineTo(w * 0.64, h * 0.5)
-			ctx.lineTo(w * 0.88, h)
-			ctx.lineTo(w * 0.12, h)
-			ctx.closePath()
-			ctx.fill()
-			if (S && S.status === 'playing') renderActionBar()
-		}
-		rafId = requestAnimationFrame(frame)
-		return {
-			onState() {},
-			resize,
-			dispose() {
-				cancelAnimationFrame(rafId)
-			},
-		}
-	}
-
-	document.querySelectorAll('#boss-cards button[data-card]').forEach((b) => {
-		b.addEventListener('click', (e) => {
-			e.currentTarget.blur()
-			selectCard(b.dataset.card, true)
-		})
-	})
-	const btnFm = $('boss-focus-minus'),
-		btnFp = $('boss-focus-plus'),
-		btnLock = $('boss-lock')
+	const btnLock = $('boss-lock')
 	const btnParry = $('boss-btn-parry'),
 		btnDodge = $('boss-btn-dodge')
-	if (btnFm)
-		btnFm.addEventListener('click', () => {
-			btnFm.blur()
-			changeFocus(-1)
-		})
-	if (btnFp)
-		btnFp.addEventListener('click', () => {
-			btnFp.blur()
-			changeFocus(1)
-		})
 	if (btnLock) {
 		// 連拍要在按下的瞬間判定、按住型要從按下算起，都不能等 click
 		btnLock.addEventListener('pointerdown', (e) => {
@@ -2941,14 +2711,6 @@ export const ready = (async () => {
 			} else if (!needsHold() || e.detail === 0) strike()
 		})
 	}
-	for (let i = 0; i < 3; i++) {
-		const b = $('boss-lane-' + i)
-		if (b)
-			b.addEventListener('click', () => {
-				b.blur()
-				planMove(i)
-			})
-	}
 	const heroBox = $('boss-heroes')
 	if (heroBox)
 		heroBox.addEventListener('click', (e) => {
@@ -2963,18 +2725,16 @@ export const ready = (async () => {
 				setBots(Number(n.dataset.bots))
 			}
 		})
-	const btnTopple = $('boss-topple'),
-		btnRescue = $('boss-rescue')
-	if (btnTopple)
-		btnTopple.addEventListener('click', () => {
-			btnTopple.blur()
-			startTopple()
-		})
-	if (btnRescue)
-		btnRescue.addEventListener('click', () => {
-			btnRescue.blur()
-			startRescue()
-		})
+	const press = (id, fn) => {
+		const b = $(id)
+		if (b)
+			b.addEventListener('click', () => {
+				b.blur()
+				fn()
+			})
+	}
+	press('boss-act', () => (mode === 'menu' ? closeMenu() : openMenu()))
+	press('boss-end', endTurn)
 	if (btnParry)
 		btnParry.addEventListener('click', () => {
 			btnParry.blur()
@@ -3015,20 +2775,12 @@ export const ready = (async () => {
 			triggerAttackQteInput()
 			return
 		}
-		if (e.code === 'KeyQ') {
-			planStep(-1)
-			return
-		}
 		if (e.code === 'KeyE') {
-			planStep(1)
+			endTurn()
 			return
 		}
-		if (e.code === 'KeyR') {
-			startTopple()
-			return
-		}
-		if (e.code === 'KeyF') {
-			startRescue()
+		if (e.code === 'Escape') {
+			closeMenu()
 			return
 		}
 		if (S && S.status === 'lobby' && /^Digit[1-4]$/.test(e.code)) {
@@ -3036,19 +2788,18 @@ export const ready = (async () => {
 			return
 		}
 		if (/^Digit[1-5]$/.test(e.code)) {
-			const idx = Number(e.code.slice(5)) - 1
-			if (CARDS[idx]) selectCard(CARDS[idx].id, false)
+			openMenu()
+			if (mode === 'menu') pickRing(CARDS[Number(e.code.slice(5)) - 1].id, false)
 		} else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
-			if (isMyTurnReady()) {
+			if (mode === 'menu') {
 				e.preventDefault()
 				rollRing(e.code === 'ArrowDown' ? 1 : -1)
 			}
-		} else if (e.code === 'ArrowRight' || e.key === '+' || e.key === '=') changeFocus(1)
-		else if (e.code === 'ArrowLeft' || e.key === '-') changeFocus(-1)
-		else if (e.code === 'Space' || e.code === 'Enter') {
+		} else if (e.code === 'Space' || e.code === 'Enter') {
 			if (isMyTurnReady()) {
 				e.preventDefault()
-				strike(true)
+				if (mode === 'menu') strike(true)
+				else openMenu()
 			}
 		}
 	})
@@ -3131,13 +2882,13 @@ export const ready = (async () => {
 	window.__BOSS_DEBUG__ = () => ({
 		S,
 		myUid,
-		selectedCard,
-		focusAlloc,
+		mode,
+		hover,
+		moving: moving(),
 		phase: S ? S.phase : null,
 		qteActive: !!qteActive,
 		defending: !!defSession,
 		resolving,
-		cardCount: CARDS.length,
 		assetsLoaded,
 		assetsTotal,
 		riggedMixers: stage3d && stage3d.getMixerCount ? stage3d.getMixerCount() : 0,
@@ -3208,7 +2959,7 @@ export const ready = (async () => {
 						? {
 								el: nowMs() - defSession.startedAt,
 								hits: defSession.hits,
-								lane: defSession.lane,
+								watch: defSession.watch,
 								tempo: defSession.pat.tempo,
 								results: defSession.results,
 							}
@@ -3225,16 +2976,18 @@ export const ready = (async () => {
 				applyState(msg.tugBoss)
 			}
 		})
+	// 場地資料要先知道是哪一隻魔王
+	const stateReady = new Promise((resolve) => {
+		const look = () => (S ? resolve(S) : setTimeout(look, 30))
+		look()
+	})
 	const readState = () => (api.getState ? (api.getState() || {}).tugBoss : null) || null
 	applyState(readState())
 	stage3d = await buildThree()
 	if (stage3d) director.enabled = true
 	if (!stage3d) {
-		ctx2d = build2d()
-		if (!ctx2d) {
-			api.toast('Boss 舞台初始化失敗')
-			return
-		}
+		api.toast('這個瀏覽器無法顯示 3D 畫面')
+		return
 	}
 	applyState(readState())
 	let waited = 0

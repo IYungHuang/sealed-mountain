@@ -143,6 +143,7 @@ export function toInk(
 	if (!bump) m.normalMap = null
 	m.normalScale.copy(src.normalScale)
 	m.side = src.side
+	m.vertexColors = src.vertexColors
 	m.roughness = Math.max(0.42, src.roughness)
 	m.metalness = Math.min(metal, src.metalness)
 	if (!src.map) {

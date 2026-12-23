@@ -33,7 +33,6 @@
 				</div>
 			</div>
 			<div class="boss-hud-center">
-				<div id="boss-callout" class="boss-callout"></div>
 				<div id="boss-quality" class="boss-quality"></div>
 				<div id="boss-countdown" class="boss-countdown"></div>
 			</div>
@@ -59,31 +58,15 @@
 				aria-label="討伐隊編成"
 				style="display: none"
 			></div>
-			<div class="boss-lanes" id="boss-lanes" style="display: none">
-				<button class="boss-lane" id="boss-lane-0" type="button"></button>
-				<button class="boss-lane" id="boss-lane-1" type="button"></button>
-				<button class="boss-lane" id="boss-lane-2" type="button"></button>
+			<div class="boss-turnbar" id="boss-turnbar" style="display: none">
+				<div class="boss-ap" id="boss-ap" aria-label="行動點"></div>
+				<button class="ftk-lock-btn" id="boss-act" type="button">出招</button>
+				<button class="ftk-lock-btn" id="boss-end" type="button">結束回合</button>
 			</div>
-			<div class="boss-lane-acts" id="boss-lane-acts" style="display: none">
-				<button class="boss-act" id="boss-topple" type="button" style="display: none">
-					推倒石柱 專注 2 [R]
-				</button>
-				<button class="boss-act" id="boss-rescue" type="button" style="display: none">
-					救起 [F]
-				</button>
-			</div>
+			<div class="boss-cursor" id="boss-cursor" style="display: none"></div>
 			<div class="boss-ring-panel idle" id="boss-ring-panel">
 				<div class="ftk-sel-hint" id="boss-sel-hint"></div>
 				<div class="ftk-action-bar" id="boss-action-bar">
-					<div class="ftk-focus-ctrl">
-						<button class="ftk-focus-btn" id="boss-focus-minus" type="button" aria-label="減少專注">
-							−
-						</button>
-						<span class="ftk-focus-lbl" id="boss-focus-lbl">專注 0/3</span>
-						<button class="ftk-focus-btn" id="boss-focus-plus" type="button" aria-label="增加專注">
-							＋
-						</button>
-					</div>
 					<button class="ftk-lock-btn" id="boss-lock" type="button">出擊</button>
 				</div>
 			</div>
@@ -92,34 +75,7 @@
 		<div id="party-bar">
 			<div id="boss-st"></div>
 			<div id="boss-round-lbl" class="muted"></div>
-			<div class="boss-mybar">
-				<span class="muted" style="font-size: 12px; white-space: nowrap">專注</span>
-				<div class="boss-energy" id="boss-energy-me"></div>
-				<span id="boss-streak" class="boss-streak"></span>
-			</div>
 			<div id="boss-team" class="boss-team"></div>
-			<div id="boss-cards" class="boss-cards">
-				<button class="boss-card" data-card="steady" title="疾風連斬">
-					<span class="boss-card-emoji"></span><span class="boss-card-name">疾風連斬</span
-					><span class="boss-card-cost">普攻·免費</span>
-				</button>
-				<button class="boss-card" data-card="power" title="全力重擊">
-					<span class="boss-card-emoji"></span><span class="boss-card-name">全力重擊</span
-					><span class="boss-card-cost">物攻·2 專注</span>
-				</button>
-				<button class="boss-card" data-card="smash" title="破盾重錘">
-					<span class="boss-card-emoji"></span><span class="boss-card-name">破盾重錘</span
-					><span class="boss-card-cost">物攻·2 專注</span>
-				</button>
-				<button class="boss-card" data-card="guard" title="守護結界">
-					<span class="boss-card-emoji"></span><span class="boss-card-name">守護結界</span
-					><span class="boss-card-cost">技能·1 專注</span>
-				</button>
-				<button class="boss-card" data-card="rally" title="戰吼鼓舞（1 專注）">
-					<span class="boss-card-emoji"></span><span class="boss-card-name">戰吼鼓舞</span
-					><span class="boss-card-cost">技能·1 專注</span>
-				</button>
-			</div>
 			<div class="row">
 				<button class="btn pri" id="boss-start">開始討伐</button>
 				<button class="btn sm" id="boss-mute">音效：開</button>

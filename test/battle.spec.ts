@@ -95,9 +95,14 @@ describe('走位', () => {
 	})
 	it('高台只能從梯子上下', () => {
 		const up = findPath(floor, [], { x: -2, z: 5.6 }, { x: -4, z: 5.7 })!
-		expect(up).toContainEqual({ x: -3.2, z: 7 })
+		expect(up).toContainEqual({ x: -3.3, z: 7 })
 		const down = findPath(floor, [], { x: -4, z: 5.7 }, { x: -2, z: 5.6 })!
-		expect(down).toContainEqual({ x: -3.2, z: 7 })
+		expect(down).toContainEqual({ x: -3.3, z: 7 })
+	})
+	it('不能停在梯子上，擋不到別人', () => {
+		expect(canStand(floor, [], [], { x: -3.3, z: 7 })).toBe(false)
+		expect(canStand(floor, [], [], { x: -2.6, z: 7 })).toBe(true)
+		expect(canStand(floor, [], [], { x: -4, z: 7 })).toBe(true)
 	})
 	it('爬上高台多花一點，下來不用', () => {
 		const r = room()
@@ -135,6 +140,8 @@ describe('行動點', () => {
 	})
 	it('沒用完的最多帶兩點', () => {
 		const r = room(1, 'dummy')
+		r.boss.move = 'poke'
+		r.candidates = [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 0, to: 4 }]]
 		put(r, 'p0', { x: 15, z: 17.5 })
 		end(r)
 		bossTick(r, 1000 + 5000)
@@ -179,6 +186,8 @@ describe('傷害看位置', () => {
 describe('魔王回合', () => {
 	it('全員都在範圍外也會推進，且等他揮完', () => {
 		const r = room(2, 'dummy')
+		r.boss.move = 'poke'
+		r.candidates = [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 0, to: 4 }]]
 		put(r, 'p0', { x: 15, z: 17.5 })
 		put(r, 'p1', { x: 13.5, z: 17.5 })
 		end(r, 'p0')

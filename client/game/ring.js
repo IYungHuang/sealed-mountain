@@ -1,5 +1,5 @@
 // 選招選單：英雄身旁兩排開放短弧，內排類別、外排招式
-import { dress, gemMaterial } from '../gfx/fx.js'
+import { dress } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 
 export const BossRing = (() => {
@@ -40,7 +40,6 @@ export const BossRing = (() => {
 					f1: 13.5 * k,
 					f2: 14.4 * k,
 					sub: 12,
-					gem: 4 * k,
 				}
 			: {
 					compact,
@@ -52,7 +51,6 @@ export const BossRing = (() => {
 					f1: 18 * k,
 					f2: 21 * k,
 					sub: Math.max(12, 13 * k),
-					gem: 6 * k,
 				}
 	}
 	/** 目前選項所在的類別、在該類別的第幾招，以及有招式可用的類別 */
@@ -202,20 +200,6 @@ export const BossRing = (() => {
 		const node = () => ({ s: stroke(), name: label(), sub: label(), on: 0 })
 		const catNodes = CATS.map(node),
 			moveNodes = [node(), node(), node()]
-		const gems = [],
-			gemGeo = new THREE.OctahedronGeometry(1, 0)
-		for (let i = 0; i < 4; i++) {
-			const m = gemMaterial({
-					flatShading: true,
-					roughness: 0.2,
-					metalness: 0.3,
-					transparent: true,
-				}),
-				g = new THREE.Mesh(gemGeo, m)
-			g.renderOrder = 38
-			dial.add(g)
-			gems.push({ g, m, lit: 0 })
-		}
 		let W = 1000,
 			H = 600,
 			kind = 0,
@@ -230,8 +214,7 @@ export const BossRing = (() => {
 			dir = 1
 		const v = new THREE.Vector3(),
 			q = new THREE.Quaternion(),
-			anchor = new THREE.Vector3(),
-			tint = new THREE.Color()
+			anchor = new THREE.Vector3()
 		const toScreen = (x, y) => {
 			v.set(x, y, 0)
 			dial.localToWorld(v)
@@ -302,7 +285,7 @@ export const BossRing = (() => {
 				hover = null
 			},
 			/**
-			 * 每幀更新，要在相機定位之後。f：show、cast、items[{id, cat, name, sub, danger, ok}]、sel、focus、slots、dir、at（弧心，世界座標）、kind、color、reduced
+			 * 每幀更新，要在相機定位之後。f：show、cast、items[{id, cat, name, sub, danger, ok}]、sel、dir、at（弧心，世界座標）、kind、color、reduced
 			 */
 			update(now, dt, f) {
 				const ev = flow.step(f.show && ready, now, !!f.cast)
@@ -327,8 +310,7 @@ export const BossRing = (() => {
 				}
 				uTime.value = now / 1000
 				col.set(f.color)
-				const t = now / 1000,
-					k = 1 - Math.exp(-dt * 14)
+				const k = 1 - Math.exp(-dt * 14)
 				if (this.open) {
 					dir = f.dir
 					anchor.lerp(f.at, 1 - Math.exp(-dt * 10))
@@ -459,23 +441,6 @@ export const BossRing = (() => {
 						show,
 						room: M.r2 * 0.2,
 					})
-				})
-				// 命中格：排在選中那道弧的內側，投入專注的亮起
-				const at = spot(M, 2, tg.idx, Math.max(1, mine.length), dir)
-				gems.forEach((g, i) => {
-					g.g.visible = i < f.slots && !c2
-					if (!g.g.visible) return
-					const a = at.a + (((f.slots - 1) / 2 - i) * M.gem * 3) / M.r2,
-						r = M.r2 - M.gem * 3.2,
-						lit = i < f.focus
-					g.lit += ((lit ? 1 : 0) - g.lit) * k
-					g.g.position.set(Math.cos(a) * r * dir, Math.sin(a) * r, 6)
-					g.g.scale.setScalar(M.gem * (1 + g.lit * 0.35) * smooth(260, 440, time))
-					g.g.rotation.y = t * (1.2 + g.lit * 3) + i
-					g.m.color.copy(col).lerp(tint.setHex(0xffffff), g.lit * 0.5)
-					g.m.emissive.copy(g.m.color)
-					g.m.emissiveIntensity = 0.3 + g.lit * 1.2
-					g.m.opacity = 0.6 + g.lit * 0.4
 				})
 				spots = this.open ? out : []
 				center = toScreen(0, 0)

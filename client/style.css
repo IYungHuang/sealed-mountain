@@ -88,9 +88,6 @@ body {
 }
 
 /* ── ⚔️ Boss 半即時策略動作精簡 HUD ── */
-.boss-3d-on #boss-cards {
-	display: none;
-}
 .ftk-action-bar {
 	width: auto;
 	display: flex;
@@ -200,51 +197,6 @@ body {
 .boss-ring-panel.strip .ftk-lock-btn {
 	font-size: 14px;
 	padding: 8px 15px;
-}
-.boss-ring-panel.strip .ftk-focus-btn,
-.boss-ring-panel.side .ftk-focus-btn {
-	width: 28px;
-	height: 28px;
-}
-.ftk-focus-ctrl {
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	background: rgba(255, 255, 255, 0.06);
-	border: 1px solid rgba(255, 255, 255, 0.14);
-	border-radius: 999px;
-	padding: 2px 6px;
-}
-.ftk-focus-btn {
-	width: 22px;
-	height: 22px;
-	border-radius: 999px;
-	border: 1px solid rgba(255, 255, 255, 0.22);
-	background: rgba(255, 255, 255, 0.1);
-	color: #fff;
-	font-size: 13px;
-	font-weight: 900;
-	cursor: pointer;
-	line-height: 1;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-}
-.ftk-focus-btn:not(:disabled):hover {
-	background: rgba(255, 209, 102, 0.28);
-	border-color: #ffd166;
-}
-.ftk-focus-btn:disabled {
-	opacity: 0.35;
-	cursor: not-allowed;
-}
-.ftk-focus-lbl {
-	font-size: 11px;
-	font-weight: 800;
-	color: #ffe066;
-	min-width: 50px;
-	text-align: center;
-	white-space: nowrap;
 }
 .ftk-lock-btn {
 	padding: 5px 12px;
@@ -808,83 +760,6 @@ body {
 	opacity: 0.35;
 	cursor: default;
 }
-.boss-lanes {
-	position: absolute;
-	right: 12px;
-	bottom: 12px;
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 6px;
-	z-index: 9;
-	width: min(94%, 460px);
-}
-.boss-lane {
-	flex: 1 1 0;
-	min-width: 0;
-	min-height: 44px;
-	padding: 4px 6px;
-	border-radius: 10px;
-	border: 1px solid rgba(255, 255, 255, 0.2);
-	background: rgba(10, 7, 14, 0.7);
-	color: #e2e8f0;
-	cursor: pointer;
-	backdrop-filter: blur(5px);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 1px;
-}
-.boss-lane b {
-	font-size: 12.5px;
-	white-space: nowrap;
-}
-.boss-lane span {
-	font-size: 10.5px;
-	font-weight: 700;
-	color: #cbd5e1;
-	white-space: nowrap;
-}
-.boss-lane.danger {
-	border-color: rgba(255, 98, 64, 0.9);
-	background: rgba(72, 16, 12, 0.74);
-}
-.boss-lane.danger span {
-	color: #ffb199;
-}
-.boss-lane.here {
-	box-shadow: inset 0 0 0 1.5px #ffd166;
-}
-.boss-lane.plan {
-	box-shadow: inset 0 0 0 2px #5df0b4;
-}
-.boss-lane:disabled {
-	opacity: 0.48;
-	cursor: not-allowed;
-}
-.boss-lane-acts {
-	position: absolute;
-	right: 10px;
-	bottom: 52px;
-	z-index: 10;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	gap: 6px;
-}
-.boss-act {
-	min-height: 36px;
-	padding: 6px 14px;
-	border-radius: 999px;
-	border: 1px solid #ffd8a8;
-	background: linear-gradient(180deg, #a8662e, #6b3a16);
-	color: #fff4e2;
-	font-size: 12.5px;
-	font-weight: 900;
-	cursor: pointer;
-	white-space: nowrap;
-}
 .boss-ability {
 	margin-top: 3px;
 	font-size: 10px;
@@ -920,26 +795,6 @@ body {
 	gap: 2px;
 	pointer-events: none;
 	z-index: 6;
-}
-.boss-callout {
-	font-size: 11.5px;
-	font-weight: 800;
-	color: #ffd166;
-	opacity: 0;
-	transform: translateY(3px);
-	transition:
-		opacity 0.22s,
-		transform 0.22s;
-	max-width: 60%;
-	text-align: center;
-	text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
-}
-.boss-callout.show {
-	opacity: 1;
-	transform: translateY(0);
-}
-.boss-callout-dim {
-	color: #cbd5e1;
 }
 .boss-quality {
 	font-size: 28px;
@@ -979,33 +834,6 @@ body {
 	pointer-events: none;
 	z-index: 6;
 }
-.boss-mybar {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-top: 8px;
-}
-.boss-energy {
-	display: flex;
-	gap: 2px;
-}
-.boss-pip {
-	width: 8px;
-	height: 8px;
-	border-radius: 2px;
-	background: rgba(255, 255, 255, 0.14);
-	border: 1px solid rgba(255, 255, 255, 0.1);
-}
-.boss-pip.on {
-	background: linear-gradient(180deg, #ffe066, #ffb340);
-	border-color: #ffd166;
-	box-shadow: 0 0 6px rgba(255, 190, 80, 0.6);
-}
-.boss-streak {
-	font-size: 12px;
-	font-weight: 800;
-	color: #ffb340;
-}
 .boss-team {
 	display: flex;
 	gap: 6px;
@@ -1036,53 +864,6 @@ body {
 .boss-mate.stunned {
 	border-color: rgba(255, 120, 120, 0.6);
 	color: #ff9d9d;
-}
-.boss-cards {
-	display: flex;
-	gap: 6px;
-	flex-wrap: wrap;
-	margin-top: 6px;
-}
-.boss-card {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 1px;
-	padding: 6px 9px;
-	border-radius: 10px;
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	background: linear-gradient(180deg, #2a2233, #15101c);
-	color: #e8eef5;
-	cursor: pointer;
-	min-width: 60px;
-	transition:
-		transform 0.08s,
-		border-color 0.15s,
-		box-shadow 0.15s;
-}
-.boss-card:not(:disabled):hover {
-	border-color: rgba(255, 140, 90, 0.65);
-	box-shadow: 0 0 10px rgba(255, 150, 90, 0.25);
-}
-.boss-card:not(:disabled):active {
-	transform: scale(0.95);
-}
-.boss-card:disabled {
-	opacity: 0.38;
-	cursor: not-allowed;
-}
-.boss-card-emoji {
-	font-size: 18px;
-	line-height: 1.1;
-}
-.boss-card-name {
-	font-size: 11px;
-	font-weight: 800;
-}
-.boss-card-cost {
-	font-size: 10px;
-	color: #ffd166;
-	font-weight: 700;
 }
 .boss-result {
 	position: absolute;
@@ -1146,9 +927,6 @@ body {
 	--ash: #9a94a0;
 	--ember: #ff8a3d;
 	--serif: 'Songti TC', 'Noto Serif TC', serif;
-}
-#boss-cards {
-	display: none;
 }
 #boss-st {
 	max-width: 420px;
@@ -1235,18 +1013,6 @@ body {
 .boss-ring-panel.idle {
 	display: none;
 }
-.ftk-focus-ctrl {
-	background: none;
-	border-color: rgba(233, 226, 211, 0.25);
-	border-radius: 2px;
-}
-.ftk-focus-lbl {
-	color: var(--bone);
-}
-.ftk-focus-btn {
-	background: none;
-	border: 0;
-}
 .ftk-lock-btn,
 .btn,
 .btn.pri {
@@ -1270,11 +1036,6 @@ body {
 }
 .boss-hud-center {
 	top: 92px;
-}
-.boss-callout {
-	font: 700 16px/1.4 var(--serif);
-	letter-spacing: 0.1em;
-	color: var(--bone);
 }
 .boss-defend-btns {
 	gap: 14px;
@@ -1305,4 +1066,82 @@ body {
 #boss-qte-lbl:empty,
 .boss-defend-bar.learned .boss-defend-btns {
 	display: none;
+}
+
+/* ── 走位：下緣的行動點與按鈕、跟著游標的預估 ── */
+.boss-turnbar {
+	position: absolute;
+	left: 50%;
+	bottom: 26px;
+	transform: translateX(-50%);
+	z-index: 10;
+	display: flex;
+	align-items: center;
+	gap: 18px;
+}
+.boss-turnbar .ftk-lock-btn {
+	font-size: 15px;
+	padding: 10px 24px;
+}
+#boss-end {
+	border-color: rgba(233, 226, 211, 0.35);
+	background: rgba(5, 7, 14, 0.6);
+}
+.boss-ap {
+	display: flex;
+	gap: 9px;
+	min-width: 118px;
+	justify-content: flex-end;
+}
+.boss-ap i,
+.boss-cursor i {
+	width: 11px;
+	height: 11px;
+	rotate: 45deg;
+	border: 1px solid rgba(233, 226, 211, 0.4);
+}
+.boss-ap i.on,
+.boss-cursor i {
+	background: var(--bone);
+	border-color: var(--bone);
+	box-shadow: 0 0 9px rgba(233, 226, 211, 0.5);
+}
+.boss-ap i.use {
+	background: rgba(233, 226, 211, 0.28);
+	border-color: var(--bone);
+}
+.boss-cursor {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: 9;
+	pointer-events: none;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+	text-shadow: 0 1px 6px #000;
+}
+.boss-cursor span {
+	display: flex;
+	gap: 6px;
+	padding: 3px;
+}
+.boss-cursor i {
+	width: 8px;
+	height: 8px;
+}
+.boss-cursor b {
+	font: 800 15px/1 var(--serif);
+	color: var(--bone);
+}
+.boss-cursor b.up {
+	color: #8df0bd;
+}
+.boss-cursor b.down {
+	color: var(--ash);
+}
+.boss-cursor.hot i {
+	background: #ff4a26;
+	border-color: #ff4a26;
+	box-shadow: 0 0 9px #ff4a26;
 }

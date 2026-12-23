@@ -254,3 +254,33 @@ vec4 blaze(vec2 vUv, float uTime) {
   vec3 c = vec3(0.7, 0.13, 0.03) * ss(0.3, 0.8, a) * 0.7 + vec3(1.0, 0.5, 0.12) * vein;
   return vec4(c * fade, fade * 0.8);
 }
+
+// 一塊範圍的內部深度（正值在裡面）。s.x：1 環帶、2 直條、3 圓；與 src/rules/arena.ts 的 inShape 相同
+float inside(vec4 s, vec2 p, vec2 boss) {
+	vec2 d = p - boss;
+	float r = length(d);
+	float si = sin(s.y);
+	float co = cos(s.y);
+	float band = min(r - s.y, s.z - r);
+	float strip = min(s.z - abs(d.x * co - d.y * si), d.x * si + d.y * co);
+	float disc = s.w - length(p - vec2(s.y, s.z));
+	return s.x < 0.5 ? -99.0 : (s.x < 1.5 ? band : (s.x < 2.5 ? strip : disc));
+}
+
+vec4 zones(vec2 vP, vec2 uBoss, vec4 uA0, vec4 uA1, vec4 uB0, vec4 uB1, float uTime, float uOnA, float uOnB, float uHot) {
+	float n = fbm(vec2(vP.x * 1.6, vP.y * 1.6 - uTime * mix(0.4, 1.8, uHot)));
+	float w = (n - 0.5) * 0.24;
+	float a = max(inside(uA0, vP, uBoss), inside(uA1, vP, uBoss)) + w;
+	float b = max(inside(uB0, vP, uBoss), inside(uB1, vP, uBoss)) + w;
+	float ra = exp(-sq((a - 0.1) / 0.09)) * uOnA;
+	float rb = exp(-sq((b - 0.1) / 0.09)) * uOnB;
+	float hatch = smoothstep(0.55, 0.95, sin((vP.x + vP.y) * 5.0 - uTime * mix(0.8, 6.0, uHot)));
+	float fa = smoothstep(-0.02, 0.14, a) * uOnA;
+	float fb = smoothstep(-0.02, 0.14, b) * uOnB;
+	float body = max(fa, fb);
+	float both = min(fa, fb);
+	float heat = body * (0.16 + 0.2 * smoothstep(0.4, 0.75, n) + 0.12 * hatch) * mix(1.0, 1.9, uHot) + both * 0.22;
+	float rim = max(ra, rb);
+	vec3 c = mix(vec3(0.86, 0.15, 0.06), vec3(1.0, 0.07, 0.04), uHot);
+	return vec4(c * (heat + rim * 0.9) + vec3(1.0, 0.6, 0.35) * pow(rim, 4.0) * 0.45, clamp(heat * 0.9 + rim * 0.5, 0.0, 0.8));
+}

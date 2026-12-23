@@ -10,8 +10,8 @@ import {
 	setBossBots,
 	startBossMatch,
 	submitBossBeat,
-} from '../src/rules/tugboss.js'
-import { tickBossRoom } from '../src/rules/tugbossBot.js'
+} from '../src/rules/battle.js'
+import { tickBossRoom } from '../src/rules/battleBot.js'
 
 export interface Client {
 	uid: string
@@ -33,12 +33,13 @@ const rooms = new Map<string, Room>()
 /** 只挑出引擎認得的欄位；防守結果一律由伺服器重算 */
 function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 	const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
+	const num = (v: unknown) => (typeof v === 'number' ? v : undefined)
 	return {
 		kind: str(body.kind) ?? 'attack',
 		card: str(body.card),
-		focus: Number(body.focus) || 0,
 		qte: str(body.qte),
-		move: typeof body.move === 'number' ? body.move : undefined,
+		x: num(body.x),
+		z: num(body.z),
 		target: str(body.target),
 		inputs: body.inputs,
 	}

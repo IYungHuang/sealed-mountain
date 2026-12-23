@@ -97,6 +97,7 @@ export function canStand(
 	return (
 		onFloor(floor, p) &&
 		!pillars.some((c) => c.standing && dist(c, p) < blockR) &&
+		!floor.some((r) => r.gate && dist(r.gate, p) < 0.45) &&
 		!others.some((o) => dist(o, p) < HERO_GAP)
 	)
 }
