@@ -5,6 +5,7 @@
 | 檔案                | 原始名稱                  |
 | ------------------- | ------------------------- |
 | `boss_lich.glb`     | Lich Undead Sorcerer      |
+| `boss_sentinel.glb` | Stone Golem（骨架與動作由 `tools/rigging/rig_sentinel.py` 產生） |
 | `hero_knight.glb`   | Black Armored Knight      |
 | `hero_mage.glb`     | Elf Mage Character        |
 | `hero_archer.glb`   | Medieval Archer Character |

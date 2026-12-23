@@ -20,7 +20,16 @@ import {
 } from './arena.js'
 import type { BossDef, BossMove, BossPhase, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
+import { SENTINEL } from './bosses/sentinel.js'
 import { ageGround, GROUND } from './ground.js'
+import {
+	firstLesson,
+	type Lesson,
+	type LessonFacts,
+	lessonProgress,
+	type LessonState,
+	nextLesson,
+} from './lessons.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf } from './reactions.js'
@@ -45,7 +54,10 @@ export type Tempo = 'quick' | 'even' | 'late'
 export type HitResult = 'parry' | 'dodge' | 'hit'
 
 /** 開場前登記；測試會加入假魔王 */
-export const BOSSES: Record<string, BossDef> = { [HERLAN.id]: HERLAN }
+export const BOSSES: Record<string, BossDef> = {
+	[HERLAN.id]: HERLAN,
+	[SENTINEL.id]: SENTINEL,
+}
 
 // ── 數值 ──
 export const TURN_AP = 4
@@ -116,6 +128,8 @@ export const DEFENSE_TIMEOUT_MS = 10_000
 export const WHIFF_MS = 700
 
 export const BOSS_MAX_PLAYERS = 4
+/** 教學時，魔王每次出手前的停頓 */
+export const LESSON_REST_MS = 1300
 export const BOSS_MIN_PLAYERS = 1
 export const BOSS_MAX_BOTS = 3
 export const BOSS_HERO_COUNT = 4
@@ -307,6 +321,8 @@ export interface BossRoomState {
 	lastAction: BossActionRecord | null
 	lastDefense: BossDefenseRecord | null
 	winner: 'village' | 'boss' | null
+	/** 教學進度；一般戰鬥沒有 */
+	lesson?: LessonState
 	/** AI 下一步最早的時間 */
 	botAt?: number
 }
@@ -317,6 +333,13 @@ export const phaseOf = (room: BossRoomState): BossPhase => defOf(room).phases[ro
 export const powerOf = (room: BossRoomState): number =>
 	defOf(room).power[clamp(room.seatOrder.length, 1, 4) - 1]
 export const defOf = (room: BossRoomState): BossDef => BOSSES[room.bossId]
+/** 正在上的那一課；一般戰鬥沒有 */
+export const lessonOf = (room: BossRoomState): Lesson | undefined =>
+	room.lesson && defOf(room).lessons?.[room.lesson.step]
+/** 這時候收不收這個操作：教學只開放正在教的那一件事 */
+export const allowed = (room: BossRoomState, kind: string, card?: string): boolean =>
+	lessonOf(room)?.allows(kind, card) ?? true
+const seatsOf = (room: BossRoomState): number => defOf(room).seats ?? BOSS_MAX_PLAYERS
 export const moveOf = (room: BossRoomState): BossMove =>
 	defOf(room).moves.find((m) => m.id === room.boss.move) ?? defOf(room).moves[0]
 
@@ -665,6 +688,7 @@ function clearMatch(room: BossRoomState): void {
 	room.defenseSeq = 0
 	room.lastAction = null
 	room.lastDefense = null
+	if (def.lessons) room.lesson = firstLesson()
 	room.seatOrder.forEach((uid, i) => {
 		const { name, hero, bot } = room.players[uid]
 		const at = def.start[i % def.start.length]
@@ -693,7 +717,7 @@ export function joinBossRoom(room: BossRoomState, player: { uid: string; name: s
 	}
 	// 開打後不收新人：否則只是打開分頁的人會變成全隊每回合都要等的席位
 	if (room.status === 'playing') return false
-	if (room.seatOrder.length >= BOSS_MAX_PLAYERS) {
+	if (room.seatOrder.length >= seatsOf(room)) {
 		// 滿房時 AI 讓位給真人
 		const bots = botSeats(room)
 		if (bots.length === 0) return false
@@ -733,7 +757,7 @@ export function setBossBots(room: BossRoomState, byUid: string, count: unknown):
 	const by = room.players[byUid]
 	if (!by || by.bot || room.status === 'playing' || !Number.isInteger(count)) return false
 	const want = count as number
-	if (want < 0 || want > Math.min(BOSS_MAX_BOTS, BOSS_MAX_PLAYERS - humanSeats(room).length)) {
+	if (want < 0 || want > Math.min(BOSS_MAX_BOTS, seatsOf(room) - humanSeats(room).length)) {
 		return false
 	}
 	for (let bots = botSeats(room); bots.length > want; bots = botSeats(room)) {
@@ -856,8 +880,16 @@ export function moveAtTurn(
 function announce(room: BossRoomState): void {
 	const def = defOf(room)
 	const last = room.turnNo > 1 ? room.boss.move : undefined
-	const move = moveAtTurn(def, room.seed, room.turnNo, room.boss.stage, last)
+	const script = lessonOf(room)?.script
+	const move =
+		def.moves.find((m) => m.id === script?.move) ??
+		moveAtTurn(def, room.seed, room.turnNo, room.boss.stage, last)
 	room.boss.move = move.id
+	// 只練出手的課：魔王不會打過來，不用預告
+	if (lessonOf(room)?.side === 'act') {
+		room.candidates = [[], []]
+		return
+	}
 	room.candidates = move.aim({
 		boss: def.at,
 		facing: room.boss.facing,
@@ -921,7 +953,18 @@ function startPlayerTurn(room: BossRoomState, now: number): void {
 		p.stay = dist(p, p.from) < SETTLED ? p.stay + 1 : 0
 		p.from = { x: p.x, z: p.z }
 	}
+	// 輪到魔王教的課，玩家不用按結束回合
+	if (lessonOf(room)?.side === 'guard') room.actedUids = activeSeats(room)
 	announce(room)
+}
+/** 評這一回合，換到下一步。血量就是進度，全部學會時歸零 */
+function gradeLesson(room: BossRoomState, facts: LessonFacts): void {
+	const { lessons } = defOf(room)
+	const lesson = lessonOf(room)
+	if (!lessons || !room.lesson || !lesson) return
+	const next = nextLesson(lessons, room.lesson, lesson.learned(facts))
+	if (next) room.lesson = next
+	room.boss.hp = next ? Math.round(room.boss.maxHp * (1 - lessonProgress(lessons, next))) : 0
 }
 
 /** 這一招會打幾段：被凍住時少一段，只有一段的招式不受影響、凍結留到下一招 */
@@ -938,11 +981,13 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	const { quick } = phaseOf(room)
 	// 腳踩在冰上快不起來
 	const icy = footHas(room, 'ice')
-	const tempo: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
+	const script = lessonOf(room)?.script
+	const rolled: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
+	const tempo = script?.tempo ?? rolled
 	const cut = strikesOf(room)
 	const hits = tempoHits(move.hitOffsetsMs.slice(0, cut), tempo)
 	const n = hits.length
-	const feint = tempo === 'late' && n > 1 && roll(room, 4) < 0.5
+	const feint = script?.feint ?? (tempo === 'late' && n > 1 && roll(room, 4) < 0.5)
 	const shapes = room.candidates?.[pick] ?? []
 	room.strike = {
 		id: move.id,
@@ -1022,7 +1067,8 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * power)
 		rec.damageBy[uid] = dmg
 		rec.damageTaken += dmg
-		p.hp = Math.max(0, p.hp - dmg)
+		// 教學不會死：最多剩一口氣，下一次出手前補滿
+		p.hp = Math.max(room.lesson ? 1 : 0, p.hp - dmg)
 		p.downed = p.hp <= 0
 		// 範圍外的餘波只傷血，不拉人也不踉蹌
 		if (!sub.hitsTaken || p.downed || pend.outside) continue
@@ -1043,6 +1089,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	// 新留下的火這回合不燒人，給大家一回合離開
 	effects((e) => e.onDone(ctx))
 	room.lastDefense = rec
+	gradeLesson(room, { qte: null, taken: rec.totalHitsTaken, countered: rec.counterTriggered })
 	syncPartyHp(room)
 	if (checkEnd(room)) return
 	// 轉向這回合打他最痛的人
@@ -1389,7 +1436,10 @@ function executeDefense(
 	const lastHit = pend.hits[pend.hits.length - 1]
 	// 連擊還沒打完就回報：照單收下，但一律算全中（拒收會讓前端卡到逾時）
 	const tooEarly = now - room.phaseStartedAt < lastHit - 250
-	const inputs = tooEarly ? [] : cleanInputs(input.inputs, lastHit)
+	const modes = lessonOf(room)?.modes
+	const inputs = (tooEarly ? [] : cleanInputs(input.inputs, lastHit)).filter(
+		(x) => !modes || modes.includes(x.mode),
+	)
 	const bonus = p.guarded ? BOSS_GUARD_BONUS_MS : 0
 	const { results } = judgeDefense(pend.hits, inputs, bonus, Infinity, pend.heavy)
 	const parries = results.filter((x) => x === 'parry').length
@@ -1414,7 +1464,7 @@ export function submitBossBeat(
 	now = Date.now(),
 ): BossSubmitResult {
 	const reply = (accepted: boolean) => ({ accepted, winner: room.winner })
-	if (room.status !== 'playing') return reply(false)
+	if (room.status !== 'playing' || !allowed(room, input.kind ?? '', input.card)) return reply(false)
 	if (input.kind === 'defend') {
 		if (!executeDefense(room, uid, input, now)) return reply(false)
 		advanceIfReady(room, now)
@@ -1432,7 +1482,11 @@ export function submitBossBeat(
 	if ((input.kind === 'end' || room.players[uid].ap <= 0) && !room.actedUids.includes(uid))
 		room.actedUids.push(uid)
 	syncPartyHp(room)
-	if (!checkEnd(room)) advanceIfReady(room, now)
+	if (room.lesson) {
+		// 只練出手，魔王不還手
+		gradeLesson(room, { qte: grade(input.qte), taken: 0, countered: false })
+		if (!checkEnd(room)) startPlayerTurn(room, now)
+	} else if (!checkEnd(room)) advanceIfReady(room, now)
 	return reply(true)
 }
 
@@ -1440,6 +1494,15 @@ export function submitBossBeat(
 export function bossTick(room: BossRoomState, now = Date.now()): boolean {
 	if (room.status !== 'playing') return false
 	const waited = now - room.phaseStartedAt
+	const lesson = lessonOf(room)
+	if (lesson) {
+		// 時間會為示範停下來，所以教學的防守沒有時限
+		if (room.phase === 'player_turn') {
+			if (lesson.side !== 'guard' || waited < LESSON_REST_MS) return false
+			for (const u of activeSeats(room)) room.players[u].hp = room.players[u].maxHp
+		}
+		return advanceIfReady(room, now)
+	}
 	if (room.phase === 'player_turn') {
 		if (humanSeats(room).length <= 1 || waited < PLAYER_TIMEOUT_MS) return false
 		room.actedUids = activeSeats(room)

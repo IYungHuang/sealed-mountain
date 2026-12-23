@@ -1055,3 +1055,43 @@ body {
 .boss-def-btn.off {
 	opacity: 0.25;
 }
+
+/* ── 教學：示範停住時，只亮出要按的那個鍵 ── */
+.boss-key {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%) scale(0.8);
+	padding: 9px 16px;
+	border: 1px solid var(--bone);
+	border-bottom-width: 4px;
+	background: rgba(5, 7, 14, 0.88);
+	color: var(--bone);
+	font: 800 20px/1.1 var(--serif);
+	white-space: nowrap;
+	opacity: 0;
+	transition:
+		opacity 0.12s,
+		transform 0.18s;
+}
+.boss-key.on {
+	opacity: 1;
+	transform: translate(-50%, -50%);
+}
+.boss-def-btn.lit,
+.lesson.guided #boss-act:not(:disabled),
+.lesson.guided #boss-lock {
+	animation: boss-lit 0.9s ease-in-out infinite alternate;
+}
+@keyframes boss-lit {
+	to {
+		filter: brightness(1.7);
+		box-shadow: 0 0 26px var(--ember);
+	}
+}
+.lesson .boss-turnbar.aside,
+.lesson #boss-ap,
+.lesson #boss-elements,
+.lesson #boss-end {
+	display: none;
+}

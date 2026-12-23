@@ -53,6 +53,7 @@ http.on('upgrade', (req, socket, head) => {
 	const origin = req.headers.origin
 	const room = clean(url.searchParams.get('room'), 24)
 	const uid = clean(url.searchParams.get('uid'), 40)
+	const stage = clean(url.searchParams.get('stage'), 24)
 	if (!room || !uid || (origin && new URL(origin).host !== req.headers.host)) {
 		socket.destroy()
 		return
@@ -63,7 +64,7 @@ http.on('upgrade', (req, socket, head) => {
 			name: (url.searchParams.get('name') ?? '').trim().slice(0, 16) || '旅人',
 			send: (m) => ws.readyState === ws.OPEN && ws.send(m),
 		}
-		const joined = enter(room, client)
+		const joined = enter(room, client, stage)
 		if (!joined) {
 			ws.close(1013)
 			return

@@ -1,5 +1,6 @@
 // 一隻魔王由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
+import type { Lesson } from './lessons.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
 
@@ -67,6 +68,10 @@ export interface PropSet {
 export interface BossDef {
 	id: string
 	name: string
+	/** 最多幾人，含 AI；沒寫就是滿隊 */
+	seats?: number
+	/** 有課程的是教學關：照課程出招，不會死，學完才算打倒 */
+	lessons?: readonly Lesson[]
 	/** 依人數（1～4）的血量 */
 	hp: [number, number, number, number]
 	/** 一到四人時的傷害倍率：人多能救援、輪流補血，單擊要更重 */

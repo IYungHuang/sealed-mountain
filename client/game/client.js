@@ -5,7 +5,9 @@ import './terrain.js'
 import { createCloth } from './cloth.js'
 import { BowLayer } from './pose/bow.js'
 import { PoseStack } from './pose/layer.js'
+import { lookOf } from './bosses.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
+import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { hitLight, inkModel, stoneMaterial } from '../gfx/ink.js'
@@ -13,6 +15,7 @@ import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
 import { createGate, flames } from '../world/gate.js'
 import {
+	allowed,
 	BOSS_GUARD_BONUS_MS,
 	burningAt,
 	canCast,
@@ -24,6 +27,7 @@ import {
 	defOf,
 	hitsAt,
 	judgeDefense,
+	lessonOf,
 	moveOf,
 	oddsOfFirst,
 	propNear,
@@ -575,12 +579,12 @@ export const ready = (async () => {
 	function renderTags() {
 		renderBossHp()
 		const foe = tagOf('boss')
-		foe.name.textContent = '赫蘭'
+		foe.name.textContent = defOf(S).name
 		const aim = hover && hover.pour
 		foe.marks.innerHTML =
 			S.status === 'playing'
 				? '<span>' +
-					moveOf(S).name +
+					(S.candidates && S.candidates[0].length ? moveOf(S).name : '') +
 					'</span>' +
 					S.boss.statuses
 						.filter((x) => x.id !== 'frozen' || !unfrozen())
@@ -792,8 +796,10 @@ export const ready = (async () => {
 		director.fastForward()
 		shownBossHp = null
 		if (S && S.status === 'finished') {
-			if (S.winner === 'village') sfx.win()
-			else sfx.lose()
+			if (S.winner === 'village') {
+				if (S.lesson) learn(S.bossId)
+				sfx.win()
+			} else sfx.lose()
 		}
 		renderHud()
 	}
@@ -826,7 +832,7 @@ export const ready = (async () => {
 				})
 		// 一回合只出一招；出過之後只剩場上的事可做
 		if (!me.attacked)
-			for (const c of CARDS)
+			for (const c of CARDS.filter((x) => allowed(S, 'attack', x.id)))
 				add(
 					c.id,
 					c.cat,
@@ -834,7 +840,8 @@ export const ready = (async () => {
 					c.cat === 'skill' || damageFrom(S, myUid, c.id) > 0,
 				)
 		const post = propNear(S, me)
-		if (post >= 0) add('topple', 'field', '推倒' + propOf(S.props[post]).name, true)
+		if (post >= 0 && allowed(S, 'topple'))
+			add('topple', 'field', '推倒' + propOf(S.props[post]).name, true)
 		if (downedMate()) add('rescue', 'field', '救起隊友', true)
 		return out
 	}
@@ -897,7 +904,7 @@ export const ready = (async () => {
 		else startAttackQte(id, held)
 	}
 	function endTurn() {
-		if (!isMyTurnReady()) return
+		if (!isMyTurnReady() || !allowed(S, 'end')) return
 		sfx.select()
 		mode = 'field'
 		pouring = null
@@ -906,14 +913,14 @@ export const ready = (async () => {
 	}
 	/** 走過去：伺服器同意後才開始跑 */
 	function moveTo(to) {
-		if (!isMyTurnReady() || !planMove(S, myUid, to)) return
+		if (!isMyTurnReady() || !allowed(S, 'move') || !planMove(S, myUid, to)) return
 		sfx.select()
 		lockCast(500)
 		sendBossPayload({ kind: 'move', x: to.x, z: to.z })
 	}
 	const canPour = () => {
 		const me = getMe()
-		return isMyTurnReady() && !me.cast && me.ap >= CAST_COST
+		return isMyTurnReady() && allowed(S, 'cast') && !me.cast && me.ap >= CAST_COST
 	}
 	/** 拿起一種元素；再按一次同一個就放下 */
 	function takeElement(e) {
@@ -1077,6 +1084,7 @@ export const ready = (async () => {
 			presses: [],
 			grades: [],
 			startedAt: nowMs(),
+			coach: S.lesson ? strikeCoach(S.lesson.guided, pat) : null,
 		}
 		stageEl.classList.add('boss-qte-on')
 		if (kind === 1) sfx.cast()
@@ -1123,6 +1131,10 @@ export const ready = (async () => {
 		const q = qteActive
 		if (!q) return false
 		const el = nowMs() - q.startedAt
+		if (q.coach && !q.coach.accepts(q.hold ? 'hold' : 'tap', el, q)) {
+			sfx.focus(false)
+			return true
+		}
 		if (q.hold) {
 			if (q.waiting) {
 				q.waiting = false
@@ -1161,7 +1173,7 @@ export const ready = (async () => {
 		const q = qteActive
 		if (!q || !q.hold || q.waiting || q.released !== null) return
 		const el = nowMs() - q.startedAt
-		if (el < BossCine.HOLD_MIN) {
+		if (el < BossCine.HOLD_MIN || (q.coach && !q.coach.accepts('release', el, q))) {
 			q.waiting = true
 			q.waitAt = nowMs()
 			return
@@ -1184,12 +1196,37 @@ export const ready = (async () => {
 		director.looseOwn()
 		sfx.launch()
 	}
+	/** 示範中：把起點往後推，演出時間才會變慢或停住。t 是有 startedAt 的那一段，s 給教練看 */
+	function keepTime(t, now, s) {
+		if (!t.coach || !t.coach.guided) return
+		const from = t.el || 0,
+			real = Math.max(0, now - (t.seenAt === undefined ? t.startedAt : t.seenAt))
+		t.el = t.coach.advance(from, real, s)
+		t.seenAt = now
+		t.startedAt = now - t.el
+		if (real && t.el - from < real * 0.98)
+			director.clock.slow(Math.max(0.06, (t.el - from) / real), 34)
+	}
+	let litKey = null
+	/** 只亮出現在該按的那個鍵 */
+	function lightKey(coach, el, s) {
+		const key = (coach && coach.lit(el, s)) || null
+		if (key === litKey) return
+		litKey = key
+		const cap = $('boss-key')
+		cap.textContent = key ? KEY_CAP[key] : ''
+		cap.classList.toggle('on', !!key)
+		$('boss-btn-parry').classList.toggle('lit', key === 'parry')
+		$('boss-btn-dodge').classList.toggle('lit', key === 'dodge')
+	}
 	/** 每幀推進進攻判定。回傳演出要用的經過時間 */
 	function tickAttack(now) {
-		const q = qteActive,
-			el = q.waiting ? 0 : now - q.startedAt,
+		const q = qteActive
+		if (!q.waiting) keepTime(q, now, q)
+		const el = q.waiting ? 0 : now - q.startedAt,
 			pat = q.pat
-		if (q.waiting && now - q.waitAt > 4000) {
+		lightKey(q.coach, el, q)
+		if (q.waiting && !q.coach && now - q.waitAt > 4000) {
 			cancelAttack()
 			return
 		}
@@ -1307,11 +1344,15 @@ export const ready = (async () => {
 			landed: all.map(() => false),
 			feinted: false,
 			sent: false,
+			feintAt: pat.feintAt,
+			coach: S.lesson && mine ? new GuardCoach(S.lesson.guided, lessonOf(S).modes) : null,
 		}
 		sfx.roar()
 		if (!mine) return
 		const bar = $('boss-defend-bar')
-		if (bar) bar.className = 'boss-defend-bar show' + (learned.has('defend') ? ' learned' : '')
+		if (bar)
+			bar.className =
+				'boss-defend-bar show' + (learned.has('defend') && !S.lesson ? ' learned' : '')
 		renderHitPips()
 	}
 	function renderHitPips() {
@@ -1363,6 +1404,10 @@ export const ready = (async () => {
 	function triggerDefenseInput(mode) {
 		if (!defSession || defSession.sent || defSession.watch) return false
 		const at = nowMs() - defSession.startedAt
+		if (defSession.coach && !defSession.coach.accepts(mode, at, defSession)) {
+			sfx.focus(false)
+			return true
+		}
 		if (at - defSession.lastInputAt < BossCine.J.COOLDOWN) return true
 		defSession.lastInputAt = at
 		defSession.inputs.push({ at, mode })
@@ -1434,6 +1479,8 @@ export const ready = (async () => {
 			mine && !qteActive && !director.own() && !director.counter() && !defSession,
 		)
 		$('boss-turnbar').classList.toggle('aside', menu)
+		stageEl.classList.toggle('lesson', !!S.lesson)
+		stageEl.classList.toggle('guided', !!S.lesson && S.lesson.guided)
 		if (!mine) return
 		if (pouring && (me.cast || me.downed)) pouring = null
 		const want = !ready ? 0 : pouring ? CAST_COST : hover && hover.plan ? hover.plan.cost : 0,
@@ -1457,7 +1504,7 @@ export const ready = (async () => {
 	// ── 俯視走位：滑到哪裡就預覽哪裡 ──
 	let hover = null // { x, z, plan, hot, gain }
 	function aimAt(p) {
-		if (!p) {
+		if (!p || !allowed(S, 'move')) {
 			hover = null
 			return
 		}
@@ -1510,7 +1557,7 @@ export const ready = (async () => {
 		}
 		const rl = $('boss-round-lbl')
 		if (rl) {
-			rl.textContent = S.status === 'playing' ? '第 ' + S.turnNo + ' 回合' : ''
+			rl.textContent = S.status === 'playing' && !S.lesson ? '第 ' + S.turnNo + ' 回合' : ''
 		}
 		renderTags()
 		const res = $('boss-result')
@@ -1519,17 +1566,18 @@ export const ready = (async () => {
 				const win = S.winner === 'village'
 				let html =
 					'<div class="boss-res-card"><div class="boss-res-title">' +
-					(win ? '赫蘭倒下了' : '全員倒下') +
+					(win ? lookOf(S.bossId).win : '全員倒下') +
 					'</div>'
-				html +=
-					'<div class="boss-res-score">第 ' +
-					S.turnNo +
-					' 回合・隊伍 HP ' +
-					Math.ceil(S.partyHp) +
-					'/' +
-					S.partyMaxHp +
-					'</div>'
-				for (const uid of S.seatOrder) {
+				if (!S.lesson)
+					html +=
+						'<div class="boss-res-score">第 ' +
+						S.turnNo +
+						' 回合・隊伍 HP ' +
+						Math.ceil(S.partyHp) +
+						'/' +
+						S.partyMaxHp +
+						'</div>'
+				for (const uid of S.lesson ? [] : S.seatOrder) {
 					const p = S.players[uid]
 					if (p)
 						html +=
@@ -1544,7 +1592,13 @@ export const ready = (async () => {
 							'</div>'
 				}
 				html +=
-					'<div class="boss-res-actions"><button class="btn pri sm" id="boss-again">再戰赫蘭</button><button class="btn sm" id="boss-back">回大廳</button></div></div>'
+					'<div class="boss-res-actions">' +
+					(S.lesson ? '<button class="btn pri sm" data-stage="">進山門</button>' : '') +
+					'<button class="btn sm' +
+					(S.lesson ? '' : ' pri') +
+					'" id="boss-again">' +
+					lookOf(S.bossId).again +
+					'</button><button class="btn sm" id="boss-back">回大廳</button></div></div>'
 				res.innerHTML = html
 				res.classList.remove('hidden')
 			} else {
@@ -1552,8 +1606,19 @@ export const ready = (async () => {
 				res.innerHTML = ''
 			}
 		}
+		renderStageLink()
 		renderHeroPick()
 		renderActionBar()
+	}
+	/** 教學與本關之間的門：大廳進教學，教學裡隨時可以跳過 */
+	function renderStageLink() {
+		const b = $('boss-stage-link')
+		if (!b) return
+		b.hidden = !S.lesson && S.status !== 'lobby'
+		b.dataset.stage = S.lesson ? '' : 'sentinel'
+		b.textContent = S.lesson ? '跳過教學' : '教學'
+		// 沒學過的人，教學比開打醒目
+		b.classList.toggle('pri', !S.lesson && !learned.has('sentinel'))
 	}
 	function myKind() {
 		return kindOfSeat(seatOf(myUid))
@@ -1564,7 +1629,7 @@ export const ready = (async () => {
 		if (!box) return
 		const show = !!(S && S.status === 'lobby' && getMe()),
 			bots = show ? S.seatOrder.filter((u) => S.players[u] && S.players[u].bot) : [],
-			room = show ? Math.min(3, 4 - humans()) : 0
+			room = show && !S.lesson ? Math.min(3, 4 - humans()) : 0
 		const key = show
 			? 'k' + myKind() + '/' + room + '/' + bots.map((u) => S.players[u].hero).join('')
 			: ''
@@ -1594,25 +1659,27 @@ export const ready = (async () => {
 				)
 			}).join('') +
 			'</div>' +
-			'<div class="boss-bots" role="radiogroup" aria-label="AI 隊友人數"><span>AI 隊友</span>' +
-			[0, 1, 2, 3]
-				.map(
-					(n) =>
-						'<button type="button" role="radio" data-bots="' +
-						n +
-						'" aria-checked="' +
-						(n === bots.length) +
-						'" class="' +
-						(n === bots.length ? 'on' : '') +
-						'"' +
-						(n > room ? ' disabled' : '') +
-						'>' +
-						n +
-						'</button>',
-				)
-				.join('') +
-			'</div>'
+			(S.lesson ? '' : botPicker(bots.length, room))
 	}
+	const botPicker = (n0, room) =>
+		'<div class="boss-bots" role="radiogroup" aria-label="AI 隊友人數"><span>AI 隊友</span>' +
+		[0, 1, 2, 3]
+			.map(
+				(n) =>
+					'<button type="button" role="radio" data-bots="' +
+					n +
+					'" aria-checked="' +
+					(n === n0) +
+					'" class="' +
+					(n === n0 ? 'on' : '') +
+					'"' +
+					(n > room ? ' disabled' : '') +
+					'>' +
+					n +
+					'</button>',
+			)
+			.join('') +
+		'</div>'
 	function pickHero(i) {
 		if (!S || S.status !== 'lobby' || !HEROES[i] || i === myKind()) return
 		sfx.select()
@@ -1926,7 +1993,8 @@ export const ready = (async () => {
 		const causeway = await loadGlb('causeway.glb')
 		if (!causeway) return null
 		const { attribute } = await import('three/tsl')
-		const def = defOf(S || (await stateReady))
+		const def = defOf(S || (await stateReady)),
+			look = lookOf(def.id)
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
@@ -2104,22 +2172,14 @@ export const ready = (async () => {
 
 		// ── 真實雕塑 CC0 GLB 巨型霸王（已綁定骨架動畫・僅見上半身自深淵探出）──
 		const bossGroup = new THREE.Group()
-		bossGroup.position.set(0, -5.2, -5.8)
-		bossGroup.rotation.x = 0.12
+		bossGroup.position.set(...look.at)
+		bossGroup.rotation.x = look.pitch
 		const bossModelSlot = new THREE.Group()
 		bossGroup.add(bossModelSlot)
-		loadGlb('boss_lich.glb').then((res) => {
+		loadGlb(look.model).then((res) => {
 			if (!res || !res.scene) return
-			inkModel(res.scene, {
-				flat: 0.42,
-				sat: 0.8,
-				gain: 1.05,
-				brush: 5,
-				rim: 1.5,
-				glow: 7,
-				hit: hitLight,
-			})
-			const m = normalizeGlb(res.scene, 14.5)
+			inkModel(res.scene, { ...look.ink, hit: hitLight })
+			const m = normalizeGlb(res.scene, look.height)
 			bossModelSlot.add(m)
 			bossAnim = attachAnimRig(res.scene, res.animations)
 		})
@@ -2156,6 +2216,7 @@ export const ready = (async () => {
 			stageRig,
 			heroes: villagers,
 			bossGroup,
+			look,
 			overlay: post.uniforms,
 			lift: terrain.lift,
 			gate: { ...ladder.gate, y: terrain.lift(ladder.gate.x - 0.5, ladder.gate.z) },
@@ -2190,7 +2251,7 @@ export const ready = (async () => {
 				else if (view === 'guard') show = show && id === myUid
 				else if (view === 'menu') show = show && (foe || id === myUid)
 				if (show) {
-					if (foe) tmpV.set(0, BossCine.HEAD.y + 2.6, BossCine.HEAD.z)
+					if (foe) tmpV.set(0, look.tagY, BossCine.HEAD.z)
 					else tmpV.copy(v.group.position).setY(v.group.position.y + (v.downed ? 0.9 : 2.15))
 					stageRig.localToWorld(tmpV).project(camera)
 					show = tmpV.z < 1
@@ -2554,9 +2615,11 @@ export const ready = (async () => {
 
 			// ── 33 號遠征隊式：霸王連擊前搖與格擋／閃避紅圈（只看真實時間；揮擊姿勢與斬波由 cine 依同一個 lead 推算）──
 			if (defSession && !defSession.sent) {
+				keepTime(defSession, now, defSession)
 				const el = now - defSession.startedAt
 				const ds = defSession
 				evalDefense(el)
+				if (ds.coach) lightKey(ds.coach, el, ds)
 				for (let i = 0; i < ds.all.length; i++) {
 					const lead = ds.all[i] - el
 					if (lead <= 560 && !ds.warned[i]) {
@@ -2598,7 +2661,12 @@ export const ready = (async () => {
 					if (qteRingEl) qteRingEl.style.transform = 'scale(' + ratio.toFixed(3) + ')'
 				} else if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss'
 				const dodgeBtn = $('boss-btn-dodge')
-				if (dodgeBtn) dodgeBtn.classList.toggle('off', activeIdx >= 0 && ds.heavy[activeIdx])
+				if (dodgeBtn)
+					dodgeBtn.classList.toggle(
+						'off',
+						(activeIdx >= 0 && ds.heavy[activeIdx]) || !!(ds.coach && !ds.coach.knows('dodge')),
+					)
+				if (btnParry) btnParry.classList.toggle('off', !!(ds.coach && !ds.coach.knows('parry')))
 				if (el >= ds.all[ds.all.length - 1] + 420) finishBossDefense()
 			} else if (!qteActive && qteWrapEl && qteWrapEl.classList.contains('show')) {
 				qteWrapEl.className = 'boss-qte-wrap'
@@ -3265,6 +3333,8 @@ export const ready = (async () => {
 	document.addEventListener('click', (e) => {
 		const el = e.target.closest && e.target.closest('[data-element]')
 		if (el) takeElement(el.dataset.element)
+		const door = e.target.closest && e.target.closest('[data-stage]')
+		if (door) api.goStage(door.dataset.stage)
 		if (e.target.closest && e.target.closest('#boss-again'))
 			api.post('tugboss/start').catch(() => {})
 		if (e.target.closest && e.target.closest('#boss-back'))

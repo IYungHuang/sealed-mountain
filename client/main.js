@@ -19,7 +19,7 @@ const waiting = new Map()
 const listeners = new Set()
 
 function connect() {
-	const query = new URLSearchParams({ room, uid, name })
+	const query = new URLSearchParams({ room, uid, name, stage: params.get('stage') || '' })
 	ws = new WebSocket(
 		`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${query}`,
 	)
@@ -74,6 +74,16 @@ window.__ARCADE_BRIDGE__ = {
 	sfxOn: () => true,
 	onSfxChange() {},
 	reducedMotion: () => calm.matches,
+	/** 換關＝換房間重新載入；從教學回來時回到原本的房間，不會和朋友走散 */
+	goStage(stage) {
+		const to = new URLSearchParams()
+		if (params.get('name')) to.set('name', params.get('name'))
+		if (stage) {
+			to.set('stage', stage)
+			to.set('back', room)
+		} else if (params.get('back')) to.set('room', params.get('back'))
+		location.search = to
+	},
 	getAudioCtx: () => audio,
 	isWsOpen: isOpen,
 	sendWs: (action, body) =>

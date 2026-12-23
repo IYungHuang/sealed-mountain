@@ -5,7 +5,7 @@ import { BossCine } from './core.js'
 BossCine.createStage = (THREE, env) => {
 	'use strict'
 	const { T, clamp, lerp, smooth } = BossCine
-	const { scene, camera, stageRig, heroes, bossGroup } = env
+	const { scene, camera, stageRig, heroes, bossGroup, look } = env
 	const kindAt = (i) => (heroes[i] ? heroes[i].kind : i)
 	const lift = env.lift
 	/** 貼著地面或人身上的特效跟著那塊地升高；從武器射出的（夠高）已經是實際位置 */
@@ -125,24 +125,6 @@ BossCine.createStage = (THREE, env) => {
 		fxRoot.add(m)
 		return m
 	})
-	const WAVE_STYLE = {
-		sweep: [
-			{ rz: 2.5, s: 2.7 },
-			{ rz: -2.5, s: 2.7 },
-		],
-		cleave: [
-			{ rz: 1.45, s: 2.8 },
-			{ rz: 1.7, s: 3.3 },
-		],
-		slam: [
-			{ rz: 0, s: 2.9, ground: 1 },
-			{ rz: 0, s: 3.5, ground: 1 },
-		],
-		// 石雨與拖拽有自己的東西（stepRain、stepDrag），不用斬波
-		rain: [],
-		drag: [],
-	}
-
 	// ── 衝擊環 ──
 	const ringGeo = new THREE.PlaneGeometry(2, 2)
 	const rings = pool(14, () => {
@@ -3041,7 +3023,7 @@ BossCine.createStage = (THREE, env) => {
 		const bp = D0 ? BossCine.bossPose(f.defElapsed, D0.hits, D0.results, D0.at, D0.feintAt) : null
 		if (bp) {
 			rear = bp.rear
-			bossClip = bp.clip
+			bossClip = bp.clip + look.arm(D0.id, bp.hit)
 			bossT = bp.clipT
 			bossSnap = Math.abs(bp.lead) < 20
 		}
@@ -3052,7 +3034,7 @@ BossCine.createStage = (THREE, env) => {
 				D0 && i < D0.hits.length ? BossCine.waveAt(D0.hits[i] - f.defElapsed, D0.results[i]) : null
 			m.visible = !!w
 			if (!w) continue
-			const st = (WAVE_STYLE[D0.id] || WAVE_STYLE.sweep)[i]
+			const st = look.wavesOf(D0.id)[i]
 			if (!st) {
 				m.visible = false
 				continue
@@ -3060,8 +3042,8 @@ BossCine.createStage = (THREE, env) => {
 			const u = m.fx
 			m.position.set(
 				lerp(0, D0.to.x * 0.94, w.k),
-				lerp(st.ground ? 0.9 : 3.4, (st.ground ? 0.35 : 1.35) + D0.to.y, Math.min(1, w.k)),
-				lerp(-4.2, D0.to.z - 0.55, w.k),
+				lerp(st.ground ? 0.9 : look.fist[0], (st.ground ? 0.35 : 1.35) + D0.to.y, Math.min(1, w.k)),
+				lerp(look.fist[1], D0.to.z - 0.55, w.k),
 			)
 			m.rotation.set(st.ground ? -0.25 : 0, st.ground ? 0 : side, st.rz)
 			m.scale.setScalar(st.s * lerp(0.55, 1, Math.min(1, w.k)))
@@ -3103,22 +3085,27 @@ BossCine.createStage = (THREE, env) => {
 				bossSnap = q < 30
 			}
 		}
+		sink = clamp(sink + (f.won ? dv / 1500 : -dv / 300), 0, 1)
+		const sk = look.sinkAt(sink)
+		if (f.won) {
+			bossClip = 'Fall'
+			bossT = sink * 1.5
+			bossSnap = false
+		}
 		const boss = env.getBossAnim()
 		if (boss) boss.drive(bossClip, bossT, bossSnap)
-		sink = clamp(sink + (f.won ? dv / 1500 : -dv / 300), 0, 1)
-		const sk = sink * sink
 		// 轉身：有重量，慢慢轉到位
 		facing += (f.facing - facing) * (1 - Math.exp(-dv * 0.0022))
 		out.rear = rear
 		// 頂住的那一瞬間在原地發顫
 		const jit = body.wait > 0 && !red ? Math.sin(shakeT * 0.16) * 0.09 * body.amp : 0
 		bossGroup.position.set(
-			jit + body.x * 0.55,
-			-5.2 + Math.sin(uTime.value * 1.55) * 0.22 * (1 - sk) - sk * 11,
-			-5.8 + rear * 0.9 - body.z * 0.9 - cr * 0.95 - sk * 1.5,
+			jit + body.x * 0.55 + look.at[0],
+			look.at[1] + Math.sin(uTime.value * 1.55) * look.sway * (1 - sk) - sk * 11,
+			look.at[2] + rear * 0.9 - body.z * 0.9 - cr * 0.95 - sk * 1.5,
 		)
 		bossGroup.rotation.set(
-			0.12 + rear * 0.14 - body.z * 0.16 - cr * 0.2 - sk * 0.35,
+			look.pitch + rear * 0.14 - body.z * 0.16 - cr * 0.2 - sk * 0.35,
 			facing + body.x * 0.09,
 			cr * 0.05 - body.x * 0.07,
 		)

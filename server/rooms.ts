@@ -1,4 +1,5 @@
 import {
+	BOSSES,
 	type BossRoomState,
 	type BossSubmitInput,
 	chooseBossHero,
@@ -55,11 +56,16 @@ export function push(room: Room, now = Date.now()): void {
 	for (const c of room.clients) c.send(msg)
 }
 
-export function enter(id: string, client: Client): Room | null {
+/** stage 只在開新房時有用；房間已經在了，就照房間的 */
+export function enter(id: string, client: Client, stage = ''): Room | null {
 	let room = rooms.get(id)
 	if (!room) {
 		if (rooms.size >= MAX_ROOMS) return null
-		room = { boss: newBossRoom(), clients: new Set(), leaving: new Map() }
+		room = {
+			boss: newBossRoom(Object.hasOwn(BOSSES, stage) ? stage : undefined),
+			clients: new Set(),
+			leaving: new Map(),
+		}
 		rooms.set(id, room)
 	}
 	clearTimeout(room.leaving.get(client.uid))
