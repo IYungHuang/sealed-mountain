@@ -31,7 +31,7 @@ const run = (h: ReturnType<typeof hero>, sec: number, move?: (t: number) => void
 	for (let i = 0; i < sec * 60; i++) {
 		h.cloth.restore()
 		move?.(i / 60)
-		h.cloth.step(1 / 60, 0)
+		h.cloth.step({ dt: 1 / 60, floorY: 0 })
 	}
 }
 
@@ -66,7 +66,7 @@ describe('披風', () => {
 		expect(Math.abs(h.cloth.tips()[1][0] - 30)).toBeLessThan(0.6)
 		const before = JSON.stringify(h.cloth.tips())
 		h.cloth.restore()
-		h.cloth.step(0, 0)
+		h.cloth.step({ dt: 0, floorY: 0 })
 		expect(JSON.stringify(h.cloth.tips())).toBe(before)
 	})
 	it('還原後骨頭回到動作本身的角度', () => {

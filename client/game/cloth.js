@@ -1,6 +1,8 @@
 // 披風與裙擺的即時飄動：骨鏈當成掛著的繩子，受重力、風、身體移動的慣性影響，並避開軀幹和腿。
 // 烘好的動作是「導引姿勢」：布會被拉回去，但不會被釘死，所以招式的飄法還在，每次又不完全一樣。
 
+import { PoseLayer } from './pose/layer.js'
+
 /** 布料手感。stiff 根部／末端被拉回導引姿勢的力道，drag 空氣阻力，inner 內部阻尼，bend 每節最多彎幾度 */
 const FABRIC = {
 	cape: {
@@ -57,7 +59,6 @@ export function createCloth(THREE, root) {
 		bones,
 		// 骨頭的本地 +Y 指向下一節；末節沒有子骨，沿用上一節的長度
 		tip: bones[bones.length - 1].position.length() || 0.4,
-		keep: bones.map((b) => b.quaternion.clone()),
 		rest: Array.from({ length: bones.length + 1 }, V),
 		from: Array.from({ length: bones.length + 1 }, V),
 		at: Array.from({ length: bones.length + 1 }, V),
@@ -82,7 +83,6 @@ export function createCloth(THREE, root) {
 		q = new THREE.Quaternion(),
 		pq = new THREE.Quaternion()
 	let ready = false,
-		dirty = false,
 		time = Math.random() * 40,
 		scale = 1
 
@@ -213,17 +213,11 @@ export function createCloth(THREE, root) {
 			}
 		}
 	}
-	return {
-		/** 動作混合器寫入前先還原：它只在數值有變時才寫，否則會疊在上一幀的結果上 */
-		restore() {
-			if (!dirty) return
-			for (const r of ropes) r.bones.forEach((b, i) => b.quaternion.copy(r.keep[i]))
-			dirty = false
-		},
-		/** 動作混合器寫入後呼叫；dt 用畫面時間（頓幀時布也停） */
-		step(dt, floorY) {
-			root.updateWorldMatrix(true, true)
-			for (const r of ropes) r.bones.forEach((b, i) => r.keep[i].copy(b.quaternion))
+	class ClothLayer extends PoseLayer {
+		constructor() {
+			super(root, chains.flat())
+		}
+		solve({ dt, floorY }) {
 			readRest()
 			readBody()
 			if (!ready) init()
@@ -248,9 +242,11 @@ export function createCloth(THREE, root) {
 				})
 				for (let i = 0; i < r.rest.length; i++) r.from[i].copy(r.rest[i])
 			}
-			dirty = true
-		},
+		}
 		/** 末端位置，測試與音效用 */
-		tips: () => ropes.map((r) => r.at[r.at.length - 1].toArray()),
+		tips() {
+			return ropes.map((r) => r.at[r.at.length - 1].toArray())
+		}
 	}
+	return new ClothLayer()
 }

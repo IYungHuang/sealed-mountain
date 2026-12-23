@@ -3,6 +3,8 @@ import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
 import { createCloth } from './cloth.js'
+import { BowLayer } from './pose/bow.js'
+import { PoseStack } from './pose/layer.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
@@ -2041,7 +2043,9 @@ export const ready = (async () => {
 				vEntry.group.add(heroWrap)
 				vEntry.body = heroWrap
 				vEntry.anim = attachAnimRig(res.scene, res.animations)
+				// 布料最後解算，才會避開修正過的手臂
 				vEntry.cloth = createCloth(THREE, res.scene)
+				vEntry.pose = new PoseStack([BowLayer.create(THREE, res.scene), vEntry.cloth])
 				cine.addHero(i)
 			})
 		}
@@ -2673,11 +2677,14 @@ export const ready = (async () => {
 			ground.preview(hover && hover.pour, BLAST_REACH)
 			for (const v of villagers) if (v.anim) v.anim.blend(rdt)
 			if (bossAnim) bossAnim.blend(rdt)
-			for (const v of villagers) if (v.cloth) v.cloth.restore()
+			for (const v of villagers) if (v.pose) v.pose.restore()
 			for (let mi = 0; mi < mixers.length; mi++) mixers[mi].update(dt)
 			for (const v of villagers)
-				if (v.cloth && v.group.visible)
-					v.cloth.step(director.clock.dVis / 1000, v.group.parent.position.y + 0.35 + v.home.y)
+				if (v.pose && v.group.visible)
+					v.pose.step({
+						dt: director.clock.dVis / 1000,
+						floorY: v.group.parent.position.y + 0.35 + v.home.y,
+					})
 			gate.lights.ember.intensity =
 				(isRaged ? 95 : 60) +
 				Math.abs(cine.rear || 0) * 40 +
