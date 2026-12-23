@@ -167,6 +167,8 @@ export interface BossPlayerState extends Vec {
 	/** 最近一次走動的路線與流水號，畫面用 */
 	path: Vec[]
 	steps: number
+	/** 這回合自己走了幾步 */
+	hops: number
 	/** 這回合受守護 */
 	guarded: boolean
 	/** 增傷還剩幾回合 */
@@ -678,6 +680,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		from: { x: 0, z: 0 },
 		path: [],
 		steps: 0,
+		hops: 0,
 		guarded: false,
 		buff: 0,
 		stagger: 0,
@@ -1002,6 +1005,7 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 		p.spare = 0
 		p.attacked = false
 		p.cast = false
+		p.hops = 0
 		p.guarded = false
 		if (p.buff > 0) p.buff -= 1
 		p.stay = dist(p, p.from) < SETTLED ? p.stay + 1 : 0
@@ -1506,6 +1510,7 @@ function executeMove(room: BossRoomState, uid: string, input: BossSubmitInput): 
 	p.spare = plan.spare
 	p.path = plan.path
 	p.steps += 1
+	p.hops += 1
 	p.x = to.x
 	p.z = to.z
 	return true

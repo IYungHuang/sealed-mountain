@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { activeSeats, type BossRoomState, moveOf, powerOf } from '../src/rules/battle.js'
+import { MAX_HOPS } from '../src/rules/battleBot.js'
 import type { Surface } from '../src/rules/surfaces.js'
 import { POLICIES, simulate } from './battleBalance.js'
 
@@ -46,5 +47,22 @@ describe('AI 與隊友的火', () => {
 	})
 	it('仍然會放元素', () => {
 		expect(r.casts).toBeGreaterThan(8 * 5)
+	})
+})
+
+describe('AI 不會走個沒完', () => {
+	it('冰上滑行不花點數，一回合的步數仍有上限', () => {
+		let most = 0
+		let last = 0
+		let idle = 0
+		const watch = (r: BossRoomState) => {
+			for (const u of r.seatOrder) if (r.players[u].bot) most = Math.max(most, r.players[u].hops)
+			idle = r.turnNo === last ? idle + 1 : 0
+			last = r.turnNo
+			expect(idle).toBeLessThan(60)
+		}
+		simulate(POLICIES.alwaysCast, 0.6, { players: 1, bots: 3, n: 12, watch })
+		expect(most).toBeGreaterThan(1)
+		expect(most).toBeLessThanOrEqual(MAX_HOPS)
 	})
 })

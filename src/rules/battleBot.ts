@@ -257,6 +257,9 @@ export function rescueTarget(room: BossRoomState): string | undefined {
 	return down.find((u) => !room.players[u].bot) ?? down[0]
 }
 
+/** 一回合最多走幾步。冰上滑行不花點數，不設上限會在兩點之間來回走個沒完 */
+export const MAX_HOPS = 4
+
 const r0 = (r: Rect, p: Vec): boolean => onFloor([r], p)
 
 /** 往目標走近，直到搆得到 */
@@ -280,9 +283,10 @@ export function readBoard(
 ): BossSubmitInput {
 	const p = room.players[uid]
 	const down = rescueTarget(room)
+	const canWalk = p.hops < MAX_HOPS
 	if (down && p.ap >= COST.rescue) {
 		if (dist(p, room.players[down]) <= TOUCH) return { kind: 'rescue', target: down }
-		const near = approach(room, uid, room.players[down], COST.rescue)
+		const near = canWalk && approach(room, uid, room.players[down], COST.rescue)
 		if (near) return near
 	}
 	// 估算點數：不繞石柱，但上下高台要算梯子與攀爬
@@ -297,7 +301,7 @@ export function readBoard(
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5
-	const all = [{ x: p.x, z: p.z }, ...spots(room)]
+	const all = [{ x: p.x, z: p.z }, ...(canWalk ? spots(room) : [])]
 	const holds = all.map((at) => hold(room, uid, at, taste))
 	// 出招後還能走到哪裡等
 	const after = (from: Vec, ap: number, spare: number) => {

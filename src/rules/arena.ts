@@ -141,7 +141,28 @@ function corners(floor: readonly Rect[], props: readonly PropState[]): Vec[] {
 			for (const k of [0.1, 0.5, 0.9]) out.push({ x: x0 + (x1 - x0) * k, z: z0 + (z1 - z0) * k })
 		}
 	})
-	return out.filter((p) => onFloor(floor, p))
+	// 卡在別的東西裡面的點永遠走不到
+	return out.filter((p) => onFloor(floor, p) && !blocked(props, p, p))
+}
+
+/** 一種擺法的轉彎點，以及兩兩之間走不走得通（算過才記） */
+interface Web {
+	turns: Vec[]
+	open: Map<number, boolean>
+}
+const WEBS_KEPT = 48
+const webs = new WeakMap<readonly Rect[], Map<string, Web>>()
+/** 同一種擺法只算一次：AI 一個決定要找上百條路 */
+function webOf(floor: readonly Rect[], props: readonly PropState[]): Web {
+	let kept = webs.get(floor)
+	if (!kept) webs.set(floor, (kept = new Map()))
+	const key = props.map((c) => (c.standing ? `${c.kind},${c.x},${c.z}` : '')).join(';')
+	let web = kept.get(key)
+	if (!web) {
+		if (kept.size >= WEBS_KEPT) kept.delete(kept.keys().next().value!)
+		kept.set(key, (web = { turns: corners(floor, props), open: new Map() }))
+	}
+	return web
 }
 
 /** 走得到的最短路（起點不含在內）；可從隊友身旁穿過。走不到回傳 null */
@@ -152,8 +173,16 @@ export function findPath(
 	to: Vec,
 ): Vec[] | null {
 	if (clear(floor, props, from, to)) return [to]
-	const at = [from, ...corners(floor, props), to]
+	const web = webOf(floor, props)
+	const at = [from, ...web.turns, to]
 	const goal = at.length - 1
+	const open = (i: number, k: number): boolean => {
+		if (i === 0 || k === goal) return clear(floor, props, at[i], at[k])
+		const id = i * at.length + k
+		let ok = web.open.get(id)
+		if (ok === undefined) web.open.set(id, (ok = clear(floor, props, at[i], at[k])))
+		return ok
+	}
 	const cost = at.map(() => Infinity)
 	const back = at.map(() => -1)
 	const done = at.map(() => false)
@@ -167,7 +196,7 @@ export function findPath(
 		done[i] = true
 		for (let k = 1; k < at.length; k++) {
 			const c = cost[i] + dist(at[i], at[k])
-			if (done[k] || c >= cost[k] || !clear(floor, props, at[i], at[k])) continue
+			if (done[k] || c >= cost[k] || !open(i, k)) continue
 			cost[k] = c
 			back[k] = i
 		}
