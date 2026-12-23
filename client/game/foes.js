@@ -1,0 +1,235 @@
+// 場上的敵人：各自的模型、受力、命中光、倒下與轉身。舞台只認得 FoeActor，不管牠是山一樣大還是跟人一樣高。
+import { BossCine } from './core.js'
+import { Duel, STRAIGHT } from './duel.js'
+
+const { clamp, lerp, smooth } = BossCine
+
+export class FoeActor {
+	/** env：{ THREE, id, look, at, parent, hit, lift, sight } */
+	constructor(env) {
+		this.env = env
+		this.id = env.id
+		this.look = env.look
+		this.hit = env.hit
+		/** 腳下的位置；會移動的敵人每幀更新 */
+		this.at = { x: env.at.x, z: env.at.z }
+		this.anim = null
+		this.group = new env.THREE.Group()
+		this.slot = new env.THREE.Group()
+		this.group.add(this.slot)
+		env.parent.add(this.group)
+		// 受力：先頂住一瞬，再被推開、晃回來。z 往後、x 往側
+		this.body = { z: 0, x: 0, vz: 0, vx: 0, pz: 0, px: 0, wait: 0, amp: 0 }
+		this.lit = 0
+		this.litCol = 0xffffff
+		this.sink = 0
+		this.facing = 0
+		this.rear = 0
+		/** 擋住鏡頭時淡出 */
+		this.mats = []
+		this.seen = 1
+	}
+	/** 模型載入後掛上來 */
+	dress(model, anim) {
+		this.slot.add(model)
+		this.anim = anim
+	}
+	/** 一招用的座標：跟這個敵人對打時，畫面怎麼轉 */
+	frameFor(_home, _at) {
+		return STRAIGHT
+	}
+	/** 推一把。a：後仰的幅度；side：往側；stop：先頂住多久 */
+	rock(a, side, stop) {
+		const b = this.body
+		b.pz = Math.min(1.3, b.pz + a)
+		b.px += a * side
+		b.wait = Math.max(b.wait, stop)
+		b.amp = stop / 150
+	}
+	glow(v, col) {
+		this.lit = Math.max(this.lit, v)
+		if (col !== undefined) this.litCol = col
+	}
+	stepBody(dv) {
+		const b = this.body
+		if (b.wait > 0) {
+			b.wait -= dv
+			return
+		}
+		// 15.5：讓第一次後仰的最遠處剛好等於給的幅度；回來時會略微往前過頭，才有體重
+		b.vz += b.pz * 15.5
+		b.vx += b.px * 15.5
+		b.pz = b.px = 0
+		for (let left = Math.min(dv, 100) / 1000; left > 0; left -= 0.008) {
+			const h = Math.min(0.008, left)
+			b.vz += (-81 * b.z - 8.1 * b.vz) * h
+			b.vx += (-81 * b.x - 8.1 * b.vx) * h
+			b.z += b.vz * h
+			b.x += b.vx * h
+		}
+	}
+	calm() {
+		const b = this.body
+		b.z = b.x = b.vz = b.vx = b.pz = b.px = b.wait = 0
+		this.lit = 0
+	}
+	/**
+	 * f：{ dv, time, shakeT, red, strike（正在出手才有）, el, since（最近一次挨打過了幾毫秒，-1 沒有）,
+	 *      reel（反擊後仰 0～1）, down, facing, spot }
+	 */
+	step(f) {
+		const D = f.strike,
+			bp = D ? BossCine.bossPose(f.el, D.hits, D.results, D.at, D.feintAt) : null
+		let clip = null,
+			t = 0,
+			snap = false
+		this.rear = 0
+		if (bp) {
+			this.rear = bp.rear
+			clip = bp.clip + this.look.arm(D.id, bp.hit)
+			t = bp.clipT
+			snap = Math.abs(bp.lead) < 20
+		}
+		this.stepBody(f.dv)
+		this.lit *= Math.exp(-f.dv * 0.014)
+		this.hit.value
+			.setHex(this.litCol)
+			.multiplyScalar(this.lit < 0.01 ? 0 : f.red ? this.lit * 0.3 : this.lit)
+		if (!clip && f.since >= 0 && f.since < 480) {
+			clip = 'Hit'
+			t = clamp(0.12 + f.since / 1000, 0, 0.6)
+			snap = f.since < 30
+		}
+		this.sink = clamp(this.sink + (f.down ? f.dv / 1500 : -f.dv / 300), 0, 1)
+		if (f.down) {
+			clip = 'Fall'
+			t = this.sink * 1.5
+			snap = false
+		}
+		if (this.anim) this.anim.drive(clip, t, snap)
+		this.place(f)
+	}
+	place(_f) {}
+	/** 站在 home 的人，兵器迎上去的位置 */
+	ahead(home) {
+		return { x: home.x * 0.94, z: home.z - 0.95 }
+	}
+	/** 血條釘在哪 */
+	tagAt() {
+		return { x: 0, y: this.look.tagY, z: BossCine.HEAD.z }
+	}
+	/** 揮擊前閃光的位置 */
+	gleamAt(i) {
+		return { x: i % 2 ? 1.5 : -1.5, y: 5.0, z: -3.6, size: 2.1 }
+	}
+	omenAt() {
+		return { x: 0, y: 4.6, z: -3.4, size: 3.6 }
+	}
+}
+
+/** 嵌在場景盡頭的巨型魔王：不會離開原地，整套分鏡以牠為準 */
+export class Colossus extends FoeActor {
+	constructor(env) {
+		super(env)
+		this.group.position.set(...this.look.at)
+		this.group.rotation.x = this.look.pitch
+	}
+	place(f) {
+		const { look, body, rear } = this,
+			sk = look.sinkAt(this.sink),
+			cr = f.reel
+		// 轉身：有重量，慢慢轉到位
+		this.facing += (f.facing - this.facing) * (1 - Math.exp(-f.dv * 0.0022))
+		// 頂住的那一瞬間在原地發顫
+		const jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.09 * body.amp : 0
+		this.group.position.set(
+			jit + body.x * 0.55 + look.at[0],
+			look.at[1] + Math.sin(f.time * 1.55) * look.sway * (1 - sk) - sk * 11,
+			look.at[2] + rear * 0.9 - body.z * 0.9 - cr * 0.95 - sk * 1.5,
+		)
+		this.group.rotation.set(
+			look.pitch + rear * 0.14 - body.z * 0.16 - cr * 0.2 - sk * 0.35,
+			this.facing + body.x * 0.09,
+			cr * 0.05 - body.x * 0.07,
+		)
+	}
+}
+
+/** 站在地上、跟人差不多大的敵人：會躍過來砸、會真的轉身 */
+export class Walker extends FoeActor {
+	constructor(env) {
+		super(env)
+		this.home = { ...this.at }
+		this.up = 0
+		/** 剛躍到哪裡；伺服器說牠到了之前先站著 */
+		this.landed = null
+		this.group.position.set(this.at.x, 0.35, this.at.z)
+	}
+	/** at：牠會躍到哪裡；沒說就是現在站的地方 */
+	frameFor(home, at) {
+		return new Duel(home, at || this.at, this.look.chest, this.env.sight)
+	}
+	ahead(home) {
+		const x = this.at.x - home.x,
+			z = this.at.z - home.z,
+			k = 1.1 / (Math.hypot(x, z) || 1)
+		return { x: home.x + x * k, z: home.z + z * k }
+	}
+	/** 躍起：離命中還有多久 → 走了多少 0～1 */
+	leapAt(lead) {
+		return smooth(520, 40, lead)
+	}
+	place(f) {
+		const { look, body } = this,
+			D = f.strike,
+			sk = look.sinkAt(this.sink),
+			lead = D ? D.hits[0] - f.el : 0
+		// 躍砸：從原地跳到落點；打完就站在那裡，等規則說牠在哪
+		if (D && D.land) {
+			const k = this.leapAt(lead)
+			this.at.x = lerp(this.home.x, D.land.x, k)
+			this.at.z = lerp(this.home.z, D.land.z, k)
+			this.up = Math.sin(k * Math.PI) * look.jump
+			this.landed = { ...D.land, from: { ...f.spot }, left: 2500 }
+		} else {
+			const l = this.landed
+			if (l) {
+				l.left -= f.dv
+				if (l.left <= 0 || l.from.x !== f.spot.x || l.from.z !== f.spot.z) this.landed = null
+			}
+			const to = this.landed || f.spot,
+				k = 1 - Math.exp(-f.dv * 0.012)
+			this.at.x += (to.x - this.at.x) * k
+			this.at.z += (to.z - this.at.z) * k
+			this.home.x = this.at.x
+			this.home.z = this.at.z
+			this.up *= 1 - k
+		}
+		const want = D && D.aim ? Math.atan2(D.aim.x - this.home.x, D.aim.z - this.home.z) : f.facing,
+			d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing))
+		this.facing += d * (1 - Math.exp(-f.dv * (D ? 0.012 : 0.005)))
+		// 往後仰是往自己的背後
+		const back = body.z * 0.28 + f.reel * 0.5,
+			s = Math.sin(this.facing),
+			c = Math.cos(this.facing),
+			jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.05 * body.amp : 0
+		this.group.position.set(
+			this.at.x - s * back + c * (jit + body.x * 0.12),
+			0.35 + this.env.lift(this.at.x, this.at.z) + this.up - sk * (look.height + 0.6),
+			this.at.z - c * back - s * (jit + body.x * 0.12),
+		)
+		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
+		this.group.visible = sk < 1
+	}
+	tagAt() {
+		const p = this.group.position
+		return { x: p.x, y: p.y + this.look.height + 0.25, z: p.z }
+	}
+	gleamAt() {
+		const p = this.group.position
+		return { x: p.x, y: p.y + this.look.height * 0.92, z: p.z, size: 1.0 }
+	}
+	omenAt() {
+		return { ...this.gleamAt(), size: 1.5 }
+	}
+}

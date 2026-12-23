@@ -1,4 +1,5 @@
 // 戰場地面：石橋、兩側岩台、高台與梯子、斷牆、可推倒的石柱、範圍預告與走位標記。形狀一律讀規則資料
+import { Relief } from './relief.js'
 import { fxMesh, fxTime as uTime } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 import { PROP_LOOKS } from './propLooks.js'
@@ -63,6 +64,8 @@ BossCine.createTerrain = (THREE, env) => {
 		m.rotation.y = turn ? Math.PI : 0
 		stageRig.add(m)
 	}
+	// 高度圖：載入一塊蓋一塊
+	const relief = new Relief(-7, 7, -5, 11)
 	const zone = (id) => def.zones.find((q) => q.id === id)
 	const HIGH = zone('high')
 	pave(1, -4.78, zone('left').y, -1.8, 1.04, 1.24, true)
@@ -78,6 +81,7 @@ BossCine.createTerrain = (THREE, env) => {
 	])
 		pave(i, 4.8, 0, z, 1.04, 0.95, i > 12)
 
+	relief.stamp(THREE, stageRig, stageRig)
 	const wall = new THREE.Group()
 	stageRig.add(wall)
 	load('cliff.glb').then((res) => {
@@ -92,6 +96,7 @@ BossCine.createTerrain = (THREE, env) => {
 			c.rotation.y = ry
 			c.traverse((o) => (o.castShadow = o.receiveShadow = true))
 			parent.add(c)
+			relief.stamp(THREE, stageRig, c)
 		}
 		rock(stageRig, -4.9, 0.42, -1.8, 9, 0.62, 0.7)
 		rock(stageRig, 4.9, 0.42, -1.8, 9, 0.62, 2.6)
@@ -132,6 +137,11 @@ BossCine.createTerrain = (THREE, env) => {
 	const { at: foeAt } = def.foes[0]
 	ground.fx.uBoss.value.set(foeAt.x, 0, foeAt.z)
 	stageRig.add(ground)
+	// 其他敵人的預告：同一張網，只畫圓形範圍
+	const others = fxMesh(geo, 'zones', 5)
+	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
+	stageRig.add(others)
+	let shownOthers = 0
 	const shown = { a: 0, b: 0, hot: 0 }
 
 	// ── 走位標記：落點一個大圈，路線是一串小圈 ──
@@ -175,7 +185,8 @@ BossCine.createTerrain = (THREE, env) => {
 	const FALL_GAP = 130 // 一次掉好幾樣時錯開
 	const CHUNKS = 12,
 		pillars = []
-	let tipT = 0
+	let tipT = 0,
+		tipFoe = null
 	function addProp(kind, proto) {
 		const look = PROP_LOOKS[kind]
 		const g = new THREE.Group()
@@ -356,8 +367,8 @@ BossCine.createTerrain = (THREE, env) => {
 			})
 		}
 	}
-	/** fling：推倒時碎塊飛向魔王；否則散落在原地 */
-	function shatter(P0, fling) {
+	/** to：推倒時碎塊飛向誰 { id, x, z }；沒給就散落在原地 */
+	function shatter(P0, to) {
 		if (P0.state !== 'intact') return
 		P0.state = 'gone'
 		P0.group.visible = false
@@ -368,16 +379,16 @@ BossCine.createTerrain = (THREE, env) => {
 			c.rest = false
 			c.k = 1
 			c.g.scale.setScalar(1)
-			c.fling = fling && i % 4 !== 0
+			c.fling = !!to && i % 4 !== 0
 			c.g.position.copy(c.at).add(P0.group.position)
 			c.g.rotation.set(0, 0, 0)
 			// 飛行時間固定，遠近都砸得到
 			const t = 0.52
 			if (c.fling)
 				c.v.set(
-					(foeAt.x - x) / t + Math.cos(a) * 1.1,
+					(to.x - x) / t + Math.cos(a) * 1.1,
 					3.4 + (i % 3) * 0.9,
-					(foeAt.z + 1 - z) / t - (i % 2) * 1.4,
+					(to.z - z) / t - (i % 2) * 1.4,
 				)
 			else c.v.set(Math.cos(a) * 2.4, 1.4 + (i % 4) * 0.7, 0.4 + Math.sin(a) * 2.0)
 			c.w.set(Math.sin(a) * 5, Math.cos(a) * 3, Math.sin(a * 2) * 4.5)
@@ -394,7 +405,10 @@ BossCine.createTerrain = (THREE, env) => {
 			size: 0.034,
 		})
 		hooks.sound(P0.look.sound)
-		if (fling) tipT = 500
+		if (to) {
+			tipT = 500
+			tipFoe = to.id
+		}
 	}
 
 	/** 對齊伺服器狀態。instant：剛載入或重開，不播演出 */
@@ -423,7 +437,7 @@ BossCine.createTerrain = (THREE, env) => {
 				if (instant) {
 					P0.state = 'gone'
 					P0.group.visible = false
-				} else shatter(P0, false)
+				} else shatter(P0, null)
 			}
 		})
 		if (!S.props.length)
@@ -448,7 +462,7 @@ BossCine.createTerrain = (THREE, env) => {
 				hooks.smoke({ x, y: 0.9, z: 4.9, size: 2.4, color: 0x6a5a58, vy: 0.8, life: 1500 })
 			}
 			hooks.sound('collapse')
-			hooks.onRubble(true)
+			hooks.onRubble(true, null)
 		}
 		wall.visible = up
 	}
@@ -474,6 +488,12 @@ BossCine.createTerrain = (THREE, env) => {
 		u.uOnB.value = shown.b
 		u.uHot.value = shown.hot
 		ground.visible = shown.a > 0.01 || shown.b > 0.01
+		const rest = f.others || []
+		if (rest.length)
+			OTHERS.forEach((n, i) => others.fx[n].value.fromArray(shapeVec(rest[i], f.heroes)))
+		shownOthers += ((rest.length ? 0.85 * beat : 0) - shownOthers) * k
+		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
+		others.visible = shownOthers > 0.01
 		mark(f.plan)
 		if (f.goal) lay(beacon, f.goal.x, f.goal.z, 1.7 + 0.8 * Math.sin(uTime.value * 4.5))
 		else show(beacon, 0)
@@ -481,7 +501,7 @@ BossCine.createTerrain = (THREE, env) => {
 		else show(here, 0)
 		if (tipT > 0) {
 			tipT -= dv
-			if (tipT <= 0) hooks.onRubble(false)
+			if (tipT <= 0) hooks.onRubble(false, tipFoe)
 		}
 		for (const P0 of pillars) {
 			if (!P0.fall || P0.state !== 'intact') continue
@@ -577,16 +597,16 @@ BossCine.createTerrain = (THREE, env) => {
 							: 1
 				}
 		},
-		/** 推倒第 i 根：碎塊飛向魔王 */
-		topple(i) {
+		/** 推倒第 i 根：碎塊飛向 to */
+		topple(i, to) {
 			if (!pillars[i]) return
-			shatter(pillars[i], true)
+			shatter(pillars[i], to)
 			// 伺服器還沒回覆前，舊的現況不能把它又立回來
 			pillars[i].hold = 1500
 		},
 		/** 魔王第一刀砸在第 i 根上 */
 		breakPillar(i) {
-			if (pillars[i]) shatter(pillars[i], false)
+			if (pillars[i]) shatter(pillars[i], null)
 		},
 		/** 擋住鏡頭時淡出（1＝完整）。變淡時不寫深度，否則後面的光點與火花會被整片吃掉 */
 		seePillar(i, v) {
@@ -597,5 +617,6 @@ BossCine.createTerrain = (THREE, env) => {
 		},
 		standing: () => pillars.filter((p) => p.state === 'intact'),
 		pillars,
+		relief,
 	}
 }

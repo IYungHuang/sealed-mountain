@@ -11,11 +11,15 @@ export interface MoveContext {
 	shield(): void
 	/** 在這次實際打到的圓形範圍圓心留下元素 */
 	leave(element: Element): void
+	/** 跳到這次實際打到的圓形範圍，之後就站在那裡 */
+	land(): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
 }
 
 export abstract class MoveEffect {
+	/** 這一招會躍到落點 */
+	readonly leaps: boolean = false
 	/** 有人至少挨了一下而且還站著 */
 	onStruck(_ctx: MoveContext, _uid: string): void {}
 	/** 整招打完，反擊之前 */
@@ -43,6 +47,13 @@ export class Stagger extends MoveEffect {
 export class RaiseShield extends MoveEffect {
 	override onSwung(ctx: MoveContext): void {
 		ctx.shield()
+	}
+}
+/** 躍砸：打到哪就落在哪，不會走路的敵人靠它移動 */
+export class Pounce extends MoveEffect {
+	override readonly leaps = true
+	override onSwung(ctx: MoveContext): void {
+		ctx.land()
 	}
 }
 export class Leave extends MoveEffect {

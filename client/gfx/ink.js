@@ -125,7 +125,8 @@ class InkLighting extends THREE.LightingModel {
 }
 
 // 命中時整圈輪廓亮起的顏色；stage.js 每幀寫入
-export const hitLight = uniform(new THREE.Color(0, 0, 0))
+export const makeHitLight = () => uniform(new THREE.Color(0, 0, 0))
+export const hitLight = makeHitLight()
 
 export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 	static get type() {

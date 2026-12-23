@@ -14,7 +14,8 @@ import {
 	type BossRoomState,
 	type BossSubmitInput,
 	COST,
-	COUNTER_SHOW_MS,
+	foeById,
+	reelOf,
 	counterFrom,
 	type FoeState,
 	hitsAt,
@@ -456,9 +457,10 @@ export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
 	const uid = waiting.find(bot)
 	if (!uid) return false
 	const act = room.lastAction && room.lastAction.at >= room.phaseStartedAt ? room.lastAction : null
-	const countered =
-		room.lastDefense?.counterTriggered && room.lastDefense.at === room.phaseStartedAt
-	const opened = room.phaseStartedAt + (countered ? COUNTER_SHOW_MS : BOT_FIRST_MS)
+	const hit = room.lastDefense
+	const reeling =
+		hit?.counterTriggered && hit.at === room.phaseStartedAt ? foeById(room, hit.foe) : undefined
+	const opened = room.phaseStartedAt + (reeling ? reelOf(room, reeling) : BOT_FIRST_MS)
 	// 剛出完招、剛放完元素，都要留時間演完
 	const shown = Math.max(
 		act ? act.at + (waiting.some((u) => !bot(u)) ? BOT_GAP_MS : BOT_SHOW_MS) : 0,

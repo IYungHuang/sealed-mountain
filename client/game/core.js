@@ -437,7 +437,7 @@ export const BossCine = (() => {
 				)
 			},
 			/** post：要推倒的石柱位置（其他招式省略） */
-			beginOwn(hero, card, post) {
+			beginOwn(hero, card, post, foe) {
 				if (!d.enabled) return null
 				// 自己出手優先：隊友的演出讓出鏡頭，殘留的頓幀不能卡住自己的 QTE
 				for (const p of perfs) p.cam = false
@@ -452,6 +452,7 @@ export const BossCine = (() => {
 						style: styleFor(kind, card),
 						card,
 						post: post || null,
+						foe: foe || null,
 						grade: null,
 						grades: null,
 						t: 0,
@@ -549,6 +550,7 @@ export const BossCine = (() => {
 					style: styleFor(kind, roll.card),
 					card: roll.card,
 					post: post || null,
+					foe: act.foe || null,
 					grade: null,
 					t: 0,
 					impactT: null,
@@ -557,14 +559,15 @@ export const BossCine = (() => {
 					abort: false,
 				})
 			},
-			startCounter() {
+			/** foe：反擊的是誰；rate：短一點的反擊跑快一點 */
+			startCounter(foe, rate) {
 				if (!d.enabled) {
 					if (h.onCounterHit) h.onCounterHit()
 					return
 				}
 				d.finishPerfs()
 				clock.clear()
-				counter = { t: 0, hit: false, beatNo: 1, beats: [0] }
+				counter = { t: 0, hit: false, beatNo: 1, beats: [0], foe: foe || null, rate: rate || 1 }
 				if (!(h.reduced && h.reduced())) clock.slow(T.COUNTER_SCALE, T.COUNTER_SLOW)
 				if (h.onCounterStart) h.onCounterStart()
 			},
@@ -601,7 +604,7 @@ export const BossCine = (() => {
 					}
 				}
 				if (counter) {
-					counter.t += dt
+					counter.t += dt * counter.rate
 					if (!counter.hit && counter.t >= T.COUNTER_IMPACT) {
 						counter.t = T.COUNTER_IMPACT
 						counter.hit = true
@@ -1552,7 +1555,9 @@ export const BossCine = (() => {
 		{ az: -16, azN: -16, d: 2.45, y: 0.5, fov: 46, n: [-0.22, -0.1] },
 	]
 	/** 兩個關鍵格之間的機位與構圖；c：環繞中心，anchor：要放在畫面 n 處的點 */
-	function keyed(a, b, e, c, anchor, home, narrow, aspect, wall) {
+	function keyed(a0, b0, e, c, anchor, home, narrow, aspect, wall, lens) {
+		const a = lens ? lens(a0) : a0,
+			b = lens ? lens(b0) : b0
 		const place = (g) => {
 			let az = narrow ? g.azN : g.az
 			if (!wall && home.x > 1.2 && az > 92) az = 92 + (az - 92) * (g.r || 0.45) // 右路：機位往側面收，霸王才會留在畫面右邊
@@ -1642,7 +1647,7 @@ export const BossCine = (() => {
 			anchor.x = cx
 			anchor.z = cz
 		}
-		const shot = keyed(a, b, e, c, anchor, home, narrow, aspect),
+		const shot = keyed(a, b, e, c, anchor, home, narrow, aspect, undefined, p.lens),
 			pos = shot.pos
 		const end = T.POST - 120
 		// 從英雄正面混合回後方會穿過他的身體，拍到一整片背：這種收尾直接切鏡
@@ -1944,7 +1949,7 @@ export const BossCine = (() => {
 			},
 		],
 	]
-	function counterCam(t, home, narrow, slot, kind0, aspect0) {
+	function counterCam(t, home, narrow, slot, kind0, aspect0, lens) {
 		const s0 = slot || 0,
 			kind = kind0 === undefined ? s0 : kind0,
 			aspect = aspect0 || (narrow ? 0.66 : 1.8),
@@ -1972,6 +1977,7 @@ export const BossCine = (() => {
 				narrow,
 				aspect,
 				3.4,
+				lens,
 			),
 			q = t - T.COUNTER_IMPACT,
 			name = si ? 'b' : 'a'
@@ -2032,8 +2038,8 @@ export const BossCine = (() => {
 		},
 	]
 	/** near：0 整串連擊用的機位，1 最後一刀格擋後的近景。右路緊貼岩壁，改從場內側拍（左右鏡像） */
-	function guardCam(home, aspect, kind, near) {
-		const g = GUARDS[kind],
+	function guardCam(home, aspect, kind, near, lens) {
+		const g = lens ? lens(GUARDS[kind]) : GUARDS[kind],
 			narrow = aspect < 1.05,
 			lane = laneOf(home.x),
 			s = lane === 2 ? -1 : 1,

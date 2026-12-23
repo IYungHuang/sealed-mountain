@@ -16,6 +16,14 @@ export interface Rect {
 	gate?: Vec
 }
 
+/** 站在地上、會佔位置的敵人：不能穿過，也不能站進去 */
+export interface Body extends Vec {
+	body: number
+	standing: true
+}
+/** 擋路的東西 */
+export type Solid = PropState | Body
+
 export type Shape =
 	/** 以魔王為圓心的環帶 */
 	| { type: 'ring'; from: number; to: number }
@@ -33,6 +41,11 @@ export const HERO_GAP = 0.9
 export const STRIDE = 2.4
 
 export const dist = (a: Vec, b: Vec): number => Math.hypot(a.x - b.x, a.z - b.z)
+/** 兩個角度差多少，0～π */
+export const turnBetween = (a: number, b: number): number => {
+	const d = Math.abs(a - b)
+	return d > Math.PI ? Math.abs(2 * Math.PI - d) : d
+}
 export const angleFrom = (boss: Vec, p: Vec): number => Math.atan2(p.x - boss.x, p.z - boss.z)
 
 /** 點到線段的距離，與落在線段上的比例 */
@@ -79,14 +92,15 @@ export function coverFor(props: readonly PropState[], boss: Vec, p: Vec): number
 export function onFloor(floor: readonly Rect[], p: Vec): boolean {
 	return floor.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1)
 }
-const blockR = (c: PropState) => propOf(c).radius + HERO_R
-const blocked = (props: readonly PropState[], a: Vec, b: Vec): PropState | undefined =>
+export const radiusOf = (c: Solid): number => ('body' in c ? c.body : propOf(c).radius)
+const blockR = (c: Solid) => radiusOf(c) + HERO_R
+const blocked = (props: readonly Solid[], a: Vec, b: Vec): Solid | undefined =>
 	props.find((c) => c.standing && segment(a, b, c).d < blockR(c) - 1e-6)
 
 /** 能不能停在這裡 */
 export function canStand(
 	floor: readonly Rect[],
-	props: readonly PropState[],
+	props: readonly Solid[],
 	others: readonly Vec[],
 	p: Vec,
 ): boolean {
@@ -103,7 +117,7 @@ const inside = (r: Rect, p: Vec): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r
 const same = (a: Vec, b: Vec): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
 /** 這一小段路是不是全程踩在地上、沒撞石柱、沒翻過圍起來的邊 */
-function clear(floor: readonly Rect[], props: readonly PropState[], a: Vec, b: Vec): boolean {
+function clear(floor: readonly Rect[], props: readonly Solid[], a: Vec, b: Vec): boolean {
 	if (blocked(props, a, b)) return false
 	const n = Math.ceil(dist(a, b) / 0.15)
 	for (let i = 1; i < n; i++) {
@@ -120,7 +134,7 @@ function clear(floor: readonly Rect[], props: readonly PropState[], a: Vec, b: V
 }
 
 /** 轉彎點：石柱周圍、兩塊地相接的邊、梯子 */
-function corners(floor: readonly Rect[], props: readonly PropState[]): Vec[] {
+function corners(floor: readonly Rect[], props: readonly Solid[]): Vec[] {
 	const out: Vec[] = []
 	for (const c of props)
 		if (c.standing)
@@ -153,10 +167,12 @@ interface Web {
 const WEBS_KEPT = 48
 const webs = new WeakMap<readonly Rect[], Map<string, Web>>()
 /** 同一種擺法只算一次：AI 一個決定要找上百條路 */
-function webOf(floor: readonly Rect[], props: readonly PropState[]): Web {
+function webOf(floor: readonly Rect[], props: readonly Solid[]): Web {
 	let kept = webs.get(floor)
 	if (!kept) webs.set(floor, (kept = new Map()))
-	const key = props.map((c) => (c.standing ? `${c.kind},${c.x},${c.z}` : '')).join(';')
+	const key = props
+		.map((c) => (c.standing ? `${'body' in c ? c.body : c.kind},${c.x},${c.z}` : ''))
+		.join(';')
 	let web = kept.get(key)
 	if (!web) {
 		if (kept.size >= WEBS_KEPT) kept.delete(kept.keys().next().value!)
@@ -168,7 +184,7 @@ function webOf(floor: readonly Rect[], props: readonly PropState[]): Web {
 /** 走得到的最短路（起點不含在內）；可從隊友身旁穿過。走不到回傳 null */
 export function findPath(
 	floor: readonly Rect[],
-	props: readonly PropState[],
+	props: readonly Solid[],
 	from: Vec,
 	to: Vec,
 ): Vec[] | null {
@@ -221,7 +237,7 @@ export const moveCost = (length: number, spare: number, stride: number): number 
 /** 被推擠或拉扯時，找最近能站的位置 */
 export function nearestSpot(
 	floor: readonly Rect[],
-	props: readonly PropState[],
+	props: readonly Solid[],
 	others: readonly Vec[],
 	p: Vec,
 ): Vec {

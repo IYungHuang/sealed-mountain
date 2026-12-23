@@ -9,6 +9,10 @@ export class BossLook {
 	model = ''
 	/** 模型高度（公尺） */
 	height = 10
+	/** 站在地上、跟人差不多大；胸口高度與躍起多高 */
+	walks = false
+	chest = 3.6
+	jump = 0
 	/** 腳底的位置與前傾 */
 	at = [0, 0, -5.8]
 	pitch = 0
@@ -98,5 +102,28 @@ class Warden extends Sentinel {
 	}
 }
 
-const LOOKS = { herlan: new Herlan(), sentinel: new Sentinel(), warden: new Warden() }
-export const lookOf = (bossId) => LOOKS[bossId] || LOOKS.herlan
+/** 石衛：同一種石像，人形大小，站在橋上打 */
+class Guard extends Sentinel {
+	walks = true
+	height = 2.5
+	chest = 1.55
+	jump = 1.7
+	tagY = 2.7
+	ink = { flat: 0.4, sat: 0.7, gain: 1.35, brush: 7, rim: 1.6, glow: 6, bump: false }
+	waves = {}
+	anyWave = []
+	win = ''
+	next = null
+	arm(move) {
+		return move === 'swat' ? 'R' : ''
+	}
+}
+
+const LOOKS = {
+	guard: new Guard(),
+	herlan: new Herlan(),
+	sentinel: new Sentinel(),
+	warden: new Warden(),
+}
+/** kind：敵人的種類（FoeDef.id） */
+export const lookOf = (kind) => LOOKS[kind] || LOOKS.herlan

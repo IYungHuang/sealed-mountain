@@ -9,8 +9,8 @@ import type { PropKind } from './props.js'
 /** 選招與瞄準時看得到的局勢 */
 export interface Scene {
 	boss: Vec
-	/** 面向，-1 左、0 正中、1 右 */
-	facing: -1 | 0 | 1
+	/** 面向：固定不動的魔王是 -1 左、0 正中、1 右；站在地上的敵人是角度 */
+	facing: number
 	/** 還站著的人；stay 是連續幾回合沒走動 */
 	heroes: { uid: string; x: number; z: number; stay: number }[]
 	/** 這回合的亂數，同一個 i 每次相同 */
@@ -81,6 +81,10 @@ export interface FoeDef {
 	power: readonly [number, number, number, number]
 	/** 面向偏轉的角度 */
 	turn: number
+	/** 站在地上、會佔位置的敵人佔多大（公尺），牠會真的轉身；沒寫就是嵌在場景裡的魔王 */
+	body?: number
+	/** 反擊牠的演出多長（毫秒），也是下一個敵人要等多久 */
+	reel?: number
 	/** 近身：近戰全額、遠程打折、反擊加倍 */
 	near: number
 	/** 腳邊：地上的元素碰到這個半徑，就算碰到牠 */

@@ -5,13 +5,18 @@
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
 import {
 	angleFrom,
+	type Body,
 	canStand,
 	coverFor,
 	dist,
 	findPath,
+	HERO_R,
 	inAny,
 	moveCost,
 	nearestSpot,
+	radiusOf,
+	type Solid,
+	turnBetween,
 	onFloor,
 	pathLength,
 	type Shape,
@@ -19,6 +24,7 @@ import {
 } from './arena.js'
 import type { ArenaContext } from './arenaChanges.js'
 import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
+import { COURT } from './bosses/court.js'
 import { GATE_FIGHT } from './bosses/herlan.js'
 import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
@@ -62,6 +68,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[GATE_FIGHT.id]: GATE_FIGHT,
 	[OUTSIDE.id]: OUTSIDE,
 	[BLOCKED_WAY.id]: BLOCKED_WAY,
+	[COURT.id]: COURT,
 }
 
 // ── 數值 ──
@@ -204,7 +211,7 @@ export interface FoeState extends Vec {
 	/** 最後一個階段 */
 	raged: boolean
 	/** 面向：-1 左、0 正中、1 右 */
-	facing: -1 | 0 | 1
+	facing: number
 	/** 這回合要用的招 */
 	move: string
 	statuses: StatusState[]
@@ -390,6 +397,9 @@ export const facingOf = (room: BossRoomState, foe: FoeState): number =>
 /** 近身：近戰全額、遠程打折 */
 export const isNear = (room: BossRoomState, foe: FoeState, at: Vec): boolean =>
 	dist(foe, at) <= kindOf(room, foe).near
+/** 反擊牠的演出多長 */
+export const reelOf = (room: BossRoomState, foe: FoeState): number =>
+	kindOf(room, foe).reel ?? COUNTER_SHOW_MS
 /** 正在出手的敵人 */
 export const swingingFoe = (room: BossRoomState): FoeState | undefined =>
 	foeById(room, room.strike?.foe)
@@ -566,6 +576,18 @@ export function activeSeats(room: BossRoomState): string[] {
 export const othersOf = (room: BossRoomState, uid: string): Vec[] =>
 	room.seatOrder.filter((u) => u !== uid && room.players[u]).map((u) => room.players[u])
 
+/** 佔著位置的敵人 */
+const bodiesOf = (room: BossRoomState, except?: FoeState): Body[] =>
+	livingFoes(room).flatMap((f) => {
+		const { body } = kindOf(room, f)
+		return body && f !== except ? [{ body, x: f.x, z: f.z, standing: true }] : []
+	})
+/** 擋路的全部東西：立著的東西與敵人 */
+export function solidsOf(room: BossRoomState, props = room.props): readonly Solid[] {
+	const bodies = bodiesOf(room)
+	return bodies.length ? [...props, ...bodies] : props
+}
+
 /** 從一區走到另一區，要多花幾點攀爬 */
 export const climbCost = (p: BossPlayerState, from?: Zone, to?: Zone): number =>
 	from === to || heroOf(p).nimble ? 0 : (to?.climb ?? 0)
@@ -580,8 +602,9 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	const def = defOf(room)
 	const p = room.players[uid]
 	if (!Number.isFinite(to.x) || !Number.isFinite(to.z)) return null
-	if (!canStand(def.floor, room.props, othersOf(room, uid), to)) return null
-	const path = findPath(def.floor, room.props, p, to)
+	const solids = solidsOf(room)
+	if (!canStand(def.floor, solids, othersOf(room, uid), to)) return null
+	const path = findPath(def.floor, solids, p, to)
 	if (!path) return null
 	const len = pathLength(p, path)
 	if (len < 0.05) return null
@@ -597,7 +620,7 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 
 /** 牠沒面向的那一側 */
 export const isFlank = (room: BossRoomState, at: Vec, foe = nearestFoe(room, at)): boolean =>
-	Math.abs(angleFrom(foe, at) - facingOf(room, foe)) > FLANK_ANGLE
+	turnBetween(angleFrom(foe, at), facingOf(room, foe)) > FLANK_ANGLE
 
 /** 這回合走開夠遠就重新算起 */
 export const stayMult = (p: BossPlayerState, at: Vec): number =>
@@ -963,7 +986,7 @@ export function startBossMatch(
 	})
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
-		Object.assign(p, nearestSpot(defOf(room).floor, room.props, othersOf(room, u), p))
+		Object.assign(p, nearestSpot(defOf(room).floor, solidsOf(room), othersOf(room, u), p))
 		p.from = { x: p.x, z: p.z }
 	}
 	if (mate)
@@ -1370,7 +1393,7 @@ function resolveSwing(room: BossRoomState, now: number): void {
 	if (room.queue.some((q) => (foeById(room, q)?.hp ?? 0) > 0)) {
 		syncPartyHp(room)
 		if (checkEnd(room)) return
-		beginSwing(room, now + (rec.counterTriggered ? COUNTER_SHOW_MS : SWING_GAP_MS))
+		beginSwing(room, now + (rec.counterTriggered ? reelOf(room, foe) : SWING_GAP_MS))
 		return
 	}
 	closeRound(room, rec, seen || null, now)
@@ -1416,6 +1439,14 @@ function closeRound(
 /** 轉向這回合打牠最痛的人 */
 function turnFoe(room: BossRoomState, foe: FoeState): void {
 	const worst = Object.entries(foe.threat).sort((a, b) => b[1] - a[1])[0]?.[0]
+	if (kindOf(room, foe).body) {
+		const near = activeSeats(room)
+			.map((u) => room.players[u])
+			.sort((a, b) => dist(foe, a) - dist(foe, b))[0]
+		const to = room.players[worst] ?? near
+		if (to) foe.facing = angleFrom(foe, to)
+		return
+	}
 	if (!worst || !room.players[worst]) return
 	const a = angleFrom(foe, room.players[worst])
 	foe.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
@@ -1453,7 +1484,10 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 	const feet = livingFoes(room).map((f) => ({ x: f.x, z: f.z + kindOf(room, f).foot + 1 }))
 	/** 每個人都還走得到每個敵人跟前 */
 	const open = (at: Vec) => {
-		const props = room.props.map((c, i) => (i === slot ? { kind, ...at, standing: true } : c))
+		const props = solidsOf(
+			room,
+			room.props.map((c, i) => (i === slot ? { kind, ...at, standing: true } : c)),
+		)
 		return feet.every((foot) => {
 			const front = nearestSpot(def.floor, props, [], foot)
 			return people.every((p) => findPath(def.floor, props, p, front))
@@ -1466,6 +1500,7 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 			const at = { x: near.x + Math.cos(a) * r, z: near.z + Math.sin(a) * r }
 			if (!onFloor(def.floor, at)) continue
 			if (people.some((p) => dist(p, at) < radius + 0.6)) continue
+			if (bodiesOf(room).some((b) => dist(b, at) < radius + b.body + 0.3)) continue
 			if (room.props.some((c) => c.standing && dist(c, at) < radius + propOf(c).radius + 0.3))
 				continue
 			if (!open(at)) continue
@@ -1475,6 +1510,42 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 }
 
 /** 招式效果能用的功能 */
+/** 跳到這裡會落在哪：不壓到人、東西與別的敵人，也不上高台 */
+export function landingOf(room: BossRoomState, foe: FoeState, at: Vec): Vec {
+	const { body = 0 } = kindOf(room, foe)
+	const near = body + HERO_R + 0.1
+	const d = dist(foe, at)
+	const solids: Solid[] = [
+		...room.props.filter((c) => c.standing),
+		...bodiesOf(room, foe),
+		...room.seatOrder.map((u) => ({
+			body: HERO_R,
+			...pick(room.players[u]),
+			standing: true as const,
+		})),
+	].map((c) => ({ body: radiusOf(c) + body - HERO_R, ...pick(c), standing: true }))
+	const { floor } = defOf(room)
+	return pick(
+		nearestSpot(
+			floor.filter((r) => !r.gate),
+			solids,
+			[],
+			// 落在朝自己來的那一側：砸中人，但不會越過他頭頂
+			d > near
+				? { x: at.x + ((foe.x - at.x) * near) / d, z: at.z + ((foe.z - at.z) * near) / d }
+				: foe,
+		),
+	)
+}
+const pick = ({ x, z }: Vec): Vec => ({ x, z })
+/** 這次出手會躍到哪裡；留在原地就是 null。畫面先跳過去，結算後站的就是同一點 */
+export function leapOf(room: BossRoomState): Vec | null {
+	const foe = swingingFoe(room)
+	const s = room.strike?.shapes.find((q) => q.type === 'disc')
+	if (!foe || s?.type !== 'disc' || !moveOf(room, foe).effects?.some((e) => e.leaps)) return null
+	return landingOf(room, foe, s)
+}
+
 function moveContext(
 	room: BossRoomState,
 	foe: FoeState,
@@ -1490,13 +1561,17 @@ function moveContext(
 			if (d <= to) return
 			const k = to / d
 			const at = { x: foe.x + (p.x - foe.x) * k, z: foe.z + (p.z - foe.z) * k }
-			Object.assign(p, nearestSpot(def.floor, room.props, othersOf(room, uid), at))
+			Object.assign(p, nearestSpot(def.floor, solidsOf(room), othersOf(room, uid), at))
 			p.path = [{ x: p.x, z: p.z }]
 			p.steps += 1
 			rec.pulled.push(uid)
 		},
 		stagger: (uid, points) => (room.players[uid].stagger += points),
 		shield: () => (foe.shieldActive = true),
+		land() {
+			const s = shapes.find((x) => x.type === 'disc')
+			if (s?.type === 'disc') Object.assign(foe, landingOf(room, foe, s))
+		},
 		leave(element) {
 			for (const s of shapes) if (s.type === 'disc') spill(room, '', element, s, now)
 		},

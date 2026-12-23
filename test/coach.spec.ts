@@ -77,10 +77,15 @@ describe('示範時鐘', () => {
 	})
 })
 
-it('每隻魔王都有自己的外觀，每一招的斬波不多於段數', () => {
-	const seen = Object.values(ENCOUNTERS).map((b) => {
-		const look = lookOf(b.id)
-		for (const m of b.foes[0].foe.moves) {
+it('每種敵人都有自己的外觀，每一招的斬波不多於段數', () => {
+	const kinds = new Map(
+		Object.values(ENCOUNTERS).flatMap((b) => b.foes.map(({ foe }) => [foe.id, foe] as const)),
+	)
+	const seen = [...kinds.values()].map((foe) => {
+		const look = lookOf(foe.id)
+		// 站在地上的敵人才有落腳的大小，畫面也才用會走動的那一種
+		expect(look.walks).toBe(!!foe.body)
+		for (const m of foe.moves) {
 			const w = look.wavesOf(m.id)
 			if (w !== look.anyWave) expect(w.length).toBeLessThanOrEqual(m.hitOffsetsMs.length)
 		}
