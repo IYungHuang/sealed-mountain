@@ -533,6 +533,9 @@ export function coverAt(
 	return zone && room.cover[zone.id] > 0 ? { zone: zone.id } : null
 }
 
+/** 這一招最後幾段掃過全場 */
+export const reachOf = (room: BossRoomState): number => moveOf(room).reach ?? phaseOf(room).reach
+
 /** 站在這裡會挨哪幾段：範圍內整套，範圍外只有餘波，掩護再少一段 */
 export function hitsAt(
 	room: BossRoomState,
@@ -542,7 +545,7 @@ export function hitsAt(
 ): { from: number; count: number; inside: boolean; cover: ReturnType<typeof coverAt> } {
 	const n = strikesOf(room)
 	const inside = threatened(room, shapes, at, uid)
-	const reach = shapes.length ? Math.min(n, moveOf(room).reach ?? phaseOf(room).reach) : 0
+	const reach = shapes.length ? Math.min(n, reachOf(room)) : 0
 	const raw = inside ? n : reach
 	const cover = raw ? coverAt(room, shapes, at) : null
 	const count = cover ? raw - 1 : raw
@@ -1040,11 +1043,14 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 	const def = defOf(room)
 	const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
 	if (slot < 0) return
-	const people = activeSeats(room).map((u) => room.players[u])
-	const exits = def.start
+	// 倒地的人也算：救起來之後要走得出去
+	const people = room.seatOrder.map((u) => room.players[u])
+	const foot = { x: def.at.x, z: def.at.z + def.foot + 1 }
+	/** 每個人都還走得到魔王跟前 */
 	const open = (at: Vec) => {
 		const props = room.props.map((c, i) => (i === slot ? { kind, ...at, standing: true } : c))
-		return people.every((p) => exits.some((e) => findPath(def.floor, props, p, e)))
+		const front = nearestSpot(def.floor, props, [], foot)
+		return people.every((p) => findPath(def.floor, props, p, front))
 	}
 	const { radius } = propOf({ kind })
 	for (const r of [0, 0.7, 1.4])

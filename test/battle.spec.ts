@@ -367,6 +367,20 @@ describe('餘波、重擊與階段', () => {
 			expect(findPath(HERLAN.floor, r.props, r.players.p0, HERLAN.start[3])).toBeTruthy()
 		}
 	})
+	it('落石不壓在倒地的隊友身上，救起來之後走得動', () => {
+		const r = room(2)
+		r.props = r.props.map((c) => ({ ...c, standing: false }))
+		put(r, 'p0', { x: 0, z: 5 })
+		put(r, 'p1', { x: 0, z: 3 })
+		Object.assign(r.players.p1, { hp: 0, downed: true })
+		strike(r, 'rain', [disc(0, 3, 1)])
+		bossTick(r, 60_000)
+		const rock = r.props.find((c) => c.kind === 'boulder' && c.standing)!
+		expect(dist(rock, r.players.p1)).toBeGreaterThanOrEqual(1.2)
+		put(r, 'p0', { x: 0, z: 4.5 })
+		expect(submitBossBeat(r, 'p0', { kind: 'rescue', target: 'p1' }, 61_000).accepted).toBe(true)
+		expect(findPath(HERLAN.floor, r.props, r.players.p1, { x: 0, z: -1 })).toBeTruthy()
+	})
 	it('血量跨過門檻就換階段，新招才會出現', () => {
 		const ids = (stage: number) =>
 			new Set(Array.from({ length: 20 }, (_, i) => moveAtTurn(HERLAN, 7, i + 1, stage).id))

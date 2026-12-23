@@ -919,6 +919,11 @@ body {
 .boss-cursor b.down {
 	color: var(--ash);
 }
+.boss-cursor.graze i {
+	background: #ffa94a;
+	border-color: #ffa94a;
+	box-shadow: 0 0 9px #ffa94a;
+}
 .boss-cursor.hot i {
 	background: #ff4a26;
 	border-color: #ff4a26;

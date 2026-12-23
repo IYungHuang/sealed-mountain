@@ -22,10 +22,12 @@ import {
 	coverAt,
 	damageFrom,
 	defOf,
+	hitsAt,
 	judgeDefense,
 	moveOf,
 	oddsOfFirst,
 	propNear,
+	reachOf,
 	planMove,
 	planPour,
 	threatened,
@@ -1286,6 +1288,7 @@ export const ready = (async () => {
 			hits,
 			all,
 			heavy: mine ? mine.heavy : [],
+			reach: pat.shapes.length ? reachOf(S) : 0,
 			skip: all.length - hits.length, // 前幾段不是打我的（掩體擋下，或我不在範圍內）
 			covers,
 			to: strikeAt(pat),
@@ -1346,7 +1349,9 @@ export const ready = (async () => {
 				sfx.hurt()
 				if (api.haptic) api.haptic(70, 0.8, 0.4)
 				if (stage3d) stage3d.cine.onHit()
-				flashQuality(r.leads[i] > 0 ? '太早了！' : '命中受擊', 'boss-q-miss')
+				// 重擊用閃的：時機沒錯，錯的是方法，別提示太早
+				const dodged = ds.heavy[i] && ds.inputs.at(-1)?.mode === 'dodge'
+				flashQuality(r.leads[i] > 0 && !dodged ? '太早了！' : '命中受擊', 'boss-q-miss')
 			}
 		}
 		if (changed) renderHitPips()
@@ -1464,6 +1469,7 @@ export const ready = (async () => {
 			...to,
 			plan,
 			hot: S.candidates.some((c) => threatened(S, c, to, myUid)),
+			graze: S.candidates.some((c) => hitsAt(S, c, to, myUid).count > 0),
 			burn: burningAt(S, to),
 			gain: !then ? '✕' : !now ? '' : Math.round((then / now - 1) * 100),
 		}
@@ -1477,10 +1483,10 @@ export const ready = (async () => {
 		if (!plan) return
 		el.style.transform = 'translate(' + Math.round(x + 18) + 'px,' + Math.round(y - 14) + 'px)'
 		const g = hover.gain,
-			key = plan.cost + '|' + g + hover.hot + hover.burn
+			key = plan.cost + '|' + g + hover.hot + hover.graze + hover.burn
 		if (key === cursorKey) return
 		cursorKey = key
-		el.className = 'boss-cursor' + (hover.hot ? ' hot' : '')
+		el.className = 'boss-cursor' + (hover.hot ? ' hot' : hover.graze ? ' graze' : '')
 		el.innerHTML =
 			'<span>' +
 			'<i></i>'.repeat(plan.cost) +
@@ -2565,6 +2571,7 @@ export const ready = (async () => {
 						ds.landed[i] = true
 						for (const b of ds.covers) if (b.at === i) terrain.breakPillar(b.prop)
 						cine.onLand(ds.pat.shapes, def.at, heroSpots())
+						if (i >= ds.all.length - ds.reach) cine.onSweep(def.at)
 						if (i < ds.skip) {
 							sfx.slam()
 							spPitch.vel += 0.25

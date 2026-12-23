@@ -2360,6 +2360,27 @@ BossCine.createStage = (THREE, env) => {
 			rot: 0.4,
 		})
 	}
+	/** 餘波：從赫蘭腳下推出一圈，掃過整座橋；站在範圍外的人看得出為什麼也會挨打 */
+	function onSweep(boss) {
+		for (const [size, life] of [
+			[13, 620],
+			[18, 820],
+		])
+			ring({ x: boss.x, y: 0.46, z: boss.z, size, color: 0xff7a3a, ground: true, life })
+		for (const z of [2, 5, 8])
+			sparks({
+				x: 0,
+				y: 0.45,
+				z,
+				count: 26,
+				speed: 2,
+				dy: 1.6,
+				color: 0xff7a3a,
+				life: 0.5,
+				spread: 2.8,
+			})
+		thud = Math.max(thud, 1.8)
+	}
 	/** 一段攻擊落地：沿著實際範圍炸開，沒站在裡面的人也看得出打到哪 */
 	function onLand(shapes, boss, spots) {
 		const hot = 0xff4a22
@@ -3271,6 +3292,7 @@ BossCine.createStage = (THREE, env) => {
 		onGleam,
 		onHeavy,
 		onStage,
+		onSweep,
 		onLand,
 		react(i, kind) {
 			if (heroes[i]) heroReact[i] = { kind, t: 0, dir: 1, from: null }
