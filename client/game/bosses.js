@@ -25,6 +25,8 @@ export class BossLook {
 	sway = 0.22
 	win = ''
 	again = '再戰'
+	/** 打完接著去哪一關 { stage, text } */
+	next = null
 	wavesOf(move) {
 		return this.waves[move] || this.anyWave
 	}
@@ -70,10 +72,12 @@ class Sentinel extends BossLook {
 	sway = 0.05
 	waves = {
 		slam: [{ rz: 0, s: 3.2, ground: 1 }],
+		crush: [{ rz: 0, s: 3.6, ground: 1 }],
 		combo: [...pair(2.7), { rz: 0, s: 3.6, ground: 1 }],
 	}
 	win = '守衛倒下了'
 	again = '再練一次'
+	next = { stage: 'warden', text: '繼續深入' }
 	arm(move, i) {
 		if (move === 'slam' || i === 2) return ''
 		return i % 2 ? 'L' : 'R'
@@ -85,5 +89,14 @@ class Sentinel extends BossLook {
 	}
 }
 
-const LOOKS = { herlan: new Herlan(), sentinel: new Sentinel() }
+class Warden extends Sentinel {
+	win = '去路通了'
+	next = null
+	arm(move, i) {
+		if (move === 'crush' || move === 'slam') return ''
+		return i % 2 ? 'L' : 'R'
+	}
+}
+
+const LOOKS = { herlan: new Herlan(), sentinel: new Sentinel(), warden: new Warden() }
 export const lookOf = (bossId) => LOOKS[bossId] || LOOKS.herlan

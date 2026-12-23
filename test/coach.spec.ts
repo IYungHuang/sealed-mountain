@@ -84,7 +84,7 @@ it('每隻魔王都有自己的外觀，每一招的斬波不多於段數', () =
 			const w = look.wavesOf(m.id)
 			if (w !== look.anyWave) expect(w.length).toBeLessThanOrEqual(m.hitOffsetsMs.length)
 		}
-		return look.model
+		return look
 	})
 	expect(new Set(seen).size).toBe(seen.length)
 })

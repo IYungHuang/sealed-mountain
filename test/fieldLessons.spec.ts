@@ -143,6 +143,22 @@ describe('第二關教學', () => {
 			expect(r.phase).toBe('player_turn')
 		}
 	})
+	it.each(['evade', 'flank', 'cover'])('%s：示範的落點點偏一點也算', (id) => {
+		for (let i = 0; i < 8; i++) {
+			const r = upTo(id)
+			const { x, z } = r.lesson!.goal!
+			const a = (i / 8) * Math.PI * 2
+			const to = { x: x + Math.cos(a) * 0.4, z: z + Math.sin(a) * 0.4 }
+			if (!planMove(r, ME, to)) continue
+			act(r, { kind: 'move', ...to })
+			if (id === 'flank') act(r, { kind: 'attack', card: 'steady' })
+			else {
+				act(r, { kind: 'end' })
+				swing(r)
+			}
+			expect(at(r), `${i}`).toBe(id)
+		}
+	})
 	it('打正面不算，要繞到側面', () => {
 		const r = upTo('flank')
 		// 站在魔王正對的方向出手

@@ -7,13 +7,15 @@ import { BowLayer } from './pose/bow.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
+import { sparkOf } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { hitLight, inkModel, stoneMaterial } from '../gfx/ink.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
-import { createGate, flames } from '../world/gate.js'
+import { openWorld } from '../world/index.js'
+import { flames } from '../world/world.js'
 import {
 	allowed,
 	BOSS_FEINT_LEAD_MS,
@@ -1085,7 +1087,7 @@ export const ready = (async () => {
 			presses: [],
 			grades: [],
 			startedAt: nowMs(),
-			coach: S.lesson ? strikeCoach(S.lesson.guided, pat) : null,
+			coach: coached() ? strikeCoach(S.lesson.guided, pat) : null,
 		}
 		stageEl.classList.add('boss-qte-on')
 		if (kind === 1) sfx.cast()
@@ -1321,6 +1323,8 @@ export const ready = (async () => {
 			d = s.type === 'beam' ? 7 : (s.from + Math.min(s.to, 12)) / 2 + 1
 		return { x: def.at.x + Math.sin(a) * d, z: def.at.z + Math.cos(a) * d, y: 0 }
 	}
+	/** 按鍵節奏只在第一關慢下來教；第二關教的是站位 */
+	const coached = () => !!S.lesson && lessonOf(S).side !== 'field'
 	function startBossDefenseSession(pat) {
 		if (!pat) return
 		const mine = myPending(),
@@ -1350,7 +1354,7 @@ export const ready = (async () => {
 			sent: false,
 			feintAt: pat.feintAt,
 			fooled: -1,
-			coach: S.lesson && mine ? new GuardCoach(S.lesson.guided, lessonOf(S).modes) : null,
+			coach: coached() && mine ? new GuardCoach(S.lesson.guided, lessonOf(S).modes) : null,
 		}
 		sfx.roar()
 		if (!mine) return
@@ -1492,10 +1496,14 @@ export const ready = (async () => {
 		$('boss-turnbar').classList.toggle('aside', menu)
 		stageEl.classList.toggle('lesson', !!S.lesson)
 		stageEl.classList.toggle('guided', !!S.lesson && S.lesson.guided)
+		const field = !!S.lesson && lessonOf(S).side === 'field'
+		stageEl.classList.toggle('field-lesson', field)
+		stageEl.classList.toggle('no-act', field && !allowed(S, 'attack') && !allowed(S, 'rescue'))
+		stageEl.classList.toggle('no-cast', field && !allowed(S, 'cast'))
 		if (!mine) return
 		if (pouring && (me.cast || me.downed)) pouring = null
 		const want = !ready ? 0 : pouring ? CAST_COST : hover && hover.plan ? hover.plan.cost : 0,
-			key = [me.ap, want, ready, mode, canAct(), pouring, canPour(), me.hero].join('/')
+			key = [me.ap, want, ready, mode, canAct(), pouring, canPour(), me.hero, fieldCue()].join('/')
 		if (key === pipKey) return
 		pipKey = key
 		let html = ''
@@ -1511,6 +1519,23 @@ export const ready = (async () => {
 		$('boss-act').disabled = !ready || !canAct()
 		$('boss-act').textContent = mode === 'menu' ? '走位' : '出招'
 		$('boss-end').disabled = !ready
+		const cue = fieldCue()
+		$('boss-end').classList.toggle('lit', cue === 'end')
+		$('boss-act').classList.toggle('lit', cue === 'act')
+		for (const b of $('boss-elements').children)
+			b.classList.toggle('lit', cue === b.dataset.element)
+	}
+	/** 走位課的示範：現在該按哪一個（end、act 或元素名）；還在路上就只看地上的落點 */
+	function fieldCue() {
+		const me = getMe()
+		if (!me || !S.lesson || !S.lesson.guided || !isMyTurnReady()) return null
+		const { finish } = lessonOf(S),
+			{ goal } = S.lesson
+		if (finish === 'cast') {
+			if (pouring) return null
+			return goal && !me.cast ? sparkOf(HERO_ELEMENTS[me.hero]) : 'end'
+		}
+		return finish && goal && Math.hypot(goal.x - me.x, goal.z - me.z) < 0.9 ? finish : null
 	}
 	// ── 俯視走位：滑到哪裡就預覽哪裡 ──
 	let hover = null // { x, z, plan, hot, gain }
@@ -1604,7 +1629,7 @@ export const ready = (async () => {
 				}
 				html +=
 					'<div class="boss-res-actions">' +
-					(S.lesson ? '<button class="btn pri sm" data-stage="">進山門</button>' : '') +
+					doors() +
 					'<button class="btn sm' +
 					(S.lesson ? '' : ' pri') +
 					'" id="boss-again">' +
@@ -1621,15 +1646,25 @@ export const ready = (async () => {
 		renderHeroPick()
 		renderActionBar()
 	}
+	/** 教學結束後往哪走 */
+	function doors() {
+		if (!S.lesson) return ''
+		const { next } = lookOf(S.bossId),
+			door = (stage, text, pri) =>
+				`<button class="btn${pri ? ' pri' : ''} sm" data-stage="${stage}">${text}</button>`
+		return (next ? door(next.stage, next.text, true) : '') + door('', '進山門', !next)
+	}
 	/** 教學與本關之間的門：大廳進教學，教學裡隨時可以跳過 */
 	function renderStageLink() {
 		const b = $('boss-stage-link')
 		if (!b) return
 		b.hidden = !S.lesson && S.status !== 'lobby'
-		b.dataset.stage = S.lesson ? '' : 'sentinel'
+		// 學完第一關、還沒學第二關的人，直接接著學
+		const step = learned.has('sentinel') && !learned.has('warden') ? 'warden' : 'sentinel'
+		b.dataset.stage = S.lesson ? '' : step
 		b.textContent = S.lesson ? '跳過教學' : '教學'
 		// 沒學過的人，教學比開打醒目
-		b.classList.toggle('pri', !S.lesson && !learned.has('sentinel'))
+		b.classList.toggle('pri', !S.lesson && !(learned.has('sentinel') && learned.has('warden')))
 	}
 	function myKind() {
 		return kindOfSeat(seatOf(myUid))
@@ -2041,7 +2076,7 @@ export const ready = (async () => {
 		const ground = createGround(THREE, { stageRig, lift: terrain.lift, floor: def.floor, flames })
 		const ladder = def.floor.find((q) => q.gate)
 
-		const gate = createGate({ scene, load: loadGlb })
+		const gate = openWorld(def.id, { scene, load: loadGlb })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
 
 		// 可互動的石柱：比岩壁亮，一眼分得出來
@@ -2792,6 +2827,8 @@ export const ready = (async () => {
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
 				me: fighting && fieldW > 0.5 && !mine.walk ? mine.home : null,
+				goal:
+					fighting && fieldW > 0.5 && S.phase === 'player_turn' && S.lesson ? S.lesson.goal : null,
 			})
 			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuW > 0.3))
 			ground.preview(hover && hover.pour, BLAST_REACH)
@@ -2805,11 +2842,7 @@ export const ready = (async () => {
 						dt: director.clock.dVis / 1000,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
-			gate.lights.ember.intensity =
-				(isRaged ? 95 : 60) +
-				Math.abs(cine.rear || 0) * 40 +
-				Math.sin(t * 2.4) * 6 +
-				Math.sin(t * 7.1) * 3
+			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0))
 			shieldRing.visible = !!(S && S.boss.shieldActive)
 			if (shieldRing.visible)
 				shieldRing.children.forEach((m, i) => {

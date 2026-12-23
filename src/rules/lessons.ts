@@ -80,6 +80,8 @@ export abstract class Lesson {
 	scriptFor(_guided: boolean): LessonScript | null {
 		return this.script
 	}
+	/** 站到落點之後，靠哪個操作收尾；示範時會亮起來 */
+	readonly finish: 'end' | 'act' | 'cast' | null = null
 	/** 只做一遍，不分示範與實做 */
 	readonly once: boolean = false
 	/** 防守時收哪幾種按鍵 */

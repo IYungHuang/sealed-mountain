@@ -142,6 +142,7 @@ BossCine.createTerrain = (THREE, env) => {
 	}
 	const goal = decal(1.5, 7),
 		here = decal(1.25, 7),
+		beacon = decal(2.3, 6), // 教學示範的落點
 		dots = Array.from({ length: 18 }, () => decal(0.36, 7))
 	function lay(m, x, z, on) {
 		m.position.set(x, TOP + 0.05 + lift(x, z), z)
@@ -384,6 +385,8 @@ BossCine.createTerrain = (THREE, env) => {
 		u.uHot.value = shown.hot
 		ground.visible = shown.a > 0.01 || shown.b > 0.01
 		mark(f.plan)
+		if (f.goal) lay(beacon, f.goal.x, f.goal.z, 1.7 + 0.8 * Math.sin(uTime.value * 4.5))
+		else show(beacon, 0)
 		if (f.me) lay(here, f.me.x, f.me.z, 0.55)
 		else show(here, 0)
 		if (tipT > 0) {

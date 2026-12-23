@@ -1079,7 +1079,7 @@ body {
 	transform: translate(-50%, -50%);
 }
 .boss-def-btn.lit,
-.lesson.guided #boss-act:not(:disabled),
+.lesson.guided:not(.field-lesson) #boss-act:not(:disabled),
 .lesson.guided #boss-lock {
 	animation: boss-lit 0.9s ease-in-out infinite alternate;
 }
@@ -1089,9 +1089,14 @@ body {
 		box-shadow: 0 0 26px var(--ember);
 	}
 }
-.lesson .boss-turnbar.aside,
-.lesson #boss-ap,
-.lesson #boss-elements,
-.lesson #boss-end {
+.boss-turnbar .lit {
+	animation: boss-lit 0.9s ease-in-out infinite alternate;
+}
+.lesson:not(.field-lesson) .boss-turnbar.aside,
+.lesson:not(.field-lesson) #boss-ap,
+.lesson:not(.field-lesson) #boss-elements,
+.lesson:not(.field-lesson) #boss-end,
+.no-act #boss-act,
+.no-cast #boss-elements {
 	display: none;
 }

@@ -80,7 +80,8 @@ window.__ARCADE_BRIDGE__ = {
 		if (params.get('name')) to.set('name', params.get('name'))
 		if (stage) {
 			to.set('stage', stage)
-			to.set('back', room)
+			// 接連幾關教學，都回到最初的房間
+			to.set('back', params.get('back') || room)
 		} else if (params.get('back')) to.set('room', params.get('back'))
 		location.search = to
 	},
