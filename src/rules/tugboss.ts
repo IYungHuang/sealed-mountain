@@ -95,7 +95,7 @@ export const BOSS_PATTERNS: Record<BossPatternId, BossAttackPattern> = {
 	},
 	wolnir_slam: {
 		id: 'wolnir_slam',
-		name: '霸王延遲重砸',
+		name: '延遲重砸',
 		hitOffsetsMs: [1050, 2350],
 		dmgPerHit: 28,
 		appliesDebuff: true,

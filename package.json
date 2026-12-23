@@ -11,7 +11,8 @@
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit",
 		"start": "NODE_ENV=production tsx server/index.ts",
-		"format": "prettier --write ."
+		"format": "prettier --write .",
+		"shaders": "node tools/shaders/build.mjs"
 	},
 	"packageManager": "pnpm@10.0.0",
 	"dependencies": {

@@ -1139,3 +1139,158 @@ body {
 	border-radius: 0;
 	box-shadow: none;
 }
+
+/* ── 閉山的介面：不要框，只有字、細線與兩種顏色（骨白、餘燼）── */
+:root {
+	--bone: #e9e2d3;
+	--ash: #9a94a0;
+	--ember: #ff8a3d;
+	--serif: 'Songti TC', 'Noto Serif TC', serif;
+}
+#boss-cards,
+#boss-st,
+.boss-ability {
+	display: none;
+}
+.boss-hud {
+	top: 22px;
+}
+.boss-ds-bar,
+.boss-party-pill {
+	background: none;
+	border: 0;
+	backdrop-filter: none;
+	padding: 0;
+	text-shadow: 0 1px 6px #000;
+}
+.boss-ds-bar {
+	width: min(46%, 620px);
+}
+.boss-ds-head {
+	margin-bottom: 7px;
+}
+.boss-hp-name {
+	font: 900 24px/1 var(--serif);
+	letter-spacing: 0.35em;
+	color: var(--bone);
+}
+.boss-hp-txt {
+	color: var(--ash);
+	font-weight: 600;
+}
+.boss-hp-bar,
+.boss-party-bar {
+	height: 3px;
+	border: 0;
+	border-radius: 0;
+	background: rgba(233, 226, 211, 0.18);
+	overflow: visible;
+}
+.boss-hp-fill,
+.boss-party-fill {
+	border-radius: 0;
+	background: var(--ember);
+	box-shadow: 0 0 12px rgba(255, 110, 40, 0.7);
+}
+.boss-party-fill {
+	background: var(--bone);
+	box-shadow: none;
+}
+.boss-party-pill {
+	left: 18px;
+	min-width: 170px;
+}
+.boss-party-row {
+	color: var(--bone);
+	font-size: 12px;
+	margin-bottom: 6px;
+}
+.boss-intent-banner,
+.boss-intent-banner.slam,
+.boss-intent-banner.shield,
+.boss-intent-banner.rage {
+	background: none;
+	border: 0;
+	padding: 0;
+	font: 700 14px/1 var(--serif);
+	letter-spacing: 0.12em;
+	color: var(--ember);
+}
+.boss-ring-panel.side,
+.boss-ring-panel.strip {
+	background: linear-gradient(100deg, rgba(5, 7, 14, 0.82), rgba(5, 7, 14, 0));
+	border-left: 1px solid var(--ember);
+	border-radius: 0;
+	backdrop-filter: none;
+}
+.ftk-sel-hint b {
+	color: var(--bone);
+}
+.ftk-sel-hint i {
+	color: var(--ember);
+}
+.boss-ring-panel.idle {
+	display: none;
+}
+.ftk-focus-ctrl {
+	background: none;
+	border-color: rgba(233, 226, 211, 0.25);
+	border-radius: 2px;
+}
+.ftk-focus-lbl {
+	color: var(--bone);
+}
+.ftk-focus-btn {
+	background: none;
+	border: 0;
+}
+.ftk-lock-btn,
+.btn,
+.btn.pri {
+	border-radius: 2px;
+	background: rgba(5, 7, 14, 0.6);
+	border: 1px solid rgba(233, 226, 211, 0.35);
+	color: var(--bone);
+	box-shadow: none;
+	font-family: var(--serif);
+	letter-spacing: 0.12em;
+}
+.ftk-lock-btn,
+.btn.pri {
+	border-color: var(--ember);
+	background: rgba(150, 58, 14, 0.55);
+}
+#party-bar {
+	left: 22px;
+	bottom: 20px;
+	text-shadow: 0 1px 6px #000;
+}
+.boss-hud-center {
+	top: 92px;
+}
+.boss-callout {
+	font: 700 16px/1.4 var(--serif);
+	letter-spacing: 0.1em;
+	color: var(--bone);
+}
+.boss-defend-btns {
+	gap: 14px;
+}
+.boss-def-btn.parry,
+.boss-def-btn.dodge {
+	border-radius: 2px;
+	border: 1px solid var(--ember);
+	background: rgba(120, 44, 10, 0.62);
+	box-shadow: none;
+	backdrop-filter: none;
+	font-family: var(--serif);
+	letter-spacing: 0.1em;
+	color: var(--bone);
+}
+.boss-def-btn.dodge {
+	border-color: rgba(170, 196, 255, 0.6);
+	background: rgba(18, 30, 62, 0.62);
+}
+.boss-playing :is(#boss-start, #boss-reset) {
+	display: none;
+}

@@ -1,4 +1,5 @@
 // 選招選單：英雄身旁兩排開放短弧，內排類別、外排招式
+import { dress } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 
 export const BossRing = (() => {
@@ -152,79 +153,12 @@ export const BossRing = (() => {
 			col = new THREE.Color('#ffffff')
 		// 每道弧一張面片：vP.x 沿弧（-1..1）、vP.y 為離弧心線的距離（px），筆觸全在這個座標裡畫
 		const strokeGeo = new THREE.PlaneGeometry(2, 2, 24, 1)
-		const VERT = [
-			'uniform float uR,uA,uSpan,uHalf,uDir;varying vec2 vP;varying float vL;',
-			'void main(){float a=uA-position.x*uSpan*1.25,r=uR+position.y*uHalf;vP=vec2(position.x*1.25,position.y*uHalf);vL=uSpan*uR;',
-			'  gl_Position=projectionMatrix*modelViewMatrix*vec4(cos(a)*r*uDir,sin(a)*r,0.,1.);}',
-		].join('\n')
-		const FRAG = [
-			'uniform float uTime,uKind,uOn,uShow,uSeed,uFade,uW,uFlash;uniform vec3 uCol;varying vec2 vP;varying float vL;',
-			'float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}',
-			'float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}',
-			'float ln(float d,float w){return 1.-smoothstep(w*.5-.6,w*.5+.7,abs(d));}',
-			'void main(){',
-			'  float x=vP.x,y=vP.y,ax=abs(x),ink=0.,hot=0.,w=uW;float px=x*vL;',
-			'  float in1=1.-smoothstep(.985,1.,ax);',
-			'  if(uKind<.5){',
-			// 騎士：刀痕，中段厚、兩端尖，外緣乾淨、內緣有磨損，旁邊一道細擦痕
-			'    float th=w*1.5*pow(max(0.,1.-x*x),.8);float rough=vn(vec2(px*.35+uSeed,2.))*th*.55;',
-			'    ink=smoothstep(-th-.7,-th+.5+rough,y)*(1.-smoothstep(th*.35-.6,th*.35+.6,y))*step(.02,th);',
-			'    ink=max(ink,ln(y+w*2.3+x*w*.8,1.)*(1.-smoothstep(.2,.62,abs(x-.2)))*.6);hot=ink*smoothstep(-th*.7,th*.4,y);',
-			'  }else if(uKind<1.5){',
-			// 法師：兩條細線夾一排跳動的符文，端點各一顆星
-			'    float gate=step(.22,fract(px/23.+uSeed));ink=ln(y-w*1.25,1.2)*in1*.9+ln(y+w*1.25,1.2)*in1*gate*.75;',
-			'    float cell=floor(px/7.);vec2 g=vec2(fract(px/7.)-.5,y/7.);float tw=h21(vec2(cell,floor(uTime*1.4+h21(vec2(cell,uSeed))*4.)+uSeed));',
-			'    float gl=max(ln(g.x*7.,1.1)*step(abs(g.y),.3),ln((g.y-(tw-.5)*.4)*7.,1.1)*step(abs(g.x),.32))*step(.3,tw);ink=max(ink,gl*in1*step(ax,.9));',
-			'    vec2 st=vec2((ax-1.)*vL,y);float star=max(0.,1.-(abs(st.x)+abs(st.y))/(w*1.5+1.5));ink=max(ink,smoothstep(0.,.35,star));hot=gl*.7+star;',
-			'  }else if(uKind<2.5){',
-			// 弓手：繃緊的弦，極細而長，兩端弓梢，選中時微微顫動
-			'    float v=y-sin(px*.35+uTime*46.)*uOn*.7*(1.-x*x);ink=ln(v,.9+w*.32)*(1.-smoothstep(1.1,1.25,ax));',
-			'    ink=max(ink,ln((ax-1.)*vL+y*.45,1.6)*step(abs(y),w*1.9+1.));',
-			'    ink=max(ink,smoothstep(0.,1.,w*1.1+1.-abs(px)*.5-abs(y+w*1.4))*uOn);hot=ink*.6;',
-			'  }else{',
-			// 聖騎士：厚實短框，端頭內勾，中央一枚菱形鉚釘
-			'    ink=ln(y,w*1.7+.8)*step(ax,.8);ink=max(ink,step(.7,ax)*step(ax,.8+2./vL)*step(y,w*.85)*step(-w*2.8-2.,y));',
-			'    float rv=1.-smoothstep(w*1.5+1.5,w*1.5+2.7,abs(px)+abs(y+w*.2));float cut=ln(y,1.)*step(ax,.6)*(1.-rv);ink=max(ink*(1.-cut*.7),rv);hot=rv*.8;',
-			'  }',
-			// 從一端畫到另一端；選中時有光沿弧流過
-			'  float draw=smoothstep(0.,.25,uShow*1.6-(x+1.25)/2.5);',
-			'  float run=exp(-pow((fract(uTime*.45+uSeed)*3.4-1.7-x)*3.2,2.))*uOn;',
-			'  vec3 c=mix(vec3(.93,.95,1.),uCol,.35+.65*uOn);c=mix(c,vec3(1.),clamp(hot*(.25+.35*uOn)+run*.8+uFlash,0.,1.));',
-			// 暗底讓亮線在任何背景上都清楚；選中多一層同色光暈
-			'  float d=abs(y)/(w*2.+3.),edge=1.-smoothstep(.75,1.22,ax),dark=exp(-d*d*.9)*edge*.5,glow=exp(-d*d*.35)*edge*uOn*(.3+.25*run+uFlash);',
-			'  float a=max(ink,max(dark,glow));c=mix(mix(vec3(.02,.025,.06),uCol,clamp(glow*2.,0.,1.)),c,ink);',
-			'  a*=draw*uFade;if(a<.004)discard;gl_FragColor=vec4(c,a);',
-			'}',
-		].join('\n')
 		function stroke() {
-			const m = new THREE.Mesh(
-				strokeGeo,
-				new THREE.ShaderMaterial({
-					uniforms: {
-						uTime,
-						uCol: { value: col },
-						uKind: { value: 0 },
-						uR: { value: 100 },
-						uA: { value: 0 },
-						uSpan: { value: 0.12 },
-						uHalf: { value: 24 },
-						uDir: { value: 1 },
-						uOn: { value: 0 },
-						uShow: { value: 0 },
-						uSeed: { value: Math.random() * 9 },
-						uFade: { value: 1 },
-						uW: { value: 2 },
-						uFlash: { value: 0 },
-					},
-					vertexShader: VERT,
-					fragmentShader: FRAG,
-					transparent: true,
-					depthWrite: false,
-					depthTest: false,
-					side: THREE.DoubleSide,
-					toneMapped: false,
-				}),
-			)
+			const m = dress(new THREE.Mesh(strokeGeo), 'stroke', {
+				uTime,
+				uCol: { value: col },
+				uSeed: Math.random() * 9,
+			})
 			m.frustumCulled = false
 			m.renderOrder = 30
 			dial.add(m)
@@ -253,7 +187,8 @@ export const BossRing = (() => {
 				const old = m.material.map,
 					n = Math.max(1, text.length),
 					t = new THREE.CanvasTexture(textCanvas(Math.round(n * 84 + 36), 120, text, 80, colors))
-				t.colorSpace = THREE.SRGBColorSpace
+				// 介面層直接輸出顯示值，不做色彩轉換
+				t.colorSpace = THREE.NoColorSpace
 				t.anisotropy = maxAniso
 				m.userData.key = key
 				m.userData.ratio = (n * 84 + 36) / 120
@@ -420,7 +355,7 @@ export const BossRing = (() => {
 					out = []
 				/** 一道弧與它的字。place：弧心；o：狀態 */
 				const draw = (n, place, o) => {
-					const u = n.s.material.uniforms,
+					const u = n.s.fx,
 						hov = hover === o.key ? 1 : 0
 					n.on = f.reduced ? o.on : n.on + (o.on - n.on) * k
 					// 出招：沒選的縮回去，選中的飛向霸王

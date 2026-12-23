@@ -1,46 +1,33 @@
 // 橋面三道、石柱、裂橋與符文
+import { fxMesh, fxTime as uTime } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 
 BossCine.createTerrain = (THREE, env) => {
 	'use strict'
 	const { clamp, lerp, smooth, LANE_X, pillarX } = BossCine
-	const { stageRig, deckMat, curbMat, hooks } = env
+	const { stageRig, causeway, stone, hooks } = env
 	const TOP = 0.35,
-		LANE_W = 2.4,
 		DECK_L = 14.2,
 		DECK_Z = 1.8,
 		SEGS = 6
-	const uTime = { value: 0 }
 
-	// ── 石橋：原本一整塊，切成 3 路 × 6 段才能局部坍塌；UV 沿用整塊的座標，接縫看不出來 ──
+	// ── 石橋：建模時就切成 3 路 × 6 段，才能局部坍塌（tools/world/build_causeway.py）──
 	const segL = DECK_L / SEGS
-	function slabGeo(lane, seg) {
-		const g = new THREE.BoxGeometry(LANE_W, 1.1, segL),
-			pos = g.attributes.position,
-			uv = g.attributes.uv,
-			nor = g.attributes.normal
-		const cx = LANE_X[lane],
-			cz = -DECK_L / 2 + segL * (seg + 0.5)
-		for (let i = 0; i < pos.count; i++) {
-			if (Math.abs(nor.getY(i)) > 0.5)
-				uv.setXY(i, (cx + pos.getX(i) + 3.6) / 7.2, 1 - (cz + pos.getZ(i) + DECK_L / 2) / DECK_L)
-			else
-				uv.setXY(
-					i,
-					uv.getX(i) * (Math.abs(nor.getX(i)) > 0.5 ? segL / DECK_L : LANE_W / 7.2),
-					uv.getY(i) * 0.08,
-				)
-		}
-		return g
+	const block = (name) => {
+		const m = causeway.getObjectByName(name)
+		if (!m) return null
+		m.material = stone
+		m.castShadow = m.receiveShadow = true
+		return m
 	}
+	stageRig.add(block('approach'))
 	const lanes = LANE_X.map((x, lane) => {
 		const group = new THREE.Group()
 		stageRig.add(group)
 		const parts = []
 		for (let s = 0; s < SEGS; s++) {
-			const m = new THREE.Mesh(slabGeo(lane, s), deckMat)
+			const m = block(`slab_${lane}_${s}`)
 			m.position.set(x, -0.2, DECK_Z - DECK_L / 2 + segL * (s + 0.5))
-			m.receiveShadow = true
 			group.add(m)
 			parts.push({
 				mesh: m,
@@ -48,10 +35,9 @@ BossCine.createTerrain = (THREE, env) => {
 				delay: Math.abs(s - 2.4) * 110,
 				spin: ((s * 37 + lane * 11) % 10) / 10 - 0.5,
 			})
-			if (lane !== 1) {
-				const c = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, segL), curbMat)
+			const c = lane !== 1 && block(`curb_${lane}_${s}`)
+			if (c) {
 				c.position.set(lane === 0 ? -3.75 : 3.75, 0.42, m.position.z)
-				c.receiveShadow = true
 				group.add(c)
 				parts.push({
 					mesh: c,
@@ -79,98 +65,21 @@ BossCine.createTerrain = (THREE, env) => {
 	})
 
 	// ── 地面圖樣 ──
-	const NOISE = [
-		'float h21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }',
-		'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
-		'  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }',
-		'float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.1 + 7.3) * 0.3 + vn(p * 4.3 + 1.7) * 0.15; }',
-	].join('\n')
-	function decal(w, l, body, uniforms, order) {
-		const m = new THREE.Mesh(
-			new THREE.PlaneGeometry(w, l),
-			new THREE.ShaderMaterial({
-				uniforms: Object.assign(
-					{ uTime, uOn: { value: 0 }, uSize: { value: new THREE.Vector2(w, l) } },
-					uniforms || {},
-				),
-				transparent: true,
-				depthWrite: false,
-				toneMapped: false,
-				blending: THREE.CustomBlending,
-				blendEquation: THREE.AddEquation,
-				blendSrc: THREE.OneFactor,
-				blendDst: THREE.OneMinusSrcAlphaFactor,
-				vertexShader:
-					'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-				fragmentShader:
-					'uniform float uTime, uOn; uniform vec2 uSize; varying vec2 vUv;\n' + NOISE + '\n' + body,
-			}),
-		)
+	function decal(w, l, kind, order) {
+		const m = fxMesh(new THREE.PlaneGeometry(w, l), kind, order)
+		m.fx.uSize.value.set(w, l, 0)
 		m.rotation.x = -Math.PI / 2
-		m.renderOrder = order
-		m.visible = false
 		return m
 	}
-	// 預告：餘燼從兩側往內燒；uHot = 1 是已確定的目標
-	const THREAT = [
-		'uniform float uHot;',
-		'void main() {',
-		'  vec2 p = (vUv - 0.5) * uSize; float ex = uSize.x * 0.5 - abs(p.x), ez = uSize.y * 0.5 - abs(p.y);',
-		'  float n = fbm(vec2(p.x * 1.6, p.y * 1.6 - uTime * mix(0.5, 1.8, uHot)));',
-		'  float d = min(ex, ez * 0.6) + (n - 0.5) * 0.5;',
-		'  float rim = exp(-pow((d - 0.12) / 0.16, 2.0)), fill = (0.22 + smoothstep(0.4, 0.75, n)) * mix(0.30, 0.6, uHot);',
-		'  float flow = pow(0.5 + 0.5 * sin(p.y * 2.6 + uTime * mix(3.0, 9.0, uHot)), 6.0) * smoothstep(0.0, 0.5, ex);',
-		'  float a = (rim * 0.9 + fill + flow * mix(0.18, 0.5, uHot)) * smoothstep(-0.05, 0.1, min(ex, ez)) * uOn;',
-		'  vec3 c = mix(vec3(0.86, 0.13, 0.07), vec3(1.0, 0.07, 0.05), uHot);',
-		'  gl_FragColor = vec4(c * a * 0.8 + vec3(1.0, 0.6, 0.35) * pow(rim, 4.0) * uOn * 0.4, clamp(a * 0.75, 0.0, 0.85));',
-		'}',
-	].join('\n')
-	// 裂痕：沿雜訊等值線裂開，底下透出熔岩光
-	const CRACK = [
-		'float vein(vec2 p, float w) { vec2 q = p + (vec2(vn(p * 2.3 + 3.0), vn(p * 2.3 + 11.0)) - 0.5) * 0.55; return abs(vn(q) - 0.5) / w; }',
-		'void main() {',
-		'  vec2 p = (vUv - 0.5) * uSize;',
-		'  float mask = smoothstep(1.0, 0.35, length(p / (uSize * 0.5)));',
-		'  float a = vein(p * vec2(1.0, 0.7) + 5.0, 0.075 * mask + 0.0001), b = vein(p * vec2(1.9, 1.4) + 21.0, 0.05 * mask + 0.0001);',
-		'  float d = min(a, b), edge = smoothstep(0.12, 0.45, mask) * uOn, hole = smoothstep(1.0, 0.7, d) * edge, lava = smoothstep(0.55, 0.0, d) * edge, glow = smoothstep(3.2, 0.6, d) * mask * uOn;',
-		'  float beat = 0.7 + 0.3 * sin(uTime * 2.2 + p.y);',
-		'  vec3 c = vec3(1.0, 0.33, 0.05) * lava * beat + vec3(1.0, 0.8, 0.4) * pow(lava, 5.0) * 0.5 + vec3(0.7, 0.16, 0.03) * glow * 0.22;',
-		'  gl_FragColor = vec4(c, max(hole * 0.95, glow * 0.35));',
-		'}',
-	].join('\n')
-	const RUNE = [
-		'float rg(float r, float R, float w) { float e = fwidth(r) + 0.001; return smoothstep(w + e, w - e, abs(r - R)); }',
-		'void main() {',
-		'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p), a = atan(p.y, p.x), t = uTime * 0.25;',
-		'  float k = max(rg(r, 0.92, 0.022), max(rg(r, 0.70, 0.014), rg(r, 0.30, 0.016)));',
-		'  float u = (a + t) * 12.0 / 6.28318, cell = mod(floor(u), 12.0), f = fract(u) - 0.5, y = (r - 0.81) / 0.075;',
-		'  float h1 = h21(vec2(cell, 2.0)), h2 = h21(vec2(cell, 7.0)), e = fwidth(f * 0.4) * 1.5 + 0.02;',
-		'  if (abs(y) < 1.0) { float stem = smoothstep(0.07 + e, 0.07, abs(f - (h1 - 0.5) * 0.4)), arm = smoothstep(0.24, 0.10, abs(y - (h2 - 0.5) * 1.2)) * step(abs(f), 0.27); k = max(k, max(stem, arm) * 0.9); }',
-		'  float q1 = a - t, s1 = cos(floor(0.5 + q1 / 2.0944) * 2.0944 - q1) * r, q2 = q1 + 1.0472, s2 = cos(floor(0.5 + q2 / 2.0944) * 2.0944 - q2) * r;',
-		'  k = max(k, max(rg(s1, 0.345, 0.014), rg(s2, 0.345, 0.014)) * step(r, 0.71));',
-		'  float disc = smoothstep(1.0, 0.86, r), glow = disc * (0.16 + 0.34 * exp(-r * r * 3.0));',
-		'  float on = uOn * (0.85 + 0.15 * sin(uTime * 2.6));',
-		'  gl_FragColor = vec4((vec3(0.16, 0.50, 1.0) * (k * 0.95 + glow * 0.75) + vec3(0.35, 0.45, 0.35) * k * 0.35) * on, (disc * 0.55 + k * 0.35) * on);',
-		'}',
-	].join('\n')
-	// 換位落點：柔和的青色光圈
-	const PLAN = [
-		'void main() {',
-		'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p);',
-		'  float k = fract(uTime * 0.9), ring = exp(-pow((r - lerp0(0.95, 0.45, k)) / 0.05, 2.0)) * (1.0 - k) + exp(-pow((r - 0.72) / 0.035, 2.0)) * 0.8;',
-		'  gl_FragColor = vec4(vec3(0.3, 1.0, 0.72) * (ring + exp(-r * r * 6.0) * 0.25) * uOn * smoothstep(1.0, 0.9, r), 0.0);',
-		'}',
-	]
-		.join('\n')
-		.replace('lerp0', 'mix')
+	// 依序：砸擊預告、裂橋熔光、符文、換位落點
 	for (const L of lanes) {
-		L.threatM = decal(2.24, 8.4, THREAT, { uHot: { value: 0 } }, 5)
+		L.threatM = decal(2.24, 8.4, 'threat', 5)
 		L.threatM.position.set(L.x, TOP + 0.03, -0.4)
-		L.crackM = decal(2.3, 5.2, CRACK, null, 4)
+		L.crackM = decal(2.3, 5.2, 'crack', 4)
 		L.crackM.position.set(L.x, TOP + 0.018, 0.3)
-		L.runeM = decal(2.36, 2.36, RUNE, null, 6)
+		L.runeM = decal(2.36, 2.36, 'rune', 6)
 		L.runeM.position.set(L.x, TOP + 0.036, 1.3)
-		L.planM = decal(1.7, 1.7, PLAN, null, 7)
+		L.planM = decal(1.7, 1.7, 'plan', 7)
 		L.planM.position.set(L.x, TOP + 0.042, 1.6)
 		for (const m of [L.threatM, L.crackM, L.runeM, L.planM]) stageRig.add(m)
 	}
@@ -370,7 +279,6 @@ BossCine.createTerrain = (THREE, env) => {
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000
-		uTime.value += dt
 		const k = 1 - Math.exp(-dv * 0.008)
 		lanes.forEach((L, i) => {
 			const down = L.fallT >= 0
@@ -384,10 +292,10 @@ BossCine.createTerrain = (THREE, env) => {
 			L.plan += ((f.planLane === i && !down ? 1 : 0) - L.plan) * k
 			const beat = 0.72 + 0.28 * Math.sin(uTime.value * 3.4)
 			show(L.threatM, L.threat * lerp(beat * 0.75, 1, L.target))
-			L.threatM.material.uniforms.uHot.value = L.target
+			L.threatM.fx.uHot.value = L.target
 			show(L.planM, L.plan)
-			const ru = L.runeM.material.uniforms.uOn,
-				cr = L.crackM.material.uniforms.uOn
+			const ru = L.runeM.fx.uOn,
+				cr = L.crackM.fx.uOn
 			show(L.runeM, ru.value + ((down ? 0 : L.runeOn) - ru.value) * k)
 			show(L.crackM, down ? 0 : cr.value + (L.crackOn - cr.value) * k)
 			// 坍塌：由受擊點往前後逐段墜落
@@ -450,7 +358,7 @@ BossCine.createTerrain = (THREE, env) => {
 		}
 	}
 	function show(m, on) {
-		m.material.uniforms.uOn.value = on
+		m.fx.uOn.value = on
 		m.visible = on > 0.01
 	}
 

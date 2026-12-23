@@ -10,5 +10,10 @@
 | `hero_archer.glb`   | Medieval Archer Character |
 | `hero_paladin.glb`  | Fantasy Paladin Character |
 | `pillar_basalt.glb` | Basalt Column Rock        |
+| `gate.glb`          | Dwarven Mountain Gate     |
+| `cliff.glb`         | Granite Cliff Rock        |
+| `chain.glb`         | Heavy Steel Chain         |
+
+`causeway.glb`（石橋）是用 `tools/world/build_causeway.py` 自己產生的，不含外部素材。
 
 新增任何素材都要在這裡登記來源與授權。

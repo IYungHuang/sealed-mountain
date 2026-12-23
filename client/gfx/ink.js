@@ -1,0 +1,214 @@
+// 風格化材質：分階明暗、筆觸狀的明暗交界、壓平雜訊的底色、乾淨的高光與輪廓光。角色、魔王、場景全部用它
+import * as THREE from 'three/webgpu'
+import {
+	BRDF_GGX,
+	BRDF_Lambert,
+	diffuseColor,
+	float,
+	luminance,
+	metalness,
+	mix,
+	mx_noise_float,
+	normalView,
+	normalWorld,
+	positionGeometry,
+	positionViewDirection,
+	reflectVector,
+	roughness,
+	smoothstep,
+	specularColorBlended,
+	specularF90,
+	texture,
+	uv,
+	vec3,
+	vec4,
+} from 'three/tsl'
+
+/** 輪廓光從門縫的方向來 */
+const TO_FIRE = vec3(0, 0.45, -0.9)
+const FIRE_RIM = vec3(1.0, 0.36, 0.09)
+const COLD_RIM = vec3(0.16, 0.3, 0.62)
+
+class InkLighting extends THREE.LightingModel {
+	constructor(ink) {
+		super()
+		this.ink = ink
+	}
+
+	start(builder) {
+		// 筆觸：沿模型表面拉長的雜訊，把明暗交界推成一筆一筆的邊
+		const p = positionGeometry.mul(this.ink.brush)
+		this.stroke = mx_noise_float(p.mul(vec3(1.6, 0.55, 1.6)))
+			.mul(0.6)
+			.add(mx_noise_float(p.mul(3.1)).mul(0.25))
+			.toVar()
+		super.start(builder)
+	}
+
+	direct({ lightDirection, lightColor, reflectedLight }) {
+		const nl = normalView.dot(lightDirection).toVar()
+		const x = nl.add(this.stroke.mul(0.16)).toVar()
+		// 三階：交界、主要受光面、最亮的面
+		const tone = smoothstep(0.02, 0.13, x)
+			.mul(0.42)
+			.add(smoothstep(0.34, 0.47, x).mul(0.33))
+			.add(smoothstep(0.7, 0.84, x).mul(0.25))
+		const diffuse = diffuseColor.rgb.mul(metalness.mul(0.55).oneMinus())
+		reflectedLight.directDiffuse.addAssign(
+			BRDF_Lambert({ diffuseColor: diffuse }).mul(lightColor).mul(tone),
+		)
+		const spec = BRDF_GGX({ lightDirection, f0: specularColorBlended, f90: specularF90, roughness })
+			.mul(nl.clamp())
+			.toVar()
+		const s = luminance(spec)
+		reflectedLight.directSpecular.addAssign(
+			spec
+				.min(4)
+				.mul(lightColor)
+				.mul(smoothstep(0.05, 0.16, s.add(this.stroke.mul(0.05)))),
+		)
+	}
+
+	indirect(builder) {
+		const { irradiance, reflectedLight, ambientOcclusion } = builder.context
+		const base = diffuseColor.rgb
+		reflectedLight.indirectDiffuse.addAssign(
+			irradiance.mul(BRDF_Lambert({ diffuseColor: base })).mul(ambientOcclusion),
+		)
+		// 輪廓光：背光那側是火，另一側是冷光
+		const edge = normalView.dot(positionViewDirection).clamp().oneMinus()
+		const band = smoothstep(0.56, 0.78, edge.add(this.stroke.mul(0.12)))
+		const fire = normalWorld.dot(TO_FIRE).smoothstep(-0.3, 0.45)
+		const cold = normalWorld.dot(vec3(-0.5, 0.8, 0.35)).smoothstep(0.2, 0.9)
+		const rim = FIRE_RIM.mul(fire.mul(2.2)).add(COLD_RIM.mul(cold.mul(0.5)))
+		reflectedLight.indirectSpecular.addAssign(
+			rim.mul(band).mul(base.mul(0.75).add(0.1)).mul(this.ink.rim),
+		)
+		// 金屬沒有環境貼圖也要有東西可反射：上冷下暖的兩段漸層
+		const up = reflectVector.y
+		const env = mix(
+			vec3(0.34, 0.1, 0.03),
+			vec3(0.1, 0.17, 0.34),
+			smoothstep(-0.25, 0.35, up.add(this.stroke.mul(0.2))),
+		)
+		reflectedLight.indirectSpecular.addAssign(
+			env.mul(specularColorBlended).mul(roughness.oneMinus()).mul(0.9),
+		)
+	}
+}
+
+export class InkMaterial extends THREE.MeshStandardNodeMaterial {
+	static get type() {
+		return 'InkMaterial'
+	}
+	constructor(ink = {}) {
+		super()
+		this.ink = { brush: 5, rim: 1, ...ink }
+	}
+	setupLightingModel() {
+		return new InkLighting(this.ink)
+	}
+	setupEnvironment() {
+		return null
+	}
+	clone() {
+		const m = new InkMaterial(this.ink).copy(this)
+		m.ink = this.ink
+		return m
+	}
+}
+
+/**
+ * 把 glTF 材質換成風格化版本。
+ * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光
+ */
+export function toInk(
+	src,
+	{
+		flat = 0.6,
+		sat = 1,
+		tint = null,
+		tintBy = 0,
+		gain = 1,
+		glow = 0,
+		bump = true,
+		metal = 0.6,
+		...ink
+	} = {},
+) {
+	const m = new InkMaterial(ink)
+	m.name = src.name
+	for (const k of ['normalMap', 'roughnessMap', 'metalnessMap']) m[k] = src[k] || null
+	// 細顆粒的法線貼圖碰上分階明暗會變成織布紋，大塊岩石不用
+	if (!bump) m.normalMap = null
+	m.normalScale.copy(src.normalScale)
+	m.side = src.side
+	m.roughness = Math.max(0.42, src.roughness)
+	m.metalness = Math.min(metal, src.metalness)
+	if (!src.map) {
+		m.color.copy(src.color)
+		return m
+	}
+	m.map = src.map
+	const sharp = texture(src.map, uv())
+	const soft = texture(src.map, uv()).bias(3)
+	const paint = mix(sharp, soft, flat).rgb.toVar()
+	const lum = luminance(paint)
+	// 拉開明暗：暗處更暗，中間調留住
+	let c = mix(vec3(lum), paint, sat).mul(smoothstep(-0.05, 0.3, lum).mul(0.6).add(0.55))
+	if (tint) c = mix(c, vec3(new THREE.Color(tint)).mul(lum.mul(1.5)), tintBy)
+	m.colorNode = vec4(c.max(0).mul(gain), 1)
+	if (glow) {
+		const blue = sharp.b.sub(sharp.r).smoothstep(0.12, 0.42)
+		m.emissiveNode = sharp.rgb
+			.mul(vec3(0.5, 0.9, 1.25))
+			.mul(blue)
+			.mul(glow)
+	}
+	return m
+}
+
+/** 把整個模型換成風格化材質；同一份來源材質只轉一次 */
+export function inkModel(root, opts) {
+	const done = new Map()
+	root.traverse((o) => {
+		if (!o.isMesh) return
+		const swap = (m) => {
+			if (!done.has(m)) done.set(m, toInk(m, opts))
+			return done.get(m)
+		}
+		o.material = Array.isArray(o.material) ? o.material.map(swap) : swap(o.material)
+		o.castShadow = o.receiveShadow = true
+	})
+	return root
+}
+
+/** 石材：沒有貼圖，色塊、筆觸與磨白的邊全用算的。頂點色 r 深淺、g 到石縫距離、b 離頂面深度 */
+export function stoneMaterial(seen) {
+	const m = new InkMaterial({ brush: 1.6, rim: 0.8 })
+	m.roughness = 0.56
+	m.metalness = 0
+	const p = positionGeometry
+	const wash = mx_noise_float(p.mul(vec3(1.1, 2.2, 1.1)))
+		.mul(0.5)
+		.add(0.5)
+	const fleck = mx_noise_float(p.mul(7.5)).smoothstep(0.18, 0.3)
+	const base = mix(
+		vec3(0.032, 0.038, 0.058),
+		vec3(0.07, 0.074, 0.098),
+		seen.r.mul(0.65).add(wash.mul(0.35)),
+	)
+	const worn = seen.g
+		.oneMinus()
+		.smoothstep(0.62, 0.95)
+		.mul(seen.b.smoothstep(0, 0.1).oneMinus())
+		.mul(wash)
+	const soot = float(1).sub(seen.b.smoothstep(0.06, 0.55).mul(0.75))
+	m.colorNode = vec4(
+		mix(base, vec3(0.125, 0.125, 0.145), worn.mul(0.7))
+			.mul(fleck.mul(-0.22).add(1))
+			.mul(soot),
+		1,
+	)
+	return m
+}

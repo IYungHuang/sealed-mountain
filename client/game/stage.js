@@ -1,45 +1,12 @@
 // 特效池、殘影、鏡位混合、暗角與黑邊疊層
+import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 
 BossCine.createStage = (THREE, env) => {
 	'use strict'
 	const { T, clamp, lerp, smooth } = BossCine
-	const { scene, camera, stageRig, heroes, bossGroup, renderer } = env
+	const { scene, camera, stageRig, heroes, bossGroup } = env
 	const kindAt = (i) => (heroes[i] ? heroes[i].kind : i)
-	const uTime = { value: 0 }
-	const NOISE = [
-		'float h21(vec2 p) { p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }',
-		'float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);',
-		'  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y); }',
-		'float fbm(vec2 p) { return vn(p) * 0.55 + vn(p * 2.1 + 7.3) * 0.3 + vn(p * 4.3 + 1.7) * 0.15; }',
-	].join('\n')
-	const UV_VERT =
-		'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-	// 預乘混合：rgb 直接加亮、a 壓暗背景，暗紅斬波在暗背景上才有實體感
-	function fxMat(opts) {
-		return new THREE.ShaderMaterial(
-			Object.assign(
-				{
-					transparent: true,
-					depthWrite: false,
-					side: THREE.DoubleSide,
-					toneMapped: false,
-					blending: THREE.CustomBlending,
-					blendEquation: THREE.AddEquation,
-					blendSrc: THREE.OneFactor,
-					blendDst: THREE.OneMinusSrcAlphaFactor,
-				},
-				opts,
-			),
-		)
-	}
-	function fxMesh(geo, mat, order) {
-		const m = new THREE.Mesh(geo, mat)
-		m.frustumCulled = false
-		m.visible = false
-		m.renderOrder = order || 20
-		return m
-	}
 	const fxRoot = new THREE.Group()
 	stageRig.add(fxRoot)
 	// 四人的代表色：餘燼紅、奧術青、葉綠、聖金；STAR_AT 是霸王身上的三個命中點
@@ -82,41 +49,6 @@ BossCine.createStage = (THREE, env) => {
 		return g
 	}
 	const arcGeo = arcGeometry()
-	function slashMat() {
-		return fxMat({
-			uniforms: {
-				uTime,
-				uHead: { value: 0 },
-				uTail: { value: 0 },
-				uFade: { value: 1 },
-				uBody: { value: 0 },
-				uSeed: { value: 0 },
-				uCol: { value: new THREE.Color() },
-				uHot: { value: new THREE.Color() },
-			},
-			vertexShader: UV_VERT,
-			fragmentShader: [
-				'uniform float uTime, uHead, uTail, uFade, uBody, uSeed; uniform vec3 uCol, uHot; varying vec2 vUv;',
-				NOISE,
-				'void main() {',
-				'  float u = vUv.x, v = vUv.y;',
-				'  float streak = fbm(vec2(u * 5.0 - uTime * 3.0 + uSeed, v * 15.0 + uSeed * 3.1));',
-				'  float rag = fbm(vec2(u * 13.0 + uSeed, v * 3.0 - uTime * 1.5));',
-				'  float head = smoothstep(uHead, uHead - 0.10, u);',
-				'  float tail = smoothstep(uTail - 0.05, uTail + 0.22, u + (rag - 0.5) * 0.35);',
-				'  float edge = smoothstep(0.45, 0.93, v) * smoothstep(1.0, 0.965, v);',
-				'  float veil = pow(v, 1.7) * smoothstep(1.0, 0.94, v) * smoothstep(0.18, 0.78, streak + v * 0.28);',
-				'  float ends = smoothstep(0.0, 0.13, u) * smoothstep(1.0, 0.87, u);',
-				'  float m = head * tail * ends * uFade;',
-				'  float lead = exp(-pow((uHead - u) * 9.0, 2.0)) * edge;',
-				'  vec3 c = uCol * (veil * 0.62 + edge * 0.55) + uHot * (pow(edge, 3.5) * (0.35 + 0.5 * rag) + lead * 0.45);',
-				'  float a = clamp((veil * 0.9 + edge * 0.5) * uBody, 0.0, 0.92);',
-				'  gl_FragColor = vec4(c * m, a * m);',
-				'}',
-			].join('\n'),
-		})
-	}
-	// 特效直接輸出 sRGB（不經 tone mapping），顏色要先轉回顯示值
 	function setCol(u, c) {
 		u.value.set(c).convertLinearToSRGB()
 	}
@@ -138,13 +70,13 @@ BossCine.createStage = (THREE, env) => {
 		return best
 	}
 	const slashes = pool(8, () => {
-		const m = fxMesh(arcGeo, slashMat(), 24)
+		const m = fxMesh(arcGeo, 'slash', 24)
 		fxRoot.add(m)
 		return m
 	})
 	function slash(o) {
 		const m = take(slashes),
-			u = m.material.uniforms
+			u = m.fx
 		m.userData.age = o.age === undefined ? 70 : o.age
 		m.userData.life = o.life || 420
 		m.userData.sweep = o.sweep || 150
@@ -169,7 +101,7 @@ BossCine.createStage = (THREE, env) => {
 			m.visible = false
 			return
 		}
-		const u = m.material.uniforms,
+		const u = m.fx,
 			k = d.age / d.life
 		u.uHead.value = clamp(d.age / d.sweep, 0, 1) * 1.12
 		u.uTail.value = lerp(-0.4, 1.25, smooth(0.28, 1, k))
@@ -180,8 +112,8 @@ BossCine.createStage = (THREE, env) => {
 
 	// ── 霸王斬波（位置由 lead 推算，不走壽命）──
 	const waves = pool(3, () => {
-		const m = fxMesh(arcGeo, slashMat(), 23)
-		const u = m.material.uniforms
+		const m = fxMesh(arcGeo, 'slash', 23)
+		const u = m.fx
 		setCol(u.uCol, 0xc40f1c)
 		setCol(u.uHot, 0xff7a48)
 		u.uBody.value = 0.95
@@ -210,41 +142,14 @@ BossCine.createStage = (THREE, env) => {
 	// ── 衝擊環 ──
 	const ringGeo = new THREE.PlaneGeometry(2, 2)
 	const rings = pool(14, () => {
-		const m = fxMesh(
-			ringGeo,
-			fxMat({
-				uniforms: {
-					uTime,
-					uK: { value: 0 },
-					uSeed: { value: 0 },
-					uCol: { value: new THREE.Color() },
-				},
-				vertexShader: UV_VERT,
-				fragmentShader: [
-					'uniform float uTime, uK, uSeed; uniform vec3 uCol; varying vec2 vUv;',
-					NOISE,
-					'void main() {',
-					'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p), a = atan(p.y, p.x);',
-					'  float n = fbm(vec2(cos(a), sin(a)) * 3.2 + uSeed + uK * 1.5);',
-					'  float R = 0.92 * uK, w = mix(0.16, 0.05, uK);',
-					'  float d = r - R + (n - 0.5) * 0.10;',
-					'  float ring = exp(-pow(d / w, 2.0)) + 0.5 * exp(-pow((d + w * 2.0) / (w * 2.6), 2.0)) * n;',
-					'  float dust = smoothstep(R, R * 0.45, r) * smoothstep(0.0, R * 0.7, r) * n * 0.3;',
-					'  float f = (1.0 - uK) * smoothstep(1.0, 0.86, r) * smoothstep(0.32, 0.6, n + (1.0 - uK) * 0.4);',
-					'  vec3 c = uCol * (ring + dust) + vec3(1.0, 0.92, 0.75) * pow(ring, 3.0) * 0.22;',
-					'  gl_FragColor = vec4(c * f * 0.8, ring * f * 0.45);',
-					'}',
-				].join('\n'),
-			}),
-			22,
-		)
+		const m = fxMesh(ringGeo, 'shock', 22)
 		fxRoot.add(m)
 		return m
 	})
 	function ring(o) {
 		if (quiet && o.z > -2) return
 		const m = take(rings),
-			u = m.material.uniforms
+			u = m.fx
 		m.userData.age = o.age || 40
 		m.userData.life = o.life || 520
 		m.position.set(o.x, o.y, o.z)
@@ -264,57 +169,19 @@ BossCine.createStage = (THREE, env) => {
 			m.visible = false
 			return
 		}
-		m.material.uniforms.uK.value = 1 - Math.pow(1 - d.age / d.life, 2.2)
+		m.fx.uK.value = 1 - Math.pow(1 - d.age / d.life, 2.2)
 	}
 
 	// ── 十字星芒（面向鏡頭）──
-	const BILL_VERT = [
-		'uniform float uSize, uRot; varying vec2 vUv;',
-		'void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);',
-		'  float c = cos(uRot), s = sin(uRot); mv.xy += mat2(c, s, -s, c) * position.xy * uSize; gl_Position = projectionMatrix * mv; }',
-	].join('\n')
 	const stars = pool(8, () => {
-		const m = fxMesh(
-			ringGeo,
-			fxMat({
-				depthTest: false,
-				uniforms: {
-					uK: { value: 0 },
-					uSize: { value: 1 },
-					uRot: { value: 0 },
-					uSeed: { value: 0 },
-					uCol: { value: new THREE.Color() },
-				},
-				vertexShader: BILL_VERT,
-				fragmentShader: [
-					'uniform float uK, uSeed; uniform vec3 uCol; varying vec2 vUv;',
-					NOISE,
-					'void main() {',
-					'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p); vec2 q = abs(p);',
-					'  float len = mix(1.0, 0.45, uK);',
-					'  float w = mix(0.020, 0.006, uK);',
-					'  float fx = w / (q.y + w * 0.6) * pow(max(0.0, 1.0 - q.x / len), 2.2);',
-					'  float fy = w / (q.x + w * 0.6) * pow(max(0.0, 1.0 - q.y / len), 2.2);',
-					'  float a = atan(p.y, p.x);',
-					'  float rays = pow(vn(vec2(a * 9.0 + uSeed, uSeed)), 5.0) * pow(max(0.0, 1.0 - r / (0.45 + 0.35 * uK)), 1.6);',
-					'  float core = exp(-r * r * mix(70.0, 130.0, uK));',
-					'  float halo = exp(-r * r * 7.0) * 0.32;',
-					'  float f = pow(1.0 - uK, 1.4) * smoothstep(1.0, 0.75, r);',
-					'  float hot = fx + fy + core;',
-					'  vec3 c = uCol * (halo * 0.7 + rays * 1.5 + min(hot, 1.3) * 0.6) + vec3(1.0, 0.95, 0.82) * smoothstep(0.55, 1.8, hot) * 0.85;',
-					'  gl_FragColor = vec4(c * f, 0.0);',
-					'}',
-				].join('\n'),
-			}),
-			40,
-		)
+		const m = fxMesh(ringGeo, 'star', 40)
 		fxRoot.add(m)
 		return m
 	})
 	function star(o) {
 		if (quiet && o.z > -2) return
 		const m = take(stars),
-			u = m.material.uniforms
+			u = m.fx
 		m.userData.age = 25
 		m.userData.life = o.life || 340
 		m.position.set(o.x, o.y, o.z)
@@ -333,54 +200,19 @@ BossCine.createStage = (THREE, env) => {
 			m.visible = false
 			return
 		}
-		m.material.uniforms.uK.value = d.age / d.life
+		m.fx.uK.value = d.age / d.life
 	}
 
 	// ── 法術光束／光矢 ──
 	const beams = pool(8, () => {
-		const m = fxMesh(
-			ringGeo,
-			fxMat({
-				uniforms: {
-					uTime,
-					uA: { value: new THREE.Vector3() },
-					uB: { value: new THREE.Vector3() },
-					uW: { value: 0.3 },
-					uK: { value: 0 },
-					uThin: { value: 0 },
-					uCol: { value: new THREE.Color() },
-				},
-				vertexShader: [
-					'uniform vec3 uA, uB; uniform float uW; varying vec2 vUv; varying float vD;',
-					'void main() { vUv = uv; vec3 a = (modelViewMatrix * vec4(uA, 1.0)).xyz, b = (modelViewMatrix * vec4(uB, 1.0)).xyz;',
-					'  vec3 p = mix(a, b, uv.x); vec3 s = normalize(cross(b - a, -p)); p += s * (uv.y - 0.5) * 2.0 * uW; vD = -p.z; gl_Position = projectionMatrix * vec4(p, 1.0); }',
-				].join('\n'),
-				fragmentShader: [
-					'uniform float uTime, uK, uThin; uniform vec3 uCol; varying vec2 vUv; varying float vD;',
-					NOISE,
-					'void main() {',
-					'  float u = vUv.x, v = (vUv.y - 0.5) * 2.0;',
-					'  float n = fbm(vec2(u * 7.0 - uTime * 9.0, v * 2.5 + 3.0));',
-					'  float wob = (vn(vec2(u * 5.0 - uTime * 7.0, 2.0)) - 0.5) * 0.35 * (1.0 - uThin);',
-					'  float d = abs(v + wob);',
-					'  float reach = smoothstep(uK * 5.0 + 0.02, uK * 5.0 - 0.12, u);',
-					'  float tail = smoothstep(uK * 1.6 - 0.75, uK * 1.6 - 0.45, u + (n - 0.5) * 0.3);',
-					'  float core = exp(-d * d * mix(60.0, 180.0, uThin));',
-					'  float veil = exp(-d * d * 7.0) * smoothstep(0.25, 0.75, n);',
-					'  float f = reach * tail * (1.0 - smoothstep(0.6, 1.0, uK)) * smoothstep(0.0, 0.04, u) * smoothstep(1.6, 3.2, vD);',
-					'  gl_FragColor = vec4((uCol * (veil * 1.2 + core * 0.9) + vec3(1.0) * pow(core, 1.6) * 0.9) * f, veil * f * 0.25);',
-					'}',
-				].join('\n'),
-			}),
-			25,
-		)
+		const m = fxMesh(ringGeo, 'beam', 25)
 		fxRoot.add(m)
 		return m
 	})
 	function beam(a, b, color, thin) {
 		if (quiet) return
 		const m = take(beams),
-			u = m.material.uniforms
+			u = m.fx
 		m.userData.age = 55
 		m.userData.life = thin ? 380 : 560
 		u.uA.value.copy(a)
@@ -394,35 +226,9 @@ BossCine.createStage = (THREE, env) => {
 
 	// ── 法師的三顆光點：蓄力時繞著杖頭逐顆亮起，放開後依序飛向霸王 ──
 	const motes = pool(3, () => {
-		const m = fxMesh(
-			ringGeo,
-			fxMat({
-				uniforms: {
-					uTime,
-					uSize: { value: 0.3 },
-					uRot: { value: 0 },
-					uLit: { value: 0 },
-					uSeed: { value: 0 },
-					uCol: { value: new THREE.Color() },
-				},
-				vertexShader: BILL_VERT,
-				fragmentShader: [
-					'uniform float uTime, uLit, uSeed; uniform vec3 uCol; varying vec2 vUv;',
-					NOISE,
-					'void main() {',
-					'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p), a = atan(p.y, p.x);',
-					'  float n = fbm(vec2(cos(a), sin(a)) * 2.0 + uTime * 1.4 + uSeed);',
-					'  float core = exp(-r * r * mix(60.0, 26.0, uLit)), halo = exp(-r * r * 6.0) * (0.35 + 0.65 * n);',
-					'  float rune = exp(-pow((r - 0.52) * 16.0, 2.0)) * smoothstep(0.35, 0.6, vn(vec2(a * 2.6 + uTime * 2.0, uSeed))) * uLit;',
-					'  float f = smoothstep(1.0, 0.7, r) * mix(0.32, 1.0, uLit);',
-					'  gl_FragColor = vec4((uCol * (halo * 0.8 + rune * 0.9 + core * 0.7) + vec3(1.0) * core * uLit) * f, halo * f * 0.2);',
-					'}',
-				].join('\n'),
-			}),
-			32,
-		)
+		const m = fxMesh(ringGeo, 'mote', 32)
 		m.userData.lit = 0
-		m.material.uniforms.uSeed.value = Math.random() * 9
+		m.fx.uSeed.value = Math.random() * 9
 		fxRoot.add(m)
 		return m
 	})
@@ -434,7 +240,7 @@ BossCine.createStage = (THREE, env) => {
 			beats = p ? BossCine.beatsOf(p) : null,
 			w = p ? BossCine.windOf(p) : null
 		motes.forEach((m, i) => {
-			const u = m.material.uniforms
+			const u = m.fx
 			if (!has || p.abort) {
 				m.visible = false
 				m.userData.lit = 0
@@ -519,36 +325,7 @@ BossCine.createStage = (THREE, env) => {
 	sGeo.setAttribute('aMeta', sMeta)
 	sGeo.setAttribute('aCol', sCol)
 	sGeo.instanceCount = SN
-	const sparkMesh = fxMesh(
-		sGeo,
-		fxMat({
-			uniforms: { uTime },
-			vertexShader: [
-				'uniform float uTime; attribute vec3 aPos, aVel, aCol; attribute vec4 aMeta; varying vec2 vQ; varying vec3 vC; varying float vK;',
-				'void main() {',
-				'  float age = uTime - aMeta.x; float k = age / aMeta.y; vK = k; vQ = position.xy; vC = aCol;',
-				'  if (k < 0.0 || k >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }',
-				'  float drag = (1.0 - exp(-3.2 * age)) / 3.2;',
-				'  vec3 p = aPos + aVel * drag - vec3(0.0, aMeta.w * age * age, 0.0);',
-				'  vec3 v = aVel * exp(-3.2 * age) - vec3(0.0, 2.0 * aMeta.w * age, 0.0);',
-				'  vec4 mv = modelViewMatrix * vec4(p, 1.0); vec3 vv = (modelViewMatrix * vec4(v, 0.0)).xyz;',
-				'  vec2 dir = length(vv.xy) > 0.001 ? normalize(vv.xy) : vec2(0.0, 1.0);',
-				'  float len = aMeta.z * (1.0 + length(vv.xy) * 0.9);',
-				'  mv.xy += dir * position.y * len + vec2(-dir.y, dir.x) * position.x * aMeta.z * (1.0 - k * 0.5);',
-				'  gl_Position = projectionMatrix * mv;',
-				'}',
-			].join('\n'),
-			fragmentShader: [
-				'varying vec2 vQ; varying vec3 vC; varying float vK;',
-				'void main() {',
-				'  float d = exp(-vQ.x * vQ.x * 5.0) * pow(max(0.0, 1.0 - abs(vQ.y)), 1.3);',
-				'  float f = d * (1.0 - vK * vK);',
-				'  gl_FragColor = vec4(mix(vC, vec3(1.0, 0.95, 0.82), d * d * (1.0 - vK)) * f * 1.5, 0.0);',
-				'}',
-			].join('\n'),
-		}),
-		30,
-	)
+	const sparkMesh = makeSparks(sGeo, 30)
 	sparkMesh.visible = true
 	fxRoot.add(sparkMesh)
 	let sNext = 0
@@ -591,25 +368,6 @@ BossCine.createStage = (THREE, env) => {
 
 	// ── 殘影：與英雄共用幾何，凍結當下骨骼矩陣，菲涅耳薄殼 ──
 	const ghosts = []
-	const ghostVert = [
-		'#include <common>',
-		'#include <skinning_pars_vertex>',
-		'varying vec3 vN, vV;',
-		'void main() {',
-		'#include <beginnormal_vertex>',
-		'#include <skinbase_vertex>',
-		'#include <skinnormal_vertex>',
-		'#include <defaultnormal_vertex>',
-		'#include <begin_vertex>',
-		'#include <skinning_vertex>',
-		'#include <project_vertex>',
-		'  vN = normalize(transformedNormal); vV = normalize(-mvPosition.xyz);',
-		'}',
-	].join('\n')
-	const ghostFrag = [
-		'uniform vec3 uCol; uniform float uA; varying vec3 vN, vV;',
-		'void main() { float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); float g = pow(f, 1.6) * 0.85 + 0.10; gl_FragColor = vec4(uCol * g * uA, g * uA * 0.22); }',
-	].join('\n')
 	/** 換角色時先拿掉舊模型的殘影 */
 	function dropHero(i) {
 		heroes[i].skinned = null
@@ -619,7 +377,6 @@ BossCine.createStage = (THREE, env) => {
 				const g = ghosts[n]
 				scene.remove(g)
 				g.skeleton.dispose()
-				g.material.dispose()
 				ghosts.splice(n, 1)
 			}
 	}
@@ -633,15 +390,7 @@ BossCine.createStage = (THREE, env) => {
 		if (!sm) return
 		v.skinned = sm
 		for (let n = 0; n < 2; n++) {
-			const g = new THREE.SkinnedMesh(
-				sm.geometry,
-				fxMat({
-					uniforms: { uCol: { value: new THREE.Color(0x6fb7ff) }, uA: { value: 0 } },
-					vertexShader: ghostVert,
-					fragmentShader: ghostFrag,
-					side: THREE.FrontSide,
-				}),
-			)
+			const g = dress(new THREE.SkinnedMesh(sm.geometry), 'ghost')
 			const sk = new THREE.Skeleton(sm.skeleton.bones, sm.skeleton.boneInverses)
 			sk.computeBoneTexture()
 			sk.update = () => {}
@@ -655,7 +404,6 @@ BossCine.createStage = (THREE, env) => {
 			scene.add(g)
 			ghosts.push(g)
 		}
-		warm()
 	}
 	function ghost(i, color, life, alpha) {
 		const src = heroes[i] && heroes[i].skinned
@@ -683,7 +431,7 @@ BossCine.createStage = (THREE, env) => {
 		best.userData.age = 0
 		best.userData.life = life || 300
 		best.userData.a = alpha || 0.9
-		setCol(best.material.uniforms.uCol, color)
+		setCol(best.fx.uCol, color)
 		best.visible = true
 	}
 	const lastGhost = heroes.map(() => -999)
@@ -695,52 +443,18 @@ BossCine.createStage = (THREE, env) => {
 	}
 
 	// ── 全螢幕疊層：暗角、黑邊、閃光、俯衝速度線 ──
-	const ovScene = new THREE.Scene(),
-		ovCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-	const ovU = {
-		uTime,
-		uVig: { value: 0 },
-		uTint: { value: new THREE.Color(0.1, 0.0, 0.015) },
-		uBar: { value: 0 },
-		uFlash: { value: 0 },
-		uFlashCol: { value: new THREE.Color(1, 0.86, 0.55) },
-		uSpeed: { value: 0 },
-		uAspect: { value: 1.6 },
-	}
-	const ovMesh = new THREE.Mesh(
-		new THREE.PlaneGeometry(2, 2),
-		fxMat({
-			depthTest: false,
-			uniforms: ovU,
-			vertexShader:
-				'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-			fragmentShader: [
-				'uniform float uTime, uVig, uBar, uFlash, uSpeed, uAspect; uniform vec3 uTint, uFlashCol; varying vec2 vUv;',
-				NOISE,
-				'void main() {',
-				'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p * vec2(0.86, 0.92));',
-				'  float v = smoothstep(0.42, 1.28, r) * uVig;',
-				'  vec3 c = uTint * v; float a = v * 0.88;',
-				'  float ang = atan(p.y, p.x * uAspect) * 26.0;',
-				'  float st = smoothstep(0.70, 0.92, vn(vec2(ang, uTime * 9.0))) * smoothstep(0.55, 1.25, r) * uSpeed;',
-				'  c += vec3(1.0, 0.86, 0.66) * st * 0.38;',
-				'  c += uFlashCol * uFlash * (0.35 + 0.65 * smoothstep(1.5, 0.0, r));',
-				'  float bar = step(1.0 - uBar * 0.115, abs(vUv.y - 0.5) * 2.0 * 0.5 + 0.5);',
-				'  c = mix(c, vec3(0.0), bar); a = mix(a, 1.0, bar);',
-				'  gl_FragColor = vec4(c, a);',
-				'}',
-			].join('\n'),
-		}),
-	)
-	ovMesh.frustumCulled = false
-	ovScene.add(ovMesh)
+	const ovU = env.overlay
 
-	// 首次觸發不卡：所有特效先編譯一次（連同隱藏物件）
-	function warm() {
-		try {
-			renderer.compile(scene, camera)
-			renderer.compile(ovScene, ovCam)
-		} catch {}
+	/** 首次觸發不卡：所有特效（連同隱藏物件）先畫過一次 */
+	function warm(render) {
+		const was = []
+		for (const root of [fxRoot, ...ghosts])
+			root.traverse((o) => {
+				was.push([o, o.visible])
+				o.visible = true
+			})
+		render()
+		for (const [o, v] of was) o.visible = v
 	}
 
 	let flash = 0,
@@ -754,9 +468,8 @@ BossCine.createStage = (THREE, env) => {
 		stuck = 0
 	// ── 蓄力光：掛在指尖、弓弦或錘頭，按住越久越亮，分段蓄力一段跳一級 ──
 	const glows = pool(4, () => {
-		const m = fxMesh(ringGeo, motes[0].material.clone(), 32)
-		m.material.uniforms.uTime = uTime
-		m.material.uniforms.uSeed.value = Math.random() * 9
+		const m = fxMesh(ringGeo, 'mote', 32)
+		m.fx.uSeed.value = Math.random() * 9
 		m.userData.lit = 0
 		fxRoot.add(m)
 		return m
@@ -764,7 +477,7 @@ BossCine.createStage = (THREE, env) => {
 	function stepGlow(m, p, dv) {
 		const kind = BossCine.kindOf(p),
 			pat = BossCine.patternOf(kind, p.card),
-			u = m.material.uniforms,
+			u = m.fx,
 			w = BossCine.windOf(p)
 		if (
 			p.impactT !== null ||
@@ -829,57 +542,8 @@ BossCine.createStage = (THREE, env) => {
 		(() => {
 			let no = 0
 			return () => {
-				const rock = fxMesh(
-					rockGeo,
-					fxMat({
-						depthWrite: true,
-						side: THREE.FrontSide,
-						uniforms: { uTime, uSeed: { value: no * 3.7 }, uCol: { value: new THREE.Color() } },
-						vertexShader:
-							'varying vec3 vN, vV, vP; void main() { vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-						fragmentShader: [
-							'uniform float uTime, uSeed; uniform vec3 uCol; varying vec3 vN, vV, vP;',
-							NOISE,
-							'void main() {',
-							'  float n = fbm(vP.xy * 2.6 + vP.z * 1.9 + uSeed), m = fbm(vP.yz * 5.0 - vP.x * 3.0 + uSeed);',
-							'  float crack = pow(1.0 - abs(n * 2.0 - 1.0), 26.0) + 0.25 * pow(1.0 - abs(m * 2.0 - 1.0), 30.0);',
-							'  float f = pow(1.0 - max(0.0, dot(normalize(vN), normalize(vV))), 2.2);',
-							'  vec3 stone = vec3(0.34, 0.29, 0.40) * (0.35 + 1.1 * m) * (0.62 + 0.38 * vN.y);',
-							'  gl_FragColor = vec4(stone + uCol * (crack * 1.5 + f * 0.9) + vec3(1.0) * pow(crack, 3.0) * 0.5, 1.0);',
-							'}',
-						].join('\n'),
-					}),
-					21,
-				)
-				const tail = fxMesh(
-					ringGeo,
-					fxMat({
-						uniforms: {
-							uTime,
-							uA: { value: new THREE.Vector3() },
-							uB: { value: new THREE.Vector3() },
-							uW: { value: 0.6 },
-							uSeed: { value: no * 2.1 },
-							uCol: { value: new THREE.Color() },
-						},
-						vertexShader: [
-							'uniform vec3 uA, uB; uniform float uW; varying vec2 vUv;',
-							'void main() { vUv = uv; vec3 a = (modelViewMatrix * vec4(uA, 1.0)).xyz, b = (modelViewMatrix * vec4(uB, 1.0)).xyz;',
-							'  vec3 p = mix(a, b, uv.x); vec3 s = normalize(cross(b - a, -p)); p += s * (uv.y - 0.5) * 2.0 * uW * mix(1.0, 0.35, uv.x); gl_Position = projectionMatrix * vec4(p, 1.0); }',
-						].join('\n'),
-						fragmentShader: [
-							'uniform float uTime, uSeed; uniform vec3 uCol; varying vec2 vUv;',
-							NOISE,
-							'void main() {',
-							'  float y = abs(vUv.y - 0.5) * 2.0, x = vUv.x;',
-							'  float n = fbm(vec2(x * 4.0 - uTime * 7.0, vUv.y * 5.0 + uSeed)), e = y + (n - 0.5) * 0.9 + x * 0.35;',
-							'  float body = smoothstep(1.0, 0.25, e) * (1.0 - x) * smoothstep(0.0, 0.05, x), hot = smoothstep(0.55, 0.0, e + x * 0.9) * (1.0 - x);',
-							'  gl_FragColor = vec4(uCol * body * 0.9 + vec3(1.0, 0.95, 0.9) * hot * 0.7, body * 0.35);',
-							'}',
-						].join('\n'),
-					}),
-					20,
-				)
+				const rock = fxMesh(rockGeo, 'rock', 21)
+				const tail = fxMesh(ringGeo, 'comet', 20)
 				rock.userData.tail = tail
 				rock.userData.no = no++
 				fxRoot.add(rock)
@@ -908,7 +572,7 @@ BossCine.createStage = (THREE, env) => {
 				fx = to[0] * 1.6 - 1.4,
 				fy = 12.5,
 				fz = to[2] + 6.5,
-				tu = t.material.uniforms
+				tu = t.fx
 			m.position.set(lerp(fx, to[0], e), lerp(fy, to[1], e), lerp(fz, to[2], e))
 			m.scale.setScalar(to[3])
 			m.rotation.set(uTime.value * 7 + i, uTime.value * 4, i)
@@ -916,34 +580,14 @@ BossCine.createStage = (THREE, env) => {
 			const back = Math.max(0, e - 0.42)
 			tu.uB.value.set(lerp(fx, to[0], back), lerp(fy, to[1], back), lerp(fz, to[2], back))
 			tu.uW.value = to[3] * 1.5
-			setCol(m.material.uniforms.uCol, i === 1 ? 0xa77dff : KIND_COL[1])
+			setCol(m.fx.uCol, i === 1 ? 0xa77dff : KIND_COL[1])
 			setCol(tu.uCol, i === 1 ? 0xa77dff : KIND_COL[1])
 			m.visible = t.visible = true
 		})
 	}
 
 	// ── 天槌：直接取聖騎士模型手上那把錘，放大成光錘 ──
-	const hammer = fxMesh(
-		ringGeo,
-		fxMat({
-			side: THREE.FrontSide,
-			depthWrite: true,
-			uniforms: { uTime, uK: { value: 0 }, uCol: { value: new THREE.Color() } },
-			vertexShader:
-				'varying vec3 vN, vV, vP; void main() { vP = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-			fragmentShader: [
-				'uniform float uTime, uK; uniform vec3 uCol; varying vec3 vN, vV, vP;',
-				NOISE,
-				'void main() {',
-				'  float n = fbm(vP.xy * 7.0 + vP.z * 5.0); if (n < uK * 1.05 - 0.05) discard;',
-				'  float f = pow(1.0 - max(0.0, dot(normalize(vN), normalize(vV))), 1.8), edge = uK > 0.01 ? smoothstep(0.12, 0.0, n - uK) : 0.0;',
-				'  float vein = smoothstep(0.55, 0.75, fbm(vP.zy * 9.0 - uTime * 0.8));',
-				'  gl_FragColor = vec4(uCol * (0.3 + 0.22 * vN.y + f * 1.25 + vein * 0.4) + vec3(1.0, 0.97, 0.85) * (0.1 + f * f * 0.7 + edge), 0.4);',
-				'}',
-			].join('\n'),
-		}),
-		21,
-	)
+	const hammer = fxMesh(ringGeo, 'hammer', 21)
 	fxRoot.add(hammer)
 	/** 只取跟著右手骨走、位在握把以外的三角形；頂點搬到手骨座標：原點在握把，+y 是錘頭 */
 	function hammerFrom(i) {
@@ -1023,40 +667,14 @@ BossCine.createStage = (THREE, env) => {
 		hammer.position.set(o.x, o.y, o.z)
 		hammer.rotation.set(lerp(0.9, HAMMER_END, e) + rise, hammer.userData.spin, 0)
 		hammer.scale.setScalar(3.9 / hammer.userData.tall)
-		hammer.material.uniforms.uK.value = gone
-		setCol(hammer.material.uniforms.uCol, KIND_COL[3])
+		hammer.fx.uK.value = gone
+		setCol(hammer.fx.uCol, KIND_COL[3])
 		hammer.visible = true
 	}
 
 	// ── 煙：會長大、會飄的雲團，壓在英雄腳邊與身後 ──
 	const smokes = pool(18, () => {
-		const m = fxMesh(
-			ringGeo,
-			fxMat({
-				uniforms: {
-					uTime,
-					uSize: { value: 1 },
-					uRot: { value: 0 },
-					uK: { value: 0 },
-					uSeed: { value: 0 },
-					uCol: { value: new THREE.Color() },
-				},
-				vertexShader: BILL_VERT,
-				fragmentShader: [
-					'uniform float uTime, uK, uSeed; uniform vec3 uCol; varying vec2 vUv;',
-					NOISE,
-					'void main() {',
-					'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p);',
-					'  float n = fbm(p * 1.7 + uSeed + vec2(0.0, -uTime * 0.25)), m = fbm(p * 4.2 - uSeed + uTime * 0.12);',
-					'  float d = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.9) * smoothstep(0.12 + uK * 0.55, 0.6 + uK * 0.35, n * 0.65 + m * 0.5);',
-					'  float a = d * smoothstep(0.0, 0.08, uK) * (1.0 - smoothstep(0.55, 1.0, uK)) * 0.72;',
-					'  vec3 c = uCol * (0.42 + 0.75 * m + 0.35 * p.y);',
-					'  gl_FragColor = vec4(c * a, a);',
-					'}',
-				].join('\n'),
-			}),
-			19,
-		)
+		const m = fxMesh(ringGeo, 'smoke', 19)
 		fxRoot.add(m)
 		return m
 	})
@@ -1064,7 +682,7 @@ BossCine.createStage = (THREE, env) => {
 		if (quiet) return
 		const m = take(smokes),
 			d = m.userData,
-			u = m.material.uniforms
+			u = m.fx
 		d.age = 0
 		d.life = (o.life || 1100) * (0.8 + Math.random() * 0.4)
 		d.size = o.size * (0.8 + Math.random() * 0.4)
@@ -1091,43 +709,13 @@ BossCine.createStage = (THREE, env) => {
 		m.position.x += d.vx * s
 		m.position.y += d.vy * s
 		m.position.z += d.vz * s
-		m.material.uniforms.uK.value = k
-		m.material.uniforms.uSize.value = d.size * (0.45 + 0.75 * (1 - Math.pow(1 - k, 3)))
+		m.fx.uK.value = k
+		m.fx.uSize.value = d.size * (0.45 + 0.75 * (1 - Math.pow(1 - k, 3)))
 	}
 
 	// ── 冰霜：結晶紋從落點長出去，停一下再化掉 ──
 	const frosts = pool(3, () => {
-		const m = fxMesh(
-			ringGeo,
-			fxMat({
-				uniforms: {
-					uTime,
-					uK: { value: 0 },
-					uSeed: { value: 0 },
-					uCol: { value: new THREE.Color() },
-				},
-				vertexShader: UV_VERT,
-				fragmentShader: [
-					'uniform float uTime, uK, uSeed; uniform vec3 uCol; varying vec2 vUv;',
-					NOISE,
-					'vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }',
-					'vec2 cell(vec2 p) { vec2 g = floor(p), f = fract(p); float a = 8.0, b = 8.0;',
-					'  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)); float d = length(o + h2(g + o) - f); if (d < a) { b = a; a = d; } else if (d < b) b = d; }',
-					'  return vec2(a, b - a); }',
-					'void main() {',
-					'  vec2 p = (vUv - 0.5) * 2.0; float r = length(p), a = atan(p.y, p.x);',
-					'  float spike = 0.72 + 0.28 * fbm(vec2(cos(a), sin(a)) * 4.0 + uSeed), grow = 1.0 - pow(1.0 - clamp(uK * 3.2, 0.0, 1.0), 3.0);',
-					'  vec2 c1 = cell(p * vec2(5.0, 5.0) + uSeed), c2 = cell(p * 12.0 - uSeed);',
-					'  float line = smoothstep(0.09, 0.0, c1.y) + 0.5 * smoothstep(0.12, 0.0, c2.y), rim = exp(-pow((r - spike * grow) * 14.0, 2.0));',
-					'  float in0 = smoothstep(spike * grow, spike * grow - 0.12, r) * smoothstep(1.0, 0.9, r), fade = 1.0 - smoothstep(0.6, 1.0, uK + (c1.x - 0.4) * 0.3);',
-					'  float glint = pow(max(0.0, sin(c1.x * 9.0 + uTime * 3.0 + uSeed)), 12.0) * 0.4;',
-					'  vec3 c = uCol * (line * 0.65 + 0.16 + glint) + vec3(1.0) * (line * line * 0.12 + rim * 0.4);',
-					'  gl_FragColor = vec4(c * in0 * fade + uCol * rim * fade * 0.6 * step(r, 1.0), in0 * fade * 0.38);',
-					'}',
-				].join('\n'),
-			}),
-			17,
-		)
+		const m = fxMesh(ringGeo, 'frost', 17)
 		fxRoot.add(m)
 		return m
 	})
@@ -1139,8 +727,8 @@ BossCine.createStage = (THREE, env) => {
 		m.position.set(o.x, o.y, o.z)
 		m.rotation.set(-Math.PI / 2, 0, 0)
 		m.scale.setScalar(o.size)
-		setCol(m.material.uniforms.uCol, 0x9fe4ff)
-		m.material.uniforms.uSeed.value = Math.random() * 20
+		setCol(m.fx.uCol, 0x9fe4ff)
+		m.fx.uSeed.value = Math.random() * 20
 		m.visible = true
 		updateStar(m, 0)
 	}
@@ -1157,7 +745,7 @@ BossCine.createStage = (THREE, env) => {
 		}
 		const e = 1 - Math.pow(1 - q / b, 2),
 			h = heroes[p.hero].home,
-			u = m.material.uniforms
+			u = m.fx
 		m.position.set(
 			lerp(d.from.x, h.x * 0.9, e),
 			lerp(d.from.y, FLARE_TOP.y, e),
@@ -2848,7 +2436,7 @@ BossCine.createStage = (THREE, env) => {
 			if (k >= 1) {
 				g.visible = false
 				g.userData.age = -1
-			} else g.material.uniforms.uA.value = g.userData.a * (1 - k) * (1 - k)
+			} else g.fx.uA.value = g.userData.a * (1 - k) * (1 - k)
 		}
 
 		// 英雄
@@ -2991,7 +2579,7 @@ BossCine.createStage = (THREE, env) => {
 			m.visible = !!w
 			if (!w) continue
 			const st = (WAVE_STYLE[D0.id] || WAVE_STYLE.abyss_slash)[i] || { rz: 0, s: 2.4 }
-			const u = m.material.uniforms
+			const u = m.fx
 			m.position.set(
 				lerp(0, BossCine.LANE_X[D0.lane] * 0.94, w.k),
 				st.ground ? lerp(0.9, 0.35, Math.min(1, w.k)) : lerp(3.4, 1.35, Math.min(1, w.k)),
@@ -3118,7 +2706,7 @@ BossCine.createStage = (THREE, env) => {
 		// age < 0 且 visible：延後出場的第二刀
 		if (m.userData.age < 0 && m.visible) {
 			m.userData.age = Math.min(0.001, m.userData.age + dt)
-			m.material.uniforms.uFade.value = 0
+			m.fx.uFade.value = 0
 			return
 		}
 		if (m.visible) fn(m, dt)
@@ -3253,18 +2841,6 @@ BossCine.createStage = (THREE, env) => {
 					v.fall = 0
 				}
 			})
-		},
-		renderOverlay() {
-			if (
-				ovU.uVig.value < 0.004 &&
-				ovU.uBar.value < 0.002 &&
-				ovU.uFlash.value < 0.004 &&
-				ovU.uSpeed.value < 0.004
-			)
-				return
-			ovU.uAspect.value = camera.aspect
-			renderer.clearDepth()
-			renderer.render(ovScene, ovCam)
 		},
 	})
 }
