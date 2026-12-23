@@ -2329,6 +2329,20 @@ BossCine.createStage = (THREE, env) => {
 		rock(0.8)
 		shake = Math.max(shake, 1.3)
 	}
+	/** 進入下一階段：胸口炸開兩圈衝擊，整座橋揚起餘燼 */
+	function onStage(n) {
+		const col = n > 1 ? 0xff3a1a : 0xff8a3a
+		for (const [size, life] of [
+			[5, 700],
+			[8, 1100],
+		])
+			ring({ x: 0, y: CHEST.y, z: CHEST.z, size, color: col, life })
+		star({ x: 0, y: CHEST.y + 1.4, z: CHEST.z + 0.4, size: 4.2, color: col, life: 620 })
+		for (const z of [-1, 2.5, 6])
+			sparks({ x: 0, y: 0.5, z, count: 60, speed: 2.4, dy: 5, color: col, life: 1.3, spread: 3 })
+		rock(0.7)
+		shake = Math.max(shake, 2)
+	}
 	/** 重擊蓄力：金光往杖上收攏，和一般的紅光分得開；只能格擋 */
 	function onHeavy() {
 		star({ x: 0, y: 4.6, z: -3.4, size: 3.6, color: 0xffd060, life: 520, rot: 0.8 })
@@ -3256,6 +3270,7 @@ BossCine.createStage = (THREE, env) => {
 		onRubble,
 		onGleam,
 		onHeavy,
+		onStage,
 		onLand,
 		react(i, kind) {
 			if (heroes[i]) heroReact[i] = { kind, t: 0, dir: 1, from: null }

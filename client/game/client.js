@@ -524,11 +524,20 @@ export const ready = (async () => {
 			renderHud()
 		},
 	})
+	let shownStage = null
 	/** 血條等畫面真的打到才扣 */
 	function syncBossHp() {
 		if (!S || director.pendingImpact() || acting()) return
 		shownBossHp = S.boss.hp
 		renderBossHp()
+		// 血量跨過門檻：打到的那一刻才怒吼。剛連上或重開不演
+		const { stage, hp } = S.boss
+		if (shownStage !== null && stage > shownStage && hp > 0) {
+			sfx.roar()
+			if (stage3d) stage3d.cine.onStage(stage)
+			if (api.haptic) api.haptic(90, 0.9, 0.3)
+		}
+		shownStage = stage
 	}
 	function renderBossHp() {
 		if (!S) return
