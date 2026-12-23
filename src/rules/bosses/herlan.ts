@@ -1,7 +1,7 @@
 // 赫蘭第 1 階段：背靠山門，不會走，只會轉身
 import type { Shape } from '../arena.js'
 import type { BossDef, Scene } from '../bossdata.js'
-import { Leave, Pull, RaiseShield, Stagger } from '../moves.js'
+import { Leave, Pull, Raise, RaiseShield, Stagger } from '../moves.js'
 
 const NEAR = 5.8
 const MID = 9.4
@@ -16,7 +16,8 @@ const beam = (side: number): Shape => ({ type: 'beam', angle: side * TURN, half:
 export const HERLAN: BossDef = {
 	id: 'herlan',
 	name: '赫蘭',
-	hp: [360, 820, 1300, 1800],
+	hp: [360, 840, 1330, 1800],
+	power: [0.9, 1.15, 1.36, 1.75],
 	at: { x: 0, z: -5.6 },
 	floor: [
 		{ x0: -3.2, x1: 3.2, z0: -1.9, z1: 9 },
@@ -46,20 +47,28 @@ export const HERLAN: BossDef = {
 		{ x: -1.9, z: 4.6 },
 		{ x: 2.2, z: 3 },
 	],
-	props: {
-		kind: 'pillar',
-		spots: [
-			{ x: -2.2, z: 1.6 },
-			{ x: 2.2, z: 1.4 },
-			{ x: -1.3, z: 5.6 },
-			{ x: 1.7, z: 6 },
-		],
-		count: 2,
-	},
+	props: [
+		{
+			kind: 'pillar',
+			count: 3,
+			spots: [
+				{ x: -2.2, z: 1.6 },
+				{ x: 2.2, z: 1.4 },
+				{ x: -1.3, z: 5.6 },
+				{ x: 1.7, z: 6 },
+			],
+		},
+		{ kind: 'boulder', count: 2, spots: [] },
+	],
 	turn: TURN,
 	near: NEAR,
 	foot: 3.6,
 	reach: 8.4,
+	phases: [
+		{ below: 1, moves: ['sweep', 'cleave', 'rain'], reach: 1, quick: 0.25 },
+		{ below: 0.65, moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'], reach: 1, quick: 0.36 },
+		{ below: 0.3, moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'], reach: 2, quick: 0.5 },
+	],
 	moves: [
 		{
 			id: 'sweep',
@@ -72,7 +81,8 @@ export const HERLAN: BossDef = {
 			id: 'cleave',
 			name: '直劈',
 			hitOffsetsMs: [1050, 2350],
-			dmg: 32,
+			dmg: 28,
+			heavy: [1],
 			aim: (s) => {
 				const side = s.facing || (s.rnd(1) < 0.5 ? -1 : 1)
 				return s.facing ? [[beam(side)], [beam(0)]] : [[beam(0)], [beam(side)]]
@@ -98,6 +108,7 @@ export const HERLAN: BossDef = {
 			name: '石雨',
 			hitOffsetsMs: [850, 1550, 2250],
 			dmg: 18,
+			effects: [new Raise('boulder')],
 			aim: (s) => {
 				const x = s.rnd(2) < 0.5 ? -1 : 1
 				const far: Shape = { type: 'ring', from: MID, to: FAR }
@@ -112,6 +123,7 @@ export const HERLAN: BossDef = {
 			name: '拖拽',
 			hitOffsetsMs: [1500],
 			dmg: 38,
+			heavy: [0],
 			effects: [new Pull(4.5)],
 			aim: (s) => {
 				const [a, b] = [...s.heroes].sort((p, q) => q.z - p.z || p.uid.localeCompare(q.uid))

@@ -1,4 +1,5 @@
 // 魔王招式的附加效果。招式本身是資料，效果是可以自由組合的元件，規則核心只負責在對的時機呼叫。
+import type { PropKind } from './props.js'
 import type { Element } from './surfaces.js'
 
 /** 效果能動用的規則核心功能；元件不直接改房間 */
@@ -10,6 +11,8 @@ export interface MoveContext {
 	shield(): void
 	/** 在這次實際打到的圓形範圍圓心留下元素 */
 	leave(element: Element): void
+	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
+	raise(kind: PropKind): void
 }
 
 export abstract class MoveEffect {
@@ -48,5 +51,13 @@ export class Leave extends MoveEffect {
 	}
 	override onDone(ctx: MoveContext): void {
 		ctx.leave(this.element)
+	}
+}
+export class Raise extends MoveEffect {
+	constructor(private readonly kind: PropKind) {
+		super()
+	}
+	override onDone(ctx: MoveContext): void {
+		ctx.raise(this.kind)
 	}
 }

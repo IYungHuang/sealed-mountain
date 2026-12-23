@@ -39,6 +39,29 @@ export interface BossMove {
 	/** 兩個候選範圍，實際打哪個到魔王出手才決定 */
 	aim: (s: Scene) => [Shape[], Shape[]]
 	effects?: readonly MoveEffect[]
+	/** 第幾段是重擊：閃不掉，只能格擋 */
+	heavy?: readonly number[]
+	/** 不看站位、全場都會挨到的餘波段數；沒寫就照階段 */
+	reach?: number
+}
+
+/** 血量降到 below 以下進入的階段 */
+export interface BossPhase {
+	below: number
+	/** 這個階段會用的招 */
+	moves: readonly string[]
+	/** 每招最後幾段掃過全場，站在範圍外也要擋 */
+	reach: number
+	/** 出快刀的機率 */
+	quick: number
+}
+
+export interface PropSet {
+	kind: PropKind
+	/** 最多同時幾個 */
+	count: number
+	/** 開場可能的位置；空的代表開場沒有，靠招式生出來 */
+	spots: readonly Vec[]
 }
 
 export interface BossDef {
@@ -46,13 +69,15 @@ export interface BossDef {
 	name: string
 	/** 依人數（1～4）的血量 */
 	hp: [number, number, number, number]
+	/** 一到四人時的傷害倍率：人多能救援、輪流補血，單擊要更重 */
+	power: readonly [number, number, number, number]
 	at: Vec
 	floor: Rect[]
 	zones: Zone[]
 	/** 開場站位，依座位 */
 	start: Vec[]
-	/** 立著的東西可能的位置與每場幾個 */
-	props: { kind: PropKind; spots: Vec[]; count: number }
+	/** 場上立著的東西，每種一組 */
+	props: readonly PropSet[]
 	/** 面向偏轉的角度 */
 	turn: number
 	/** 近身：近戰全額、遠程打折、反擊加倍 */
@@ -61,6 +86,7 @@ export interface BossDef {
 	foot: number
 	/** 近戰最遠打得到的距離 */
 	reach: number
-	/** 招式輪替：每一輪都洗牌，同一招不會連出 */
 	moves: BossMove[]
+	/** 由血多到血少；每個階段內的招式輪替，同一招不會連出 */
+	phases: readonly [BossPhase, ...BossPhase[]]
 }

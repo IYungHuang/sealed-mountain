@@ -22,6 +22,7 @@ import {
 	coverAt,
 	damageFrom,
 	defOf,
+	judgeDefense,
 	moveOf,
 	oddsOfFirst,
 	propNear,
@@ -30,6 +31,7 @@ import {
 	threatened,
 	TOUCH,
 } from '../../src/rules/battle.ts'
+import { propOf } from '../../src/rules/props.ts'
 import { STATUSES } from '../../src/rules/status.ts'
 import { BLAST_REACH, HERO_ELEMENTS, SURFACE_R } from '../../src/rules/surfaces.ts'
 
@@ -317,6 +319,10 @@ export const ready = (async () => {
 		steam() {
 			hiss(1.3, 0.24, 'highpass', 1500, 3600, 0.5)
 			hiss(0.5, 0.2, 'bandpass', 700, 1500, 0.6)
+		},
+		heavy() {
+			tone(88, 0.5, 0.24, 'sawtooth', 60)
+			tone(660, 0.34, 0.08, 'triangle', 990, 0.04)
 		},
 		gleam() {
 			tone(2300, 0.09, 0.07, 'triangle', 3100)
@@ -812,7 +818,8 @@ export const ready = (async () => {
 					actOf(myKind(), c.id).name,
 					c.cat === 'skill' || damageFrom(S, myUid, c.id) > 0,
 				)
-		if (propNear(S, me) >= 0) add('topple', 'field', '推倒石柱', true)
+		const post = propNear(S, me)
+		if (post >= 0) add('topple', 'field', '推倒' + propOf(S.props[post]).name, true)
 		if (downedMate()) add('rescue', 'field', '救起隊友', true)
 		return out
 	}
@@ -1263,16 +1270,13 @@ export const ready = (async () => {
 		const mine = myPending(),
 			hits = mine ? mine.hits : [],
 			all = pat.hits,
-			covers = Object.keys(S.pendingHits)
-				.filter((u) => S.pendingHits[u].covered)
-				.map((u) => coverAt(S, pat.shapes, S.players[u]))
-				.filter((x) => x && 'prop' in x)
-				.map((x) => x.prop)
+			covers = pat.breaks
 		defSession = {
 			pat,
 			watch: !mine,
 			hits,
 			all,
+			heavy: mine ? mine.heavy : [],
 			skip: all.length - hits.length, // 前幾段不是打我的（掩體擋下，或我不在範圍內）
 			covers,
 			to: strikeAt(pat),
@@ -1310,7 +1314,7 @@ export const ready = (async () => {
 	/** 依到目前為止的按鍵重算判定（與伺服器同一份規則），新結算的段才播回饋 */
 	function evalDefense(el) {
 		const ds = defSession,
-			r = BossCine.judge(ds.hits, ds.inputs, ds.bonus, el)
+			r = judgeDefense(ds.hits, ds.inputs, ds.bonus, el, ds.heavy)
 		let changed = false
 		for (let i = 0; i < ds.hits.length; i++) {
 			if (r.results[i] === null || ds.results[i] !== null) continue
@@ -2538,6 +2542,10 @@ export const ready = (async () => {
 					if (lead <= 560 && !ds.warned[i]) {
 						ds.warned[i] = true
 						sfx.windup()
+						if (ds.pat.heavy[i]) {
+							sfx.heavy()
+							cine.onHeavy()
+						}
 					}
 					if (lead <= BossCine.T.GLEAM_LEAD && !ds.gleamed[i]) {
 						ds.gleamed[i] = true
@@ -2546,7 +2554,7 @@ export const ready = (async () => {
 					}
 					if (lead <= 0 && !ds.landed[i]) {
 						ds.landed[i] = true
-						if (i === 0) for (const n of ds.covers) terrain.breakPillar(n)
+						for (const b of ds.covers) if (b.at === i) terrain.breakPillar(b.prop)
 						cine.onLand(ds.pat.shapes, def.at, heroSpots())
 						if (i < ds.skip) {
 							sfx.slam()
@@ -2564,9 +2572,12 @@ export const ready = (async () => {
 				)
 				if (activeIdx >= 0) {
 					const ratio = clamp(0.44 + ((ds.hits[activeIdx] - el) / RING_LEAD_MS) * 0.62, 0.34, 1.1)
-					if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss show'
+					if (qteWrapEl)
+						qteWrapEl.className = 'boss-qte-wrap boss show' + (ds.heavy[activeIdx] ? ' heavy' : '')
 					if (qteRingEl) qteRingEl.style.transform = 'scale(' + ratio.toFixed(3) + ')'
 				} else if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss'
+				const dodgeBtn = $('boss-btn-dodge')
+				if (dodgeBtn) dodgeBtn.classList.toggle('off', activeIdx >= 0 && ds.heavy[activeIdx])
 				if (el >= ds.all[ds.all.length - 1] + 420) finishBossDefense()
 			} else if (!qteActive && qteWrapEl && qteWrapEl.classList.contains('show')) {
 				qteWrapEl.className = 'boss-qte-wrap'

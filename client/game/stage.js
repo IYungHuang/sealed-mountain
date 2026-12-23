@@ -2329,6 +2329,11 @@ BossCine.createStage = (THREE, env) => {
 		rock(0.8)
 		shake = Math.max(shake, 1.3)
 	}
+	/** 重擊蓄力：金光往杖上收攏，和一般的紅光分得開；只能格擋 */
+	function onHeavy() {
+		star({ x: 0, y: 4.6, z: -3.4, size: 3.6, color: 0xffd060, life: 520, rot: 0.8 })
+		ring({ x: 0, y: 4.6, z: -3.5, size: 3.2, color: 0xffd060, life: 520 })
+	}
 	/** 出刀閃光：看到才是真刀 */
 	function onGleam(i) {
 		star({
@@ -3250,6 +3255,7 @@ BossCine.createStage = (THREE, env) => {
 		onCounterBeat: counterFx,
 		onRubble,
 		onGleam,
+		onHeavy,
 		onLand,
 		react(i, kind) {
 			if (heroes[i]) heroReact[i] = { kind, t: 0, dir: 1, from: null }

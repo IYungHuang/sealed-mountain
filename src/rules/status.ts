@@ -1,5 +1,5 @@
 // 身上的狀態。房間裡只存 { id, left }，行為寫在這裡的登錄表；新增一種狀態就是多一個子類別。
-export type StatusId = 'frozen'
+export type StatusId = 'frozen' | 'thawed'
 
 /** 存在房間裡、會送到前端的部分 */
 export interface StatusState {
@@ -32,12 +32,24 @@ export abstract class StatusEffect {
 class Frozen extends StatusEffect {
 	readonly id = 'frozen'
 	readonly mark = '凍'
+	override readonly then = 'thawed'
 	override strikes(n: number): number {
 		return n > 1 ? n - 1 : n
 	}
 }
+/** 剛解凍：下一個我方回合凍不住他 */
+class Thawed extends StatusEffect {
+	readonly id = 'thawed'
+	readonly mark = '抗'
+	// 出手時加上，隨即進入我方回合先扣 1
+	override readonly turns = 2
+	override readonly blocks = ['frozen'] as const
+}
 
-export const STATUSES: Record<StatusId, StatusEffect> = { frozen: new Frozen() }
+export const STATUSES: Record<StatusId, StatusEffect> = {
+	frozen: new Frozen(),
+	thawed: new Thawed(),
+}
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
 	h.statuses.some((s) => s.id === id)

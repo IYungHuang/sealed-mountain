@@ -236,29 +236,12 @@ describe('boss cinematics core', () => {
 })
 
 describe('boss terrain client contract', () => {
-	it('client judgement matches the server on random input, including partial time', () => {
-		let seed = 7
-		const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-		for (let n = 0; n < 3000; n++) {
-			const hits = [700 + rnd() * 400]
-			for (let i = Math.floor(rnd() * 3); i > 0; i--) hits.push(hits.at(-1)! + 380 + rnd() * 900)
-			const inputs: { at: number; mode: 'parry' | 'dodge' }[] = []
-			for (let at = rnd() * 900; at < 4000; at += 40 + rnd() * 900)
-				inputs.push({ at, mode: rnd() < 0.6 ? 'parry' : 'dodge' })
-			const bonus = rnd() < 0.3 ? 45 : 0
-			const until = rnd() < 0.5 ? Infinity : rnd() * 4000
-			expect(Cine.judge(hits, inputs, bonus, until)).toEqual(
-				judgeDefense(hits, inputs, bonus, until),
-			)
-		}
-	})
-
 	it('re-evaluating every frame never changes a hit that was already settled', () => {
 		const hits = [750, 1130, 1510]
 		const all = [700, 1000, 1200, 1530].map((at) => ({ at, mode: 'parry' as const }))
 		const seen: (string | null)[] = [null, null, null]
 		for (let t = 0; t < 2200; t += 16) {
-			const r = Cine.judge(
+			const r = judgeDefense(
 				hits,
 				all.filter((i) => i.at <= t),
 				0,

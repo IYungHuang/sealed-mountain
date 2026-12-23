@@ -167,19 +167,21 @@ BossCine.createTerrain = (THREE, env) => {
 		for (; n < dots.length; n++) show(dots[n], 0)
 	}
 
-	// ── 石柱：每根各有自己的模型與碎塊 ──
+	// ── 立著的東西：每個各有自己的模型與碎塊，大小照種類 ──
+	const LOOK = { pillar: [1.75, 2.9, 1.75], boulder: [1.95, 1.25, 1.95] }
+	const FALL = 380 // 落石從天上掉下來的時間
 	const CHUNKS = 12,
 		pillars = []
 	let proto = null,
 		tipT = 0
-	function addPillar() {
+	function addPillar(kind) {
 		const g = new THREE.Group()
 		g.visible = false
 		stageRig.add(g)
-		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1 }
+		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1, kind, fall: 0 }
 		pillars.push(P0)
 		const p = proto.clone(true)
-		p.scale.set(1.75, 2.9, 1.75)
+		p.scale.set(...LOOK[kind])
 		p.rotation.y = 0.6 + pillars.length * 1.9
 		g.add(p)
 		// 透明先開好，擋鏡頭時只改 opacity，不重編著色器
@@ -196,7 +198,7 @@ BossCine.createTerrain = (THREE, env) => {
 	/** unit：正規化後高 1 的石柱 */
 	function setPillarModel(unit) {
 		proto = unit
-		for (let i = 0; i < def.props.count; i++) addPillar()
+		for (const { kind, count } of def.props) for (let i = 0; i < count; i++) addPillar(kind)
 	}
 	/** 依最近的種子點把三角形分成碎片；碎片原點放在自己的重心，才能各自翻滾 */
 	function fracture(P0, root) {
@@ -207,7 +209,11 @@ BossCine.createTerrain = (THREE, env) => {
 			const a = i * 2.4,
 				r = i % 3 === 0 ? 0.12 : 0.42
 			seeds.push(
-				new THREE.Vector3(Math.cos(a) * r, 0.25 + (i / (CHUNKS - 1)) * 2.3, Math.sin(a) * r),
+				new THREE.Vector3(
+					Math.cos(a) * r,
+					(0.09 + (i / (CHUNKS - 1)) * 0.79) * LOOK[P0.kind][1],
+					Math.sin(a) * r,
+				),
 			)
 		}
 		const buckets = seeds.map(() => ({ pos: [], nor: [], uv: [] }))
@@ -334,7 +340,8 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.x = c.x
 				P0.z = c.z
 				P0.state = 'intact'
-				P0.group.position.set(c.x, TOP - 0.06, c.z)
+				P0.fall = instant || P0.kind !== 'boulder' ? 0 : FALL
+				P0.group.position.set(c.x, TOP - 0.06 + (P0.fall ? 9 : 0), c.z)
 				P0.group.visible = true
 				for (const k of P0.chunks) {
 					k.g.visible = false
@@ -382,6 +389,26 @@ BossCine.createTerrain = (THREE, env) => {
 		if (tipT > 0) {
 			tipT -= dv
 			if (tipT <= 0) hooks.onRubble(false)
+		}
+		for (const P0 of pillars) {
+			if (!P0.fall || P0.state !== 'intact') continue
+			P0.fall = Math.max(0, P0.fall - dv)
+			const q = P0.fall / FALL
+			P0.group.position.y = TOP - 0.06 + 9 * (1 - (1 - q) ** 2)
+			if (P0.fall) continue
+			hooks.sparks({
+				x: P0.x,
+				y: 0.5,
+				z: P0.z,
+				count: 46,
+				speed: 4,
+				dy: 2,
+				color: 0xd8b48a,
+				life: 0.6,
+				spread: 0.9,
+				size: 0.03,
+			})
+			hooks.sound('crumble')
 		}
 		for (const { chunks } of pillars)
 			for (const c of chunks) {

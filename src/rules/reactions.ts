@@ -17,8 +17,6 @@ export interface Pool {
 	remove(list: readonly Surface[]): void
 	/** 直接變成地面，不再觸發反應 */
 	settle(s: Omit<Surface, 'id'>): void
-	/** 當成新放下的一塊，會繼續觸發反應 */
-	place(s: Omit<Surface, 'id'>): void
 	note(type: ReactionType, at: Surface): void
 }
 
@@ -36,26 +34,24 @@ export abstract class ReactionRule {
 export const BLAST_HERO = 16
 export const BLAST_BOSS = 30
 
-/** 火＋油：每塊油各炸一次並燒成火。每次都少一塊油，連環爆一定會停 */
+/** 火＋油：一起炸光，不留火；相連的油一路引爆。要再炸就得重新鋪 */
 class Blast extends ReactionRule {
 	readonly type = 'blast'
 	override readonly hero = BLAST_HERO
 	override readonly boss = BLAST_BOSS
 	react(now: Surface, pool: Pool): boolean {
-		const burn = (oil: Surface) => {
+		if (now.kind !== 'oil' && now.kind !== 'fire') return false
+		const met = pool.near(now, now.kind === 'oil' ? 'fire' : 'oil')
+		if (!met.length) return false
+		pool.remove(met)
+		const queue = now.kind === 'oil' ? [now] : met
+		for (let oil = queue.shift(); oil; oil = queue.shift()) {
 			pool.note('blast', oil)
-			pool.place({ ...oil, kind: 'fire', left: SURFACE_TURNS })
+			const next = pool.near(oil, 'oil')
+			pool.remove([...next, ...pool.near(oil, 'fire')])
+			queue.push(...next)
 		}
-		if (now.kind === 'oil' && pool.near(now, 'fire').length) {
-			burn(now)
-			return true
-		}
-		if (now.kind === 'fire') {
-			const oils = pool.near(now, 'oil')
-			pool.remove(oils)
-			oils.forEach(burn)
-		}
-		return false
+		return true
 	}
 }
 /** 火＋水：兩者消失，水的位置變蒸汽 */
@@ -107,20 +103,17 @@ export function pour(
 	let out = [...list]
 	let id = list.reduce((n, s) => Math.max(n, s.id), 0)
 	const reactions: Reaction[] = []
-	const queue: Surface[] = [{ ...add, id: ++id }]
+	const now: Surface = { ...add, id: ++id }
 	const pool: Pool = {
 		near: (s, kind) => out.filter((o) => o.kind === kind && touching(o, s)),
 		remove: (gone) => (out = out.filter((s) => !gone.includes(s))),
 		settle: (s) => out.push({ ...s, id: ++id }),
-		place: (s) => queue.push({ ...s, id: ++id }),
 		note: (type, { x, z, r, high }) => reactions.push({ type, x, z, r, high }),
 	}
-	for (let now = queue.shift(); now; now = queue.shift()) {
-		const s = now
-		if (rules.some((r) => r.react(s, pool))) continue
+	if (!rules.some((r) => r.react(now, pool))) {
 		// 同一種幾乎疊在一起：換成新的，不累積
-		out = out.filter((o) => !(o.kind === s.kind && touching(o, s, 0.6)))
-		out.push(s)
+		out = out.filter((o) => !(o.kind === now.kind && touching(o, now, 0.6)))
+		out.push(now)
 	}
 	return { list: out.slice(-MAX_SURFACES), reactions }
 }

@@ -1,3 +1,5 @@
+import { BOSS_INPUT_COOLDOWN_MS, BOSS_PARRY_MS } from '../../src/rules/battle.ts'
+
 // 演出核心：雙時鐘、招式表、鏡位與時間軸取樣。純計算，不碰 THREE，可在 node 測試
 export const BossCine = (() => {
 	'use strict'
@@ -35,49 +37,8 @@ export const BossCine = (() => {
 		return k * k * (3 - 2 * k)
 	}
 
-	// ── 防守判定：與 src/rules/battle.ts 的 judgeDefense 同一份邏輯，改一邊要改兩邊 ──
-	const J = { PARRY: 145, DODGE: 245, LATE: 165, EARLY_FAIL: 380, COOLDOWN: 260 }
-	function judge(hits, inputs, bonus, until) {
-		const results = hits.map(() => null),
-			leads = hits.map(() => 0)
-		const parryWin = J.PARRY + bonus,
-			dodgeWin = J.DODGE + bonus,
-			late = Math.max(J.LATE, parryWin)
-		const expire = (at) => {
-			for (let i = 0; i < hits.length; i++)
-				if (results[i] === null && at - hits[i] > late) {
-					results[i] = 'hit'
-					leads[i] = -late
-				}
-		}
-		let lastAt = -Infinity
-		for (const input of inputs) {
-			if (input.at > until) break
-			if (input.at - lastAt < J.COOLDOWN) continue
-			lastAt = input.at
-			expire(input.at)
-			let best = -1,
-				diff = Infinity
-			for (let i = 0; i < hits.length; i++) {
-				const d = Math.abs(input.at - hits[i])
-				if (results[i] === null && d < diff) {
-					diff = d
-					best = i
-				}
-			}
-			if (best < 0) continue
-			let result = null
-			if (input.mode === 'parry' && diff <= parryWin) result = 'parry'
-			else if (input.mode === 'dodge' && diff <= dodgeWin) result = 'dodge'
-			else if (diff <= J.EARLY_FAIL) result = 'hit'
-			if (result) {
-				results[best] = result
-				leads[best] = hits[best] - input.at
-			}
-		}
-		expire(until)
-		return { results, leads }
-	}
+	// ── 防守判定：規則檔的同一份 ──
+	const J = { PARRY: BOSS_PARRY_MS, COOLDOWN: BOSS_INPUT_COOLDOWN_MS }
 
 	// ── 站位 ──
 	/** 站在橋的哪一側（0 左、1 中、2 右）：決定鏡頭從哪邊拍、往哪邊閃 */
@@ -2165,7 +2126,6 @@ export const BossCine = (() => {
 		TAKES,
 		takesOf,
 		J,
-		judge,
 		laneOf,
 		menuCam,
 		project,

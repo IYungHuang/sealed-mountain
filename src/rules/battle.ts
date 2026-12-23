@@ -1,7 +1,7 @@
 // 走位回合制戰鬥的規則核心。魔王是哪一隻由資料（bossdata.ts）決定，這裡不認得任何一隻。
 // 一回合：
 //   player_turn：看得到招名與兩個候選範圍。每人 4 點，走動、出招、推柱、救人，順序自由
-//   boss_turn：全員結束後才抽出實際範圍。範圍內的人格擋或閃避，範圍外完全沒事
+//   boss_turn：全員結束後才抽出實際範圍。範圍內要擋整套，範圍外只挨最後的餘波，躲在掩體後再少一段
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
 import {
 	angleFrom,
@@ -18,12 +18,12 @@ import {
 	STRIDE,
 	type Vec,
 } from './arena.js'
-import type { BossDef, BossMove, Zone } from './bossdata.js'
+import type { BossDef, BossMove, BossPhase, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
 import type { MoveContext, MoveEffect } from './moves.js'
-import { propOf, type PropState } from './props.js'
+import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf } from './reactions.js'
-import { addStatus, spendStrikes, type StatusState, strikesWith } from './status.js'
+import { addStatus, spendStrikes, type StatusState, strikesWith, tickStatuses } from './status.js'
 import {
 	BLAST_REACH,
 	type Element,
@@ -103,8 +103,10 @@ export const CAST_RANGE = 7
 /** 魔王出手後，還站在火裡的人與腳邊著火的魔王各掉多少 */
 export const BURN_HERO = 10
 export const BURN_BOSS = 7
-export const RAGE = 0.3
-export const SOLO_SCALE = 0.85
+/** 餘波的傷害比直接打中輕 */
+export const REACH_SCALE = 0.8
+/** 有擋下任何一段，下回合多幾點 */
+export const PARRY_AP = 1
 export const MIN_GAP_MS = 380
 export const MAX_COMBO_MS = 3600
 /** 多人時一回合最多想多久 */
@@ -150,6 +152,8 @@ export interface BossPlayerState extends Vec {
 	buff: number
 	/** 下回合少幾點 */
 	stagger: number
+	/** 擋下攻擊，下回合多幾點 */
+	rally: number
 	perfects: number
 	parries: number
 	dealt: number
@@ -158,6 +162,10 @@ export interface BossPendingHits {
 	hits: number[]
 	dmg: number
 	covered: boolean
+	/** 哪幾段是重擊 */
+	heavy: boolean[]
+	/** 站在範圍外，只挨餘波 */
+	outside: boolean
 }
 export interface DefenseInput {
 	at: number
@@ -168,6 +176,9 @@ export interface BossState {
 	hp: number
 	maxHp: number
 	shieldActive: boolean
+	/** 第幾階段，從 0 起 */
+	stage: number
+	/** 最後一個階段 */
 	raged: boolean
 	/** 面向：-1 左、0 正中、1 右 */
 	facing: -1 | 0 | 1
@@ -252,6 +263,12 @@ export interface Strike {
 	/** 兩個候選中的哪一個 */
 	pick: 0 | 1
 	shapes: Shape[]
+	/** 哪幾段是重擊：閃不掉，只能格擋 */
+	heavy: boolean[]
+	/** 替人擋刀而碎掉的東西，與碎在第幾段 */
+	breaks: { prop: number; at: number }[]
+	/** 替人擋掉一次的區域 */
+	chips: string[]
 }
 export interface BossRoomState {
 	status: 'lobby' | 'playing' | 'finished'
@@ -291,6 +308,10 @@ export interface BossRoomState {
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
+export const phaseOf = (room: BossRoomState): BossPhase => defOf(room).phases[room.boss.stage]
+/** 魔王傷害隨人數調整 */
+export const powerOf = (room: BossRoomState): number =>
+	defOf(room).power[clamp(room.seatOrder.length, 1, 4) - 1]
 export const defOf = (room: BossRoomState): BossDef => BOSSES[room.bossId]
 export const moveOf = (room: BossRoomState): BossMove =>
 	defOf(room).moves.find((m) => m.id === room.boss.move) ?? defOf(room).moves[0]
@@ -327,7 +348,7 @@ export function tempoHits(base: readonly number[], tempo: Tempo): number[] {
 	return out
 }
 
-// ── 防守判定（客戶端 BossCine.judge 是同一份邏輯，改一邊要改兩邊）──
+// ── 防守判定（前端即時回饋也呼叫這一份）──
 
 export const BOSS_PARRY_MS = 145
 export const BOSS_DODGE_MS = 245
@@ -336,12 +357,13 @@ export const BOSS_EARLY_FAIL_MS = 380
 export const BOSS_INPUT_COOLDOWN_MS = 260
 export const BOSS_GUARD_BONUS_MS = 45
 
-/** 依按鍵時間判定每一段。until：目前時刻，還沒過期的段回傳 null */
+/** 依按鍵時間判定每一段。until：目前時刻，還沒過期的段回傳 null；heavy：這一段閃不掉，只能格擋 */
 export function judgeDefense(
 	hits: readonly number[],
 	inputs: readonly DefenseInput[],
 	bonus = 0,
 	until = Infinity,
+	heavy: readonly boolean[] = [],
 ): { results: Array<HitResult | null>; leads: number[] } {
 	const results: Array<HitResult | null> = hits.map(() => null)
 	const leads = hits.map(() => 0)
@@ -375,7 +397,7 @@ export function judgeDefense(
 		if (best < 0) continue
 		let result: HitResult | null = null
 		if (input.mode === 'parry' && diff <= parryWin) result = 'parry'
-		else if (input.mode === 'dodge' && diff <= dodgeWin) result = 'dodge'
+		else if (input.mode === 'dodge' && diff <= dodgeWin) result = heavy[best] ? 'hit' : 'dodge'
 		else if (diff <= BOSS_EARLY_FAIL_MS) result = 'hit'
 		if (result) {
 			results[best] = result
@@ -495,7 +517,7 @@ export const threatened = (
 	uid = '',
 ): boolean => inAny(shapes, defOf(room).at, at, uid)
 
-/** 替他擋第一段的東西：蒸汽、石柱編號、區域，或沒有。從天而降與點名的攻擊只有蒸汽藏得住 */
+/** 替他擋掉一段的東西：蒸汽、石柱編號、區域，或沒有。從天而降與點名的攻擊只有蒸汽藏得住 */
 export function coverAt(
 	room: BossRoomState,
 	shapes: readonly Shape[],
@@ -503,13 +525,28 @@ export function coverAt(
 ): { steam: true } | { prop: number } | { zone: string } | null {
 	const def = defOf(room)
 	if (steamAt(room, at)) return { steam: true }
-	const flat = shapes.filter((s) => s.type === 'ring' || s.type === 'beam')
 	const other = shapes.filter((s) => s.type === 'disc' || s.type === 'mark')
-	if (!inAny(flat, def.at, at) || inAny(other, def.at, at)) return null
+	if (inAny(other, def.at, at)) return null
 	const prop = coverFor(room.props, def.at, at)
 	if (prop >= 0) return { prop }
 	const zone = zoneAt(def, at)
 	return zone && room.cover[zone.id] > 0 ? { zone: zone.id } : null
+}
+
+/** 站在這裡會挨哪幾段：範圍內整套，範圍外只有餘波，掩護再少一段 */
+export function hitsAt(
+	room: BossRoomState,
+	shapes: readonly Shape[],
+	at: Vec,
+	uid: string,
+): { from: number; count: number; inside: boolean; cover: ReturnType<typeof coverAt> } {
+	const n = strikesOf(room)
+	const inside = threatened(room, shapes, at, uid)
+	const reach = shapes.length ? Math.min(n, moveOf(room).reach ?? phaseOf(room).reach) : 0
+	const raw = inside ? n : reach
+	const cover = raw ? coverAt(room, shapes, at) : null
+	const count = cover ? raw - 1 : raw
+	return { from: n - count, count, inside, cover }
 }
 
 function stayIn(room: BossRoomState, shapes: readonly Shape[]): number {
@@ -570,6 +607,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		guarded: false,
 		buff: 0,
 		stagger: 0,
+		rally: 0,
 		perfects: 0,
 		parries: 0,
 		dealt: 0,
@@ -581,6 +619,7 @@ const freshBoss = (def: BossDef, players = 1): BossState => ({
 	hp: def.hp[clamp(players, 1, 4) - 1],
 	maxHp: def.hp[clamp(players, 1, 4) - 1],
 	shieldActive: false,
+	stage: 0,
 	raged: false,
 	facing: 0,
 	move: def.moves[0].id,
@@ -748,11 +787,14 @@ export function startBossMatch(
 	room.seed = (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) | 1
 	clearMatch(room)
 	if (!room.hostUid) room.hostUid = starter.uid
-	const { kind, spots, count } = defOf(room).props
-	room.props = shuffle(spots, (i) => rollBossSlot(room.seed, 0, 90, i))
-		.slice(0, count)
-		.map((s) => ({ kind, ...s, standing: true }))
-	// 石柱不可壓在開場的人身上
+	room.props = defOf(room).props.flatMap(({ kind, spots, count }) => {
+		const picked = shuffle(spots, (i) => rollBossSlot(room.seed, 0, 90, i))
+		return Array.from({ length: count }, (_, i) => ({
+			kind,
+			...(picked[i] ?? { x: 0, z: 0 }),
+			standing: i < picked.length,
+		}))
+	})
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
 		Object.assign(p, nearestSpot(defOf(room).floor, room.props, othersOf(room, u), p))
@@ -774,21 +816,31 @@ function shuffle<T>(list: readonly T[], rnd: (i: number) => number): T[] {
 
 // ── 回合 ───────────────────────────────────────────
 
-/** 第幾回合用哪一招：每輪洗牌，換輪時不會連出同一招 */
-export function moveAtTurn(def: BossDef, seed: number, turn: number): BossMove {
-	const n = def.moves.length
+/** 第幾回合用哪一招：每輪洗牌，換輪時不會連出同一招；last 是上一招，換階段時也避開 */
+export function moveAtTurn(
+	def: BossDef,
+	seed: number,
+	turn: number,
+	stage = 0,
+	last?: string,
+): BossMove {
+	const list = def.moves.filter((m) => def.phases[stage].moves.includes(m.id))
+	const n = list.length
 	const bag = (k: number): BossMove[] => {
-		const b = shuffle(def.moves, (i) => rollBossSlot(seed, k, 91, i))
+		const b = shuffle(list, (i) => rollBossSlot(seed, k, 91, i))
 		if (k > 0 && n > 1 && b[0] === bag(k - 1)[n - 1]) b.push(b.shift()!)
 		return b
 	}
-	return bag(Math.floor((turn - 1) / n))[(turn - 1) % n]
+	const now = bag(Math.floor((turn - 1) / n))
+	const pick = now[(turn - 1) % n]
+	return pick.id === last && n > 1 ? now[turn % n] : pick
 }
 
 /** 公布這回合的招名與兩個候選範圍 */
 function announce(room: BossRoomState): void {
 	const def = defOf(room)
-	const move = moveAtTurn(def, room.seed, room.turnNo)
+	const last = room.turnNo > 1 ? room.boss.move : undefined
+	const move = moveAtTurn(def, room.seed, room.turnNo, room.boss.stage, last)
 	room.boss.move = move.id
 	room.candidates = move.aim({
 		boss: def.at,
@@ -839,10 +891,12 @@ function startPlayerTurn(room: BossRoomState, now: number): void {
 	room.pendingHits = {}
 	room.strike = null
 	room.threat = {}
+	tickStatuses(room.boss)
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
-		p.ap = clamp(Math.min(p.ap, MAX_AP - TURN_AP) + TURN_AP - p.stagger, 1, MAX_AP)
+		p.ap = clamp(Math.min(p.ap, MAX_AP - TURN_AP) + TURN_AP - p.stagger + p.rally, 1, MAX_AP)
 		p.stagger = 0
+		p.rally = 0
 		p.spare = 0
 		p.attacked = false
 		p.cast = false
@@ -865,12 +919,11 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	room.phaseStartedAt = now
 	const pick = roll(room, 2) < oddsOfFirst(room) ? 0 : 1
 	const v = roll(room, 3)
-	const quick = room.boss.raged ? 0.5 : 0.34
+	const { quick } = phaseOf(room)
 	// 腳踩在冰上快不起來
 	const icy = footHas(room, 'ice')
 	const tempo: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
 	const cut = strikesOf(room)
-	spendStrikes(room.boss, move.hitOffsetsMs.length)
 	const hits = tempoHits(move.hitOffsetsMs.slice(0, cut), tempo)
 	const n = hits.length
 	const feint = tempo === 'late' && n > 1 && roll(room, 4) < 0.5
@@ -883,15 +936,26 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 		feintAt: feint ? Math.round((hits[n - 2] + hits[n - 1]) / 2) - 60 : null,
 		pick,
 		shapes,
+		heavy: hits.map((_, i) => !!move.heavy?.includes(i)),
+		breaks: [],
+		chips: [],
 	}
 	for (const uid of activeSeats(room)) {
-		if (!threatened(room, shapes, room.players[uid], uid)) continue
-		const cover = coverAt(room, shapes, room.players[uid])
-		const covered = !!cover && (n > 1 || 'steam' in cover)
-		// 只有一段的招式，藏在蒸汽裡就整招落空
-		if (covered && n === 1) continue
-		room.pendingHits[uid] = { hits: covered ? hits.slice(1) : hits, dmg: move.dmg, covered }
+		const { from, count, inside, cover } = hitsAt(room, shapes, room.players[uid], uid)
+		if (cover && 'prop' in cover && !room.strike.breaks.some((b) => b.prop === cover.prop))
+			room.strike.breaks.push({ prop: cover.prop, at: Math.max(0, from - 1) })
+		if (cover && 'zone' in cover && !room.strike.chips.includes(cover.zone))
+			room.strike.chips.push(cover.zone)
+		if (!count) continue
+		room.pendingHits[uid] = {
+			hits: hits.slice(from),
+			dmg: move.dmg * (inside ? 1 : REACH_SCALE),
+			heavy: room.strike.heavy.slice(from),
+			covered: !!cover,
+			outside: !inside,
+		}
 	}
+	spendStrikes(room.boss, move.hitOffsetsMs.length)
 }
 
 function resolveBossTurn(room: BossRoomState, now: number): void {
@@ -914,11 +978,9 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		burnedBoss: 0,
 		at: now,
 	}
-	const solo = room.seatOrder.length <= 1 ? SOLO_SCALE : 1
+	const power = powerOf(room)
 	const ctx = moveContext(room, rec, now)
 	const effects = (fn: (e: MoveEffect) => void) => move.effects?.forEach(fn)
-	const broken = new Set<number>()
-	const chipped = new Set<string>()
 	for (const uid of rec.struck) {
 		const p = room.players[uid]
 		const pend = room.pendingHits[uid]
@@ -939,20 +1001,19 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 				COUNTER_DMG * (dist(def.at, p) <= def.near ? COUNTER_NEAR : 1),
 			)
 		}
-		const c = pend.covered && room.strike ? coverAt(room, room.strike.shapes, p) : null
-		if (c && 'prop' in c) broken.add(c.prop)
-		else if (c && 'zone' in c) chipped.add(c.zone)
-		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * solo)
+		if (sub.parries) p.rally = PARRY_AP
+		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * power)
 		rec.damageBy[uid] = dmg
 		rec.damageTaken += dmg
 		p.hp = Math.max(0, p.hp - dmg)
 		p.downed = p.hp <= 0
-		if (!sub.hitsTaken || p.downed) continue
+		// 範圍外的餘波只傷血，不拉人也不踉蹌
+		if (!sub.hitsTaken || p.downed || pend.outside) continue
 		effects((e) => e.onStruck(ctx, uid))
 	}
 	// 這一擊也會毀掉替人擋刀的東西
-	for (const i of broken) room.props[i].standing = false
-	for (const z of chipped) room.cover[z] -= 1
+	for (const { prop } of room.strike?.breaks ?? []) room.props[prop].standing = false
+	for (const z of room.strike?.chips ?? []) room.cover[z] -= 1
 	effects((e) => e.onSwung(ctx))
 	if (rec.counterTriggered) {
 		room.boss.shieldActive = false
@@ -972,6 +1033,32 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		room.boss.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
 	}
 	startPlayerTurn(room, now)
+}
+
+/** 在附近立起一個東西：不壓到人、不貼著別的東西，也不能把任何人的路堵死 */
+function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
+	const def = defOf(room)
+	const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
+	if (slot < 0) return
+	const people = activeSeats(room).map((u) => room.players[u])
+	const exits = def.start
+	const open = (at: Vec) => {
+		const props = room.props.map((c, i) => (i === slot ? { kind, ...at, standing: true } : c))
+		return people.every((p) => exits.some((e) => findPath(def.floor, props, p, e)))
+	}
+	const { radius } = propOf({ kind })
+	for (const r of [0, 0.7, 1.4])
+		for (let i = 0; i < (r ? 8 : 1); i++) {
+			const a = (i / 8) * Math.PI * 2
+			const at = { x: near.x + Math.cos(a) * r, z: near.z + Math.sin(a) * r }
+			if (!onFloor(def.floor, at)) continue
+			if (people.some((p) => dist(p, at) < radius + 0.6)) continue
+			if (room.props.some((c) => c.standing && dist(c, at) < radius + propOf(c).radius + 0.3))
+				continue
+			if (!open(at)) continue
+			room.props[slot] = { kind, ...at, standing: true }
+			return
+		}
 }
 
 /** 招式效果能用的功能 */
@@ -994,6 +1081,9 @@ function moveContext(room: BossRoomState, rec: BossDefenseRecord, now: number): 
 		leave(element) {
 			for (const s of room.strike?.shapes ?? [])
 				if (s.type === 'disc') spill(room, '', element, s, now)
+		},
+		raise(kind) {
+			for (const s of room.strike?.shapes ?? []) if (s.type === 'disc') raiseProp(room, kind, s)
 		},
 	}
 }
@@ -1077,7 +1167,9 @@ function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: 
 function hurtBoss(room: BossRoomState, dmg: number): void {
 	const b = room.boss
 	b.hp = Math.max(0, b.hp - dmg)
-	if (b.hp <= b.maxHp * RAGE) b.raged = true
+	const { phases } = defOf(room)
+	while (b.stage < phases.length - 1 && b.hp <= b.maxHp * phases[b.stage + 1].below) b.stage += 1
+	b.raged = phases.length > 1 && b.stage === phases.length - 1
 }
 
 // ── 玩家的行動 ─────────────────────────────────────
@@ -1269,7 +1361,8 @@ function executeDefense(
 	// 連擊還沒打完就回報：照單收下，但一律算全中（拒收會讓前端卡到逾時）
 	const tooEarly = now - room.phaseStartedAt < lastHit - 250
 	const inputs = tooEarly ? [] : cleanInputs(input.inputs, lastHit)
-	const { results } = judgeDefense(pend.hits, inputs, p.guarded ? BOSS_GUARD_BONUS_MS : 0)
+	const bonus = p.guarded ? BOSS_GUARD_BONUS_MS : 0
+	const { results } = judgeDefense(pend.hits, inputs, bonus, Infinity, pend.heavy)
 	const parries = results.filter((x) => x === 'parry').length
 	const dodges = results.filter((x) => x === 'dodge').length
 	p.parries += parries
@@ -1277,8 +1370,8 @@ function executeDefense(
 		parries,
 		dodges,
 		hitsTaken: pend.hits.length - parries - dodges,
-		// 躲在掩體後面的人搆不到反擊
-		fullParry: parries === pend.hits.length && !pend.covered,
+		// 要正面吃下整套才有反擊；只擋餘波、躲在掩體後都不算
+		fullParry: parries === pend.hits.length && !pend.covered && !pend.outside,
 	}
 	room.defendedUids.push(uid)
 	return true

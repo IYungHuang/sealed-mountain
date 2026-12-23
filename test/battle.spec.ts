@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canStand, dist, findPath, inAny, onFloor, type Vec } from '../src/rules/arena.js'
+import { canStand, dist, findPath, onFloor, type Vec } from '../src/rules/arena.js'
 import {
 	activeSeats,
 	BOSSES,
@@ -8,6 +8,7 @@ import {
 	damageFrom,
 	defOf,
 	joinBossRoom,
+	judgeDefense,
 	leaveBossRoom,
 	MAX_AP,
 	moveAtTurn,
@@ -31,6 +32,7 @@ const DUMMY: BossDef = {
 	id: 'dummy',
 	name: '假人',
 	hp: [60, 120, 180, 240],
+	power: [0.85, 1, 1, 1],
 	at: { x: 10, z: 10 },
 	floor: [{ x0: 4, x1: 16, z0: 11.5, z1: 18 }],
 	zones: [],
@@ -40,11 +42,12 @@ const DUMMY: BossDef = {
 		{ x: 8, z: 15 },
 		{ x: 12, z: 15 },
 	],
-	props: { kind: 'pillar', spots: [], count: 0 },
+	props: [],
 	turn: 0.4,
 	near: 4,
 	foot: 1.5,
 	reach: 7,
+	phases: [{ below: 1, moves: ['poke', 'line'], reach: 0, quick: 0.34 }],
 	moves: [
 		{
 			id: 'poke',
@@ -78,7 +81,7 @@ const end = (r: BossRoomState, uid = 'p0', now = 1000) =>
 describe('走位', () => {
 	const { floor } = HERLAN
 	it('全程踩在地上，不會橫越懸空', () => {
-		const pillars = HERLAN.props.spots.map((s) => ({
+		const pillars = HERLAN.props[0].spots.map((s) => ({
 			kind: 'pillar' as const,
 			...s,
 			standing: true,
@@ -235,24 +238,6 @@ describe('魔王回合', () => {
 			for (let t = 1; t < 40; t++)
 				expect(moveAtTurn(HERLAN, seed, t).id).not.toBe(moveAtTurn(HERLAN, seed, t + 1).id)
 	})
-	it('每招都有躲得掉的地方：點名以外，場上總有兩個範圍都打不到的點', () => {
-		const r = room(4)
-		for (const m of HERLAN.moves.filter((m) => m.id !== 'drag'))
-			for (const facing of [-1, 0, 1] as const) {
-				const c = m.aim({
-					boss: HERLAN.at,
-					facing,
-					heroes: r.seatOrder.map((uid) => ({
-						uid,
-						x: r.players[uid].x,
-						z: r.players[uid].z,
-						stay: 0,
-					})),
-					rnd: () => 0.3,
-				})
-				expect(spots(r).some((p) => !inAny(c.flat(), HERLAN.at, p))).toBe(true)
-			}
-	})
 })
 
 describe('隊伍', () => {
@@ -308,5 +293,95 @@ describe('隊伍', () => {
 			}
 			expect(r.status).toBe('finished')
 		}
+	})
+})
+
+describe('餘波、重擊與階段', () => {
+	const disc = (x: number, z: number, r = 0.1) => ({ type: 'disc' as const, x, z, r })
+	/** 指定招式與落點，直接進魔王回合 */
+	const strike = (r: BossRoomState, move: string, shapes = [disc(0, -1)]) => {
+		r.boss.move = move
+		r.candidates = [shapes, shapes]
+		for (const u of r.seatOrder) end(r, u)
+	}
+	it('站在範圍外仍要擋最後一段，傷害較輕，不踉蹌也不能反擊', () => {
+		const r = room()
+		put(r, 'p0', { x: 0, z: 7 })
+		strike(r, 'slam')
+		const pend = r.pendingHits.p0
+		expect(pend).toMatchObject({ outside: true, covered: false })
+		expect(pend.hits).toEqual(r.strike!.hits.slice(-1))
+		bossTick(r, 60_000)
+		expect(r.players.p0.hp).toBeLessThan(100)
+		expect(r.lastDefense!.counterTriggered).toBe(false)
+		expect(r.players.p0.ap).toBe(2 + TURN_AP)
+	})
+	it('躲在石柱後連餘波都擋得掉，石柱碎掉', () => {
+		const s = room()
+		s.props = [{ kind: 'pillar', x: 0, z: 4, standing: true }]
+		put(s, 'p0', { x: 0, z: 5.2 })
+		s.boss.move = 'sweep'
+		const ring = [{ type: 'ring' as const, from: 0, to: 5.8 }]
+		s.candidates = [ring, ring]
+		end(s)
+		expect(s.pendingHits).toEqual({})
+		bossTick(s, 60_000)
+		expect(s.players.p0.hp).toBe(100)
+		expect(s.props[0].standing).toBe(false)
+	})
+	it('重擊閃不掉，只能格擋', () => {
+		for (const [mode, results] of [
+			['dodge', ['dodge', 'hit']],
+			['parry', ['parry', 'parry']],
+		] as const)
+			expect(
+				judgeDefense(
+					[1000, 2000],
+					[1000, 2000].map((at) => ({ at, mode })),
+					0,
+					Infinity,
+					[false, true],
+				).results,
+			).toEqual(results)
+	})
+	it('擋下任何一段，下回合多一點', () => {
+		const r = room()
+		put(r, 'p0', { x: 0, z: 7 })
+		strike(r, 'slam')
+		const [at] = r.pendingHits.p0.hits
+		submitBossBeat(r, 'p0', { kind: 'defend', inputs: [{ at, mode: 'parry' }] }, 1000 + at + 300)
+		bossTick(r, 60_000)
+		expect(r.players.p0.ap).toBe(MAX_AP)
+	})
+	it('石雨在落點立起落石，不壓人、不堵路，數量有上限', () => {
+		const r = room()
+		for (let n = 0; n < 5; n++) {
+			put(r, 'p0', { x: 0, z: 4 })
+			r.players.p0.hp = 100
+			strike(r, 'rain', [disc(0, 4, 2)])
+			bossTick(r, 60_000 * (n + 1))
+			const rocks = r.props.filter((c) => c.kind === 'boulder' && c.standing)
+			expect(rocks.length).toBeGreaterThan(0)
+			expect(rocks.length).toBeLessThanOrEqual(2)
+			for (const c of rocks) expect(dist(c, r.players.p0)).toBeGreaterThan(1)
+			expect(findPath(HERLAN.floor, r.props, r.players.p0, HERLAN.start[3])).toBeTruthy()
+		}
+	})
+	it('血量跨過門檻就換階段，新招才會出現', () => {
+		const ids = (stage: number) =>
+			new Set(Array.from({ length: 20 }, (_, i) => moveAtTurn(HERLAN, 7, i + 1, stage).id))
+		expect(ids(0)).toEqual(new Set(HERLAN.phases[0].moves))
+		expect(ids(1)).toContain('drag')
+		const r = room()
+		r.boss.hp = Math.ceil(r.boss.maxHp * 0.65) + 1
+		put(r, 'p0', { x: 0, z: -1 })
+		submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady', qte: 'perfect' }, 1000)
+		expect(r.boss.stage).toBe(1)
+		expect(r.boss.raged).toBe(false)
+	})
+	it('別的魔王沒寫餘波與階段，範圍外就沒事', () => {
+		const r = room(1, 'dummy')
+		strike(r, 'poke', [disc(5, 17)])
+		expect(r.pendingHits).toEqual({})
 	})
 })

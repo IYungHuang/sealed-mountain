@@ -15,7 +15,7 @@ import {
 	WHIFF_MS,
 } from '../src/rules/battle.js'
 import { BLAST_BOSS, BLAST_HERO, pour } from '../src/rules/reactions.js'
-import { hasStatus } from '../src/rules/status.js'
+import { addStatus, hasStatus } from '../src/rules/status.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
 import { type Element, HERO_ELEMENTS, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
 
@@ -59,7 +59,7 @@ function pass(r: BossRoomState) {
 
 describe('元素反應', () => {
 	it.each([
-		['oil', 'fire', ['blast'], ['fire', 'fire']],
+		['oil', 'fire', ['blast'], []],
 		['water', 'fire', ['steam'], ['steam']],
 		['water', 'ice', ['freeze'], ['ice', 'ice']],
 	] as const)('%s 與 %s：先放哪個結果都一樣', (a, b, types, kinds) => {
@@ -84,7 +84,7 @@ describe('元素反應', () => {
 		const oils = Array.from({ length: 6 }, (_, i) => at('oil', i * 2.4))
 		const r = pourAll(...oils, at('fire', -1.5))
 		expect(r.types).toEqual(Array(6).fill('blast'))
-		expect(r.kinds.every((k) => k === 'fire')).toBe(true)
+		expect(r.kinds).toEqual([])
 	})
 	it('高台與橋面互不影響，數量有上限', () => {
 		expect(pourAll(at('oil'), at('fire', 0, 0, true)).types).toEqual([])
@@ -236,9 +236,9 @@ describe('地面的作用', () => {
 		r.candidates = [[s], [s]]
 		Object.assign(r.players.p0, { x: 0, z: 4 })
 		submitBossBeat(r, 'p0', { kind: 'end' }, 1000)
-		bossTick(r, 6000)
+		bossTick(r, 30_000)
 		expect(r.surfaces).toMatchObject([{ kind: 'fire', x: 0, z: 5, by: '' }])
-		expect(r.players.p0.hp).toBe(100)
+		expect(r.lastDefense!.burned).toEqual({})
 	})
 })
 
@@ -263,4 +263,17 @@ it('四人 AI 場：會用元素、會接反應，而且打得完', () => {
 	expect(r.status).toBe('finished')
 	expect(casts).toBeGreaterThan(4)
 	expect(reacted).toBeGreaterThan(1)
+})
+
+it('剛解凍的下一回合凍不住，再下一回合又可以', () => {
+	const r = room()
+	addStatus(r.boss, 'frozen')
+	r.boss.move = 'sweep'
+	pass(r)
+	expect(hasStatus(r.boss, 'thawed')).toBe(true)
+	addStatus(r.boss, 'frozen')
+	expect(hasStatus(r.boss, 'frozen')).toBe(false)
+	pass(r)
+	addStatus(r.boss, 'frozen')
+	expect(hasStatus(r.boss, 'frozen')).toBe(true)
 })

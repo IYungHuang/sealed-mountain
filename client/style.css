@@ -424,6 +424,16 @@ body {
 	border-color: #ff6b57;
 	box-shadow: 0 0 24px rgba(255, 82, 82, 0.9);
 }
+.boss-qte-wrap.boss.heavy .boss-qte-target {
+	border-width: 7px;
+	border-color: #ffd98a;
+	box-shadow: 0 0 26px rgba(255, 196, 84, 0.8);
+}
+.boss-qte-wrap.boss.heavy .boss-qte-ring {
+	border-width: 6px;
+	border-color: #ffc44e;
+	box-shadow: 0 0 34px rgba(255, 184, 60, 1);
+}
 .boss-defend-bar {
 	position: absolute;
 	left: 50%;
@@ -1000,6 +1010,9 @@ body {
 .boss-tag q.frozen {
 	color: #c4f0ff;
 }
+.boss-tag q.thawed {
+	color: #9fb4bd;
+}
 .boss-tag em span {
 	margin-right: 5px;
 }
@@ -1033,4 +1046,7 @@ body {
 	font: 700 11px/13px var(--serif);
 	letter-spacing: 0.1em;
 	color: var(--ember);
+}
+.boss-def-btn.off {
+	opacity: 0.25;
 }

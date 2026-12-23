@@ -116,6 +116,8 @@ export function simulate(
 		bossId?: string
 		/** 每一步之後呼叫 */
 		watch?: (room: BossRoomState) => void
+		/** 防守只用哪一種按鍵 */
+		defend?: 'parry' | 'dodge'
 	} = {},
 ) {
 	const { players = 1, n = 150, bots = 0, heroes = [0, 1, 2, 3], bossId } = opt
@@ -169,7 +171,7 @@ export function simulate(
 				if (room.players[uid].bot) submitBossBeat(room, uid, botDefense(room, uid), now)
 				else {
 					const inputs = room.pendingHits[uid].hits.flatMap((at) =>
-						rnd() < skill ? [{ at, mode: 'parry' as const }] : [],
+						rnd() < skill ? [{ at, mode: opt.defend ?? ('parry' as const) }] : [],
 					)
 					submitBossBeat(room, uid, { kind: 'defend', inputs }, now)
 				}

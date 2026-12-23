@@ -16,7 +16,9 @@ import {
 	COST,
 	COUNTER_DMG,
 	COUNTER_NEAR,
-	coverAt,
+	hitsAt,
+	PARRY_AP,
+	REACH_SCALE,
 	damageFrom,
 	type DefenseInput,
 	defOf,
@@ -24,13 +26,12 @@ import {
 	MAX_AP,
 	moveOf,
 	oddsOfFirst,
+	powerOf,
 	propNear,
 	planMove,
 	planPour,
-	strikesOf,
 	rollBossSlot,
 	submitBossBeat,
-	threatened,
 	TOUCH,
 	TURN_AP,
 	zoneAt,
@@ -87,20 +88,20 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	if (melee && dist(def.at, at) > def.reach) sum -= 9
 	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < 45 ? 1.5 : 1)
 	if (burningAt(room, at)) sum -= scared(BURN_HERO)
-	const strikes = strikesOf(room)
 	room.candidates.forEach((shapes, i) => {
-		if (!threatened(room, shapes, at, uid)) return
-		const cover = coverAt(room, shapes, at)
-		const covered = !!cover && (strikes > 1 || 'steam' in cover)
-		const n = strikes - (covered ? 1 : 0)
-		const loss = n * (1 - t.parry) * move.dmg * (p.guarded ? 0.5 : 1)
+		const { count: n, inside, cover } = hitsAt(room, shapes, at, uid)
+		// 掩護只能用一次，用掉也算一點代價
+		const spent = cover && !('steam' in cover) ? 2 : 0
+		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room)
+		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
-		const fear = t.fear * (p.hp <= n * move.dmg ? 2.5 : p.hp < 45 ? 1.5 : 1)
+		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < 45 ? 1.5 : 1)
 		const near = dist(def.at, at) <= def.near ? COUNTER_NEAR : 1
-		const gain = covered
-			? 0
-			: t.parry ** n * COUNTER_DMG * near * (room.boss.shieldActive ? 1.4 : 1)
-		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear)
+		const counter =
+			inside && !cover ? t.parry ** n * COUNTER_DMG * near * (room.boss.shieldActive ? 1.4 : 1) : 0
+		// 擋下任何一段就多一點行動
+		const gain = counter + (1 - (1 - t.parry) ** n) * PARRY_AP * 4
+		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear - spent)
 	})
 	return sum
 }
@@ -301,10 +302,11 @@ export function botAction(room: BossRoomState, uid: string): BossSubmitInput {
 
 export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 	const inputs: DefenseInput[] = []
-	;(room.pendingHits[uid]?.hits ?? []).forEach((at, i) => {
+	const pend = room.pendingHits[uid]
+	pend?.hits.forEach((at, i) => {
 		const r = botRoll(room, uid, 1 + i)
 		if (r < BOT_PARRY) inputs.push({ at, mode: 'parry' })
-		else if (r < BOT_PARRY + BOT_DODGE) inputs.push({ at, mode: 'dodge' })
+		else if (r < BOT_PARRY + BOT_DODGE) inputs.push({ at, mode: pend.heavy[i] ? 'parry' : 'dodge' })
 	})
 	return { kind: 'defend', inputs }
 }
