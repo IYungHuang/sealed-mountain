@@ -198,7 +198,7 @@ function lightDoor(root) {
 			.smoothstep(0.255, 0.29)
 			.max(p.y.smoothstep(0.2, 0.25))
 			.max(p.y.smoothstep(-0.77, -0.68).oneMinus())
-		const heat = dark.mul(boil).mul(0.55).add(seam.mul(2.4)).add(frame.mul(boil).mul(0.9)).mul(door)
+		const heat = dark.mul(boil).mul(0.55).add(seam.mul(1.5)).add(frame.mul(boil).mul(0.9)).mul(door)
 		m.emissiveNode = mix(vec3(0.9, 0.1, 0.012), vec3(1, 0.5, 0.13), heat.smoothstep(0.3, 1.7))
 			.mul(heat)
 			.mul(4.2)
@@ -313,13 +313,9 @@ export function createGate({ scene, load }) {
 		res.scene.traverse((o) => o.isMesh && (mesh = o))
 		mesh.updateWorldMatrix(true, false)
 		const geo = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld)
+		// 模型已轉正到 x 軸並置中（tools/world/build_chain.py）；相鄰兩節略為重疊才扣得住
 		geo.computeBoundingBox()
-		const size = geo.boundingBox.getSize(new THREE.Vector3())
-		geo.translate(...geo.boundingBox.getCenter(new THREE.Vector3()).negate().toArray())
-		const long = ['x', 'y', 'z'].reduce((a, b) => (size[a] > size[b] ? a : b))
-		if (long === 'y') geo.rotateZ(Math.PI / 2)
-		if (long === 'z') geo.rotateY(Math.PI / 2)
-		const link = size[long] * 0.96
+		const link = geo.boundingBox.getSize(new THREE.Vector3()).x * 0.95
 		const at = []
 		const m = new THREE.Matrix4()
 		const q = new THREE.Quaternion()

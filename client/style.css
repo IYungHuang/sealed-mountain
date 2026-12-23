@@ -1147,10 +1147,13 @@ body {
 	--ember: #ff8a3d;
 	--serif: 'Songti TC', 'Noto Serif TC', serif;
 }
-#boss-cards,
-#boss-st,
-.boss-ability {
+#boss-cards {
 	display: none;
+}
+#boss-st {
+	max-width: 420px;
+	color: var(--bone);
+	font-size: 12px;
 }
 .boss-hud {
 	top: 22px;

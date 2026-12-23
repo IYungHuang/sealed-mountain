@@ -12,7 +12,7 @@
 | `pillar_basalt.glb` | Basalt Column Rock        |
 | `gate.glb`          | Dwarven Mountain Gate     |
 | `cliff.glb`         | Granite Cliff Rock        |
-| `chain.glb`         | Heavy Steel Chain         |
+| `chain.glb`         | Heavy Steel Chain（減面） |
 
 `causeway.glb`（石橋）是用 `tools/world/build_causeway.py` 自己產生的，不含外部素材。
 

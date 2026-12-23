@@ -1,5 +1,5 @@
 // 選招選單：英雄身旁兩排開放短弧，內排類別、外排招式
-import { dress } from '../gfx/fx.js'
+import { dress, gemMaterial } from '../gfx/fx.js'
 import { BossCine } from './core.js'
 
 export const BossRing = (() => {
@@ -205,7 +205,7 @@ export const BossRing = (() => {
 		const gems = [],
 			gemGeo = new THREE.OctahedronGeometry(1, 0)
 		for (let i = 0; i < 4; i++) {
-			const m = new THREE.MeshStandardMaterial({
+			const m = gemMaterial({
 					flatShading: true,
 					roughness: 0.2,
 					metalness: 0.3,

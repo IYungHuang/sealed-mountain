@@ -12,21 +12,23 @@ vec4 slash(vec2 vUv, float uTime, float uHead, float uTail, float uFade, float u
   float u = vUv.x;
   float v = vUv.y;
   float back = uHead - u;
+  // 敵方斬波（uBody 接近 1）要一眼看清：刀身厚實、少破洞、邊更亮
+  float solid = ss(0.35, 0.95, uBody);
   // 筆毛：順著弧拉得很長的絲，越往尾端越稀
   float hair = fbm(vec2(u * 3.2 - uTime * 1.2 + uSeed, v * 15.0 + uSeed * 2.0));
   float fine = vn(vec2(u * 7.0 + uSeed, v * 42.0));
   float torn = fbm(vec2(u * 9.0 + uSeed, v * 5.0 - uTime * 1.5));
   float head = ss(0.0, 0.05, back);
   float age = clamp((uTail - u) * 1.7 + 0.45, 0.0, 1.0);
-  float bite = ss(age * 0.95, age * 0.95 + 0.22, hair * 0.72 + fine * 0.28 + v * 0.38);
+  float bite = ss(age * 0.95, age * 0.95 + 0.22, hair * 0.72 + fine * 0.28 + v * 0.38 + solid * 0.45);
   float ends = ss(0.0, 0.16, u) * ss(1.0, 0.86, u);
-  float inner = ss(0.02, 0.4 + torn * 0.4, v);
+  float inner = ss(0.02, 0.4 + torn * 0.4 - solid * 0.25, v);
   float body = head * bite * inner * ends * uFade;
   float edge = ss(0.8, 0.97, v) * ss(1.0, 0.985, v) * head * ends * uFade * (1.0 - ss(0.0, 0.7, back) * 0.65);
   float tip = exp(-sq((back - 0.05) * 11.0)) * ss(0.35, 1.0, v) * ends * uFade;
   float strands = pow(hair, 1.5) * 1.5 * (0.45 + 0.55 * v);
-  vec3 c = uCol * body * strands * (0.75 + uBody * 0.5);
-  vec3 d = c + mix(uCol, uHot, 0.55) * edge * 0.95 + uHot * tip * 0.75;
+  vec3 c = uCol * body * (strands * (0.75 + uBody * 0.5) + solid * 0.55);
+  vec3 d = c + mix(uCol, uHot, 0.55 + solid * 0.3) * edge * (0.95 + solid * 0.35) + uHot * tip * 0.75;
   return vec4(d, clamp(body * (0.45 + uBody * 0.45), 0.0, 0.9));
 }
 

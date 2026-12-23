@@ -24,8 +24,9 @@ import { overlay } from './fx.tsl.js'
 import { fxTime } from './fx.js'
 
 export function createPost(renderer, { scene, camera, uiScene, sun }) {
-	const main = pass(scene, camera)
-	const ui = pass(uiScene, camera)
+	// 後期不會自己抗鋸齒：兩層都要指定多重取樣
+	const main = pass(scene, camera, { samples: 4 })
+	const ui = pass(uiScene, camera, { samples: 4 })
 	const depth = main.getTextureNode('depth')
 	const beauty = main.getTextureNode()
 

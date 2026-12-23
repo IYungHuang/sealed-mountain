@@ -445,10 +445,10 @@ BossCine.createStage = (THREE, env) => {
 	// ── 全螢幕疊層：暗角、黑邊、閃光、俯衝速度線 ──
 	const ovU = env.overlay
 
-	/** 首次觸發不卡：所有特效（連同隱藏物件）先畫過一次 */
-	function warm(render) {
+	/** 首次觸發不卡：舞台與介面上的東西（連同隱藏的）先畫過一次 */
+	function warm(roots, render) {
 		const was = []
-		for (const root of [fxRoot, ...ghosts])
+		for (const root of [...roots, ...ghosts])
 			root.traverse((o) => {
 				was.push([o, o.visible])
 				o.visible = true

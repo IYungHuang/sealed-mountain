@@ -91,6 +91,7 @@ export const slash = /*@__PURE__*/ Fn(
 		const u = vUv.x
 		const v = vUv.y
 		const back = uHead.sub(u)
+		const solid = ss(0.35, 0.95, uBody)
 		const hair = fbm(
 			vec2(u.mul(3.2).sub(uTime.mul(1.2)).add(uSeed), v.mul(15.0).add(uSeed.mul(2.0))),
 		)
@@ -101,10 +102,10 @@ export const slash = /*@__PURE__*/ Fn(
 		const bite = ss(
 			age.mul(0.95),
 			age.mul(0.95).add(0.22),
-			hair.mul(0.72).add(fine.mul(0.28)).add(v.mul(0.38)),
+			hair.mul(0.72).add(fine.mul(0.28)).add(v.mul(0.38)).add(solid.mul(0.45)),
 		)
 		const ends = ss(0.0, 0.16, u).mul(ss(1.0, 0.86, u))
-		const inner = ss(0.02, add(0.4, torn.mul(0.4)), v)
+		const inner = ss(0.02, add(0.4, torn.mul(0.4)).sub(solid.mul(0.25)), v)
 		const body = head.mul(bite).mul(inner).mul(ends).mul(uFade)
 		const edge = ss(0.8, 0.97, v)
 			.mul(ss(1.0, 0.985, v))
@@ -119,11 +120,14 @@ export const slash = /*@__PURE__*/ Fn(
 		const strands = pow(hair, 1.5)
 			.mul(1.5)
 			.mul(add(0.45, mul(0.55, v)))
-		const c = uCol
-			.mul(body)
-			.mul(strands)
-			.mul(add(0.75, uBody.mul(0.5)))
-		const d = c.add(mix(uCol, uHot, 0.55).mul(edge).mul(0.95)).add(uHot.mul(tip).mul(0.75))
+		const c = uCol.mul(body).mul(strands.mul(add(0.75, uBody.mul(0.5))).add(solid.mul(0.55)))
+		const d = c
+			.add(
+				mix(uCol, uHot, add(0.55, solid.mul(0.3)))
+					.mul(edge)
+					.mul(add(0.95, solid.mul(0.35))),
+			)
+			.add(uHot.mul(tip).mul(0.75))
 
 		return vec4(d, clamp(body.mul(add(0.45, uBody.mul(0.45))), 0.0, 0.9))
 	},

@@ -77,7 +77,7 @@ class InkLighting extends THREE.LightingModel {
 		)
 		// 輪廓光：背光那側是火，另一側是冷光
 		const edge = normalView.dot(positionViewDirection).clamp().oneMinus()
-		const band = smoothstep(0.56, 0.78, edge.add(this.stroke.mul(0.12)))
+		const band = smoothstep(0.6, 0.8, edge.add(this.stroke.mul(0.12)))
 		const fire = normalWorld.dot(TO_FIRE).smoothstep(-0.3, 0.45)
 		const cold = normalWorld.dot(vec3(-0.5, 0.8, 0.35)).smoothstep(0.2, 0.9)
 		const rim = FIRE_RIM.mul(fire.mul(2.2)).add(COLD_RIM.mul(cold.mul(0.5)))

@@ -7,8 +7,10 @@ import {
 	mix,
 	modelViewMatrix,
 	normalView,
+	output,
 	positionGeometry,
 	positionViewDirection,
+	sRGBTransferOETF,
 	uniform,
 	uv,
 	varying,
@@ -92,7 +94,7 @@ const KINDS = {
 		init: { uK: 0, uSize: 1, uRot: 0, uSeed: 0, uCol: C },
 		make: () => ({
 			vertex: billboard(),
-			fragment: glow(shade.star(uv(), fxTime, num('uK'), num('uSeed'), col()), 1.3),
+			fragment: glow(shade.star(uv(), fxTime, num('uK'), num('uSeed'), col()), 1.9),
 			depthTest: false,
 		}),
 	},
@@ -261,6 +263,13 @@ export function fxMesh(geo, kind, order = 20, over) {
 	m.frustumCulled = false
 	m.visible = false
 	m.renderOrder = order
+	return m
+}
+
+/** 介面層的寶石：介面直接輸出顯示值，受光材質算出的線性值要自己轉 */
+export function gemMaterial(opts) {
+	const m = new THREE.MeshStandardNodeMaterial(opts)
+	m.outputNode = vec4(sRGBTransferOETF(output.rgb.min(1)), output.a)
 	return m
 }
 

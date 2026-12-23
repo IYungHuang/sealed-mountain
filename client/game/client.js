@@ -3,6 +3,7 @@ import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
 import { BossRing } from './ring.js'
+import { gemMaterial } from '../gfx/fx.js'
 import { inkModel, stoneMaterial } from '../gfx/ink.js'
 import { createPost } from '../gfx/post.js'
 import { createGate } from '../world/gate.js'
@@ -1946,7 +1947,7 @@ export const ready = (async () => {
 					sat: kind === 0 ? 0.35 : 0.95,
 					gain: HERO_GAIN[kind],
 					brush: 7,
-					rim: 2.4,
+					rim: kind === 2 ? 1.2 : 2,
 				})
 				// 英雄模型的原點就在腳下正中；用外框置中的話，弓手單手持弓會把人推偏
 				const heroWrap = normalizeGlb(res.scene, 2.05, kind === 2)
@@ -2037,7 +2038,7 @@ export const ready = (async () => {
 		const tkGeo = new THREE.OctahedronGeometry(0.34, 0),
 			ringGeo = new THREE.TorusGeometry(0.48, 0.035, 6, 20)
 		for (let i = 0; i < MAX_SLOTS; i++) {
-			const mat = new THREE.MeshStandardMaterial({
+			const mat = gemMaterial({
 				color: 0x6c7f99,
 				flatShading: true,
 				roughness: 0.22,
@@ -2685,7 +2686,13 @@ export const ready = (async () => {
 		await Promise.all(pending)
 		await gate.ready
 		step(performance.now())
-		cine.warm(draw)
+		cine.warm([stageRig, uiRig], () => {
+			draw()
+			// 石柱半透明時不寫深度，是另一條管線
+			terrain.seePillar(0.22)
+			draw()
+			terrain.seePillar(1)
+		})
 		await renderer.backend.device?.queue.onSubmittedWorkDone()
 		lastT = nowMs()
 		rafId = requestAnimationFrame(frame)

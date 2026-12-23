@@ -61,7 +61,10 @@ function toast(text) {
 }
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
-let audio = null
+// 建立音訊裝置要一百多毫秒，趁載入畫面還在時先建好；第一次操作後才會真的發聲
+const audio = new AudioContext()
+for (const type of ['pointerdown', 'keydown'])
+	addEventListener(type, () => audio.resume(), { once: true })
 window.__ARCADE_BRIDGE__ = {
 	post,
 	toast,
@@ -71,7 +74,7 @@ window.__ARCADE_BRIDGE__ = {
 	sfxOn: () => true,
 	onSfxChange() {},
 	reducedMotion: () => calm.matches,
-	getAudioCtx: () => (audio ||= new AudioContext()),
+	getAudioCtx: () => audio,
 	isWsOpen: isOpen,
 	sendWs: (action, body) =>
 		isOpen() && (ws.send(JSON.stringify({ action: bare(action), body })), true),
