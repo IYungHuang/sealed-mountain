@@ -17,7 +17,7 @@ export const GUARD: FoeDef = {
 	near: 3,
 	foot: 0.9,
 	reach: 3,
-	phases: [{ below: 1, moves: ['pounce', 'swat'], reach: 0, quick: 0 }],
+	phases: [{ below: 1, moves: ['pounce', 'swat'], reach: 0, quick: 0, patience: 24_000 }],
 	moves: [
 		{
 			id: 'pounce',
@@ -67,7 +67,7 @@ export const COURT: Encounter = {
 	foes: [
 		{ id: 'king', foe: KING, at: AT_GATE },
 		{ id: 'left', foe: GUARD, at: { x: -1.6, z: -0.1 } },
-		{ id: 'right', foe: GUARD, at: { x: 1.6, z: -0.1 } },
+		{ id: 'right', foe: GUARD, at: { x: 1.6, z: -0.1 }, lag: 4000 },
 	],
 	goal: new DefeatLeader('king'),
 }

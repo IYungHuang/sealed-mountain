@@ -16,6 +16,8 @@ import { type Hero, heroOf } from './heroes.js'
 export abstract class Nature {
 	/** 多怕受傷：1 是一點血換一點傷害 */
 	abstract readonly fear: number
+	/** 輪到自己之後多久才動（毫秒）：衝動的先走，謹慎的先看 */
+	readonly pause: number = 0
 	/** 比一般 AI 多擋得住幾成；出手與評估用同一個數字，才不會高估自己 */
 	readonly nerve: number = 0
 	/** 有多想在這裡過這一回合，以傷害點數計。每個落腳點都會問，不能找路 */
@@ -38,6 +40,7 @@ class Bold extends Nature {
 /** 守在隊友身旁，近到擋得住刀；血越少的越想守 */
 class Warden extends Nature {
 	readonly fear = 1.4
+	override readonly pause = 1200
 	override readonly nerve = 0.06
 	lean(room: BossRoomState, uid: string, at: Vec): number {
 		const mates = activeSeats(room)
@@ -57,6 +60,7 @@ class Warden extends Nature {
 /** 每回合換地方，有高處就上去，不讓魔王近身 */
 class Roamer extends Nature {
 	readonly fear = 1.6
+	override readonly pause = 600
 	lean(room: BossRoomState, uid: string, at: Vec): number {
 		const moved = dist(at, room.players[uid].from) >= SETTLED
 		return (moved ? 6 : 0) + this.climbing(room, at) - (besideAny(room, at) ? 12 : 0)
@@ -73,6 +77,7 @@ class Roamer extends Nature {
 /** 離得遠遠的，躲在東西後面 */
 class Schemer extends Nature {
 	readonly fear = 1.9
+	override readonly pause = 1800
 	lean(room: BossRoomState, _uid: string, at: Vec): number {
 		const foe = nearestFoe(room, at)
 		const far = Math.min(6, Math.max(0, dist(foe, at) - kindOf(room, foe).near))

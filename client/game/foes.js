@@ -25,6 +25,8 @@ export class FoeActor {
 		this.sink = 0
 		this.facing = 0
 		this.rear = 0
+		/** 快要等不及了：0～1 */
+		this.menace = 0
 		/** 擋住鏡頭時淡出 */
 		this.mats = []
 		this.seen = 1
@@ -75,7 +77,8 @@ export class FoeActor {
 	}
 	/**
 	 * f：{ dv, time, shakeT, red, strike（正在出手才有）, el, since（最近一次挨打過了幾毫秒，-1 沒有）,
-	 *      reel（反擊後仰 0～1）, down, facing, spot }
+	 *      reel（反擊後仰 0～1）, down, facing, spot,
+	 *      menace（快要等不及了 0～1） }
 	 */
 	step(f) {
 		const D = f.strike,
@@ -90,11 +93,25 @@ export class FoeActor {
 			t = bp.clipT
 			snap = Math.abs(bp.lead) < 20
 		}
+		// 等不及：慢慢把兵器舉起來、身體後收，輪廓越來越燙。出手時從這個姿勢接下去
+		const tense = D ? 0 : f.menace || 0
+		this.menace += (tense - this.menace) * (1 - Math.exp(-f.dv * 0.008))
+		if (!clip && this.menace > 0.05) {
+			clip = 'Windup' + this.look.arm(null, 0)
+			t = 0.033 + this.menace * 0.34 + Math.sin(f.time * 9) * 0.012 * this.menace
+			this.rear = -0.3 * this.menace
+		}
 		this.stepBody(f.dv)
 		this.lit *= Math.exp(-f.dv * 0.014)
 		this.hit.value
 			.setHex(this.litCol)
 			.multiplyScalar(this.lit < 0.01 ? 0 : f.red ? this.lit * 0.3 : this.lit)
+		if (this.menace > 0.01) {
+			const v = this.menace * this.menace * (0.8 + 0.2 * Math.sin(f.time * (5 + 7 * this.menace)))
+			this.hit.value.r += v * 0.62
+			this.hit.value.g += v * 0.07
+			this.hit.value.b += v * 0.01
+		}
 		if (!clip && f.since >= 0 && f.since < 480) {
 			clip = 'Hit'
 			t = clamp(0.12 + f.since / 1000, 0, 0.6)

@@ -9,6 +9,7 @@ import {
 	publicBossView,
 	resetBossToLobby,
 	setBossBots,
+	setBossCalm,
 	startBossMatch,
 	submitBossBeat,
 } from '../src/rules/battle.js'
@@ -45,6 +46,7 @@ function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 		target: str(body.target),
 		foe: str(body.foe),
 		strike: num(body.strike),
+		pace: str(body.pace),
 		inputs: body.inputs,
 	}
 }
@@ -79,6 +81,8 @@ export function enter(id: string, client: Client, stage = ''): Room | null {
 export function exit(id: string, room: Room, client: Client, delay = LEAVE_MS): void {
 	room.clients.delete(client)
 	if ([...room.clients].some((c) => c.uid === client.uid)) return
+	// 斷線當成離開視窗：一個人玩的話，敵人等他回來
+	submitBossBeat(room.boss, client.uid, { kind: 'pace', pace: 'away' })
 	clearTimeout(room.leaving.get(client.uid))
 	room.leaving.set(
 		client.uid,
@@ -113,6 +117,8 @@ export function act(
 			return done(chooseBossHero(boss, client.uid, body.hero), '現在不能換角色')
 		case 'bots':
 			return done(setBossBots(boss, client.uid, body.count), '現在不能調整 AI 隊友')
+		case 'calm':
+			return done(setBossCalm(boss, client.uid, body.on, now), '只有房主能改節奏')
 		case 'start':
 			return done(startBossMatch(boss, client), '戰鬥進行中，或人數不足')
 		case 'leave':

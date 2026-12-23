@@ -142,6 +142,7 @@ BossCine.createTerrain = (THREE, env) => {
 	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
 	stageRig.add(others)
 	let shownOthers = 0
+	let pulse = 0
 	const shown = { a: 0, b: 0, hot: 0 }
 
 	// ── 走位標記：落點一個大圈，路線是一串小圈 ──
@@ -467,7 +468,7 @@ BossCine.createTerrain = (THREE, env) => {
 		wall.visible = up
 	}
 
-	/** f: { close（特寫中）, dv, a, b（兩組範圍）, odds（a 的機率）, hot, heroes（uid → 位置）, plan, me } */
+	/** f: { close（特寫中）, dv, a, b（兩組範圍）, odds（a 的機率）, hot, menace（多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
@@ -479,7 +480,10 @@ BossCine.createTerrain = (THREE, env) => {
 		}
 		if (f.a) put(f.a, u.uA0, u.uA1)
 		if (f.b) put(f.b, u.uB0, u.uB1)
-		const beat = 0.86 + 0.14 * Math.sin(uTime.value * 3.2)
+		// 越快出手，地上的範圍閃得越急越亮
+		const rush = f.menace || 0
+		pulse += dt * (3.2 + 9 * rush)
+		const beat = (0.86 + (0.14 + 0.16 * rush) * Math.sin(pulse)) * (1 + 0.3 * rush)
 		const strong = (p) => lerp(0.42, 1, Math.min(1, Math.max(0, (p - 0.3) / 0.4)))
 		shown.a += ((f.a ? (f.hot ? 1.2 : strong(f.odds) * beat) : 0) - shown.a) * k
 		shown.b += ((f.b ? strong(1 - f.odds) * beat : 0) - shown.b) * k

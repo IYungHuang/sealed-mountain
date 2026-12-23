@@ -10,6 +10,7 @@ import { Colossus, Walker } from './foes.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { fuelOf, SLACK, sparkOf } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
+import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { inkModel, makeHitLight, stoneMaterial } from '../gfx/ink.js'
@@ -25,12 +26,14 @@ import {
 	canCast,
 	CAST_COST,
 	castsLeft,
+	chargeOf,
 	COST,
 	coverAt,
 	damageFrom,
 	defOf,
 	facingOf,
 	foeById,
+	fuseOf,
 	hitsAt,
 	leapOf,
 	nearestFoe,
@@ -697,6 +700,49 @@ export const ready = (async () => {
 		return (
 			!!stage3d &&
 			(airborne.length > 0 || todo.some((q, i) => q.length > 0 || stage3d.cine.walking(i)))
+		)
+	}
+	// ── 敵人等不及：告訴伺服器我在想、在選招還是在演出，鐘才走得公道 ──
+	function paceNow() {
+		if (document.hidden) return 'away'
+		const seat = seatOf(myUid)
+		if (qteActive || defSession || director.own() || todo[seat].length || seatBusy(seat))
+			return 'act'
+		return mode === 'menu' ? 'browse' : 'think'
+	}
+	let paceAt = -1e9,
+		paceSent = ''
+	/** 以伺服器記得的為準：重連之後會自己補送；同一句話還沒回音就不重複講 */
+	function reportPace() {
+		if (!S || S.status !== 'playing' || S.lesson || S.calm || !getMe()) return
+		const as = paceNow(),
+			known = S.paces[myUid] ? S.paces[myUid].as : 'think'
+		if (as === known || (as === paceSent && performance.now() - paceAt < 250)) return
+		paceAt = performance.now()
+		paceSent = as
+		sendBossPayload({ kind: 'pace', pace: as })
+	}
+	document.addEventListener('visibilitychange', reportPace)
+	const menace = new Menace([
+		new Heartbeat((mix) => {
+			sfx.heart(mix)
+			if (api.haptic) api.haptic(12, 0.25, 0.1)
+		}),
+		new Inhale(() => sfx.inhale()),
+	])
+	/** 每幀：每個敵人蓄到哪了 */
+	function stepMenace(dt) {
+		const on = S && S.status === 'playing' && !defSession && !director.counter()
+		if (!on) return menace.step(dt, [], true)
+		const now = serverNow()
+		menace.step(
+			dt,
+			livingFoes(S).map((x) => ({
+				id: x.id,
+				charge: chargeOf(S, x, now),
+				fuse: fuseOf(S, x, now),
+			})),
+			!!director.own(),
 		)
 	}
 	/** 推過去的東西：那一下打出去之後才潑。自己推的，伺服器回覆時早就打到了 */
@@ -1647,9 +1693,9 @@ export const ready = (async () => {
 		hover = {
 			...to,
 			plan,
-			hot: livingFoes(S).some((f) => f.candidates.some((c) => threatened(f, c, to, myUid))),
+			hot: livingFoes(S).some((f) => (f.candidates || []).some((c) => threatened(f, c, to, myUid))),
 			graze: livingFoes(S).some((f) =>
-				f.candidates.some((c) => hitsAt(S, f, c, to, myUid).count > 0),
+				(f.candidates || []).some((c) => hitsAt(S, f, c, to, myUid).count > 0),
 			),
 			burn: burningAt(S, to),
 			gain: !then ? '✕' : !now ? '' : Math.round((then / now - 1) * 100),
@@ -1737,6 +1783,11 @@ export const ready = (async () => {
 			}
 		}
 		renderStageLink()
+		const calm = $('boss-calm')
+		if (calm) {
+			calm.textContent = S.calm ? '步調：從容' : '步調：緊迫'
+			calm.style.display = S.lesson || S.hostUid !== myUid ? 'none' : ''
+		}
 		renderHeroPick()
 		renderActionBar()
 	}
@@ -1983,6 +2034,8 @@ export const ready = (async () => {
 				seenSteps[u] = p.steps
 			})
 		if (S.phase !== 'player_turn') {
+			// 敵人搶先出手時，送出去還沒回音的動作已經作廢
+			castInFlight = false
 			mode = 'field'
 			pouring = null
 		}
@@ -2771,6 +2824,7 @@ export const ready = (async () => {
 					o[x.id] = {
 						spot: { x: x.x, z: x.z },
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
+						menace: menace.of[x.id] || 0,
 						// 最後一擊的特寫演完才一起倒；其他的打到當下就倒
 						down:
 							won ||
@@ -2834,6 +2888,8 @@ export const ready = (async () => {
 			playTodo()
 			director.step(realDt)
 			pollDefenseGate()
+			reportPace()
+			stepMenace(realDt)
 			if (
 				resultHold &&
 				now >= resultHold.until &&
@@ -3012,6 +3068,7 @@ export const ready = (async () => {
 				),
 				narrow: camera.aspect < 1.05,
 				menuOpen: choosing(),
+				menace: menace.level,
 				postNear,
 				stance(i) {
 					if (!S || S.status !== 'playing') return null
@@ -3048,6 +3105,7 @@ export const ready = (async () => {
 				others,
 				odds: told ? oddsOfFirst(S, S.foes[0]) : 0.5,
 				hot: !!defSession,
+				menace: menace.level,
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
 				me: fighting && fieldW > 0.5 && !mine.walk ? mine.home : null,
@@ -3073,7 +3131,7 @@ export const ready = (async () => {
 						dt: director.clock.dVis / 1000,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
-			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0))
+			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0) + menace.level * 0.8)
 			shieldRing.visible = !!(S && S.foes[0].shieldActive)
 			if (shieldRing.visible)
 				shieldRing.children.forEach((m, i) => {
@@ -3507,6 +3565,12 @@ export const ready = (async () => {
 	}
 	press('boss-act', () => (mode === 'menu' ? closeMenu() : openMenu()))
 	press('boss-end', endTurn)
+	press('boss-calm', () => {
+		if (!S) return
+		api.post('tugboss/calm', { on: !S.calm }).then((d) => {
+			if (d && !d.ok) api.toast(d.error)
+		})
+	})
 	if (btnParry)
 		btnParry.addEventListener('click', () => {
 			btnParry.blur()

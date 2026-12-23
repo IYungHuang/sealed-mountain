@@ -42,6 +42,7 @@ import {
 	nextLesson,
 } from './lessons.js'
 import type { MoveContext, MoveEffect } from './moves.js'
+import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
 import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf } from './reactions.js'
 import { addStatus, spendStrikes, type StatusState, strikesWith, tickStatuses } from './status.js'
@@ -217,6 +218,8 @@ export interface FoeState extends Vec {
 	statuses: StatusState[]
 	/** 預告的兩個候選範圍 */
 	candidates: [Shape[], Shape[]] | null
+	/** 這回合已經蓄力多久（毫秒） */
+	charge: number
 	/** 場地已經隨牠變到第幾階段 */
 	arenaStage: number
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
@@ -301,6 +304,8 @@ export interface BossSubmitInput {
 	/** 防守的是第幾次出手；晚到的不會算到下一個敵人頭上 */
 	strike?: number
 	element?: string
+	/** 此刻在做什麼，見 pace.ts */
+	pace?: string
 	/** 防守按鍵紀錄：相對於魔王出手起算的毫秒 */
 	inputs?: unknown
 }
@@ -362,8 +367,14 @@ export interface BossRoomState {
 	winner: 'village' | 'boss' | null
 	/** 教學進度；一般戰鬥沒有 */
 	lesson?: LessonState
-	/** AI 下一步最早的時間 */
-	botAt?: number
+	/** 從容：敵人等玩家想完，不蓄力 */
+	calm: boolean
+	/** 蓄力算到哪個時刻 */
+	clockAt: number
+	/** 每位真人此刻在做什麼 */
+	paces: Record<string, PaceState>
+	/** 每位 AI 下一步最早的時間 */
+	botAt?: Record<string, number>
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
@@ -791,6 +802,7 @@ const freshFoe = ({ id, foe, at }: FoePlacement, slot: number, players: number):
 	move: foe.moves[0].id,
 	statuses: [],
 	candidates: null,
+	charge: 0,
 	arenaStage: 0,
 	threat: {},
 })
@@ -810,6 +822,9 @@ function clearMatch(room: BossRoomState): void {
 	room.strike = null
 	room.queue = []
 	room.swung = []
+	room.clockAt = 0
+	room.paces = {}
+	delete room.botAt
 	room.strikeSeq = 0
 	room.props = []
 	room.surfaces = []
@@ -831,6 +846,7 @@ function clearMatch(room: BossRoomState): void {
 export function newBossRoom(bossId = GATE_FIGHT.id): BossRoomState {
 	const room = {
 		status: 'lobby',
+		calm: false,
 		seed: 1,
 		bossId,
 		hostUid: null,
@@ -994,7 +1010,7 @@ export function startBossMatch(
 			Object.assign(room.players[u], mate, { from: mate, hp: 0, downed: true })
 	syncPartyHp(room)
 	poseLesson(room, true)
-	room.phaseStartedAt = now
+	room.phaseStartedAt = room.clockAt = now
 	return true
 }
 
@@ -1074,7 +1090,7 @@ function checkEnd(room: BossRoomState): boolean {
 function advanceIfReady(room: BossRoomState, now: number): boolean {
 	if (room.status !== 'playing') return false
 	if (room.phase === 'player_turn') {
-		if (!activeSeats(room).every((u) => room.actedUids.includes(u))) return false
+		if (!everyoneDone(room)) return false
 		enterBossTurn(room, now)
 		return true
 	}
@@ -1099,8 +1115,10 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.strike = null
 	room.queue = []
 	room.swung = []
+	room.clockAt = now
 	for (const f of room.foes) {
 		f.threat = {}
+		f.charge = 0
 		tickStatuses(f)
 	}
 	for (const u of room.seatOrder) {
@@ -1225,11 +1243,91 @@ export function strikesOf(room: BossRoomState, foe: FoeState): number {
 	return strikesWith(foe, moveOf(room, foe).hitOffsetsMs.length)
 }
 
-function enterBossTurn(room: BossRoomState, now: number): void {
+/** 這回合還沒出過手的敵人 */
+const unswung = (room: BossRoomState): FoeState[] =>
+	livingFoes(room).filter((f) => !room.swung.some((s) => s.foe === f.id))
+const everyoneDone = (room: BossRoomState): boolean =>
+	activeSeats(room).every((u) => room.actedUids.includes(u))
+
+/** foes：這次輪到誰出手；沒說就是這回合還沒出手的全部 */
+function enterBossTurn(room: BossRoomState, now: number, foes = unswung(room)): void {
 	room.phase = 'boss_turn'
-	room.queue = livingFoes(room).map((f) => f.id)
-	beginSwing(room, now)
+	room.queue = foes.map((f) => f.id)
+	if (beginSwing(room, now)) return
+	// 沒出手的都在玩家回合裡倒下了：直接收尾
+	const rec = blankDefense(room, leadFoe(room), now)
+	room.lastDefense = rec
+	closeRound(room, rec, null, now)
 }
+/** 有敵人等不及先出手，打完接回同一個玩家回合：點數、走位與蓄力都接著算 */
+function resumePlayerTurn(room: BossRoomState, now: number): void {
+	room.phase = 'player_turn'
+	room.phaseStartedAt = room.clockAt = now
+	room.defendedUids = []
+	room.pendingDefenses = {}
+	room.pendingHits = {}
+	room.strike = null
+	// 打完的不會再來，範圍收起來
+	for (const { foe } of room.swung) foeById(room, foe)!.candidates = null
+}
+
+// ── 蓄力 ──────────────────────────────────────────
+
+/** 還沒走完這回合的真人 */
+const undecided = (room: BossRoomState): (PaceState | undefined)[] =>
+	humanSeats(room)
+		.filter((u) => !room.players[u].downed && !room.actedUids.includes(u))
+		.map((u) => room.paces[u])
+/** 這個敵人能忍多久；Infinity 是會一直等 */
+const patienceOf = (room: BossRoomState, foe: FoeState): number => {
+	const lag = defOf(room).foes.find((f) => f.id === foe.id)?.lag ?? 0
+	return (phaseOf(room, foe).patience ?? Infinity) + lag
+}
+/** 這一場有沒有敵人會等不及 */
+const pressed = (room: BossRoomState): boolean =>
+	!room.calm && !room.lesson && livingFoes(room).some((f) => patienceOf(room, f) < Infinity)
+/** 從上次算到現在，每個敵人又蓄了多久 */
+const chargedSince = (room: BossRoomState, now: number): number =>
+	room.phase === 'player_turn' && pressed(room)
+		? Math.max(0, now - room.clockAt) *
+			clockRate(undecided(room), humanSeats(room).length <= 1, now)
+		: 0
+/** 蓄力到幾成，0～1；出過手的是 0。畫面與規則讀同一個數字 */
+export function chargeOf(room: BossRoomState, foe: FoeState, now: number): number {
+	if (room.status !== 'playing' || !pressed(room) || !unswung(room).includes(foe)) return 0
+	return clamp((foe.charge + chargedSince(room, now)) / patienceOf(room, foe), 0, 1)
+}
+/** 離這個敵人出手還有幾毫秒 */
+export const fuseOf = (room: BossRoomState, foe: FoeState, now: number): number =>
+	patienceOf(room, foe) * (1 - chargeOf(room, foe, now))
+/** 把蓄力結算到現在：鐘的快慢要變之前都得先結 */
+function settle(room: BossRoomState, now: number): void {
+	const more = chargedSince(room, now)
+	if (more) for (const f of unswung(room)) f.charge += more
+	room.clockAt = Math.max(room.clockAt, now)
+}
+/** 等不及的敵人先出手；有人正在演出就等他做完 */
+function losePatience(room: BossRoomState, now: number): boolean {
+	settle(room, now)
+	if (anyoneActing(undecided(room), now)) return false
+	const due = unswung(room).filter((f) => chargeOf(room, f, now) >= 1)
+	if (!due.length) return false
+	enterBossTurn(room, now, due)
+	return true
+}
+/** 房主決定要不要從容地打 */
+export function setBossCalm(
+	room: BossRoomState,
+	uid: string,
+	on: unknown,
+	now = Date.now(),
+): boolean {
+	if (room.hostUid !== uid || typeof on !== 'boolean') return false
+	settle(room, now)
+	room.calm = on
+	return true
+}
+
 /** 輪到下一個敵人出手；中途倒下的跳過。沒有人要出手了回傳 false */
 function beginSwing(room: BossRoomState, at: number): boolean {
 	const id = room.queue.find((q) => (foeById(room, q)?.hp ?? 0) > 0)
@@ -1320,17 +1418,15 @@ function planWards(room: BossRoomState, power: number): BossDefenseRecord['warde
 	return out
 }
 
-/** 一個敵人揮完：結算這一次的傷害與反擊。還有人沒出手就輪到下一個，否則收尾這一回合 */
-function resolveSwing(room: BossRoomState, now: number): void {
-	const foe = swingingFoe(room)!
+/** 一次出手的紀錄，數字都還沒填 */
+function blankDefense(room: BossRoomState, foe: FoeState, now: number): BossDefenseRecord {
 	const move = moveOf(room, foe)
-	const shapes = room.strike?.shapes ?? []
-	const rec: BossDefenseRecord = {
+	return {
 		seq: ++room.defenseSeq,
 		foe: foe.id,
 		move: move.id,
 		name: move.name,
-		struck: Object.keys(room.pendingHits),
+		struck: [],
 		totalParries: 0,
 		totalDodges: 0,
 		totalHitsTaken: 0,
@@ -1345,6 +1441,14 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		spread: 0,
 		at: now,
 	}
+}
+
+/** 一個敵人揮完：結算這一次的傷害與反擊。還有人沒出手就輪到下一個，否則收尾這一回合 */
+function resolveSwing(room: BossRoomState, now: number): void {
+	const foe = swingingFoe(room)!
+	const move = moveOf(room, foe)
+	const shapes = room.strike?.shapes ?? []
+	const rec = { ...blankDefense(room, foe, now), struck: Object.keys(room.pendingHits) }
 	const power = powerOf(room, foe)
 	const ctx = moveContext(room, foe, shapes, rec, now)
 	const seen = room.lesson && lessonFacts(room, { beat: 'swing' })
@@ -1390,9 +1494,15 @@ function resolveSwing(room: BossRoomState, now: number): void {
 	}
 	room.lastDefense = rec
 	room.swung.push({ foe: foe.id, shapes })
-	if (room.queue.some((q) => (foeById(room, q)?.hp ?? 0) > 0)) {
+	const left = unswung(room)
+	if (left.length) {
 		syncPartyHp(room)
 		if (checkEnd(room)) return
+		if (!left.some((f) => room.queue.includes(f.id))) {
+			// 等不及的都打完了：有人還沒走完就接著走，都走完了換剩下的
+			if (!everyoneDone(room)) return resumePlayerTurn(room, now)
+			room.queue = left.map((f) => f.id)
+		}
 		beginSwing(room, now + (rec.counterTriggered ? reelOf(room, foe) : SWING_GAP_MS))
 		return
 	}
@@ -1997,6 +2107,15 @@ function executeDefense(
 	return true
 }
 
+/** 記下這位真人此刻在做什麼 */
+function setPace(room: BossRoomState, uid: string, as: unknown, now: number): boolean {
+	if (!room.players[uid] || room.players[uid].bot || !isPace(as)) return false
+	if (room.paces[uid]?.as === as) return true
+	settle(room, now)
+	room.paces[uid] = { as, since: now }
+	return true
+}
+
 /** 統一入口：move、attack、cast、topple、rescue、end、defend */
 export function submitBossBeat(
 	room: BossRoomState,
@@ -2011,6 +2130,7 @@ export function submitBossBeat(
 		advanceIfReady(room, now)
 		return reply(true)
 	}
+	if (input.kind === 'pace') return reply(setPace(room, uid, input.pace, now))
 	if (!canAct(room, uid)) return reply(false)
 	const ok =
 		input.kind === 'end' ||
@@ -2041,7 +2161,7 @@ export function submitBossBeat(
 	return reply(true)
 }
 
-/** 房間時鐘：揮空結算與逾時保護（只有一位真人時不限制思考時間） */
+/** 房間時鐘：蓄力、揮空結算與逾時保護（從容時，只有一位真人就不限制思考時間） */
 export function bossTick(room: BossRoomState, now = Date.now()): boolean {
 	if (room.status !== 'playing') return false
 	const waited = now - room.phaseStartedAt
@@ -2055,6 +2175,7 @@ export function bossTick(room: BossRoomState, now = Date.now()): boolean {
 		return advanceIfReady(room, now)
 	}
 	if (room.phase === 'player_turn') {
+		if (pressed(room)) return losePatience(room, now)
 		if (humanSeats(room).length <= 1 || waited < PLAYER_TIMEOUT_MS) return false
 		room.actedUids = activeSeats(room)
 		return advanceIfReady(room, now)

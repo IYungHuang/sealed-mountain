@@ -57,6 +57,8 @@ export interface BossPhase {
 	reach: number
 	/** 出快刀的機率 */
 	quick: number
+	/** 玩家想太久時，蓄力多久就先出手（毫秒）；沒寫就一直等 */
+	patience?: number
 	/** 進入這個階段時場地怎麼變 */
 	enter?: readonly ArenaChange[]
 }
@@ -111,6 +113,8 @@ export interface FoePlacement {
 	id: string
 	foe: FoeDef
 	at: Vec
+	/** 比同類多忍多久（毫秒），才不會一起出手 */
+	lag?: number
 }
 
 /** 一場遭遇戰：在哪裡、對上誰、怎樣算贏 */

@@ -84,12 +84,13 @@ export const HERLAN: FoeDef = {
 	foot: 3.6,
 	reach: 8.4,
 	phases: [
-		{ below: 1, moves: ['sweep', 'cleave', 'rain'], reach: 1, quick: 0.25 },
+		{ below: 1, moves: ['sweep', 'cleave', 'rain'], reach: 1, quick: 0.25, patience: 20_000 },
 		{
 			below: 0.65,
 			moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'],
 			reach: 1,
 			quick: 0.36,
+			patience: 15_000,
 			// 山體一震，崖上的木架、油桶和石頭掉到橋上
 			enter: [
 				new Drop('rack', RACKS),
@@ -102,6 +103,7 @@ export const HERLAN: FoeDef = {
 			moves: ['sweep', 'cleave', 'rain', 'slam', 'drag'],
 			reach: 2,
 			quick: 0.5,
+			patience: 11_000,
 			// 斷牆垮掉，門縫噴火，把人從他腳邊趕開
 			enter: [
 				new Collapse('wall'),

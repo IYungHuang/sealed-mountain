@@ -454,20 +454,26 @@ export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
 		return submitBossBeat(room, uid, botDefense(room, uid), now).accepted
 	}
 	const waiting = activeSeats(room).filter((u) => !room.actedUids.includes(u))
-	const uid = waiting.find(bot)
-	if (!uid) return false
 	const act = room.lastAction && room.lastAction.at >= room.phaseStartedAt ? room.lastAction : null
 	const hit = room.lastDefense
 	const reeling =
 		hit?.counterTriggered && hit.at === room.phaseStartedAt ? foeById(room, hit.foe) : undefined
 	const opened = room.phaseStartedAt + (reeling ? reelOf(room, reeling) : BOT_FIRST_MS)
+	// 真人還在想就各走各的，不排隊；都走完了才一個一個來，鏡頭要跟著看
+	const alone = waiting.every(bot)
+	const ready = (u: string) =>
+		opened + natureOf(heroOf(room.players[u])).pause <= now && (room.botAt?.[u] ?? 0) <= now
+	const uid = alone
+		? waiting.filter(bot).slice(0, 1).find(ready)
+		: waiting.find((u) => bot(u) && ready(u))
+	if (!uid) return false
 	// 剛出完招、剛放完元素，都要留時間演完
 	const shown = Math.max(
-		act ? act.at + (waiting.some((u) => !bot(u)) ? BOT_GAP_MS : BOT_SHOW_MS) : 0,
+		act ? act.at + (alone ? BOT_SHOW_MS : BOT_GAP_MS) : 0,
 		room.spill?.by ? room.spill.at + BOT_GAP_MS : 0,
 	)
-	if (now < Math.max(opened, shown, room.botAt ?? 0)) return false
-	room.botAt = now + BOT_STEP_MS
+	if (now < shown) return false
+	room.botAt = { ...room.botAt, [uid]: now + BOT_STEP_MS }
 	if (submitBossBeat(room, uid, botAction(room, uid), now).accepted) return true
 	// 只有一位真人時沒有逾時，被拒就一定要結束，否則回合會卡死
 	return submitBossBeat(room, uid, { kind: 'end' }, now).accepted
