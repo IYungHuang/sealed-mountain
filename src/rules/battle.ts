@@ -1460,6 +1460,7 @@ function changeArena(room: BossRoomState, now: number): void {
 		raise: (kind, near) => raiseProp(room, kind, near),
 		collapse: (zone) => (room.cover[zone] = 0),
 		leave: (element, at) => spill(room, '', element, at, now),
+		rouse: (kind, share) => rouse(room, kind, share),
 	}
 	for (const foe of due)
 		while (foe.hp > 0 && foe.arenaStage < foe.stage) {
@@ -1472,6 +1473,18 @@ function changeArena(room: BossRoomState, now: number): void {
 		false,
 	)
 	Object.assign(room, { surfaces, props })
+}
+
+/** 倒下的這種敵人回到開場的位置站起來；有人佔著就挪到旁邊 */
+function rouse(room: BossRoomState, kind: string, share: number): void {
+	defOf(room).foes.forEach((place, slot) => {
+		const old = room.foes[slot]
+		if (place.foe.id !== kind || old.hp > 0) return
+		const foe = freshFoe(place, slot, room.seatOrder.length)
+		foe.hp = Math.ceil(foe.maxHp * share)
+		Object.assign(foe, clearSpot(room, foe, place.at))
+		room.foes[slot] = foe
+	})
 }
 
 /** 在附近立起一個東西：不壓到人、不貼著別的東西，也不能把任何人的路堵死 */
@@ -1509,12 +1522,23 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 		}
 }
 
-/** 招式效果能用的功能 */
 /** 跳到這裡會落在哪：不壓到人、東西與別的敵人，也不上高台 */
 export function landingOf(room: BossRoomState, foe: FoeState, at: Vec): Vec {
 	const { body = 0 } = kindOf(room, foe)
 	const near = body + HERO_R + 0.1
 	const d = dist(foe, at)
+	// 落在朝自己來的那一側：砸中人，但不會越過他頭頂
+	return clearSpot(
+		room,
+		foe,
+		d > near
+			? { x: at.x + ((foe.x - at.x) * near) / d, z: at.z + ((foe.z - at.z) * near) / d }
+			: foe,
+	)
+}
+/** 離某處最近、這個敵人站得下的地方 */
+function clearSpot(room: BossRoomState, foe: FoeState, at: Vec): Vec {
+	const { body = 0 } = kindOf(room, foe)
 	const solids: Solid[] = [
 		...room.props.filter((c) => c.standing),
 		...bodiesOf(room, foe),
@@ -1530,10 +1554,7 @@ export function landingOf(room: BossRoomState, foe: FoeState, at: Vec): Vec {
 			floor.filter((r) => !r.gate),
 			solids,
 			[],
-			// 落在朝自己來的那一側：砸中人，但不會越過他頭頂
-			d > near
-				? { x: at.x + ((foe.x - at.x) * near) / d, z: at.z + ((foe.z - at.z) * near) / d }
-				: foe,
+			at,
 		),
 	)
 }
@@ -1546,6 +1567,7 @@ export function leapOf(room: BossRoomState): Vec | null {
 	return landingOf(room, foe, s)
 }
 
+/** 招式效果能用的功能 */
 function moveContext(
 	room: BossRoomState,
 	foe: FoeState,

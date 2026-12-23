@@ -10,6 +10,8 @@ export interface ArenaContext {
 	/** 這一區的掩護垮掉 */
 	collapse(zone: string): void
 	leave(element: Element, at: Vec): void
+	/** 倒下的這種敵人重新站起來，帶著幾成血量 */
+	rouse(kind: string, share: number): void
 }
 export abstract class ArenaChange {
 	abstract apply(ctx: ArenaContext): void
@@ -44,5 +46,17 @@ export class Erupt extends ArenaChange {
 	}
 	apply(ctx: ArenaContext): void {
 		for (const at of this.spots) ctx.leave(this.element, at)
+	}
+}
+/** 首領把倒下的部下重新喚起；還站著的不受影響 */
+export class Rouse extends ArenaChange {
+	constructor(
+		private readonly kind: string,
+		private readonly share: number,
+	) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.rouse(this.kind, this.share)
 	}
 }

@@ -1,4 +1,5 @@
 // 赫蘭與兩名石衛：第一場同時有好幾個敵人的戰鬥
+import { Rouse } from '../arenaChanges.js'
 import type { Encounter, FoeDef } from '../bossdata.js'
 import { DefeatLeader } from '../goals.js'
 import { Pounce } from '../moves.js'
@@ -44,11 +45,14 @@ export const GUARD: FoeDef = {
 	],
 }
 
-/** 有護衛的赫蘭：血少一點，只到第二階段 */
+/** 有護衛的赫蘭：血少一點，只到第二階段；進第二階段時把倒下的石衛再喚起來 */
 const KING: FoeDef = {
 	...HERLAN,
 	hp: [260, 560, 860, 1160],
-	phases: [HERLAN.phases[0], HERLAN.phases[1]],
+	phases: [
+		HERLAN.phases[0],
+		{ ...HERLAN.phases[1], enter: [...(HERLAN.phases[1].enter ?? []), new Rouse('guard', 0.6)] },
+	],
 }
 
 export const COURT: Encounter = {

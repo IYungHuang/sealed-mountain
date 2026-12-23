@@ -13,6 +13,8 @@ export class BossLook {
 	walks = false
 	chest = 3.6
 	jump = 0
+	/** 倒下後重新站起來要多久（毫秒） */
+	rise = 300
 	/** 腳底的位置與前傾 */
 	at = [0, 0, -5.8]
 	pitch = 0
@@ -108,6 +110,7 @@ class Guard extends Sentinel {
 	height = 2.5
 	chest = 1.55
 	jump = 1.7
+	rise = 1500
 	tagY = 2.7
 	ink = { flat: 0.4, sat: 0.7, gain: 1.35, brush: 7, rim: 1.6, glow: 6, bump: false }
 	waves = {}

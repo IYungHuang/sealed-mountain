@@ -100,8 +100,8 @@ export class FoeActor {
 			t = clamp(0.12 + f.since / 1000, 0, 0.6)
 			snap = f.since < 30
 		}
-		this.sink = clamp(this.sink + (f.down ? f.dv / 1500 : -f.dv / 300), 0, 1)
-		if (f.down) {
+		this.sink = clamp(this.sink + (f.down ? f.dv / 1500 : -f.dv / this.look.rise), 0, 1)
+		if (f.down || (this.sink > 0 && this.look.walks)) {
 			clip = 'Fall'
 			t = this.sink * 1.5
 			snap = false

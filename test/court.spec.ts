@@ -59,6 +59,45 @@ describe('石衛', () => {
 		expect(dist(foe, from)).toBeLessThan(dist(me, from) + 0.5)
 	})
 
+	/** 赫蘭掉到第二階段，走完這一輪 */
+	const enrage = (room: BossRoomState) => {
+		const king = foeById(room, 'king')!
+		king.hp = Math.ceil(king.maxHp * 0.65) + 1
+		Object.assign(room.players.a, { x: 0, z: -1.5, ap: 9 })
+		submitBossBeat(room, 'a', { kind: 'attack', card: 'steady', qte: 'perfect', foe: 'king' }, 1000)
+		expect(king.stage).toBe(1)
+	}
+
+	it('赫蘭進第二階段時，倒下的站起來，站著的不變', () => {
+		const room = open()
+		foeById(room, 'left')!.hp = 0
+		foeById(room, 'right')!.hp = 40
+		enrage(room)
+		const turn = room.turnNo
+		until(room, (r) => r.turnNo > turn && r.phase === 'player_turn')
+		const left = foeById(room, 'left')!
+		expect(left.hp).toBe(Math.ceil(left.maxHp * 0.6))
+		expect(left.candidates).not.toBeNull()
+		expect(foeById(room, 'right')!.hp).toBe(40)
+		// 只有這一次
+		left.hp = 0
+		until(room, (r) => r.turnNo > turn + 2)
+		expect(foeById(room, 'left')!.hp).toBe(0)
+	})
+
+	it('有人站在牠倒下的地方，牠就在旁邊起來', () => {
+		const room = open()
+		for (const id of ['left', 'right']) foeById(room, id)!.hp = 0
+		enrage(room)
+		Object.assign(room.players.a, { x: -1.6, z: -0.1 })
+		const turn = room.turnNo
+		until(room, (r) => r.turnNo > turn && r.phase === 'player_turn')
+		const [, left, right] = room.foes
+		expect(left.hp).toBeGreaterThan(0)
+		expect(dist(left, room.players.a)).toBeGreaterThan(GUARD.body!)
+		expect(dist(left, right)).toBeGreaterThan(GUARD.body! * 2 - 0.01)
+	})
+
 	it('留在原地的招式沒有落點', () => {
 		const room = open()
 		until(room, (r) => r.strike?.id === 'swat')
