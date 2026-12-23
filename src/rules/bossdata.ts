@@ -70,6 +70,8 @@ export interface BossDef {
 	name: string
 	/** 最多幾人，含 AI；沒寫就是滿隊 */
 	seats?: number
+	/** 教學裡倒在場上等人救的隊友 */
+	mate?: Vec
 	/** 有課程的是教學關：照課程出招，不會死，學完才算打倒 */
 	lessons?: readonly Lesson[]
 	/** 依人數（1～4）的血量 */

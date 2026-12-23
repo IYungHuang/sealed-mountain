@@ -21,6 +21,7 @@ import {
 import type { BossDef, BossMove, BossPhase, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
 import { SENTINEL } from './bosses/sentinel.js'
+import { WARDEN } from './bosses/warden.js'
 import { ageGround, GROUND } from './ground.js'
 import {
 	firstLesson,
@@ -28,6 +29,7 @@ import {
 	type LessonFacts,
 	lessonProgress,
 	type LessonState,
+	type LessonView,
 	nextLesson,
 } from './lessons.js'
 import type { MoveContext, MoveEffect } from './moves.js'
@@ -57,6 +59,7 @@ export type HitResult = 'parry' | 'dodge' | 'hit'
 export const BOSSES: Record<string, BossDef> = {
 	[HERLAN.id]: HERLAN,
 	[SENTINEL.id]: SENTINEL,
+	[WARDEN.id]: WARDEN,
 }
 
 // ── 數值 ──
@@ -130,6 +133,8 @@ export const WHIFF_MS = 700
 export const BOSS_MAX_PLAYERS = 4
 /** 教學時，魔王每次出手前的停頓 */
 export const LESSON_REST_MS = 1300
+/** 教學擺好的油和水不會自己乾掉 */
+const LESSON_SURFACE_TURNS = 99
 export const BOSS_MIN_PLAYERS = 1
 export const BOSS_MAX_BOTS = 3
 export const BOSS_HERO_COUNT = 4
@@ -338,6 +343,7 @@ export const defOf = (room: BossRoomState): BossDef => BOSSES[room.bossId]
 /** 正在上的那一課；一般戰鬥沒有 */
 export const lessonOf = (room: BossRoomState): Lesson | undefined =>
 	room.lesson && defOf(room).lessons?.[room.lesson.step]
+const scriptOf = (room: BossRoomState) => lessonOf(room)?.scriptFor(!!room.lesson?.guided)
 /** 這時候收不收這個操作：教學只開放正在教的那一件事 */
 export const allowed = (room: BossRoomState, kind: string, card?: string): boolean =>
 	lessonOf(room)?.allows(kind, card) ?? true
@@ -768,6 +774,12 @@ function freeHero(room: BossRoomState): number {
 
 const botName = (hero: number): string => `AI ${BOSS_HERO_NAMES[hero]}`
 
+/** 教學裡等人救的隊友。不算在「最多幾人」裡，大廳也看不到 */
+function seatMate(room: BossRoomState): void {
+	const hero = freeHero(room)
+	room.players['bot:1'] = freshBossPlayer('bot:1', botName(hero), hero, true)
+	room.seatOrder.push('bot:1')
+}
 function dropBot(room: BossRoomState, uid: string): void {
 	delete room.players[uid]
 	room.seatOrder = room.seatOrder.filter((u) => u !== uid)
@@ -833,6 +845,7 @@ export function leaveBossRoom(room: BossRoomState, uid: string, now = Date.now()
 
 export function resetBossToLobby(room: BossRoomState): void {
 	room.status = 'lobby'
+	if (defOf(room).mate) for (const b of botSeats(room)) dropBot(room, b)
 	clearMatch(room)
 }
 
@@ -846,6 +859,8 @@ export function startBossMatch(
 	room.status = 'playing'
 	// 不可由開局時間推回，否則前端能算出實際範圍
 	room.seed = (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) | 1
+	const { mate } = defOf(room)
+	if (mate && !botSeats(room).length) seatMate(room)
 	clearMatch(room)
 	if (!room.hostUid) room.hostUid = starter.uid
 	room.props = defOf(room).props.flatMap(({ kind, spots, count }) => {
@@ -861,7 +876,11 @@ export function startBossMatch(
 		Object.assign(p, nearestSpot(defOf(room).floor, room.props, othersOf(room, u), p))
 		p.from = { x: p.x, z: p.z }
 	}
-	announce(room)
+	if (mate)
+		for (const u of botSeats(room))
+			Object.assign(room.players[u], mate, { from: mate, hp: 0, downed: true })
+	syncPartyHp(room)
+	poseLesson(room, true)
 	room.phaseStartedAt = now
 	return true
 }
@@ -901,13 +920,13 @@ export function moveAtTurn(
 function announce(room: BossRoomState): void {
 	const def = defOf(room)
 	const last = room.turnNo > 1 ? room.boss.move : undefined
-	const script = lessonOf(room)?.script
+	const script = scriptOf(room)
 	const move =
 		def.moves.find((m) => m.id === script?.move) ??
 		moveAtTurn(def, room.seed, room.turnNo, room.boss.stage, last)
 	room.boss.move = move.id
-	// 只練出手的課：魔王不會打過來，不用預告
-	if (lessonOf(room)?.side === 'act') {
+	// 魔王不會打過來的課，不用預告
+	if (room.lesson && !script) {
 		room.candidates = [[], []]
 		return
 	}
@@ -950,7 +969,8 @@ function advanceIfReady(room: BossRoomState, now: number): boolean {
 	return true
 }
 
-function startPlayerTurn(room: BossRoomState, now: number): void {
+/** fresh：教學重新出題；同一題還沒做完就不重擺 */
+function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.turnNo += 1
 	room.phase = 'player_turn'
 	room.phaseStartedAt = now
@@ -976,16 +996,101 @@ function startPlayerTurn(room: BossRoomState, now: number): void {
 	}
 	// 輪到魔王教的課，玩家不用按結束回合
 	if (lessonOf(room)?.side === 'guard') room.actedUids = activeSeats(room)
-	announce(room)
+	poseLesson(room, fresh)
 }
-/** 評這一回合，換到下一步。血量就是進度，全部學會時歸零 */
-function gradeLesson(room: BossRoomState, facts: LessonFacts): void {
+/** 出題時看得到的局勢 */
+function lessonView(room: BossRoomState, uid: string): LessonView {
+	const def = defOf(room)
+	const p = room.players[uid]
+	const mate = botSeats(room).map((u) => room.players[u])[0]
+	let near: (Vec & { cost: number })[] | null = null
+	return {
+		me: { uid, x: p.x, z: p.z, elements: HERO_ELEMENTS[p.hero] },
+		boss: def.at,
+		foot: def.foot,
+		mate: mate && { x: mate.x, z: mate.z },
+		surfaces: room.surfaces,
+		spots() {
+			if (near) return near
+			near = [{ x: p.x, z: p.z, cost: 0 }]
+			for (const r of def.floor)
+				for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += 0.5)
+					for (let z = r.z0 + 0.4; z <= r.z1 - 0.2; z += 0.5) {
+						const at = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 }
+						const plan = isHigh(def, at) ? null : planMove(room, uid, at)
+						if (plan) near.push({ ...at, cost: plan.cost })
+					}
+			return near.sort((a, b) => a.cost - b.cost || dist(a, p) - dist(b, p))
+		},
+		danger(at) {
+			const all = (room.candidates ?? []).map((c) => hitsAt(room, c, at, uid))
+			return { inside: all.some((h) => h.inside), covered: all.every((h) => !!h.cover) }
+		},
+		flank: (at) => isFlank(room, at),
+		reach: (at) => damageFrom(room, uid, 'steady', at) > 0,
+	}
+}
+/** 擺好這一課的場面，宣告下一招，再決定落點 */
+function poseLesson(room: BossRoomState, fresh: boolean): void {
+	const lesson = lessonOf(room)
+	const uid = humanSeats(room)[0]
+	if (!lesson || !room.lesson || lesson.side !== 'field' || !uid) return announce(room)
+	const { guided } = room.lesson
+	const p = room.players[uid]
+	p.ap = MAX_AP
+	p.hp = p.maxHp
+	// 隊友只是在場，不替玩家行動
+	room.actedUids = botSeats(room)
+	if (fresh) {
+		const { props, surfaces, facing } = lesson.scene(lessonView(room, uid), guided)
+		if (props) room.props = room.props.map((c, i) => props[i] ?? { ...c, standing: false })
+		if (surfaces)
+			room.surfaces = surfaces.map((s, i) => ({
+				...s,
+				id: i + 1,
+				r: SURFACE_R,
+				high: false,
+				left: LESSON_SURFACE_TURNS,
+				by: '',
+			}))
+		if (facing !== undefined) room.boss.facing = facing
+	}
+	announce(room)
+	room.lesson = { ...room.lesson, goal: lesson.goal(lessonView(room, uid), guided) }
+}
+/** 這一步或這一擊的事實，拿去評量 */
+function lessonFacts(room: BossRoomState, more: Partial<LessonFacts>): LessonFacts {
+	const p = room.players[humanSeats(room)[0]]
+	const hit = room.strike && p && hitsAt(room, room.strike.shapes, p, p.uid)
+	return {
+		qte: null,
+		taken: 0,
+		countered: false,
+		fooled: false,
+		beat: 'step',
+		kind: '',
+		at: p ? { x: p.x, z: p.z } : { x: 0, z: 0 },
+		goal: room.lesson?.goal,
+		flank: !!p && isFlank(room, p),
+		inside: !!hit?.inside,
+		covered: !!hit?.cover,
+		rescued: false,
+		scorched: room.surfaces.some((s) => !!s.fed && atFoot(defOf(room), s)),
+		frozen: !!room.strike && room.strike.hits.length < moveOf(room).hitOffsetsMs.length,
+		ground: room.surfaces.length > 0,
+		...more,
+	}
+}
+/** 評這一步，換到下一步；null 是還沒做完。血量就是進度，全部學會時歸零 */
+function gradeLesson(room: BossRoomState, facts: LessonFacts): boolean | null {
 	const { lessons } = defOf(room)
 	const lesson = lessonOf(room)
-	if (!lessons || !room.lesson || !lesson) return
-	const next = nextLesson(lessons, room.lesson, lesson.learned(facts))
+	if (!lessons || !room.lesson || !lesson) return null
+	const ok = lesson.verdict(facts)
+	const next = ok === null ? room.lesson : nextLesson(lessons, room.lesson, ok)
 	if (next) room.lesson = next
 	room.boss.hp = next ? Math.round(room.boss.maxHp * (1 - lessonProgress(lessons, next))) : 0
+	return ok
 }
 
 /** 這一招會打幾段：被凍住時少一段，只有一段的招式不受影響、凍結留到下一招 */
@@ -1002,7 +1107,7 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	const { quick } = phaseOf(room)
 	// 腳踩在冰上快不起來
 	const icy = footHas(room, 'ice')
-	const script = lessonOf(room)?.script
+	const script = scriptOf(room)
 	const rolled: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
 	const tempo = script?.tempo ?? rolled
 	const cut = strikesOf(room)
@@ -1063,6 +1168,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	}
 	const power = powerOf(room)
 	const ctx = moveContext(room, rec, now)
+	const seen = room.lesson && lessonFacts(room, { beat: 'swing' })
 	const effects = (fn: (e: MoveEffect) => void) => move.effects?.forEach(fn)
 	for (const uid of rec.struck) {
 		const p = room.players[uid]
@@ -1110,12 +1216,15 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	// 新留下的火這回合不燒人，給大家一回合離開
 	effects((e) => e.onDone(ctx))
 	room.lastDefense = rec
-	gradeLesson(room, {
-		qte: null,
-		taken: rec.totalHitsTaken,
-		countered: rec.counterTriggered,
-		fooled: rec.struck.some((u) => !!room.pendingDefenses[u]?.fooled),
-	})
+	const graded =
+		seen &&
+		gradeLesson(room, {
+			...seen,
+			taken: rec.totalHitsTaken,
+			countered: rec.counterTriggered,
+			fooled: rec.struck.some((u) => !!room.pendingDefenses[u]?.fooled),
+			ground: room.surfaces.length > 0,
+		})
 	syncPartyHp(room)
 	if (checkEnd(room)) return
 	// 轉向這回合打他最痛的人
@@ -1124,7 +1233,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		const a = angleFrom(def.at, room.players[worst])
 		room.boss.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
 	}
-	startPlayerTurn(room, now)
+	startPlayerTurn(room, now, graded !== null)
 }
 
 /** 在附近立起一個東西：不壓到人、不貼著別的東西，也不能把任何人的路堵死 */
@@ -1190,7 +1299,7 @@ function burn(room: BossRoomState, rec: BossDefenseRecord): void {
 		const hurt = burnAt(room, p)
 		if (!hurt) continue
 		rec.burned[uid] = Math.min(p.hp, hurt)
-		harm(p, hurt)
+		harm(room, p, hurt)
 	}
 	const def = defOf(room)
 	const hot = Math.max(
@@ -1202,8 +1311,9 @@ function burn(room: BossRoomState, rec: BossDefenseRecord): void {
 		hurtBoss(room, hot)
 	}
 }
-function harm(p: BossPlayerState, dmg: number): void {
-	p.hp = Math.max(0, p.hp - dmg)
+/** 教學不會死，最多剩一口氣 */
+function harm(room: BossRoomState, p: BossPlayerState, dmg: number): void {
+	p.hp = Math.max(room.lesson ? 1 : 0, p.hp - dmg)
 	p.downed = p.hp <= 0
 }
 export interface PourPlan {
@@ -1255,7 +1365,7 @@ function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: 
 		// 記下真正扣掉的量：連環爆裡已經倒下的人不再受傷
 		for (const u in e.hurt) {
 			e.hurt[u] = Math.min(room.players[u].hp, e.hurt[u])
-			harm(room.players[u], e.hurt[u])
+			harm(room, room.players[u], e.hurt[u])
 		}
 		const { status } = ruleOf(e.type)
 		if (status && atFoot(defOf(room), e)) addStatus(room.boss, status)
@@ -1511,9 +1621,19 @@ export function submitBossBeat(
 		room.actedUids.push(uid)
 	syncPartyHp(room)
 	if (room.lesson) {
-		// 只練出手，魔王不還手
-		gradeLesson(room, { qte: grade(input.qte), taken: 0, countered: false, fooled: false })
-		if (!checkEnd(room)) startPlayerTurn(room, now)
+		const step = (kind = input.kind ?? '') =>
+			gradeLesson(
+				room,
+				lessonFacts(room, { kind, qte: grade(input.qte), rescued: kind === 'rescue' }),
+			)
+		let ok = step()
+		if (ok === null) {
+			if (!room.actedUids.includes(uid)) return reply(true)
+			// 這一課魔王會出手，就等他揮完再評
+			if (scriptOf(room)) return reply(advanceIfReady(room, now) || true)
+			ok = step('end')
+		}
+		if (!checkEnd(room)) startPlayerTurn(room, now, ok !== null)
 	} else if (!checkEnd(room)) advanceIfReady(room, now)
 	return reply(true)
 }
