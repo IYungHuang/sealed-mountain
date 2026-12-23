@@ -813,6 +813,49 @@ body {
 	border-color: rgba(233, 226, 211, 0.35);
 	background: rgba(5, 7, 14, 0.6);
 }
+/* 自己帶的兩種元素：一字一鈕 */
+.boss-elements {
+	display: flex;
+	gap: 10px;
+}
+.boss-element {
+	--c: var(--bone);
+	width: 42px;
+	height: 42px;
+	padding: 0;
+	border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
+	background: rgba(5, 7, 14, 0.66);
+	color: var(--c);
+	font: 800 19px/1 var(--serif);
+	cursor: pointer;
+}
+.boss-element.fire {
+	--c: #ff8a4a;
+}
+.boss-element.water {
+	--c: #6db9f2;
+}
+.boss-element.oil {
+	--c: #d9ac54;
+}
+.boss-element.ice {
+	--c: #c4f0ff;
+}
+.boss-element:not(:disabled):hover {
+	border-color: var(--c);
+}
+.boss-element.on {
+	background: var(--c);
+	color: #0a0c14;
+}
+.boss-element:disabled {
+	opacity: 0.28;
+	cursor: default;
+}
+.boss-element:focus-visible {
+	outline: 2px solid var(--bone);
+	outline-offset: 2px;
+}
 .boss-ap {
 	display: flex;
 	gap: 9px;
@@ -949,6 +992,16 @@ body {
 	font: 700 11px/13px var(--serif);
 	margin-right: 4px;
 	color: var(--ember);
+}
+.boss-tag q.burn,
+.boss-cursor b.burn {
+	color: #ff7a3c;
+}
+.boss-tag q.ice {
+	color: #c4f0ff;
+}
+.boss-tag em span {
+	margin-right: 5px;
 }
 .boss-tag q.guard {
 	color: #aac4ff;

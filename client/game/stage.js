@@ -824,6 +824,137 @@ BossCine.createStage = (THREE, env) => {
 		rescue: 0x7df0c0,
 	}
 
+	// ── 施放元素：從手上拋出一團光，落地濺開；反應一個接一個炸 ──
+	const POUR_MS = 460,
+		CHAIN_MS = 150
+	const orbs = pool(4, () => {
+		const m = fxMesh(ringGeo, 'mote', 32)
+		fxRoot.add(m)
+		return m
+	})
+	const pours = []
+	/** o：{ seat（-1 是霸王留下的）, x, z, color, element, reactions }，land(第幾步)：0 落地，之後每個反應一次 */
+	function pour(o, land) {
+		const p = { o, land, t: o.seat < 0 ? POUR_MS : 0, step: 0, from: null, orb: null }
+		pours.push(p)
+		const v = heroes[o.seat]
+		if (v) heroReact[o.seat] = { kind: 'Cast', t: 0, dir: 1, from: null, to: o }
+		return p
+	}
+	function splash({ x, z, element, color }) {
+		const at = { x, y: 0.42, z }
+		ring({ ...at, size: 1.7, color, ground: true, life: 480 })
+		sparks({
+			...at,
+			count: element === 'fire' ? 46 : 30,
+			speed: element === 'ice' ? 3.4 : 2.8,
+			dy: 2.6,
+			color,
+			life: 0.6,
+			size: element === 'ice' ? 0.03 : 0.024,
+			spread: 1.1,
+		})
+		if (element === 'ice') frost({ ...at, y: 0.4, size: 1.7, life: 900 })
+	}
+	function react({ type, x, z, r }) {
+		const at = { x, y: 0.5, z }
+		if (type === 'blast') {
+			star({ x, y: 1.3, z, size: 7.5, color: 0xffa040, life: 460 })
+			star({ x, y: 1.1, z, size: 4, color: 0xfff0c8, life: 240, rot: 0.8 })
+			ring({ ...at, size: r + 2.6, color: 0xff8a34, ground: true, life: 640 })
+			ring({ x, y: 1, z, size: r + 1.2, color: 0xffc070, life: 380 })
+			sparks({
+				...at,
+				count: 110,
+				speed: 9,
+				dy: 5.5,
+				color: 0xffa94a,
+				life: 0.95,
+				size: 0.045,
+				spread: 1.4,
+			})
+			// 先是一團火，往上翻成黑煙
+			for (let i = 0; i < 8; i++) {
+				const a = i * 2.4 + x,
+					hot = i < 5,
+					d = hot ? 0.75 : 0.4
+				smoke({
+					x: x + Math.cos(a) * d,
+					y: hot ? 0.7 + (i % 3) * 0.35 : 1.5,
+					z: z + Math.sin(a) * d,
+					size: hot ? 2.1 : 2.5,
+					color: hot ? (i % 2 ? 0xff7a1c : 0xffb347) : 0x4a3028,
+					vx: Math.cos(a) * 1.8,
+					vy: hot ? 1.8 : 2.8,
+					vz: Math.sin(a) * 1.8,
+					life: hot ? 620 : 1500,
+				})
+			}
+			shake = Math.max(shake, 1.2)
+		} else if (type === 'freeze') {
+			frost({ ...at, y: 0.42, size: r + 0.6, life: 1300 })
+			sparks({ ...at, count: 40, speed: 3, dy: 1.6, color: 0xc8f4ff, life: 0.7, spread: 1.6 })
+		} else
+			for (let i = 0; i < 4; i++) {
+				const a = i * 1.7
+				smoke({
+					x: x + Math.cos(a) * 0.6,
+					y: 0.6,
+					z: z + Math.sin(a) * 0.6,
+					size: 1.4,
+					color: 0xaebccb,
+					vy: 1.3,
+					life: 1200,
+				})
+			}
+	}
+	function stepPours(dv) {
+		for (const m of orbs) m.visible = false
+		for (let n = pours.length - 1; n >= 0; n--) {
+			const p = pours[n],
+				{ o } = p,
+				v = heroes[o.seat]
+			p.t += dv
+			// 手舉到最高才放開
+			const fly = clamp((p.t - 150) / (POUR_MS - 150), 0, 1)
+			if (v && fly < 1) {
+				if (fly === 0 || !p.from) {
+					p.from = { x: v.home.x, y: 2.1 + v.home.y, z: v.home.z }
+					if (muzzle(o.seat, v3c)) Object.assign(p.from, { x: v3c.x, y: v3c.y, z: v3c.z })
+				}
+				const m = orbs[n % orbs.length],
+					y1 = 0.45 + lift(o.x, o.z)
+				m.position.set(
+					lerp(p.from.x, o.x, fly),
+					lerp(p.from.y, y1, fly) + Math.sin(fly * Math.PI) * 1.3,
+					lerp(p.from.z, o.z, fly),
+				)
+				m.fx.uLit.value = clamp(p.t / 120, 0, 1)
+				m.fx.uSize.value = 0.5
+				setCol(m.fx.uCol, o.color)
+				m.visible = true
+				if (fly > 0 && dv > 0)
+					sparks({
+						x: m.position.x,
+						y: Math.max(2, m.position.y),
+						z: m.position.z,
+						count: 2,
+						speed: 0.6,
+						color: o.color,
+						life: 0.4,
+						size: 0.02,
+						spread: 0.1,
+					})
+			}
+			while (p.step <= o.reactions.length && p.t >= POUR_MS + p.step * CHAIN_MS) {
+				if (p.step) react(o.reactions[p.step - 1])
+				else splash(o)
+				p.land(p.step++)
+			}
+			if (p.step > o.reactions.length) pours.splice(n, 1)
+		}
+	}
+
 	/** 光束起點：直接取杖頭、弓握把的骨頭位置（舞台座標） */
 	function muzzle(i, to, at) {
 		const tip = at || BossCine.moveOf(kindAt(i), 'tip'),
@@ -2669,6 +2800,7 @@ BossCine.createStage = (THREE, env) => {
 			counter = D.counter(),
 			red = f.reduced
 		for (const m of slashes) if (m.userData.age !== -1 || m.visible) stepDelayed(m, dv, updateSlash)
+		stepPours(dv)
 		for (const m of rings) if (m.visible) updateRing(m, dv)
 		for (const m of stars) if (m.visible) updateStar(m, dv)
 		for (const m of beams) if (m.visible) updateStar(m, dv)
@@ -2753,7 +2885,8 @@ BossCine.createStage = (THREE, env) => {
 					)
 			} else if (r) {
 				r.t += dv
-				const dur = r.kind === 'Dodge' ? BossCine.DODGE_MS : r.kind === 'Parry' ? 420 : 640
+				const dur =
+					r.kind === 'Dodge' ? BossCine.DODGE_MS : { Parry: 420, Cast: 760 }[r.kind] || 640
 				if (r.t >= dur) heroReact[i] = null
 				else if (r.kind === 'Dodge') {
 					const d = BossCine.dodgePose(v.kind, r.t, r.dir)
@@ -2777,6 +2910,11 @@ BossCine.createStage = (THREE, env) => {
 						clipT = clamp(0.167 + r.t / 1400, 0, 0.55)
 					}
 					snap = r.t < 30
+				} else if (r.kind === 'Cast') {
+					// 舉手、拋出、收回；身體轉向落點
+					clip = 'Slash'
+					clipT = clamp(r.t / 1000, 0.02, 0.6)
+					turnTo(v, Math.atan2(r.to.x - v.home.x, r.to.z - v.home.z), 1 - Math.exp(-dv * 0.02))
 				} else {
 					// 一瞬間被打退、停在最疼的那一格，再慢慢站回來
 					const s = smooth(0, 45, r.t) * (1 - smooth(210, dur, r.t))
@@ -3071,11 +3209,13 @@ BossCine.createStage = (THREE, env) => {
 			meteors,
 			smokes,
 			frosts,
+			orbs,
 			[hammer],
 		)) {
 			m.visible = false
 			m.userData.age = -1
 		}
+		pours.length = 0
 		for (let i = 0; i < heroReact.length; i++) heroReact[i] = null
 		for (let i = 0; i < SN; i++) sMeta.setX(i, -100)
 		sMeta.needsUpdate = true
@@ -3124,6 +3264,13 @@ BossCine.createStage = (THREE, env) => {
 			}
 		},
 		sparks,
+		pour,
+		/** 腳邊的爆燃：打得他往後一仰 */
+		jolt() {
+			blow = { side: Math.random() < 0.5 ? -1 : 1, stop: 90 }
+			rock(0.7)
+			lit = 1
+		},
 		/** goals: [{ x, z, y, downed }]，instant 用於開局 */
 		setHomes(goals, instant) {
 			goals.forEach((g, i) => {

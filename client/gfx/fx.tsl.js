@@ -633,6 +633,28 @@ export const plan = /*@__PURE__*/ Fn(
 	{ vUv: 'vec2', uSize: 'vec2', uTime: 'float', uOn: 'float', return: 'vec4' },
 )
 
+export const pour = /*@__PURE__*/ Fn(
+	([vUv, uTime, uHot, uCol]) => {
+		const p = vUv.sub(0.5).mul(2.0)
+		const r = length(p)
+		const a = atan(p.y, p.x)
+		const rim = exp(sq(r.sub(0.95).div(0.03)).negate())
+		const tick = step(0.35, fract(a.mul(2.8648).add(uTime.mul(0.35))))
+		const fill = ss(1.0, 0.2, r)
+			.mul(0.12)
+			.add(ss(0.55, 0.95, r).mul(step(r, 0.95)).mul(0.2))
+		const beat = add(0.8, mul(0.2, sin(uTime.mul(7.0))))
+		const g = mix(
+			rim.mul(0.95).add(fill),
+			rim.mul(tick).mul(beat).mul(1.2).add(fill.mul(0.7).mul(beat)),
+			uHot,
+		)
+
+		return vec4(uCol.mul(g).mul(step(r, 1.0)), 0.0)
+	},
+	{ vUv: 'vec2', uTime: 'float', uHot: 'float', uCol: 'vec3', return: 'vec4' },
+)
+
 export const ln = /*@__PURE__*/ Fn(
 	([d, w]) => {
 		return sub(1.0, ss(w.mul(0.5).sub(0.6), w.mul(0.5).add(0.7), abs(d)))

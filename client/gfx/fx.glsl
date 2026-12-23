@@ -197,6 +197,15 @@ vec4 plan(vec2 vUv, vec2 uSize, float uTime, float uOn) {
   return vec4(vec3(0.3, 1.0, 0.72) * (ring + exp(-r * r * 6.0) * 0.25) * uOn * smoothstep(1.0, 0.9, r), 0.0);
 }
 
+vec4 pour(vec2 vUv, float uTime, float uHot, vec3 uCol) {
+  vec2 p = (vUv - 0.5) * 2.0; float r = length(p); float a = atan(p.y, p.x);
+  float rim = exp(-sq((r - 0.95) / 0.03)), tick = step(0.35, fract(a * 2.8648 + uTime * 0.35));
+  float fill = smoothstep(1.0, 0.2, r) * 0.12 + smoothstep(0.55, 0.95, r) * step(r, 0.95) * 0.2;
+  float beat = 0.8 + 0.2 * sin(uTime * 7.0);
+  float g = mix(rim * 0.95 + fill, rim * tick * beat * 1.2 + fill * 0.7 * beat, uHot);
+  return vec4(uCol * g * step(r, 1.0), 0.0);
+}
+
 float ln(float d, float w) { return 1.0 - smoothstep(w * 0.5 - 0.6, w * 0.5 + 0.7, abs(d)); }
 
 vec4 stroke(vec2 vP, float vL, float uTime, float uKind, float uOn, float uShow, float uSeed, float uFade, float uW, float uFlash, vec3 uCol) {

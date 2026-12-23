@@ -163,6 +163,10 @@ const KINDS = {
 	crack: decal('crack', {}, 2.6),
 	rune: decal('rune', {}, 1.6),
 	plan: decal('plan', {}, 1.6),
+	pour: {
+		init: { uHot: 0, uCol: C },
+		make: () => ({ fragment: glow(shade.pour(uv(), fxTime, num('uHot'), col()), 1.8) }),
+	},
 	// 魔王兩個候選範圍：與規則共用同一份形狀，整片地面只畫一次
 	zones: {
 		init: { uA0: V4, uA1: V4, uB0: V4, uB1: V4, uOnA: 0, uOnB: 0, uHot: 0, uBoss: V },

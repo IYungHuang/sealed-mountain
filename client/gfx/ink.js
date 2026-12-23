@@ -1,5 +1,6 @@
 // 風格化材質：分階明暗、筆觸狀的明暗交界、壓平雜訊的底色、乾淨的高光與輪廓光。角色、魔王、場景全部用它
 import * as THREE from 'three/webgpu'
+import { soakStone } from './ground.js'
 import {
 	BRDF_GGX,
 	BRDF_Lambert,
@@ -66,7 +67,9 @@ class InkLighting extends THREE.LightingModel {
 			spec
 				.min(4)
 				.mul(lightColor)
-				.mul(smoothstep(0.05, 0.16, s.add(this.stroke.mul(0.05)))),
+				.mul(smoothstep(0.05, 0.16, s.add(this.stroke.mul(0.05))))
+				// 平的水面會把整片主光反進鏡頭：不要這道高光，形狀交給下面的倒影
+				.mul(this.ink.still ? this.ink.still.oneMinus() : 1),
 		)
 	}
 
@@ -83,7 +86,11 @@ class InkLighting extends THREE.LightingModel {
 		const cold = normalWorld.dot(vec3(-0.5, 0.8, 0.35)).smoothstep(0.2, 0.9)
 		const rim = FIRE_RIM.mul(fire.mul(2.2)).add(COLD_RIM.mul(cold.mul(0.5)))
 		reflectedLight.indirectSpecular.addAssign(
-			rim.mul(band).mul(base.mul(0.75).add(0.1)).mul(this.ink.rim),
+			rim
+				.mul(band)
+				.mul(base.mul(0.75).add(0.1))
+				.mul(this.ink.rim)
+				.mul(this.ink.still ? this.ink.still.mul(0.9).oneMinus() : 1),
 		)
 		if (this.ink.hit)
 			reflectedLight.indirectSpecular.addAssign(
@@ -99,6 +106,21 @@ class InkLighting extends THREE.LightingModel {
 		reflectedLight.indirectSpecular.addAssign(
 			env.mul(specularColorBlended).mul(roughness.oneMinus()).mul(0.9),
 		)
+		// 水、油、冰：倒映門縫的火與上方的冷光，越斜著看越亮
+		if (this.ink.mirror) {
+			const gate = reflectVector
+				.dot(vec3(0, 0.2, -0.98))
+				.smoothstep(0.86, 0.99)
+				.mul(reflectVector.x.abs().sub(0.13).abs().smoothstep(0.02, 0.11).oneMinus().add(0.12))
+			const sky = mix(vec3(0.012, 0.022, 0.05), vec3(0.016, 0.045, 0.1), up.smoothstep(0.1, 0.95))
+			const graze = edge.pow(3).mul(0.75).add(0.25)
+			reflectedLight.indirectSpecular.addAssign(
+				sky
+					.add(vec3(0.75, 0.2, 0.035).mul(gate))
+					.mul(graze)
+					.mul(this.ink.mirror),
+			)
+		}
 	}
 }
 
@@ -213,11 +235,9 @@ export function stoneMaterial(seen) {
 		.mul(seen.b.smoothstep(0, 0.1).oneMinus())
 		.mul(wash)
 	const soot = float(1).sub(seen.b.smoothstep(0.06, 0.55).mul(0.75))
-	m.colorNode = vec4(
-		mix(base, vec3(0.125, 0.125, 0.145), worn.mul(0.7))
-			.mul(fleck.mul(-0.22).add(1))
-			.mul(soot),
-		1,
-	)
+	const dry = mix(base, vec3(0.125, 0.125, 0.145), worn.mul(0.7))
+		.mul(fleck.mul(-0.22).add(1))
+		.mul(soot)
+	soakStone(m, dry, m.roughness)
 	return m
 }

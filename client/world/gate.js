@@ -92,7 +92,7 @@ const additive = (m) =>
 	})
 
 /** 一排火：實例化面片，只繞垂直軸面向鏡頭 */
-function flames(list) {
+export function flames(list) {
 	const geo = new THREE.InstancedBufferGeometry()
 	geo.setAttribute(
 		'position',

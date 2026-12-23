@@ -25,6 +25,12 @@ export const RECIPES = {
 	hurt: [L('slam', 3, 0.6, 0, 0.66), L('clang', 3, 0.2, 0, 0.7), L('swing', 3, 0.2, 0.02, 0.6)],
 	arrowHit: [L('slam', 3, 0.3, 0, 1.4), L('clang', 3, 0.1, 0, 1.6)],
 	frost: [L('frost', 2, 0.4), L('charge', 2, 0.18, 0, 1.25)],
+	// 元素：拋出、落地、反應。水與油沒有取樣，用合成的水聲
+	toss: [L('swing', 3, 0.2, 0, 1.25)],
+	pour_fire: [L('fire', 2, 0.42, 0, 0.9), L('burst', 1, 0.12, 0, 1.4)],
+	pour_ice: [L('frost', 2, 0.42, 0, 1.1)],
+	burn: [L('fire', 2, 0.34, 0, 1.15)],
+	freeze: [L('frost', 2, 0.55, 0, 0.7), L('rockbreak', 2, 0.16, 0.05, 1.5)],
 	rally: [L('gong', 1, 0.3), L('charge', 2, 0.2, 0.05, 0.8)],
 	roar: [L('roar', 2, 0.4, 0, 0.78), L('roar', 2, 0.2, 0.03, 0.55)],
 	crumble: [

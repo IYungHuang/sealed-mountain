@@ -1,0 +1,152 @@
+// 地上的元素：把規則裡的一塊塊換成石材上的濃度，加上火焰與蒸汽；也畫施放前的預覽圈
+import { fxMesh } from '../gfx/fx.js'
+import { spotAt, spotOf, SPOTS, toStage } from '../gfx/ground.js'
+import { onFloor } from '../../src/rules/arena.ts'
+
+const TOP = 0.35
+const FLAMES = 9
+const CHANNEL = { water: 'x', oil: 'y', ice: 'z', fire: 'w' }
+export const ELEMENT_COLOR = { fire: 0xff6a24, water: 0x3f9fe0, oil: 0xc9912e, ice: 0xa8ecff }
+
+/** env：stageRig、lift、floor、flames（火焰面片工廠） */
+export function createGround(THREE, { stageRig, lift, floor, flames }) {
+	const slots = Array.from({ length: SPOTS }, () => ({ key: '', grow: 0, on: 0, live: false }))
+	// 火舌的落點：中間一叢、外圍一圈，固定位置才不會每次長得不一樣
+	const spread = Array.from({ length: FLAMES }, (_, i) => {
+		const a = i * 2.4,
+			r = 0.2 + 1.02 * Math.sqrt(i / FLAMES)
+		return { x: Math.cos(a) * r, z: Math.sin(a) * r, w: 0.8 + 0.4 * ((i * 7) % 5) * 0.2 }
+	})
+	const fire = flames(
+		Array.from({ length: SPOTS * FLAMES }, () => ({ x: 0, y: -50, z: 0, w: 0, h: 0, gain: 1 })),
+	)
+	stageRig.add(fire)
+	const fireAt = fire.geometry.getAttribute('aAt'),
+		fireSize = fire.geometry.getAttribute('aSize')
+	const quad = new THREE.PlaneGeometry(2, 2)
+	const puffs = Array.from({ length: 18 }, (_, i) => {
+		const m = fxMesh(quad, 'smoke', 21)
+		m.fx.uCol.value.set(0xd6e4f2).convertLinearToSRGB()
+		m.fx.uSeed.value = i * 5.3
+		m.userData = { t: (i * 0.618) % 1, a: i * 2.4, r: 0.2 + 0.85 * ((i * 0.37) % 1) }
+		stageRig.add(m)
+		return m
+	})
+
+	/** 換成這一份地面。instant 用在重新整理與開局 */
+	function set(list, instant) {
+		const keys = new Set()
+		for (const s of list) {
+			const key = s.id + s.kind
+			keys.add(key)
+			let slot = slots.find((q) => q.key === key)
+			if (slot) {
+				slot.live = true
+				continue
+			}
+			slot = slots.find((q) => !q.key) || slots.find((q) => !q.live)
+			if (!slot) continue
+			Object.assign(slot, s, {
+				key,
+				live: true,
+				grow: instant ? 1 : 0,
+				on: instant ? 1 : 0,
+				flare: instant ? 0 : 1,
+			})
+			slot.y = TOP + lift(s.x, s.z)
+		}
+		for (const q of slots)
+			if (q.key && !keys.has(q.key)) {
+				q.live = false
+				if (instant) q.key = ''
+			}
+	}
+
+	/** dv：畫面時間；close：特寫中，火舌壓低才不會擋住人 */
+	function update(dv, close) {
+		stageRig.updateWorldMatrix(true, false)
+		toStage.value.copy(stageRig.matrixWorld).invert()
+		const steam = []
+		slots.forEach((q, i) => {
+			if (q.key) {
+				q.grow = Math.min(1, q.grow + dv / 420)
+				q.flare *= Math.exp(-dv * 0.0045)
+				q.on += ((q.live ? 1 : 0) - q.on) * (1 - Math.exp(-dv * (q.live ? 0.012 : 0.004)))
+				if (!q.live && q.on < 0.02) q.key = ''
+			}
+			const here = !!q.key,
+				r = here ? q.r * (1 - Math.pow(1 - q.grow, 3)) : 0
+			spotAt[i].set(q.x || 0, q.y || -99, q.z || 0, r)
+			spotOf[i].set(0, 0, 0, 0)
+			if (here && CHANNEL[q.kind]) spotOf[i][CHANNEL[q.kind]] = q.on
+			if (here && q.kind === 'steam') steam.push(q)
+			const burning = here && q.kind === 'fire'
+			for (let n = 0; n < FLAMES; n++) {
+				const k = i * FLAMES + n,
+					f = spread[n],
+					x = (q.x || 0) + f.x,
+					z = (q.z || 0) + f.z
+				// 橋緣外沒有東西可燒；隔著一層的也不算
+				const on =
+					burning && onFloor(floor, { x, z }) && Math.abs(TOP + lift(x, z) - q.y) < 0.6 ? q.on : 0
+				fireAt.setXYZ(k, x, on ? TOP + lift(x, z) - 0.04 : -50, z)
+				fireSize.setXYZW(
+					k,
+					f.w * on,
+					(close ? 0.5 : 1.25) *
+						(0.75 + 0.5 * ((n * 0.37) % 1)) *
+						on *
+						q.grow *
+						(1 + 1.4 * (q.flare || 0)),
+					k * 3.71,
+					0.8,
+				)
+			}
+		})
+		fireAt.needsUpdate = fireSize.needsUpdate = true
+		puffs.forEach((m, i) => {
+			const q = steam.length ? steam[i % steam.length] : null,
+				d = m.userData
+			m.visible = !!q
+			if (!q) return
+			d.t = (d.t + dv / 2600) % 1
+			m.position.set(
+				q.x + Math.cos(d.a) * d.r + d.t * 0.2,
+				q.y + 0.3 + d.t * 1.5,
+				q.z + Math.sin(d.a) * d.r,
+			)
+			m.fx.uK.value = 0.05 + d.t * 0.95
+			m.fx.uRot.value = d.a + d.t * 0.6
+			m.fx.uSize.value = (0.6 + 0.7 * d.t) * q.on
+		})
+	}
+
+	// ── 施放前的預覽 ──
+	const circle = () => {
+		const m = fxMesh(quad, 'pour', 6)
+		m.rotation.x = -Math.PI / 2
+		stageRig.add(m)
+		return m
+	}
+	const goal = circle(),
+		booms = Array.from({ length: 4 }, circle)
+	function lay(m, at, r, color, hot) {
+		m.visible = true
+		m.position.set(at.x, TOP + 0.06 + lift(at.x, at.z), at.z)
+		m.scale.setScalar(r)
+		m.fx.uCol.value.set(color).convertLinearToSRGB()
+		m.fx.uHot.value = hot
+	}
+	/** aim：{ x, z, r, element, reactions } 或 null */
+	function preview(aim, reach) {
+		goal.visible = false
+		for (const m of booms) m.visible = false
+		if (!aim) return
+		lay(goal, aim, aim.r, ELEMENT_COLOR[aim.element], 0)
+		aim.reactions
+			.filter((e) => e.type === 'blast')
+			.slice(0, booms.length)
+			.forEach((e, i) => lay(booms[i], e, e.r + reach, 0xff3a14, 1))
+	}
+	return { set, update, preview }
+}
