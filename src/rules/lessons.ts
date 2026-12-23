@@ -18,6 +18,8 @@ export interface LessonFacts {
 	/** 挨了幾下 */
 	taken: number
 	countered: boolean
+	/** 對著假動作出手了 */
+	fooled: boolean
 }
 
 export abstract class Lesson {
@@ -64,6 +66,13 @@ export class DefendLesson extends Lesson {
 	}
 	learned(f: LessonFacts): boolean {
 		return f.taken === 0
+	}
+}
+
+/** 忍住假動作，只接真的那幾下 */
+export class FeintLesson extends DefendLesson {
+	override learned(f: LessonFacts): boolean {
+		return super.learned(f) && !f.fooled
 	}
 }
 

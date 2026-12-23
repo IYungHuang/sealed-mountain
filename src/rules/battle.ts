@@ -258,6 +258,8 @@ interface Submission {
 	dodges: number
 	hitsTaken: number
 	fullParry: boolean
+	/** 對著假動作按下去了。目前只有教學會用到 */
+	fooled?: boolean
 }
 export interface BossSubmitInput {
 	kind?: string
@@ -436,6 +438,12 @@ export function judgeDefense(
 }
 
 /** 前端回報不可信：格式不對、時間倒退或超出範圍就整筆作廢 */
+/** 這一下是不是被假動作騙出來的：落在最後兩段之間，離哪一刀都不夠近 */
+export const baited = (hits: readonly number[], feintAt: number | null, at: number): boolean => {
+	const [a, b] = hits.slice(-2)
+	return feintAt !== null && at > a + BOSS_LATE_MS && at < b - BOSS_EARLY_FAIL_MS
+}
+
 function cleanInputs(raw: unknown, lastHit: number): DefenseInput[] {
 	if (!Array.isArray(raw) || raw.length > 40) return []
 	const out: DefenseInput[] = []
@@ -1089,7 +1097,12 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	// 新留下的火這回合不燒人，給大家一回合離開
 	effects((e) => e.onDone(ctx))
 	room.lastDefense = rec
-	gradeLesson(room, { qte: null, taken: rec.totalHitsTaken, countered: rec.counterTriggered })
+	gradeLesson(room, {
+		qte: null,
+		taken: rec.totalHitsTaken,
+		countered: rec.counterTriggered,
+		fooled: rec.struck.some((u) => !!room.pendingDefenses[u]?.fooled),
+	})
 	syncPartyHp(room)
 	if (checkEnd(room)) return
 	// 轉向這回合打他最痛的人
@@ -1451,6 +1464,7 @@ function executeDefense(
 		hitsTaken: pend.hits.length - parries - dodges,
 		// 要正面吃下整套才有反擊；只擋餘波、躲在掩體後都不算
 		fullParry: parries === pend.hits.length && !pend.covered && !pend.outside,
+		fooled: inputs.some((x) => baited(pend.hits, room.strike?.feintAt ?? null, x.at)),
 	}
 	room.defendedUids.push(uid)
 	return true
@@ -1484,7 +1498,7 @@ export function submitBossBeat(
 	syncPartyHp(room)
 	if (room.lesson) {
 		// 只練出手，魔王不還手
-		gradeLesson(room, { qte: grade(input.qte), taken: 0, countered: false })
+		gradeLesson(room, { qte: grade(input.qte), taken: 0, countered: false, fooled: false })
 		if (!checkEnd(room)) startPlayerTurn(room, now)
 	} else if (!checkEnd(room)) advanceIfReady(room, now)
 	return reply(true)

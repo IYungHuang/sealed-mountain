@@ -1,7 +1,7 @@
 // 石像守衛：第一關教學「門外」。站在赫蘭守的同一道門前，場地共用，招式照課程演
 import type { Shape } from '../arena.js'
 import type { BossDef } from '../bossdata.js'
-import { CounterLesson, DefendLesson, StrikeLesson } from '../lessons.js'
+import { CounterLesson, DefendLesson, FeintLesson, StrikeLesson } from '../lessons.js'
 import { HERLAN } from './herlan.js'
 
 const ahead: Shape = { type: 'beam', angle: 0, half: 1.9 }
@@ -32,7 +32,7 @@ export const SENTINEL: BossDef = {
 		new StrikeLesson('strike', 'steady'),
 		new DefendLesson('parry', { move: 'slam', tempo: 'even', feint: false }, ['parry']),
 		new DefendLesson('dodge', { move: 'swing', tempo: 'even', feint: false }, ['dodge']),
-		new DefendLesson('feint', { move: 'swing', tempo: 'late', feint: true }, ['parry', 'dodge']),
+		new FeintLesson('feint', { move: 'swing', tempo: 'late', feint: true }, ['parry', 'dodge']),
 		new CounterLesson('counter', { move: 'combo', tempo: 'even', feint: false }, ['parry']),
 	],
 }

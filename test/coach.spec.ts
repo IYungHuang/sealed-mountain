@@ -41,11 +41,13 @@ describe('示範時鐘', () => {
 		expect(c.advance(2010, 16, s)).toBe(2026)
 		expect(c.lit(2010, s)).toBe(null)
 	})
-	it('示範時太早按、按錯鍵都不算數', () => {
-		const c = new GuardCoach(true, ['parry', 'dodge'])
+	it('示範時太早按、按到沒在教的鍵都不算數；兩種都教時兩種都收，重擊只收格擋', () => {
 		const s = guard([1300])
+		expect(new GuardCoach(true, ['parry']).accepts('dodge', 1260, s)).toBe(false)
+		const c = new GuardCoach(true, ['parry', 'dodge'])
 		expect(c.accepts('parry', 900, s)).toBe(false)
-		expect(c.accepts('dodge', 1260, s)).toBe(false)
+		expect(c.accepts('dodge', 1260, s)).toBe(true)
+		expect(c.accepts('dodge', 1260, guard([1300], { heavy: [true] }))).toBe(false)
 	})
 	it('假動作時慢下來，但什麼鍵都不亮', () => {
 		const c = new GuardCoach(true, ['parry', 'dodge'])

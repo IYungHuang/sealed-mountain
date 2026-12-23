@@ -49,7 +49,7 @@ export class Coach {
 }
 
 const FEINT = 260 // 假動作前後各慢多久
-/** 防守。s：{ hits, results, heavy, feintAt } */
+/** 防守。這一課教的鍵都收，重擊只收格擋。s：{ hits, results, heavy, feintAt } */
 export class GuardCoach extends Coach {
 	constructor(guided, modes) {
 		super(guided)
@@ -63,6 +63,12 @@ export class GuardCoach extends Coach {
 		if (i < 0) return null
 		const key = s.heavy[i] || this.modes.includes('parry') ? 'parry' : this.modes[0]
 		return { at: s.hits[i] - 40, key, open: 80 }
+	}
+	accepts(key, el, s) {
+		if (!this.guided || !this.knows(key)) return super.accepts(key, el, s)
+		const stop = this.next(s),
+			heavy = !!stop && s.heavy[s.results.indexOf(null)]
+		return !!stop && !(heavy && key === 'dodge') && stop.at - el <= stop.open
 	}
 	// 假動作：慢下來讓人看清楚，但什麼都不亮
 	pace(el, s) {

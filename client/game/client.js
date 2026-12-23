@@ -16,6 +16,7 @@ import { createPost } from '../gfx/post.js'
 import { createGate, flames } from '../world/gate.js'
 import {
 	allowed,
+	baited,
 	BOSS_GUARD_BONUS_MS,
 	burningAt,
 	canCast,
@@ -1139,6 +1140,9 @@ export const ready = (async () => {
 			if (q.waiting) {
 				q.waiting = false
 				q.startedAt = nowMs()
+				// 示範時鐘從頭算，否則會把等待的時間也走掉
+				q.el = 0
+				q.seenAt = undefined
 				sfx.windup()
 			}
 			return true
@@ -1411,6 +1415,11 @@ export const ready = (async () => {
 		if (at - defSession.lastInputAt < BossCine.J.COOLDOWN) return true
 		defSession.lastInputAt = at
 		defSession.inputs.push({ at, mode })
+		// 教學裡被假動作騙到，要當場知道
+		if (S.lesson && baited(defSession.hits, defSession.feintAt, at)) {
+			sfx.flipMiss()
+			flashQuality('太早了！', 'boss-q-miss')
+		}
 		evalDefense(at)
 		return true
 	}

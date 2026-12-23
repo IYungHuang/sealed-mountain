@@ -113,6 +113,17 @@ describe('第一關教學', () => {
 		bossTick(c, (now += LESSON_REST_MS))
 		expect(c.strike?.heavy).toEqual([false, false, true])
 	})
+	it('被假動作騙到就要重來，就算真刀有接住', () => {
+		const r = upTo('feint')
+		guard(r, 'parry')
+		expect(at(r)).toBe('feint')
+		bossTick(r, (now += LESSON_REST_MS))
+		const { hits, feintAt } = r.strike!
+		const inputs = [hits[0], feintAt! + 40, hits[1]].map((t) => ({ at: t, mode: 'parry' }))
+		submitBossBeat(r, ME, { kind: 'defend', inputs }, (now += hits[1] + 200))
+		expect(r.lastDefense?.totalHitsTaken).toBe(0)
+		expect(at(r)).toBe('feint?')
+	})
 	it('停在示範裡多久都不會被代打', () => {
 		const r = upTo('parry')
 		bossTick(r, (now += LESSON_REST_MS))
