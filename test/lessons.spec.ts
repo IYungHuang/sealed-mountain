@@ -121,7 +121,7 @@ describe('第一關教學', () => {
 		const { hits, feintAt } = r.strike!
 		const inputs = [hits[0], feintAt! + 40, hits[1]].map((t) => ({ at: t, mode: 'parry' }))
 		submitBossBeat(r, ME, { kind: 'defend', inputs }, (now += hits[1] + 200))
-		expect(r.lastDefense?.totalHitsTaken).toBe(0)
+		expect(r.lastDefense?.totalHitsTaken).toBe(1)
 		expect(at(r)).toBe('feint?')
 	})
 	it('停在示範裡多久都不會被代打', () => {

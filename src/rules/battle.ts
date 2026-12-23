@@ -386,14 +386,28 @@ export const BOSS_EARLY_FAIL_MS = 380
 export const BOSS_INPUT_COOLDOWN_MS = 260
 export const BOSS_GUARD_BONUS_MS = 45
 
-/** 依按鍵時間判定每一段。until：目前時刻，還沒過期的段回傳 null；heavy：這一段閃不掉，只能格擋 */
+/** 假動作抬手的聲音比 feintAt 早多久；從這時起出手就算被騙 */
+export const BOSS_FEINT_LEAD_MS = 220
+
+/** 這一下若是被假動作騙出來的，回傳因此格擋不了的那一段；不是則 -1 */
+function baitedBy(hits: readonly number[], feintAt: number | null, at: number): number {
+	if (feintAt === null || at < feintAt - BOSS_FEINT_LEAD_MS) return -1
+	const next = hits.findIndex((h) => h > feintAt)
+	// 上一刀按得太晚，不算被騙
+	if (next > 0 && at <= hits[next - 1] + BOSS_LATE_MS) return -1
+	return at < hits[next] - BOSS_EARLY_FAIL_MS ? next : -1
+}
+
+/** 依按鍵時間判定每一段。被假動作騙到，下一段就格擋不了（fooled）。until：目前時刻，還沒過期的段回傳 null；heavy：這一段閃不掉，只能格擋 */
 export function judgeDefense(
 	hits: readonly number[],
 	inputs: readonly DefenseInput[],
 	bonus = 0,
 	until = Infinity,
 	heavy: readonly boolean[] = [],
-): { results: Array<HitResult | null>; leads: number[] } {
+	feintAt: number | null = null,
+): { results: Array<HitResult | null>; leads: number[]; fooled: number } {
+	let fooled = -1
 	const results: Array<HitResult | null> = hits.map(() => null)
 	const leads = hits.map(() => 0)
 	const parryWin = BOSS_PARRY_MS + bonus
@@ -414,6 +428,11 @@ export function judgeDefense(
 		if (input.at - lastAt < BOSS_INPUT_COOLDOWN_MS) continue
 		lastAt = input.at
 		expire(input.at)
+		const bait = baitedBy(hits, feintAt, input.at)
+		if (bait >= 0) {
+			fooled = bait
+			continue
+		}
 		let best = -1
 		let diff = Infinity
 		for (let i = 0; i < hits.length; i++) {
@@ -425,7 +444,7 @@ export function judgeDefense(
 		}
 		if (best < 0) continue
 		let result: HitResult | null = null
-		if (input.mode === 'parry' && diff <= parryWin) result = 'parry'
+		if (input.mode === 'parry' && diff <= parryWin) result = best === fooled ? 'hit' : 'parry'
 		else if (input.mode === 'dodge' && diff <= dodgeWin) result = heavy[best] ? 'hit' : 'dodge'
 		else if (diff <= BOSS_EARLY_FAIL_MS) result = 'hit'
 		if (result) {
@@ -434,16 +453,10 @@ export function judgeDefense(
 		}
 	}
 	expire(until)
-	return { results, leads }
+	return { results, leads, fooled }
 }
 
 /** 前端回報不可信：格式不對、時間倒退或超出範圍就整筆作廢 */
-/** 這一下是不是被假動作騙出來的：落在最後兩段之間，離哪一刀都不夠近 */
-export const baited = (hits: readonly number[], feintAt: number | null, at: number): boolean => {
-	const [a, b] = hits.slice(-2)
-	return feintAt !== null && at > a + BOSS_LATE_MS && at < b - BOSS_EARLY_FAIL_MS
-}
-
 function cleanInputs(raw: unknown, lastHit: number): DefenseInput[] {
 	if (!Array.isArray(raw) || raw.length > 40) return []
 	const out: DefenseInput[] = []
@@ -1454,7 +1467,8 @@ function executeDefense(
 		(x) => !modes || modes.includes(x.mode),
 	)
 	const bonus = p.guarded ? BOSS_GUARD_BONUS_MS : 0
-	const { results } = judgeDefense(pend.hits, inputs, bonus, Infinity, pend.heavy)
+	const feintAt = room.strike?.feintAt ?? null
+	const { results, fooled } = judgeDefense(pend.hits, inputs, bonus, Infinity, pend.heavy, feintAt)
 	const parries = results.filter((x) => x === 'parry').length
 	const dodges = results.filter((x) => x === 'dodge').length
 	p.parries += parries
@@ -1464,7 +1478,7 @@ function executeDefense(
 		hitsTaken: pend.hits.length - parries - dodges,
 		// 要正面吃下整套才有反擊；只擋餘波、躲在掩體後都不算
 		fullParry: parries === pend.hits.length && !pend.covered && !pend.outside,
-		fooled: inputs.some((x) => baited(pend.hits, room.strike?.feintAt ?? null, x.at)),
+		fooled: fooled >= 0,
 	}
 	room.defendedUids.push(uid)
 	return true

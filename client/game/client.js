@@ -16,7 +16,7 @@ import { createPost } from '../gfx/post.js'
 import { createGate, flames } from '../world/gate.js'
 import {
 	allowed,
-	baited,
+	BOSS_FEINT_LEAD_MS,
 	BOSS_GUARD_BONUS_MS,
 	burningAt,
 	canCast,
@@ -1349,6 +1349,7 @@ export const ready = (async () => {
 			feinted: false,
 			sent: false,
 			feintAt: pat.feintAt,
+			fooled: -1,
 			coach: S.lesson && mine ? new GuardCoach(S.lesson.guided, lessonOf(S).modes) : null,
 		}
 		sfx.roar()
@@ -1375,7 +1376,13 @@ export const ready = (async () => {
 	/** 依到目前為止的按鍵重算判定（與伺服器同一份規則），新結算的段才播回饋 */
 	function evalDefense(el) {
 		const ds = defSession,
-			r = judgeDefense(ds.hits, ds.inputs, ds.bonus, el, ds.heavy)
+			r = judgeDefense(ds.hits, ds.inputs, ds.bonus, el, ds.heavy, ds.feintAt)
+		// 被假動作騙到要當場知道：這一刀格擋不了了
+		if (r.fooled !== ds.fooled) {
+			ds.fooled = r.fooled
+			sfx.flipMiss()
+			flashQuality('太早了！', 'boss-q-miss')
+		}
 		let changed = false
 		for (let i = 0; i < ds.hits.length; i++) {
 			if (r.results[i] === null || ds.results[i] !== null) continue
@@ -1415,11 +1422,6 @@ export const ready = (async () => {
 		if (at - defSession.lastInputAt < BossCine.J.COOLDOWN) return true
 		defSession.lastInputAt = at
 		defSession.inputs.push({ at, mode })
-		// 教學裡被假動作騙到，要當場知道
-		if (S.lesson && baited(defSession.hits, defSession.feintAt, at)) {
-			sfx.flipMiss()
-			flashQuality('太早了！', 'boss-q-miss')
-		}
 		evalDefense(at)
 		return true
 	}
@@ -2656,7 +2658,7 @@ export const ready = (async () => {
 					}
 				}
 				// 假動作也有抬手聲，但沒有刀光
-				if (ds.pat.feintAt && !ds.feinted && el >= ds.pat.feintAt - 220) {
+				if (ds.pat.feintAt && !ds.feinted && el >= ds.pat.feintAt - BOSS_FEINT_LEAD_MS) {
 					ds.feinted = true
 					sfx.windup()
 				}
@@ -2675,7 +2677,12 @@ export const ready = (async () => {
 						'off',
 						(activeIdx >= 0 && ds.heavy[activeIdx]) || !!(ds.coach && !ds.coach.knows('dodge')),
 					)
-				if (btnParry) btnParry.classList.toggle('off', !!(ds.coach && !ds.coach.knows('parry')))
+				if (btnParry)
+					btnParry.classList.toggle(
+						'off',
+						(ds.fooled >= 0 && ds.results[ds.fooled] === null) ||
+							!!(ds.coach && !ds.coach.knows('parry')),
+					)
 				if (el >= ds.all[ds.all.length - 1] + 420) finishBossDefense()
 			} else if (!qteActive && qteWrapEl && qteWrapEl.classList.contains('show')) {
 				qteWrapEl.className = 'boss-qte-wrap'

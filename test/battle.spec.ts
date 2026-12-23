@@ -344,6 +344,40 @@ describe('餘波、重擊與階段', () => {
 				).results,
 			).toEqual(results)
 	})
+	describe('假動作', () => {
+		const at = (...list: Array<[number, 'parry' | 'dodge']>) =>
+			list.map(([t, mode]) => ({ at: t, mode }))
+		const judge = (hits: number[], inputs: ReturnType<typeof at>, heavy: boolean[] = []) =>
+			judgeDefense(hits, inputs, 0, Infinity, heavy, 1670).results
+		it('被騙出手，下一刀格擋不了，但還閃得掉', () => {
+			const [a, b] = [1050, 2410]
+			expect(judge([a, b], at([a, 'parry'], [1700, 'parry'], [b, 'parry']))).toEqual([
+				'parry',
+				'hit',
+			])
+			expect(judge([a, b], at([a, 'parry'], [1700, 'parry'], [b, 'dodge']))).toEqual([
+				'parry',
+				'dodge',
+			])
+			expect(judge([a, b], at([a, 'parry'], [b, 'parry']))).toEqual(['parry', 'parry'])
+		})
+		it('下一刀是重擊時沒有退路', () => {
+			for (const mode of ['parry', 'dodge'] as const)
+				expect(judge([1050, 2410], at([1700, 'parry'], [2410, mode]), [false, true])[1]).toBe('hit')
+		})
+		it('只被最後一段打到的人也會被騙', () => {
+			expect(judge([2410], at([1700, 'parry'], [2410, 'parry']))).toEqual(['hit'])
+		})
+		it('前一刀按得太晚不算被騙；亂按一定擋不到真刀', () => {
+			expect(judge([1050, 2410], at([1210, 'dodge'], [2410, 'parry']))[1]).toBe('parry')
+			for (let from = 0; from < 300; from += 20) {
+				const mash = Array.from({ length: 10 }, (_, i) => [from + i * 300, 'parry'] as const)
+				expect(judge([1050, 2410], at(...mash.map((m) => [...m] as [number, 'parry'])))[1]).toBe(
+					'hit',
+				)
+			}
+		})
+	})
 	it('擋下任何一段，下回合多一點', () => {
 		const r = room()
 		put(r, 'p0', { x: 0, z: 7 })
