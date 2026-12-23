@@ -69,7 +69,7 @@ export function createSampler(env) {
 	function output(ctx) {
 		if (bus) return bus
 		bus = ctx.createGain()
-		bus.gain.value = 0.9
+		bus.gain.value = 1.125
 		const comp = ctx.createDynamicsCompressor()
 		bus.connect(comp)
 		comp.connect(ctx.destination)
@@ -112,9 +112,9 @@ export function createSampler(env) {
 /** 各段戰況放哪一首、多大聲。防守時壓低，刀光提示音才聽得清楚 */
 export const MOODS = {
 	lobby: ['theme', 0.8],
-	fight: ['boss', 0.8],
-	defend: ['boss', 0.4],
-	end: ['boss', 0.3],
+	fight: ['boss', 1],
+	defend: ['boss', 0.5],
+	end: ['boss', 0.375],
 }
 // 換曲時舊的一首淡出多久才停
 const FADE_MS = 2500

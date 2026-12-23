@@ -29,7 +29,7 @@ export const ready = (async () => {
 			cost: 0,
 			color: '#4fc08d',
 			short: '普攻・可移動',
-			desc: '普攻：免費、回1專注（完美回2），可先移動一格',
+			desc: '',
 		},
 		{
 			id: 'power',
@@ -40,7 +40,7 @@ export const ready = (async () => {
 			cost: 2,
 			color: '#ff6b57',
 			short: '物攻・最痛',
-			desc: '物攻：傷害最高，不能移動',
+			desc: '',
 		},
 		{
 			id: 'smash',
@@ -51,7 +51,7 @@ export const ready = (async () => {
 			cost: 2,
 			color: '#ffd166',
 			short: '物攻・破盾',
-			desc: '物攻：≥2中碎盾且傷害1.5倍，不能移動',
+			desc: '破盾',
 		},
 		{
 			id: 'guard',
@@ -62,18 +62,18 @@ export const ready = (async () => {
 			cost: 1,
 			color: '#5aa9e6',
 			short: '技能・減傷',
-			desc: '技能：≥2中放寬格擋、全隊減傷50%',
+			desc: '全隊減傷',
 		},
 		{
 			id: 'rally',
-			name: '遠征戰吼',
+			name: '戰吼',
 			slots: 4,
 			accuracy: 0.65,
 			pullPerHit: 0.8,
 			cost: 1,
 			color: '#ff922b',
 			short: '技能・回血',
-			desc: '技能：≥3中全隊回血15、+1專注、增傷2回合',
+			desc: '全隊回血',
 		},
 	]
 	// 四個角色：名稱、代表色、普攻名稱與按法（判定規則在 BossCine.PATTERNS）
@@ -219,6 +219,20 @@ export const ready = (async () => {
 			localStorage.setItem(key, off ? 'off' : 'on')
 		} catch {}
 	}
+	// 按鍵提示只教一次：成功做到過的就不再顯示，畫面留給戰鬥
+	let learned
+	try {
+		learned = new Set(JSON.parse(localStorage.getItem('learned') || '[]'))
+	} catch {
+		learned = new Set()
+	}
+	function learn(key) {
+		if (learned.has(key)) return
+		learned.add(key)
+		try {
+			localStorage.setItem('learned', JSON.stringify([...learned]))
+		} catch {}
+	}
 	let muted = remembered('sfx')
 	let musicOff = remembered('music')
 	let resolving = false
@@ -304,7 +318,7 @@ export const ready = (async () => {
 		if (ctx.state === 'suspended') ctx.resume().catch(() => {})
 		audioCtx = ctx
 		masterGain = audioCtx.createGain()
-		masterGain.gain.value = 0.85
+		masterGain.gain.value = 1.06
 		masterGain.connect(audioCtx.destination)
 		return audioCtx
 	}
@@ -476,8 +490,7 @@ export const ready = (async () => {
 		},
 		onCounterStart() {
 			sfx.counter()
-			flashQuality('完美反擊！', 'boss-q-perfect')
-			setCallout('全段完美格擋！全員反擊', 'gold')
+			flashQuality('反擊', 'boss-q-perfect')
 		},
 		onCounterHit() {
 			if (stage3d) stage3d.cine.onCounterHit()
@@ -623,13 +636,12 @@ export const ready = (async () => {
 			return
 		}
 		if (!canReach(me.lane, lane)) {
-			setCallout(laneOpen(lane) ? '一次只能移動一格' : LANE_NAMES[lane] + '已坍塌', 'dim')
+			setCallout(laneOpen(lane) ? '太遠了' : '已坍塌', 'dim')
 			return
 		}
 		plannedLane = lane
 		selectedCard = 'steady'
 		clampFocusAlloc()
-		setCallout('移到' + LANE_NAMES[lane] + '後普攻', 'gold')
 		sfx.select()
 		renderHud()
 	}
@@ -718,7 +730,7 @@ export const ready = (async () => {
 			return
 		}
 		if (!it.ok) {
-			setCallout('專注不足：「' + it.name + '」' + it.sub, 'dim')
+			setCallout('專注不足', 'dim')
 			sfx.focus(false)
 			return
 		}
@@ -837,10 +849,7 @@ export const ready = (async () => {
 		const me = getMe(),
 			meta = CARD_MAP[cardId]
 		if (S && S.status === 'playing' && me && me.focus < meta.cost) {
-			setCallout(
-				'AP 不足，需要 ' + meta.cost + ' 點「' + actOf(myKind(), cardId).name + '」',
-				'dim',
-			)
+			setCallout('專注不足', 'dim')
 			return
 		}
 		if (allowCastIfSame && selectedCard === cardId && isMyTurnReady()) {
@@ -849,7 +858,6 @@ export const ready = (async () => {
 		}
 		if (cardId !== 'steady' && plannedLane !== null) {
 			plannedLane = null
-			setCallout('只有普攻能移動，已取消換位', 'dim')
 		}
 		ringSpecial = null
 		selectedCard = cardId
@@ -931,7 +939,7 @@ export const ready = (async () => {
 			qw.className = 'boss-qte-wrap show ' + pat.type + ' ' + (actOf(kind, act).look || '')
 			qw.style.setProperty('--hc', HEROES[kind].color)
 		}
-		if (ql) ql.textContent = actOf(kind, act).cue
+		if (ql) ql.textContent = learned.has(kind + act) ? '' : actOf(kind, act).cue
 		qteKey = ''
 		renderActionBar()
 	}
@@ -943,6 +951,7 @@ export const ready = (async () => {
 				: { kind: 'attack', card: qteActive.card, focus: qteActive.focus, qte: grade }
 		if (qteActive.move !== null) payload.move = qteActive.move
 		const live = director.own() && director.own().live
+		if (grade !== 'miss') learn(qteActive.kind + qteActive.card)
 		qteActive = null
 		stageEl.classList.remove('boss-qte-on')
 		castInFlight = true
@@ -952,13 +961,13 @@ export const ready = (async () => {
 		if (qw) qw.className = 'boss-qte-wrap'
 		if (grade === 'perfect') {
 			sfx.flipFocus()
-			flashQuality('PERFECT! ×1.45', 'boss-q-perfect')
+			flashQuality('完美', 'boss-q-perfect')
 		} else if (grade === 'good') {
 			sfx.flipHit()
-			flashQuality('GOOD!', 'boss-q-good')
+			flashQuality('命中', 'boss-q-good')
 		} else {
 			sfx.flipMiss()
-			flashQuality('MISS ×0.65', 'boss-q-miss')
+			flashQuality('失手', 'boss-q-miss')
 		}
 		if (api.haptic) api.haptic(grade === 'perfect' ? 28 : 14, 0.35, 0.2)
 		sendBossPayload(payload)
@@ -1117,7 +1126,7 @@ export const ready = (async () => {
 		if (key === qteKey) return
 		qteKey = key
 		if (wrap) wrap.className = cls
-		if (lbl) lbl.textContent = text
+		if (lbl) lbl.textContent = learned.has(q.kind + q.card) ? '' : text
 		if (dots) dots.innerHTML = marks.map((m) => '<i class="' + m + '"></i>').join('')
 	}
 	function startBossDefenseSession(pat) {
@@ -1146,17 +1155,8 @@ export const ready = (async () => {
 		}
 		sfx.roar()
 		const bar = $('boss-defend-bar')
-		if (bar) bar.className = 'boss-defend-bar show'
+		if (bar) bar.className = 'boss-defend-bar show' + (learned.has('defend') ? ' learned' : '')
 		renderHitPips()
-		const where = LANE_NAMES[defSession.lane]
-		setCallout(
-			mine.aftershock
-				? '砸向' + where + '！你只要擋一段餘波'
-				: mine.covered
-					? '砸向' + where + '！石柱替你擋下第一刀'
-					: pat.name + '砸向' + where + '！看刀光格擋',
-			mine.aftershock ? 'dim' : 'gold',
-		)
 	}
 	function renderHitPips() {
 		const el = $('boss-hit-pips')
@@ -1214,15 +1214,12 @@ export const ready = (async () => {
 		if (!defSession || defSession.sent) return
 		defSession.sent = true
 		defendedTurn = S ? S.turnNo : 0
-		const ds = defSession,
-			full = !ds.covered && !ds.aftershock && ds.results.every((x) => x === 'parry')
+		const ds = defSession
 		const qw = $('boss-qte-wrap'),
 			bar = $('boss-defend-bar')
 		if (qw) qw.className = 'boss-qte-wrap'
 		if (bar) bar.className = 'boss-defend-bar'
-		// 反擊演出由伺服器的 counterTriggered 觸發，全隊同看；這裡只提示
-		if (full)
-			setCallout('全段完美格擋！' + (S && S.seatOrder.length > 1 ? '等待隊友收招…' : ''), 'gold')
+		if (ds.results.every((x) => x !== 'hit')) learn('defend')
 		sendBossPayload({ kind: 'defend', inputs: ds.inputs })
 		defSession = null
 	}
@@ -1232,6 +1229,8 @@ export const ready = (async () => {
 		if (!el) return
 		el.textContent = text
 		el.className = 'boss-callout show' + (kind === 'dim' ? ' boss-callout-dim' : '')
+		clearTimeout(setCallout.t)
+		setCallout.t = setTimeout(() => (el.className = 'boss-callout'), 1200)
 	}
 	function flashQuality(text, cls) {
 		const el = $('boss-quality')
@@ -1261,10 +1260,10 @@ export const ready = (async () => {
 			hint = $('boss-sel-hint')
 		renderLanes()
 		const inBossTurn = S && S.status === 'playing' && S.phase === 'boss_turn'
-		// 演出中收起出牌列；QTE 期間保留「點擊判定」按鈕
-		const staging =
-			!qteActive && (director.own() || director.counter() || (S && S.status === 'finished'))
-		if (bar) bar.style.display = inBossTurn || staging ? 'none' : 'flex'
+		// 只在輪到自己選招時出現
+		const staging = director.own() || director.counter() || (S && S.status === 'finished')
+		if (bar)
+			bar.style.display = !isMyTurnReady() || inBossTurn || staging || qteActive ? 'none' : 'flex'
 		if (hint) {
 			hint.style.display = !isMyTurnReady() || inBossTurn || staging || qteActive ? 'none' : ''
 			const debuff = me && me.debuffTurns > 0
@@ -1272,25 +1271,20 @@ export const ready = (async () => {
 				move = sel === 'left' || sel === 'right'
 			const html =
 				ringSpecial === 'topple'
-					? '<b>推倒石柱</b><i>耗 ' +
-						TOPPLE_COST +
-						' 專注</i><span>把石柱推向赫蘭，之後這一路不再有掩護</span>'
+					? '<b>推倒石柱</b><i>耗 ' + TOPPLE_COST + ' 專注</i>'
 					: ringSpecial === 'rescue'
-						? '<b>救起隊友</b><i>用掉這回合</i><span>讓倒地的隊友站起來</span>'
+						? '<b>救起隊友</b>'
 						: '<b>' +
 							actOf(myKind(), meta.id).name +
 							'</b><i>命中 ' +
 							Math.round(effectiveAcc(meta) * 100) +
 							'%' +
 							(debuff ? ' ▼' : '') +
-							'・' +
-							(meta.cost ? '耗 ' + meta.cost + ' 專注' : '免費') +
-							'</i><span>' +
-							(move
-								? '先移到' + LANE_NAMES[plannedLane] + '再普攻，回 1 專注'
-								: (actOf(myKind(), meta.id).how ? actOf(myKind(), meta.id).how + '。' : '') +
-									meta.desc) +
-							'</span>'
+							(meta.cost ? '・耗 ' + meta.cost + ' 專注' : '') +
+							'</i>' +
+							(move || meta.desc
+								? '<span>' + (move ? '移到' + LANE_NAMES[plannedLane] : meta.desc) + '</span>'
+								: '')
 			if (html !== hintKey) {
 				hintKey = html
 				hint.innerHTML = html
@@ -1398,33 +1392,11 @@ export const ready = (async () => {
 		if (!S) return
 		const st = $('boss-st')
 		if (st) {
-			if (S.status === 'lobby')
-				st.textContent =
-					'封山之門・' +
-					(S.seatOrder.length <= 1
-						? '單人即可挑戰！按「開始討伐」迎戰赫蘭'
-						: '隊友就緒（' + S.seatOrder.length + ' 人）！按「開始討伐」迎戰')
-			else if (S.status === 'playing' && !getMe())
-				st.textContent = '討伐進行中，你在觀戰；這場結束後會自動加入'
-			else if (S.status === 'playing' && S.phase === 'boss_turn')
-				st.textContent =
-					'赫蘭進攻！刀光一閃再按 [Space 格擋] 或 [D / Shift 閃避]，沒有刀光的是假動作'
-			else if (S.status === 'playing')
-				st.textContent =
-					S.stuckTurns > 0
-						? '赫蘭卡在斷橋裡，這回合不會攻擊。全力輸出！'
-						: '赫蘭會砸發紅光的其中一路。同一路待越久物攻越弱，用普攻換位就恢復'
-			else if (S.winner === 'village') st.textContent = '討伐成功！遠征隊擊潰了赫蘭'
-			else st.textContent = '討伐失敗…隊伍全滅'
+			st.textContent = S.status === 'playing' && !getMe() ? '觀戰中' : ''
 		}
 		const rl = $('boss-round-lbl')
 		if (rl) {
-			rl.textContent =
-				S.status === 'playing'
-					? '第 ' + S.turnNo + ' 回合 · ' + (S.phase === 'boss_turn' ? '敵方進攻' : '我方行動')
-					: S.status === 'finished'
-						? '結算'
-						: '大廳'
+			rl.textContent = S.status === 'playing' ? '第 ' + S.turnNo + ' 回合' : ''
 		}
 		renderBossHp()
 		const pFill = $('boss-party-hp-fill'),
@@ -1474,30 +1446,21 @@ export const ready = (async () => {
 		const sk = $('boss-streak')
 		if (sk) {
 			const me = getMe()
-			sk.textContent =
-				me && me.debuffTurns > 0
-					? '震地減命中 -20%'
-					: me
-						? '格擋 ' + (me.totalParries || 0) + ' · ' + me.totalHits + '/' + me.totalSlots
-						: ''
+			sk.textContent = me && me.debuffTurns > 0 ? '命中 -20%' : ''
 		}
 		const teamEl = $('boss-team')
 		if (teamEl) {
 			let html = ''
 			for (const uid of S.seatOrder) {
 				const p = S.players[uid]
-				if (!p) continue
+				if (!p || uid === myUid) continue
 				html +=
 					'<span class="boss-mate' +
-					(uid === myUid ? ' me' : '') +
 					(p.debuffTurns > 0 ? ' stunned' : '') +
 					'">' +
 					esc(p.name) +
-					(uid === myUid ? '（你）' : '') +
 					' <span class="boss-mate-e">' +
 					(p.downed ? '倒地' : '' + p.hp) +
-					' · AP ' +
-					p.focus +
 					'</span></span>'
 			}
 			teamEl.innerHTML = html
@@ -1508,7 +1471,7 @@ export const ready = (async () => {
 				const win = S.winner === 'village'
 				let html =
 					'<div class="boss-res-card"><div class="boss-res-title">' +
-					(win ? '討伐成功！' : '討伐失敗') +
+					(win ? '赫蘭倒下了' : '全員倒下') +
 					'</div>'
 				html +=
 					'<div class="boss-res-score">第 ' +
@@ -1580,8 +1543,6 @@ export const ready = (async () => {
 					(bots.some((u) => S.players[u].hero === i) ? '<i>AI 隊友</i>' : '') +
 					'</b><span>' +
 					h.basic +
-					'：' +
-					h.how +
 					'</span></button>'
 				)
 			}).join('') +
@@ -1665,10 +1626,6 @@ export const ready = (async () => {
 		if (newDef) {
 			lastDefenseSeq = df.seq
 			if (df.counterTriggered) director.startCounter()
-			const mineDmg = (df.damageBy && df.damageBy[myUid]) || 0
-			if (df.collapsed) setCallout('裂橋坍塌！赫蘭卡住，下回合無法攻擊', 'gold')
-			else if (!df.counterTriggered && mineDmg > 0)
-				setCallout('受到 ' + mineDmg + ' 傷害！' + (ended ? '' : '輪到我方回合'), 'dim')
 			if (df.collapsed && stage3d) stage3d.cine.onRubble(true)
 		}
 		if (newAct) {
@@ -1730,7 +1687,6 @@ export const ready = (async () => {
 			selectedCard = 'steady'
 			lastActionSeq = S.actionSeq || 0
 			lastDefenseSeq = S.defenseSeq || 0
-			setCallout('赫蘭自深淵現身！從容選招後按出擊', 'gold')
 			if (S.phase === 'boss_turn') {
 				director.armGate(S.turnNo, nowMs())
 				gateTimer = setTimeout(pollDefenseGate, 50)
@@ -2402,10 +2358,7 @@ export const ready = (async () => {
 					const ratio = clamp(0.44 + ((ds.hits[activeIdx] - el) / RING_LEAD_MS) * 0.62, 0.34, 1.1)
 					if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss show'
 					if (qteRingEl) qteRingEl.style.transform = 'scale(' + ratio.toFixed(3) + ')'
-					if (qteLblEl)
-						qteLblEl.textContent = ds.aftershock
-							? '餘波！'
-							: '第 ' + (activeIdx + 1) + '/' + ds.hits.length + ' 擊！'
+					if (qteLblEl) qteLblEl.textContent = learned.has('defend') ? '' : '格擋'
 				} else if (qteWrapEl) qteWrapEl.className = 'boss-qte-wrap boss'
 				if (el >= ds.all[ds.all.length - 1] + 420) finishBossDefense()
 			} else if (!qteActive && qteWrapEl && qteWrapEl.classList.contains('show')) {
@@ -3100,7 +3053,6 @@ export const ready = (async () => {
 						api.toast(d.error || '開始失敗')
 						return
 					}
-					api.toast('開戰！看赫蘭蓄力即時出牌')
 					// 按鈕在舞台下方，開打後把舞台捲回畫面
 					stageEl.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' })
 				})

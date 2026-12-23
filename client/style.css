@@ -1297,3 +1297,12 @@ body {
 .boss-playing :is(#boss-start, #boss-reset) {
 	display: none;
 }
+
+/* 空的文字不留底框；學會防守後只剩段數 */
+#boss-st:empty,
+#boss-round-lbl:empty,
+.boss-qte-lbl:empty,
+#boss-qte-lbl:empty,
+.boss-defend-bar.learned .boss-defend-btns {
+	display: none;
+}
