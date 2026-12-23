@@ -1,0 +1,129 @@
+import {
+	type BossRoomState,
+	type BossSubmitInput,
+	chooseBossHero,
+	joinBossRoom,
+	leaveBossRoom,
+	newBossRoom,
+	publicBossView,
+	resetBossToLobby,
+	setBossBots,
+	startBossMatch,
+	submitBossBeat,
+} from '../src/rules/tugboss.js'
+import { tickBossRoom } from '../src/rules/tugbossBot.js'
+
+export interface Client {
+	uid: string
+	name: string
+	send(message: string): void
+}
+export interface Room {
+	boss: BossRoomState
+	clients: Set<Client>
+	leaving: Map<string, ReturnType<typeof setTimeout>>
+}
+export type Reply = { ok: boolean; error?: string }
+
+/** 斷線多久才離席：重新整理頁面不會掉位子 */
+const LEAVE_MS = 15_000
+const MAX_ROOMS = 200
+const rooms = new Map<string, Room>()
+
+/** 只挑出引擎認得的欄位；防守結果一律由伺服器重算 */
+function parseBeat(body: Record<string, unknown>): BossSubmitInput {
+	const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
+	return {
+		kind: str(body.kind) ?? 'attack',
+		card: str(body.card),
+		focus: Number(body.focus) || 0,
+		qte: str(body.qte),
+		move: typeof body.move === 'number' ? body.move : undefined,
+		target: str(body.target),
+		inputs: body.inputs,
+	}
+}
+
+export function push(room: Room, now = Date.now()): void {
+	const msg = JSON.stringify({
+		type: 'tugboss',
+		serverNow: now,
+		tugBoss: publicBossView(room.boss),
+	})
+	for (const c of room.clients) c.send(msg)
+}
+
+export function enter(id: string, client: Client): Room | null {
+	let room = rooms.get(id)
+	if (!room) {
+		if (rooms.size >= MAX_ROOMS) return null
+		room = { boss: newBossRoom(), clients: new Set(), leaving: new Map() }
+		rooms.set(id, room)
+	}
+	clearTimeout(room.leaving.get(client.uid))
+	room.leaving.delete(client.uid)
+	room.clients.add(client)
+	return room
+}
+
+export function exit(id: string, room: Room, client: Client, delay = LEAVE_MS): void {
+	room.clients.delete(client)
+	if ([...room.clients].some((c) => c.uid === client.uid)) return
+	clearTimeout(room.leaving.get(client.uid))
+	room.leaving.set(
+		client.uid,
+		setTimeout(() => {
+			room.leaving.delete(client.uid)
+			leaveBossRoom(room.boss, client.uid)
+			push(room)
+			if (!room.clients.size && !room.leaving.size) rooms.delete(id)
+		}, delay),
+	)
+}
+
+export function act(
+	room: Room,
+	client: Client,
+	action: string,
+	body: Record<string, unknown>,
+	now = Date.now(),
+): Reply {
+	const { boss } = room
+	const done = (ok: boolean, error: string): Reply => {
+		if (ok) push(room, now)
+		return ok ? { ok } : { ok, error }
+	}
+	switch (action) {
+		case 'join':
+			return done(
+				joinBossRoom(boss, client),
+				boss.status === 'playing' ? '戰鬥進行中，結束後才能加入' : '隊伍已滿（上限 4 人）',
+			)
+		case 'hero':
+			return done(chooseBossHero(boss, client.uid, body.hero), '現在不能換角色')
+		case 'bots':
+			return done(setBossBots(boss, client.uid, body.count), '現在不能調整 AI 隊友')
+		case 'start':
+			return done(startBossMatch(boss, client), '戰鬥進行中，或人數不足')
+		case 'leave':
+			leaveBossRoom(boss, client.uid)
+			return done(true, '')
+		case 'reset':
+			// 旁觀的人不能中斷別人的戰鬥
+			if (!boss.players[client.uid]) return done(false, '你不在隊伍裡')
+			resetBossToLobby(boss)
+			return done(true, '')
+		case 'beat':
+			submitBossBeat(boss, client.uid, parseBeat(body), now)
+			tickBossRoom(boss, now)
+			return done(true, '')
+		default:
+			return done(false, '未知的操作')
+	}
+}
+
+/** AI 出手與逾時都不是由請求觸發 */
+export function tick(now = Date.now()): void {
+	for (const room of rooms.values())
+		if (room.boss.status === 'playing' && tickBossRoom(room.boss, now)) push(room, now)
+}

@@ -1,0 +1,91 @@
+// 入口：建立本機身分與連線，再載入對戰主體
+const params = new URLSearchParams(location.search)
+const randomId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
+
+// 房號寫在網址上：把網址給朋友就能同隊；重新整理會回到同一場
+let room = params.get('room')
+if (!room) {
+	room = randomId().slice(0, 6)
+	params.set('room', room)
+	history.replaceState(null, '', '?' + params)
+}
+const uid = (sessionStorage.uid ||= 'g' + randomId())
+const name = params.get('name') || (localStorage.playerName ||= '旅人' + uid.slice(-3))
+
+let ws = null
+let state = null
+let nextId = 1
+const waiting = new Map()
+const listeners = new Set()
+
+function connect() {
+	const query = new URLSearchParams({ room, uid, name })
+	ws = new WebSocket(
+		`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${query}`,
+	)
+	ws.onmessage = (e) => {
+		const msg = JSON.parse(e.data)
+		if (msg.type === 'reply') {
+			waiting.get(msg.id)?.(msg)
+			waiting.delete(msg.id)
+			return
+		}
+		state = msg
+		for (const fn of listeners) fn(msg)
+	}
+	ws.onclose = () => {
+		for (const done of waiting.values()) done({ ok: false, error: '連線中斷' })
+		waiting.clear()
+		setTimeout(connect, 1000)
+	}
+}
+
+const isOpen = () => ws?.readyState === WebSocket.OPEN
+const bare = (action) => action.replace('tugboss/', '')
+function post(action, body = {}) {
+	if (!isOpen()) return Promise.resolve({ ok: false, error: '尚未連線' })
+	const id = nextId++
+	return new Promise((resolve) => {
+		waiting.set(id, resolve)
+		ws.send(JSON.stringify({ id, action: bare(action), body }))
+	})
+}
+
+const toastEl = document.getElementById('toast')
+let toastTimer = 0
+function toast(text) {
+	toastEl.textContent = text
+	toastEl.classList.add('show')
+	clearTimeout(toastTimer)
+	toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200)
+}
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+let audio = null
+window.__ARCADE_BRIDGE__ = {
+	post,
+	toast,
+	getCurrentTab: () => 'boss',
+	getMe: () => ({ uid, name }),
+	getState: () => state,
+	sfxOn: () => true,
+	onSfxChange() {},
+	reducedMotion: () => calm.matches,
+	getAudioCtx: () => (audio ||= new AudioContext()),
+	isWsOpen: isOpen,
+	sendWs: (action, body) =>
+		isOpen() && (ws.send(JSON.stringify({ action: bare(action), body })), true),
+	onWsMessage: (fn) => listeners.add(fn),
+	haptic(ms, strong, weak) {
+		if (calm.matches) return
+		const pad = navigator.getGamepads().find((p) => p?.vibrationActuator)
+		pad?.vibrationActuator
+			.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })
+			.catch(() => {})
+	},
+}
+
+connect()
+const { ready } = await import('./game/client.js')
+await ready
+document.getElementById('loading').classList.add('done')
