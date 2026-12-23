@@ -40,7 +40,7 @@ const DUMMY: BossDef = {
 		{ x: 8, z: 15 },
 		{ x: 12, z: 15 },
 	],
-	pillars: { spots: [], count: 0 },
+	props: { kind: 'pillar', spots: [], count: 0 },
 	turn: 0.4,
 	near: 4,
 	foot: 1.5,
@@ -78,7 +78,11 @@ const end = (r: BossRoomState, uid = 'p0', now = 1000) =>
 describe('走位', () => {
 	const { floor } = HERLAN
 	it('全程踩在地上，不會橫越懸空', () => {
-		const pillars = HERLAN.pillars.spots.map((s) => ({ ...s, standing: true }))
+		const pillars = HERLAN.props.spots.map((s) => ({
+			kind: 'pillar' as const,
+			...s,
+			standing: true,
+		}))
 		const from = { x: -4.5, z: -1.5 }
 		const goals = [...spots(room())].filter((p) => canStand(floor, pillars, [], p))
 		for (const to of goals) {
@@ -107,7 +111,7 @@ describe('走位', () => {
 	})
 	it('爬上高台多花一點，下來不用', () => {
 		const r = room()
-		r.pillars = []
+		r.props = []
 		put(r, 'p0', { x: -2.6, z: 7 })
 		expect(planMove(r, 'p0', { x: -4, z: 7 })!.cost).toBe(2)
 		put(r, 'p0', { x: -4, z: 7 })
@@ -115,7 +119,7 @@ describe('走位', () => {
 	})
 	it('走剩的距離留到下一步，分段走不吃虧', () => {
 		const r = room()
-		r.pillars = []
+		r.props = []
 		put(r, 'p0', { x: 0, z: 2 })
 		submitBossBeat(r, 'p0', { kind: 'move', x: 0, z: 3.2 }, 1)
 		submitBossBeat(r, 'p0', { kind: 'move', x: 0, z: 4.4 }, 2)
@@ -133,7 +137,7 @@ describe('走位', () => {
 describe('行動點', () => {
 	it('一回合只能出招一次，之後仍可走', () => {
 		const r = room()
-		r.pillars = []
+		r.props = []
 		put(r, 'p0', { x: 0, z: 1 })
 		expect(submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady' }, 1).accepted).toBe(true)
 		expect(submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady' }, 2).accepted).toBe(false)
@@ -151,7 +155,7 @@ describe('行動點', () => {
 	})
 	it('點數用完自動結束回合', () => {
 		const r = room()
-		r.pillars = []
+		r.props = []
 		put(r, 'p0', { x: 0, z: 1 })
 		submitBossBeat(r, 'p0', { kind: 'attack', card: 'power' }, 1)
 		submitBossBeat(r, 'p0', { kind: 'move', x: 0, z: 2 }, 2)
@@ -254,7 +258,7 @@ describe('魔王回合', () => {
 describe('隊伍', () => {
 	it('救人要走到身旁，救起的人這回合不動', () => {
 		const r = room(2)
-		r.pillars = []
+		r.props = []
 		put(r, 'p0', { x: 0, z: 2 })
 		put(r, 'p1', { x: 0, z: 8 })
 		Object.assign(r.players.p1, { downed: true, hp: 0 })

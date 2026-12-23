@@ -108,7 +108,15 @@ export const POLICIES: Record<string, Policy> = {
 export function simulate(
 	policy: Policy,
 	skill: number,
-	opt: { players?: number; n?: number; bots?: number; heroes?: number[]; bossId?: string } = {},
+	opt: {
+		players?: number
+		n?: number
+		bots?: number
+		heroes?: number[]
+		bossId?: string
+		/** 每一步之後呼叫 */
+		watch?: (room: BossRoomState) => void
+	} = {},
 ) {
 	const { players = 1, n = 150, bots = 0, heroes = [0, 1, 2, 3], bossId } = opt
 	let wins = 0
@@ -133,6 +141,7 @@ export function simulate(
 		let now = 0
 		for (let guard = 0; guard < 4000 && room.status === 'playing' && room.turnNo < 60; guard++) {
 			now += 100
+			opt.watch?.(room)
 			if (room.phase === 'player_turn') {
 				const uid = activeSeats(room).find((u) => !room.actedUids.includes(u))!
 				const p = room.players[uid]
@@ -168,6 +177,7 @@ export function simulate(
 			}
 			bossTick(room, now)
 		}
+		opt.watch?.(room)
 		if (room.winner === 'village') wins++
 		turns += room.turnNo
 	}

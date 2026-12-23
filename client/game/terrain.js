@@ -196,7 +196,7 @@ BossCine.createTerrain = (THREE, env) => {
 	/** unit：正規化後高 1 的石柱 */
 	function setPillarModel(unit) {
 		proto = unit
-		for (let i = 0; i < def.pillars.count; i++) addPillar()
+		for (let i = 0; i < def.props.count; i++) addPillar()
 	}
 	/** 依最近的種子點把三角形分成碎片；碎片原點放在自己的重心，才能各自翻滾 */
 	function fracture(P0, root) {
@@ -325,8 +325,8 @@ BossCine.createTerrain = (THREE, env) => {
 
 	/** 對齊伺服器狀態。instant：剛載入或重開，不播演出 */
 	function sync(S, instant) {
-		if (!S || !S.pillars) return
-		S.pillars.forEach((c, i) => {
+		if (!S || !S.props) return
+		S.props.forEach((c, i) => {
 			const P0 = pillars[i]
 			if (!P0) return
 			if (c.standing) {
@@ -347,7 +347,7 @@ BossCine.createTerrain = (THREE, env) => {
 				} else shatter(P0, false)
 			}
 		})
-		if (!S.pillars.length)
+		if (!S.props.length)
 			for (const P0 of pillars) {
 				P0.state = 'none'
 				P0.group.visible = false

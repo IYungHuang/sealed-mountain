@@ -14,20 +14,22 @@ import {
 	nearestSpot,
 	onFloor,
 	pathLength,
-	type Pillar,
 	type Shape,
 	STRIDE,
 	type Vec,
 } from './arena.js'
 import type { BossDef, BossMove, Zone } from './bossdata.js'
 import { HERLAN } from './bosses/herlan.js'
+import type { MoveContext, MoveEffect } from './moves.js'
+import { propOf, type PropState } from './props.js'
+import { pour, ruleOf } from './reactions.js'
+import { addStatus, spendStrikes, type StatusState, strikesWith } from './status.js'
 import {
 	BLAST_REACH,
 	type Element,
 	HERO_ELEMENTS,
 	icyLength,
 	inSurface,
-	pour,
 	type Reaction,
 	standingIn,
 	type Surface,
@@ -101,8 +103,6 @@ export const CAST_RANGE = 7
 /** 魔王出手後，還站在火裡的人與腳邊著火的魔王各掉多少 */
 export const BURN_HERO = 10
 export const BURN_BOSS = 7
-export const BLAST_HERO = 16
-export const BLAST_BOSS = 30
 export const RAGE = 0.3
 export const SOLO_SCALE = 0.85
 export const MIN_GAP_MS = 380
@@ -173,8 +173,7 @@ export interface BossState {
 	facing: -1 | 0 | 1
 	/** 這回合要用的招 */
 	move: string
-	/** 腳邊被凍住：下一個多段的招式少一段 */
-	frozen: boolean
+	statuses: StatusState[]
 }
 export interface BossActionRecord {
 	seq: number
@@ -191,7 +190,8 @@ export interface BossActionRecord {
 	/** 受守護或戰吼影響的人 */
 	reached: string[]
 	target?: string
-	pillar?: number
+	/** 推倒的是第幾個 */
+	prop?: number
 	at: number
 }
 export interface BossDefenseRecord {
@@ -272,7 +272,7 @@ export interface BossRoomState {
 	/** 預告的兩個候選範圍 */
 	candidates: [Shape[], Shape[]] | null
 	strike: Strike | null
-	pillars: Pillar[]
+	props: PropState[]
 	surfaces: Surface[]
 	spill: Spill | null
 	/** 各區剩下的掩護次數 */
@@ -437,8 +437,8 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	const def = defOf(room)
 	const p = room.players[uid]
 	if (!Number.isFinite(to.x) || !Number.isFinite(to.z)) return null
-	if (!canStand(def.floor, room.pillars, othersOf(room, uid), to)) return null
-	const path = findPath(def.floor, room.pillars, p, to)
+	if (!canStand(def.floor, room.props, othersOf(room, uid), to)) return null
+	const path = findPath(def.floor, room.props, p, to)
 	if (!path) return null
 	const len = pathLength(p, path)
 	if (len < 0.05) return null
@@ -500,14 +500,14 @@ export function coverAt(
 	room: BossRoomState,
 	shapes: readonly Shape[],
 	at: Vec,
-): { steam: true } | { pillar: number } | { zone: string } | null {
+): { steam: true } | { prop: number } | { zone: string } | null {
 	const def = defOf(room)
 	if (steamAt(room, at)) return { steam: true }
 	const flat = shapes.filter((s) => s.type === 'ring' || s.type === 'beam')
 	const other = shapes.filter((s) => s.type === 'disc' || s.type === 'mark')
 	if (!inAny(flat, def.at, at) || inAny(other, def.at, at)) return null
-	const pillar = coverFor(room.pillars, def.at, at)
-	if (pillar >= 0) return { pillar }
+	const prop = coverFor(room.props, def.at, at)
+	if (prop >= 0) return { prop }
 	const zone = zoneAt(def, at)
 	return zone && room.cover[zone.id] > 0 ? { zone: zone.id } : null
 }
@@ -584,7 +584,7 @@ const freshBoss = (def: BossDef, players = 1): BossState => ({
 	raged: false,
 	facing: 0,
 	move: def.moves[0].id,
-	frozen: false,
+	statuses: [],
 })
 
 /** 每場都要歸零的欄位 */
@@ -601,7 +601,7 @@ function clearMatch(room: BossRoomState): void {
 	room.pendingHits = {}
 	room.candidates = null
 	room.strike = null
-	room.pillars = []
+	room.props = []
 	room.surfaces = []
 	room.spill = null
 	room.cover = Object.fromEntries(def.zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
@@ -748,14 +748,14 @@ export function startBossMatch(
 	room.seed = (globalThis.crypto.getRandomValues(new Uint32Array(1))[0] & 0x7fffffff) | 1
 	clearMatch(room)
 	if (!room.hostUid) room.hostUid = starter.uid
-	const { spots, count } = defOf(room).pillars
-	room.pillars = shuffle(spots, (i) => rollBossSlot(room.seed, 0, 90, i))
+	const { kind, spots, count } = defOf(room).props
+	room.props = shuffle(spots, (i) => rollBossSlot(room.seed, 0, 90, i))
 		.slice(0, count)
-		.map((s) => ({ ...s, standing: true }))
+		.map((s) => ({ kind, ...s, standing: true }))
 	// 石柱不可壓在開場的人身上
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
-		Object.assign(p, nearestSpot(defOf(room).floor, room.pillars, othersOf(room, u), p))
+		Object.assign(p, nearestSpot(defOf(room).floor, room.props, othersOf(room, u), p))
 		p.from = { x: p.x, z: p.z }
 	}
 	announce(room)
@@ -856,8 +856,7 @@ function startPlayerTurn(room: BossRoomState, now: number): void {
 
 /** 這一招會打幾段：被凍住時少一段，只有一段的招式不受影響、凍結留到下一招 */
 export function strikesOf(room: BossRoomState): number {
-	const n = moveOf(room).hitOffsetsMs.length
-	return room.boss.frozen && n > 1 ? n - 1 : n
+	return strikesWith(room.boss, moveOf(room).hitOffsetsMs.length)
 }
 
 function enterBossTurn(room: BossRoomState, now: number): void {
@@ -871,7 +870,7 @@ function enterBossTurn(room: BossRoomState, now: number): void {
 	const icy = footHas(room, 'ice')
 	const tempo: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
 	const cut = strikesOf(room)
-	if (cut < move.hitOffsetsMs.length) room.boss.frozen = false
+	spendStrikes(room.boss, move.hitOffsetsMs.length)
 	const hits = tempoHits(move.hitOffsetsMs.slice(0, cut), tempo)
 	const n = hits.length
 	const feint = tempo === 'late' && n > 1 && roll(room, 4) < 0.5
@@ -916,6 +915,8 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		at: now,
 	}
 	const solo = room.seatOrder.length <= 1 ? SOLO_SCALE : 1
+	const ctx = moveContext(room, rec, now)
+	const effects = (fn: (e: MoveEffect) => void) => move.effects?.forEach(fn)
 	const broken = new Set<number>()
 	const chipped = new Set<string>()
 	for (const uid of rec.struck) {
@@ -939,7 +940,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 			)
 		}
 		const c = pend.covered && room.strike ? coverAt(room, room.strike.shapes, p) : null
-		if (c && 'pillar' in c) broken.add(c.pillar)
+		if (c && 'prop' in c) broken.add(c.prop)
 		else if (c && 'zone' in c) chipped.add(c.zone)
 		const dmg = Math.round(sub.hitsTaken * pend.dmg * (p.guarded ? GUARD_SCALE : 1) * solo)
 		rec.damageBy[uid] = dmg
@@ -947,20 +948,12 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		p.hp = Math.max(0, p.hp - dmg)
 		p.downed = p.hp <= 0
 		if (!sub.hitsTaken || p.downed) continue
-		p.stagger += move.stagger ?? 0
-		if (move.pullTo && dist(def.at, p) > move.pullTo) {
-			const k = move.pullTo / dist(def.at, p)
-			const to = { x: def.at.x + (p.x - def.at.x) * k, z: def.at.z + (p.z - def.at.z) * k }
-			Object.assign(p, nearestSpot(def.floor, room.pillars, othersOf(room, uid), to))
-			p.path = [{ x: p.x, z: p.z }]
-			p.steps += 1
-			rec.pulled.push(uid)
-		}
+		effects((e) => e.onStruck(ctx, uid))
 	}
 	// 這一擊也會毀掉替人擋刀的東西
-	for (const i of broken) room.pillars[i].standing = false
+	for (const i of broken) room.props[i].standing = false
 	for (const z of chipped) room.cover[z] -= 1
-	if (move.shield) room.boss.shieldActive = true
+	effects((e) => e.onSwung(ctx))
 	if (rec.counterTriggered) {
 		room.boss.shieldActive = false
 		hurtBoss(room, rec.counterDamage)
@@ -968,9 +961,7 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 	burn(room, rec)
 	room.surfaces = room.surfaces.map((s) => ({ ...s, left: s.left - 1 })).filter((s) => s.left > 0)
 	// 新留下的火這回合不燒人，給大家一回合離開
-	if (move.leaves)
-		for (const s of room.strike?.shapes ?? [])
-			if (s.type === 'disc') spill(room, '', move.leaves, s, now)
+	effects((e) => e.onDone(ctx))
 	room.lastDefense = rec
 	syncPartyHp(room)
 	if (checkEnd(room)) return
@@ -981,6 +972,30 @@ function resolveBossTurn(room: BossRoomState, now: number): void {
 		room.boss.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
 	}
 	startPlayerTurn(room, now)
+}
+
+/** 招式效果能用的功能 */
+function moveContext(room: BossRoomState, rec: BossDefenseRecord, now: number): MoveContext {
+	const def = defOf(room)
+	return {
+		pull(uid, to) {
+			const p = room.players[uid]
+			const d = dist(def.at, p)
+			if (d <= to) return
+			const k = to / d
+			const at = { x: def.at.x + (p.x - def.at.x) * k, z: def.at.z + (p.z - def.at.z) * k }
+			Object.assign(p, nearestSpot(def.floor, room.props, othersOf(room, uid), at))
+			p.path = [{ x: p.x, z: p.z }]
+			p.steps += 1
+			rec.pulled.push(uid)
+		},
+		stagger: (uid, points) => (room.players[uid].stagger += points),
+		shield: () => (room.boss.shieldActive = true),
+		leave(element) {
+			for (const s of room.strike?.shapes ?? [])
+				if (s.type === 'disc') spill(room, '', element, s, now)
+		},
+	}
 }
 
 /** 魔王出手之後，站在火裡的都掉血，不分敵我；疊了好幾塊也只算一次 */
@@ -1023,11 +1038,11 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 			const near = activeSeats(room).filter((u) =>
 				inSurface(area, room.players[u], isHigh(def, room.players[u])),
 			)
-			const hot = e.type === 'blast'
+			const { hero, boss } = ruleOf(e.type)
 			return {
 				...e,
-				hurt: hot ? Object.fromEntries(near.map((u) => [u, BLAST_HERO])) : {},
-				boss: hot && atFoot(def, e) ? BLAST_BOSS : 0,
+				hurt: hero ? Object.fromEntries(near.map((u) => [u, hero])) : {},
+				boss: atFoot(def, e) ? boss : 0,
 			}
 		}),
 	}
@@ -1051,7 +1066,8 @@ function spill(room: BossRoomState, by: string, element: Element, at: Vec, now: 
 			e.hurt[u] = Math.min(room.players[u].hp, e.hurt[u])
 			harm(room.players[u], e.hurt[u])
 		}
-		if (e.type === 'freeze' && atFoot(defOf(room), e)) room.boss.frozen = true
+		const { status } = ruleOf(e.type)
+		if (status && atFoot(defOf(room), e)) addStatus(room.boss, status)
 		if (!e.boss) continue
 		if (by && room.players[by]) deal(room, by, e.boss)
 		else hurtBoss(room, e.boss)
@@ -1075,9 +1091,9 @@ const canAct = (room: BossRoomState, uid: string): boolean => {
 	const p = room.players[uid]
 	return !!p && !p.downed && room.phase === 'player_turn' && !room.actedUids.includes(uid)
 }
-/** 搆得到、還立著的石柱 */
-export const pillarNear = (room: BossRoomState, at: Vec): number =>
-	room.pillars.findIndex((c) => c.standing && dist(c, at) <= TOUCH)
+/** 搆得到、還立著、推得倒的東西 */
+export const propNear = (room: BossRoomState, at: Vec): number =>
+	room.props.findIndex((c) => c.standing && propOf(c).topple > 0 && dist(c, at) <= TOUCH)
 
 function executeMove(room: BossRoomState, uid: string, input: BossSubmitInput): boolean {
 	const to = {
@@ -1208,16 +1224,16 @@ function executeTopple(
 	now: number,
 ): boolean {
 	const p = room.players[uid]
-	const pillar = pillarNear(room, p)
-	if (pillar < 0 || p.ap < COST.topple) return false
+	const prop = propNear(room, p)
+	if (prop < 0 || p.ap < COST.topple) return false
 	p.ap -= COST.topple
-	room.pillars[pillar].standing = false
+	room.props[prop].standing = false
 	const shieldBroken = room.boss.shieldActive
 	room.boss.shieldActive = false
 	const qte = grade(input.qte)
-	const damage = Math.round(BASE_DMG.topple * BOSS_QTE_MULT[qte])
+	const damage = Math.round(propOf(room.props[prop]).topple * BOSS_QTE_MULT[qte])
 	deal(room, uid, damage)
-	record(room, uid, now, { card: 'topple', qte, damage, shieldBroken, pillar })
+	record(room, uid, now, { card: 'topple', qte, damage, shieldBroken, prop })
 	return true
 }
 

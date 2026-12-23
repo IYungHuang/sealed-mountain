@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-	BLAST_BOSS,
-	BLAST_HERO,
 	type BossRoomState,
 	BURN_BOSS,
 	BURN_HERO,
@@ -16,16 +14,12 @@ import {
 	submitBossBeat,
 	WHIFF_MS,
 } from '../src/rules/battle.js'
+import { BLAST_BOSS, BLAST_HERO, pour } from '../src/rules/reactions.js'
+import { hasStatus } from '../src/rules/status.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
-import {
-	type Element,
-	HERO_ELEMENTS,
-	MAX_SURFACES,
-	pour,
-	type Surface,
-} from '../src/rules/surfaces.js'
+import { type Element, HERO_ELEMENTS, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
 
-const at = (kind: Element, x = 0, z = 0, high = false): Omit<Surface, 'id'> => ({
+const at = (kind: Element, x = 0, z = 0, high = false) => ({
 	kind,
 	x,
 	z,
@@ -34,7 +28,7 @@ const at = (kind: Element, x = 0, z = 0, high = false): Omit<Surface, 'id'> => (
 	left: 2,
 	by: 'p0',
 })
-const pourAll = (...adds: Omit<Surface, 'id'>[]) => {
+const pourAll = (...adds: ReturnType<typeof at>[]) => {
 	let list: Surface[] = []
 	const types: string[] = []
 	for (const a of adds) {
@@ -50,7 +44,7 @@ function room(n = 1, hero = 0): BossRoomState {
 	for (let i = 0; i < n; i++) joinBossRoom(r, { uid: `p${i}`, name: `p${i}` })
 	r.players.p0.hero = hero
 	startBossMatch(r, { uid: 'p0', name: 'p0' }, 0)
-	r.pillars = []
+	r.props = []
 	return r
 }
 const FOOT = { x: 0, z: -1 }
@@ -207,18 +201,18 @@ describe('地面的作用', () => {
 		cast(r, 'water')
 		pass(r)
 		cast(r, 'ice')
-		expect(r.boss.frozen).toBe(true)
+		expect(hasStatus(r.boss, 'frozen')).toBe(true)
 		expect(footHas(r, 'ice')).toBe(true)
 		r.boss.move = 'drag'
 		expect(strikesOf(r)).toBe(1)
 		pass(r)
-		expect(r.boss.frozen).toBe(true)
+		expect(hasStatus(r.boss, 'frozen')).toBe(true)
 		r.boss.move = 'rain'
 		r.candidates = [[], []]
 		submitBossBeat(r, 'p0', { kind: 'end' }, 1000)
 		expect(r.strike!.hits).toHaveLength(2)
 		expect(r.strike!.tempo).not.toBe('quick')
-		expect(r.boss.frozen).toBe(false)
+		expect(hasStatus(r.boss, 'frozen')).toBe(false)
 	})
 	it('蒸汽藏住人：少挨一段，拖拽整招落空，也不消耗石柱', () => {
 		for (const [move, hits] of [

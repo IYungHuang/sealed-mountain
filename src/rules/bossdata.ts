@@ -1,6 +1,7 @@
 // 一隻魔王由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
-import type { Element } from './surfaces.js'
+import type { MoveEffect } from './moves.js'
+import type { PropKind } from './props.js'
 
 /** 選招與瞄準時看得到的局勢 */
 export interface Scene {
@@ -37,14 +38,7 @@ export interface BossMove {
 	dmg: number
 	/** 兩個候選範圍，實際打哪個到魔王出手才決定 */
 	aim: (s: Scene) => [Shape[], Shape[]]
-	/** 命中後把人拉到這個距離 */
-	pullTo?: number
-	/** 打完長出護盾 */
-	shield?: boolean
-	/** 命中後下回合少幾點行動 */
-	stagger?: number
-	/** 打完在落點（圓形範圍的圓心）留下哪種地面 */
-	leaves?: Element
+	effects?: readonly MoveEffect[]
 }
 
 export interface BossDef {
@@ -57,8 +51,8 @@ export interface BossDef {
 	zones: Zone[]
 	/** 開場站位，依座位 */
 	start: Vec[]
-	/** 石柱可能的位置與每場幾根 */
-	pillars: { spots: Vec[]; count: number }
+	/** 立著的東西可能的位置與每場幾個 */
+	props: { kind: PropKind; spots: Vec[]; count: number }
 	/** 面向偏轉的角度 */
 	turn: number
 	/** 近身：近戰全額、遠程打折、反擊加倍 */

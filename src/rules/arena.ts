@@ -1,6 +1,8 @@
 // 場地幾何：走位、路徑、攻擊範圍、掩體。伺服器、AI、模擬與前端預覽共用，不可依賴 node。
 // 座標沿用舞台：x 橫向、z 縱深，魔王在 -z。角度以魔王正前方（+z）為 0，往 +x 為正。
 
+import { propOf, type PropState } from './props.js'
+
 export interface Vec {
 	x: number
 	z: number
@@ -12,10 +14,6 @@ export interface Rect {
 	z1: number
 	/** 有梯子的地：只能從這一點上下 */
 	gate?: Vec
-}
-/** 可擋刀、可推倒的石柱 */
-export interface Pillar extends Vec {
-	standing: boolean
 }
 
 export type Shape =
@@ -31,9 +29,6 @@ export type Shape =
 export const HERO_R = 0.42
 /** 兩人最近能站多近 */
 export const HERO_GAP = 0.9
-export const PILLAR_R = 0.55
-/** 躲在石柱後多近才算有掩護 */
-export const COVER_REACH = 2.6
 /** 1 行動點走多遠 */
 export const STRIDE = 2.4
 
@@ -71,32 +66,33 @@ export function inShape(shape: Shape, boss: Vec, p: Vec, uid = ''): boolean {
 export const inAny = (shapes: readonly Shape[], boss: Vec, p: Vec, uid = ''): boolean =>
 	shapes.some((s) => inShape(s, boss, p, uid))
 
-/** 哪根石柱替他擋刀；沒有則 -1。打不打得到、擋不擋得住由呼叫端先判斷 */
-export function coverFor(pillars: readonly Pillar[], boss: Vec, p: Vec): number {
-	return pillars.findIndex((c) => {
-		if (!c.standing || dist(c, p) > COVER_REACH) return false
+/** 哪一個替他擋刀；沒有則 -1。打不打得到、擋不擋得住由呼叫端先判斷 */
+export function coverFor(props: readonly PropState[], boss: Vec, p: Vec): number {
+	return props.findIndex((c) => {
+		const { cover, radius } = propOf(c)
+		if (!c.standing || dist(c, p) > cover) return false
 		const s = segment(boss, p, c)
-		return s.d < PILLAR_R + 0.2 && s.k < 1
+		return s.d < radius + 0.2 && s.k < 1
 	})
 }
 
 export function onFloor(floor: readonly Rect[], p: Vec): boolean {
 	return floor.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1)
 }
-const blockR = PILLAR_R + HERO_R
-const blocked = (pillars: readonly Pillar[], a: Vec, b: Vec): Pillar | undefined =>
-	pillars.find((c) => c.standing && segment(a, b, c).d < blockR - 1e-6)
+const blockR = (c: PropState) => propOf(c).radius + HERO_R
+const blocked = (props: readonly PropState[], a: Vec, b: Vec): PropState | undefined =>
+	props.find((c) => c.standing && segment(a, b, c).d < blockR(c) - 1e-6)
 
 /** 能不能停在這裡 */
 export function canStand(
 	floor: readonly Rect[],
-	pillars: readonly Pillar[],
+	props: readonly PropState[],
 	others: readonly Vec[],
 	p: Vec,
 ): boolean {
 	return (
 		onFloor(floor, p) &&
-		!pillars.some((c) => c.standing && dist(c, p) < blockR) &&
+		!props.some((c) => c.standing && dist(c, p) < blockR(c)) &&
 		!floor.some((r) => r.gate && dist(r.gate, p) < 0.45) &&
 		!others.some((o) => dist(o, p) < HERO_GAP)
 	)
@@ -107,8 +103,8 @@ const inside = (r: Rect, p: Vec): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r
 const same = (a: Vec, b: Vec): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 
 /** 這一小段路是不是全程踩在地上、沒撞石柱、沒翻過圍起來的邊 */
-function clear(floor: readonly Rect[], pillars: readonly Pillar[], a: Vec, b: Vec): boolean {
-	if (blocked(pillars, a, b)) return false
+function clear(floor: readonly Rect[], props: readonly PropState[], a: Vec, b: Vec): boolean {
+	if (blocked(props, a, b)) return false
 	const n = Math.ceil(dist(a, b) / 0.15)
 	for (let i = 1; i < n; i++) {
 		const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }
@@ -124,13 +120,13 @@ function clear(floor: readonly Rect[], pillars: readonly Pillar[], a: Vec, b: Ve
 }
 
 /** 轉彎點：石柱周圍、兩塊地相接的邊、梯子 */
-function corners(floor: readonly Rect[], pillars: readonly Pillar[]): Vec[] {
+function corners(floor: readonly Rect[], props: readonly PropState[]): Vec[] {
 	const out: Vec[] = []
-	for (const c of pillars)
+	for (const c of props)
 		if (c.standing)
 			for (let i = 0; i < 12; i++) {
 				const a = (i / 12) * Math.PI * 2
-				const r = blockR + 0.12
+				const r = blockR(c) + 0.12
 				out.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r })
 			}
 	floor.forEach((r, i) => {
@@ -151,12 +147,12 @@ function corners(floor: readonly Rect[], pillars: readonly Pillar[]): Vec[] {
 /** 走得到的最短路（起點不含在內）；可從隊友身旁穿過。走不到回傳 null */
 export function findPath(
 	floor: readonly Rect[],
-	pillars: readonly Pillar[],
+	props: readonly PropState[],
 	from: Vec,
 	to: Vec,
 ): Vec[] | null {
-	if (clear(floor, pillars, from, to)) return [to]
-	const at = [from, ...corners(floor, pillars), to]
+	if (clear(floor, props, from, to)) return [to]
+	const at = [from, ...corners(floor, props), to]
 	const goal = at.length - 1
 	const cost = at.map(() => Infinity)
 	const back = at.map(() => -1)
@@ -171,7 +167,7 @@ export function findPath(
 		done[i] = true
 		for (let k = 1; k < at.length; k++) {
 			const c = cost[i] + dist(at[i], at[k])
-			if (done[k] || c >= cost[k] || !clear(floor, pillars, at[i], at[k])) continue
+			if (done[k] || c >= cost[k] || !clear(floor, props, at[i], at[k])) continue
 			cost[k] = c
 			back[k] = i
 		}
@@ -196,16 +192,16 @@ export const moveCost = (length: number, spare: number): number =>
 /** 被推擠或拉扯時，找最近能站的位置 */
 export function nearestSpot(
 	floor: readonly Rect[],
-	pillars: readonly Pillar[],
+	props: readonly PropState[],
 	others: readonly Vec[],
 	p: Vec,
 ): Vec {
-	if (canStand(floor, pillars, others, p)) return p
+	if (canStand(floor, props, others, p)) return p
 	for (let r = 0.3; r < 8; r += 0.3)
 		for (let i = 0; i < 16; i++) {
 			const a = (i / 16) * Math.PI * 2
 			const q = { x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r }
-			if (canStand(floor, pillars, others, q)) return q
+			if (canStand(floor, props, others, q)) return q
 		}
 	return p
 }

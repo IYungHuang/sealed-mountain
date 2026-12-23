@@ -24,7 +24,7 @@ import {
 	MAX_AP,
 	moveOf,
 	oddsOfFirst,
-	pillarNear,
+	propNear,
 	planMove,
 	planPour,
 	strikesOf,
@@ -35,6 +35,8 @@ import {
 	TURN_AP,
 	zoneAt,
 } from './battle.js'
+import { ruleOf } from './reactions.js'
+import { hasStatus, withStatus } from './status.js'
 import { type Element, HERO_ELEMENTS } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
@@ -163,7 +165,7 @@ function bestCast(
 			(has('oil') && next('fire') ? 12 : 0) +
 			(has('water') && next('ice') ? 5 : 0) +
 			(has('ice') ? 3 : 0) +
-			(r.boss.frozen ? 9 * Math.min(2, seats.length) : 0)
+			(hasStatus(r.boss, 'frozen') ? 9 * Math.min(2, seats.length) : 0)
 		)
 	}
 	const now = worth(room)
@@ -172,9 +174,12 @@ function bestCast(
 		for (const to of at) {
 			if (!canCast(room, uid, element, to)) continue
 			const { surfaces, reactions } = planPour(room, uid, element, to)
-			const frozen =
-				room.boss.frozen || reactions.some((e) => e.type === 'freeze' && atFoot(def, e))
-			let value = worth({ ...room, surfaces, boss: { ...room.boss, frozen } }) - now
+			let statuses = room.boss.statuses
+			for (const e of reactions) {
+				const { status } = ruleOf(e.type)
+				if (status && atFoot(def, e)) statuses = withStatus(statuses, status)
+			}
+			let value = worth({ ...room, surfaces, boss: { ...room.boss, statuses } }) - now
 			for (const e of reactions) {
 				value += e.boss
 				for (const u in e.hurt)
@@ -250,7 +255,7 @@ export function readBoard(
 	const consider = (score: number, act: BossSubmitInput) => {
 		if (score > top.score + 0.01) top = { score, act }
 	}
-	if (p.ap >= COST.topple && pillarNear(room, p) >= 0)
+	if (p.ap >= COST.topple && propNear(room, p) >= 0)
 		consider(damageFrom(room, uid, 'topple') + after(p, p.ap - COST.topple, p.spare), {
 			kind: 'topple',
 		})

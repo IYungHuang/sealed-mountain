@@ -24,12 +24,13 @@ import {
 	defOf,
 	moveOf,
 	oddsOfFirst,
-	pillarNear,
+	propNear,
 	planMove,
 	planPour,
 	threatened,
 	TOUCH,
 } from '../../src/rules/battle.ts'
+import { STATUSES } from '../../src/rules/status.ts'
 import { BLAST_REACH, HERO_ELEMENTS, SURFACE_R } from '../../src/rules/surfaces.ts'
 
 export const ready = (async () => {
@@ -560,7 +561,10 @@ export const ready = (async () => {
 				? '<span>' +
 					moveOf(S).name +
 					'</span>' +
-					(S.boss.frozen && !unfrozen() ? '<q class="ice">凍</q>' : '') +
+					S.boss.statuses
+						.filter((x) => x.id !== 'frozen' || !unfrozen())
+						.map((x) => `<q class="${x.id}">${STATUSES[x.id].mark}</q>`)
+						.join('') +
 					(aim && aim.boss ? '<q class="burn">−' + aim.boss + '</q>' : '')
 				: ''
 		for (const id in tags)
@@ -718,8 +722,8 @@ export const ready = (async () => {
 		resolveStart = director.clock.vis
 		resolveAct = act
 		resolveShown = false
-		const post = act.pillar === undefined ? null : S.pillars[act.pillar]
-		director.action(act, seat, mine, post && { x: post.x, z: post.z, i: act.pillar })
+		const post = act.prop === undefined ? null : S.props[act.prop]
+		director.action(act, seat, mine, post && { x: post.x, z: post.z, i: act.prop })
 	}
 	/** 沒打到自己的那一擊：照樣揮完給人看，只是不用按 */
 	const watching = () => !!(defSession && defSession.watch)
@@ -808,7 +812,7 @@ export const ready = (async () => {
 					actOf(myKind(), c.id).name,
 					c.cat === 'skill' || damageFrom(S, myUid, c.id) > 0,
 				)
-		if (pillarNear(S, me) >= 0) add('topple', 'field', '推倒石柱', true)
+		if (propNear(S, me) >= 0) add('topple', 'field', '推倒石柱', true)
 		if (downedMate()) add('rescue', 'field', '救起隊友', true)
 		return out
 	}
@@ -1036,8 +1040,8 @@ export const ready = (async () => {
 	/** held：由按住的手勢直接開始（法師、弓手） */
 	function startAttackQte(act, held) {
 		const seat = seatOf(myUid),
-			near = act === 'topple' ? pillarNear(S, getMe()) : -1,
-			post = near >= 0 ? { x: S.pillars[near].x, z: S.pillars[near].z, i: near } : null
+			near = act === 'topple' ? propNear(S, getMe()) : -1,
+			post = near >= 0 ? { x: S.props[near].x, z: S.props[near].z, i: near } : null
 		const kind = myKind(),
 			pat = BossCine.patternOf(kind, act)
 		qteActive = {
@@ -1262,8 +1266,8 @@ export const ready = (async () => {
 			covers = Object.keys(S.pendingHits)
 				.filter((u) => S.pendingHits[u].covered)
 				.map((u) => coverAt(S, pat.shapes, S.players[u]))
-				.filter((x) => x && 'pillar' in x)
-				.map((x) => x.pillar)
+				.filter((x) => x && 'prop' in x)
+				.map((x) => x.prop)
 		defSession = {
 			pat,
 			watch: !mine,

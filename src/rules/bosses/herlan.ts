@@ -1,6 +1,7 @@
 // 赫蘭第 1 階段：背靠山門，不會走，只會轉身
 import type { Shape } from '../arena.js'
 import type { BossDef, Scene } from '../bossdata.js'
+import { Leave, Pull, RaiseShield, Stagger } from '../moves.js'
 
 const NEAR = 5.8
 const MID = 9.4
@@ -45,7 +46,8 @@ export const HERLAN: BossDef = {
 		{ x: -1.9, z: 4.6 },
 		{ x: 2.2, z: 3 },
 	],
-	pillars: {
+	props: {
+		kind: 'pillar',
 		spots: [
 			{ x: -2.2, z: 1.6 },
 			{ x: 2.2, z: 1.4 },
@@ -81,9 +83,7 @@ export const HERLAN: BossDef = {
 			name: '砸地',
 			hitOffsetsMs: [1050, 1900],
 			dmg: 23,
-			shield: true,
-			stagger: 1,
-			leaves: 'fire',
+			effects: [new Stagger(1), new RaiseShield(), new Leave('fire')],
 			aim: (s) => {
 				const t = settled(s)[0]
 				const front: Shape = { type: 'disc', x: 0, z: -1, r: 3.2 }
@@ -112,7 +112,7 @@ export const HERLAN: BossDef = {
 			name: '拖拽',
 			hitOffsetsMs: [1500],
 			dmg: 38,
-			pullTo: 4.5,
+			effects: [new Pull(4.5)],
 			aim: (s) => {
 				const [a, b] = [...s.heroes].sort((p, q) => q.z - p.z || p.uid.localeCompare(q.uid))
 				const mark = (h = a): Shape[] => (h ? [{ type: 'mark', uid: h.uid }] : [])
