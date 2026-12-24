@@ -15,7 +15,7 @@ import {
 import { fxTime } from '../gfx/fx.js'
 import { blaze } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
-import { GATE as ARENA } from '../../src/rules/bosses/herlan.ts'
+import { GATE as ARENA } from '../../src/rules/arenas/gate.ts'
 import { fadeable, additive, flames, motes, World } from './world.js'
 
 const GATE = { x: 0, y: -10, z: -21, scale: 23 }

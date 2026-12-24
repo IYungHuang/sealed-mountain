@@ -1,9 +1,10 @@
 // 赫蘭與兩名石衛：第一場同時有好幾個敵人的戰鬥
 import { Rouse } from '../arenaChanges.js'
+import { AT_GATE, GATE } from '../arenas/gate.js'
 import type { Encounter, FoeDef } from '../bossdata.js'
 import { DefeatLeader } from '../goals.js'
 import { Pounce } from '../moves.js'
-import { AT_GATE, GATE, HERLAN } from './herlan.js'
+import { HERLAN } from './herlan.js'
 
 /** 石衛：人形大小，站在橋上。遠了就躍過來砸，貼著牠就掃開 */
 export const GUARD: FoeDef = {

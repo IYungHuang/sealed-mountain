@@ -12,8 +12,8 @@ export interface Rect {
 	x1: number
 	z0: number
 	z1: number
-	/** 有梯子的地：只能從這一點上下 */
-	gate?: Vec
+	/** 圍起來的地：只能從這幾點上下 */
+	ladders?: readonly Vec[]
 }
 
 /** 站在地上、會佔位置的敵人：不能穿過，也不能站進去 */
@@ -97,6 +97,11 @@ const blockR = (c: Solid) => radiusOf(c) + HERO_R
 const blocked = (props: readonly Solid[], a: Vec, b: Vec): Solid | undefined =>
 	props.find((c) => c.standing && segment(a, b, c).d < blockR(c) - 1e-6)
 
+/** 圍起來的地的邊線：踩得到，但不算在裡面，停在這裡會走不出來 */
+const onRim = (r: Rect, p: Vec): boolean =>
+	((p.x === r.x0 || p.x === r.x1) && p.z >= r.z0 && p.z <= r.z1) ||
+	((p.z === r.z0 || p.z === r.z1) && p.x >= r.x0 && p.x <= r.x1)
+
 /** 能不能停在這裡 */
 export function canStand(
 	floor: readonly Rect[],
@@ -107,7 +112,7 @@ export function canStand(
 	return (
 		onFloor(floor, p) &&
 		!props.some((c) => c.standing && dist(c, p) < blockR(c)) &&
-		!floor.some((r) => r.gate && dist(r.gate, p) < 0.45) &&
+		!floor.some((r) => r.ladders && (onRim(r, p) || r.ladders.some((l) => dist(l, p) < 0.45))) &&
 		!others.some((o) => dist(o, p) < HERO_GAP)
 	)
 }
@@ -115,6 +120,7 @@ export function canStand(
 /** 圍起來的地（高台）只能從梯子進出；其餘相鄰的地可以自由穿過 */
 const inside = (r: Rect, p: Vec): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1
 const same = (a: Vec, b: Vec): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
+const onLadder = (r: Rect, p: Vec): boolean => !!r.ladders?.some((l) => same(l, p))
 
 /** 這一小段路是不是全程踩在地上、沒撞石柱、沒翻過圍起來的邊 */
 function clear(floor: readonly Rect[], props: readonly Solid[], a: Vec, b: Vec): boolean {
@@ -124,10 +130,10 @@ function clear(floor: readonly Rect[], props: readonly Solid[], a: Vec, b: Vec):
 		const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }
 		if (!onFloor(floor, p)) return false
 		for (const r of floor) {
-			if (!r.gate) continue
+			if (!r.ladders) continue
 			const mine = inside(r, p)
-			if (!same(a, r.gate) && inside(r, a) !== mine) return false
-			if (!same(b, r.gate) && inside(r, b) !== mine) return false
+			if (!onLadder(r, a) && inside(r, a) !== mine) return false
+			if (!onLadder(r, b) && inside(r, b) !== mine) return false
 		}
 	}
 	return true
@@ -144,9 +150,9 @@ function corners(floor: readonly Rect[], props: readonly Solid[]): Vec[] {
 				out.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r })
 			}
 	floor.forEach((r, i) => {
-		if (r.gate) out.push(r.gate)
+		if (r.ladders) out.push(...r.ladders)
 		for (const q of floor.slice(i + 1)) {
-			if (r.gate || q.gate) continue
+			if (r.ladders || q.ladders) continue
 			const x0 = Math.max(r.x0, q.x0)
 			const x1 = Math.min(r.x1, q.x1)
 			const z0 = Math.max(r.z0, q.z0)

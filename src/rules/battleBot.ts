@@ -351,9 +351,9 @@ export function readBoard(
 	const rough = (a: Vec, b: Vec, spare: number) => {
 		const za = zoneAt(def, a)
 		const zb = zoneAt(def, b)
-		const gate =
-			za === zb ? undefined : def.floor.find((r) => r.gate && (r0(r, a) || r0(r, b)))?.gate
-		const len = gate ? dist(a, gate) + dist(gate, b) : dist(a, b)
+		const ladders =
+			za === zb ? undefined : def.floor.find((r) => r.ladders && (r0(r, a) || r0(r, b)))?.ladders
+		const len = ladders ? Math.min(...ladders.map((l) => dist(a, l) + dist(l, b))) : dist(a, b)
 		return moveCost(len, spare, heroOf(p).stride) + climbCost(p, za, zb)
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了

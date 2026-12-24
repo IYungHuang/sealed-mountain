@@ -1114,6 +1114,7 @@ function announce(room: BossRoomState): void {
 				const { x, z, stay } = room.players[u]
 				return { uid: u, x, z, stay }
 			}),
+			marks: defOf(room).marks ?? {},
 			rnd: (i) => roll(room, foe, 10, i),
 		})
 	}
@@ -1647,6 +1648,7 @@ function changeArena(room: BossRoomState, now: number): boolean {
 	const due = livingFoes(room).filter((f) => f.arenaStage < f.stage)
 	if (!due.length) return false
 	const ctx: ArenaContext = {
+		spots: (mark) => defOf(room).marks?.[mark] ?? [],
 		raise: (kind, near) => raiseProp(room, kind, near),
 		collapse: (zone) => (room.cover[zone] = 0),
 		leave: (element, at) => spill(room, '', element, at, now),
@@ -1751,7 +1753,7 @@ function clearSpot(room: BossRoomState, foe: FoeState, at: Vec): Vec {
 	const { floor } = defOf(room)
 	return pick(
 		nearestSpot(
-			floor.filter((r) => !r.gate),
+			floor.filter((r) => !r.ladders),
 			solids,
 			[],
 			at,

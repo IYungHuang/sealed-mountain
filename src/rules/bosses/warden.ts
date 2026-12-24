@@ -1,5 +1,6 @@
 // 第二關教學「封道」：坍了一半的坑道裡，另一尊石像擋著去路。教站位、掩體、救人與元素
 import { angleFrom, type Shape } from '../arena.js'
+import { AT_GATE, QUIET_GATE } from '../arenas/gate.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import {
 	CoverLesson,
@@ -9,8 +10,8 @@ import {
 	RescueLesson,
 	WalkLesson,
 } from '../fieldLessons.js'
-import { AT_GATE, HERLAN } from './herlan.js'
-import { QUIET_GATE, SENTINEL } from './sentinel.js'
+import { HERLAN } from './herlan.js'
+import { SENTINEL } from './sentinel.js'
 
 const both = (s: Shape): [Shape[], Shape[]] => [[s], [s]]
 /** 朝他站的地方劈過去 */

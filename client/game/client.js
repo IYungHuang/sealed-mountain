@@ -2431,7 +2431,8 @@ export const ready = (async () => {
 			},
 		})
 		const ground = createGround(THREE, { stageRig, lift: terrain.lift, floor: def.floor, flames })
-		const ladder = def.floor.find((q) => q.gate)
+		// 爬梯的動作還只認得一把梯子
+		const [ladder] = def.floor.flatMap((q) => q.ladders || [])
 
 		const gate = openWorld(def.id, { scene, load: loadGlb })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
@@ -2655,7 +2656,7 @@ export const ready = (async () => {
 			overlay: post.uniforms,
 			lift: terrain.lift,
 			room: roomFrom,
-			gate: { ...ladder.gate, y: terrain.lift(ladder.gate.x - 0.5, ladder.gate.z) },
+			gate: { ...ladder, y: terrain.lift(ladder.x - 0.5, ladder.z) },
 			chain: gate.drag,
 			vessels,
 			waiting: (i) => todo[i].length > 0,

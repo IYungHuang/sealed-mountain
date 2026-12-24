@@ -69,8 +69,8 @@ class Roamer extends Nature {
 	private climbing(room: BossRoomState, at: Vec): number {
 		const def = defOf(room)
 		if (isHigh(def, at)) return 24
-		const gate = def.floor.find((r) => r.gate)?.gate
-		return gate ? Math.max(0, 16 - dist(at, gate) * 2) : 0
+		const ladders = def.floor.flatMap((r) => r.ladders ?? [])
+		return Math.max(0, ...ladders.map((l) => 16 - dist(at, l) * 2))
 	}
 }
 

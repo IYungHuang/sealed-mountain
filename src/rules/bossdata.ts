@@ -6,6 +6,9 @@ import type { Lesson } from './lessons.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
 
+/** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
+export type Marks = Readonly<Record<string, readonly Vec[]>>
+
 /** 選招與瞄準時看得到的局勢 */
 export interface Scene {
 	boss: Vec
@@ -13,6 +16,8 @@ export interface Scene {
 	facing: number
 	/** 還站著的人；stay 是連續幾回合沒走動 */
 	heroes: { uid: string; x: number; z: number; stay: number }[]
+	/** 場地上有名字的落點 */
+	marks: Marks
 	/** 這回合的亂數，同一個 i 每次相同 */
 	rnd: (i: number) => number
 }
@@ -108,6 +113,8 @@ export interface ArenaDef {
 	props: readonly PropSet[]
 	/** 場景裡一直燒著的火，走到旁邊就能沾；畫面也照這份擺 */
 	flames?: readonly Vec[]
+	/** 在這裡打的敵人用得到的落點；少了哪個，test/arenas.spec.ts 會擋下來 */
+	marks?: Marks
 }
 
 /** 場上的一個敵人：同一種可以放好幾個，id 不可重複 */

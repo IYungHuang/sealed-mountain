@@ -108,7 +108,7 @@ BossCine.createTerrain = (THREE, env) => {
 	})
 	load('ladder.glb').then((res) => {
 		if (!res) return
-		const g = FLOOR.find((r) => r.gate).gate
+		const [g] = FLOOR.flatMap((r) => r.ladders || [])
 		ink(res.scene, true)
 		const l = res.scene
 		l.position.set(g.x + 0.14, TOP - 0.03, g.z)

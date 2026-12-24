@@ -1,8 +1,9 @@
 // 石像守衛：第一關教學「門外」。站在赫蘭守的同一道門前，場地共用，招式照課程演
 import type { Shape } from '../arena.js'
+import { AT_GATE, QUIET_GATE } from '../arenas/gate.js'
 import type { Encounter, FoeDef } from '../bossdata.js'
 import { CounterLesson, DefendLesson, FeintLesson, StrikeLesson } from '../lessons.js'
-import { AT_GATE, GATE, HERLAN } from './herlan.js'
+import { HERLAN } from './herlan.js'
 
 const ahead: Shape = { type: 'beam', angle: 0, half: 1.9 }
 const aim = (): [Shape[], Shape[]] => [[ahead], [ahead]]
@@ -24,11 +25,6 @@ export const SENTINEL: FoeDef = {
 	],
 }
 
-/** 教學共用的場地：同一道門，沒有特殊加成 */
-export const QUIET_GATE = {
-	floor: GATE.floor,
-	zones: GATE.zones.map(({ id, name, at, y }) => ({ id, name, at, y })),
-}
 export const OUTSIDE: Encounter = {
 	id: 'sentinel',
 	name: '石像守衛',

@@ -5,6 +5,8 @@ import type { Element } from './surfaces.js'
 
 /** 場地變化能動用的規則核心功能 */
 export interface ArenaContext {
+	/** 場地上叫這個名字的落點 */
+	spots(mark: string): readonly Vec[]
 	/** 在附近立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind, near: Vec): void
 	/** 這一區的掩護垮掉 */
@@ -14,6 +16,10 @@ export interface ArenaContext {
 	rouse(kind: string, share: number): void
 }
 export abstract class ArenaChange {
+	/** 用到場地的哪些落點 */
+	get marks(): readonly string[] {
+		return []
+	}
 	abstract apply(ctx: ArenaContext): void
 }
 
@@ -21,12 +27,15 @@ export abstract class ArenaChange {
 export class Drop extends ArenaChange {
 	constructor(
 		private readonly kind: PropKind,
-		private readonly spots: readonly Vec[],
+		private readonly mark: string,
 	) {
 		super()
 	}
+	override get marks(): readonly string[] {
+		return [this.mark]
+	}
 	apply(ctx: ArenaContext): void {
-		for (const at of this.spots) ctx.raise(this.kind, at)
+		for (const at of ctx.spots(this.mark)) ctx.raise(this.kind, at)
 	}
 }
 export class Collapse extends ArenaChange {
@@ -40,12 +49,15 @@ export class Collapse extends ArenaChange {
 export class Erupt extends ArenaChange {
 	constructor(
 		private readonly element: Element,
-		private readonly spots: readonly Vec[],
+		private readonly mark: string,
 	) {
 		super()
 	}
+	override get marks(): readonly string[] {
+		return [this.mark]
+	}
 	apply(ctx: ArenaContext): void {
-		for (const at of this.spots) ctx.leave(this.element, at)
+		for (const at of ctx.spots(this.mark)) ctx.leave(this.element, at)
 	}
 }
 /** 首領把倒下的部下重新喚起；還站著的不受影響 */
