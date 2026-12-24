@@ -28,8 +28,10 @@ export class Matter {
 export class Flagstone extends Matter {
 	id = 'flagstone'
 	ink = { brush: 1.6, rim: 0.8 }
+	/** 這座山的石頭偏什麼顏色（倍率） */
+	tone = [1, 1, 1]
 	ground(seen) {
-		return stoneMaterial(seen)
+		return stoneMaterial(seen, false, this.tone)
 	}
 	paint(root) {
 		return root
@@ -40,7 +42,7 @@ export class Flagstone extends Matter {
 export class Masonry extends Flagstone {
 	id = 'masonry'
 	ground(seen) {
-		return stoneMaterial(seen, true)
+		return stoneMaterial(seen, true, this.tone)
 	}
 }
 

@@ -17,6 +17,8 @@ ICONS = {
     "warmth": ("bottle-gourd", (0.86, 0.5, 0.2), 0.0, 15, 0.12),
     "pitch": ("burning-wooden-torch", None, 1, 10, 0.5),
     "frostSalt": ("gold-coin-pouch", (0.72, 0.88, 1.0), 0.12, 15, 0),
+    "antidote": ("garlic-bulb", (0.93, 0.9, 0.76), 0.5, 10, 0),
+    "venom": ("medieval-war-horn", (0.78, 0.85, 0.26), 0.35, 20, 0),
 }
 
 
@@ -31,6 +33,9 @@ def tint(img, color, keep):
 
 
 for name, (file, color, keep, yaw, lean) in ICONS.items():
+    # 只重做手邊有素材的那幾種
+    if not os.path.exists(os.path.join(SRC, file + ".glb")):
+        continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, file + ".glb"))
     sc = bpy.context.scene

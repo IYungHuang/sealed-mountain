@@ -265,6 +265,12 @@ export class HallSpace extends YardSpace {
 	}
 }
 
+/** 礦工住處：三面是岩壁上的屋面，場中立著矮屋。巷子窄，俯視要拉得更正才看得到牆根 */
+export class QuartersSpace extends HallSpace {
+	overhead = { near: 0.86, centre: { z: 1.6 } }
+	bounds = { box: { x0: -11, x1: 11, z0: -6, z1: 16 }, ceiling: 16 }
+}
+
 let current = new BridgeSpace()
 export const space = () => current
 export function useSpace(next) {

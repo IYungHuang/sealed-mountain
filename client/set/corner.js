@@ -126,15 +126,18 @@ export class YardLadders extends Piece {
 	later = true
 	build(kit) {
 		const { load, ink, stageRig } = kit
-		const spots = kit.def.floor.flatMap((r) => r.ladders || [])
+		// 靠在南緣的梯子面向南，其餘維持面向東
+		const spots = kit.def.floor.flatMap((r) =>
+			(r.ladders || []).map((g) => ({ ...g, south: Math.abs(g.z - r.z1) < 0.01 })),
+		)
 		if (!spots.length) return
 		return load('ladder.glb').then((res) => {
 			if (!res) return
 			ink(res.scene, true)
 			for (const g of spots) {
 				const l = res.scene.clone()
-				l.position.set(g.x + 0.14, 0.02, g.z)
-				l.rotation.y = Math.PI / 2
+				l.position.set(g.x + (g.south ? 0 : 0.14), 0.02, g.z + (g.south ? 0.14 : 0))
+				l.rotation.y = g.south ? 0 : Math.PI / 2
 				l.scale.setScalar(1.15)
 				l.traverse((o) => {
 					if (o.isMesh) o.castShadow = o.receiveShadow = true

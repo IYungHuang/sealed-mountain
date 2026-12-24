@@ -24,6 +24,14 @@ export class DaylightRig extends LightRig {
 	ray = [0.42, 0.58, 0.74]
 }
 
+/** 地底的住處：光從岩縫漏下來，濾成灰綠 */
+export class DampRig extends DaylightRig {
+	fireDir = [0.38, 0.4, -0.83]
+	fireRim = [0.42, 0.5, 0.4]
+	coldRim = [0.15, 0.22, 0.2]
+	ray = [0.5, 0.58, 0.44]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

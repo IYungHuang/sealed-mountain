@@ -92,8 +92,8 @@ class Timber:
         self.tube([at + Vector((math.cos(i / 16 * math.tau) * radius, math.sin(i / 16 * math.tau) * radius,
                                (i / n - 0.5) * tall)) for i in range(n + 1)], 0.014, col, seg=6, rough=0.2)
 
-    def save(self, args, cam_at=(1.7, -3.2, 1.6), look=(0, 0.1, 1.05)):
-        """args：輸出的 GLB 與可省略的預覽圖"""
+    def mesh(self):
+        """放進場景裡的網格，頂點色就是木色"""
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(self.verts, [], self.faces)
         att = me.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')
@@ -112,6 +112,11 @@ class Timber:
         vc.layer_name = 'Color'
         mat.node_tree.links.new(vc.outputs[0], bsdf.inputs['Base Color'])
         me.materials.append(mat)
+        return ob
+
+    def save(self, args, cam_at=(1.7, -3.2, 1.6), look=(0, 0.1, 1.05)):
+        """args：輸出的 GLB 與可省略的預覽圖"""
+        me = self.mesh().data
         bpy.ops.export_scene.gltf(filepath=args[0], export_format='GLB', export_vertex_color='ACTIVE')
         print('DONE', len(me.polygons), 'faces')
         if len(args) > 1:

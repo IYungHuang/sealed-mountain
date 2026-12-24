@@ -46,6 +46,8 @@ BossCine.createTerrain = (THREE, env) => {
 		fx: hooks,
 		/** 橫過頭上的東西，俯視時淡出：[{ object, mats }] */
 		above: [],
+		/** 立在場中、擋到自己時要淡出的東西：[{ object, mats }] */
+		near: [],
 		cloth: env.cloth,
 		def,
 		load,
@@ -569,6 +571,7 @@ BossCine.createTerrain = (THREE, env) => {
 		pillars,
 		relief,
 		above: kit.above,
+		near: kit.near,
 		wall,
 		/** 換 Layout 之後重鋪灰盒，高度與能走的範圍跟著規則走 */
 		reshape(next) {
