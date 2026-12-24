@@ -203,7 +203,7 @@ const frame = (
 	inbox = []
 	return page.evaluate(
 		([a, b, c, d, e]: any) => (window as any).__vt.step(a, b, c, d, e),
-		[ms, msgs, keys, parry],
+		[ms, msgs, keys, parry, mouse],
 	)
 }
 const take = (sent: string[]) => {
