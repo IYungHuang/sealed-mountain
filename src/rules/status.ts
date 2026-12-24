@@ -1,13 +1,27 @@
 // 身上的狀態。房間裡只存 { id, left }，行為寫在這裡的登錄表；新增一種狀態就是多一個子類別。
+import type { ResistSource } from './resist.js'
 import type { Element } from './surfaces.js'
 
 export type StatusId =
-	'frozen' | 'thawed' | 'burning' | 'oiled' | 'wet' | 'chilled' | 'guarded' | 'rallied'
+	| 'frozen'
+	| 'thawed'
+	| 'burning'
+	| 'oiled'
+	| 'wet'
+	| 'chilled'
+	| 'guarded'
+	| 'rallied'
+	| 'opened'
+	| 'warmed'
+	| 'kindled'
+	| 'firebrand'
+	| 'rimed'
 /** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
-export type Shelf = 'coat' | 'boon' | 'bane'
-const ROOM: Record<Shelf, number> = { coat: MAX_STATUSES, boon: 2, bane: 2 }
+/** edge 是附在兵器上的，potion 是喝下去的：各只留最新的一種 */
+export type Shelf = 'coat' | 'boon' | 'bane' | 'potion' | 'edge'
+const ROOM: Record<Shelf, number> = { coat: MAX_STATUSES, boon: 2, bane: 2, potion: 1, edge: 1 }
 
 /** 存在房間裡、會送到前端的部分 */
 export interface StatusState {
@@ -52,6 +66,14 @@ export abstract class StatusEffect {
 	readonly dealt: number = 1
 	/** 挨到的傷害倍率 */
 	readonly taken: number = 1
+	/** 撐著的時候多出來的抗性 */
+	readonly source: ResistSource | null = null
+	/** 兵器帶著哪種元素：打中就沾到對手身上 */
+	readonly edge: Element | null = null
+	/** 打中一次就用掉 */
+	readonly once: boolean = false
+	/** 有方向的防護舉不起來，見 guards.ts */
+	readonly unguarded: boolean = false
 	/** 格擋的時機寬多少毫秒 */
 	readonly slack: number = 0
 	/** 下一次出手打幾段 */
@@ -133,6 +155,44 @@ class Rallied extends StatusEffect {
 	override readonly turns = 3
 	override readonly dealt = 1.35
 }
+/** 門戶大開：盾舉不起來。出手時染上的撐過下一個我方回合；我方打出來的只到這回合結束 */
+class Opened extends StatusEffect {
+	readonly id = 'opened'
+	readonly mark = '破'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly unguarded = true
+}
+/** 喝了暖身酒 */
+class Warmed extends StatusEffect {
+	readonly id = 'warmed'
+	readonly mark = '暖'
+	override readonly shelf = 'potion'
+	override readonly turns = 4
+	override readonly source = { origin: 'potion', resists: { ice: 0.45, water: 0.2 } } as const
+}
+/** 箭尖沾了火：只有這回合的下一箭 */
+class Kindled extends StatusEffect {
+	readonly id = 'kindled'
+	readonly mark = '火'
+	override readonly shelf = 'edge'
+	override readonly turns = 1
+	override readonly edge = 'fire'
+	override readonly once = true
+}
+/** 塗在兵器上的油脂：整場有效，換一種就蓋掉 */
+class Firebrand extends StatusEffect {
+	readonly id = 'firebrand'
+	readonly mark = '焰'
+	override readonly shelf = 'edge'
+	override readonly edge = 'fire'
+}
+class Rimed extends StatusEffect {
+	readonly id = 'rimed'
+	readonly mark = '霜'
+	override readonly shelf = 'edge'
+	override readonly edge = 'ice'
+}
 
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
@@ -143,6 +203,11 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	chilled: new Chilled(),
 	guarded: new Guarded(),
 	rallied: new Rallied(),
+	opened: new Opened(),
+	warmed: new Warmed(),
+	kindled: new Kindled(),
+	firebrand: new Firebrand(),
+	rimed: new Rimed(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
@@ -172,8 +237,12 @@ export function without(list: readonly StatusState[], id: StatusId): StatusState
 	const next = STATUSES[id].then
 	return next && out.length < list.length ? withStatus(out, next) : out
 }
-export function addStatus(h: StatusHost, id: StatusId): void {
-	h.statuses = withStatus(h.statuses, id)
+export function addStatus(
+	h: StatusHost,
+	id: StatusId,
+	more: Partial<Omit<StatusState, 'id'>> = {},
+): void {
+	h.statuses = withStatus(h.statuses, id, more)
 }
 export function endStatus(h: StatusHost, id: StatusId): void {
 	h.statuses = without(h.statuses, id)
@@ -188,6 +257,14 @@ export const takenWith = (h: StatusHost): number =>
 	h.statuses.reduce((k, s) => k * STATUSES[s.id].taken, 1)
 export const slackWith = (h: StatusHost): number =>
 	h.statuses.reduce((n, s) => n + STATUSES[s.id].slack, 0)
+/** 狀態帶來的抗性，和本身、裝備的一起算 */
+export const sourcesWith = (h: StatusHost): ResistSource[] =>
+	h.statuses.flatMap((s) => STATUSES[s.id].source ?? [])
+/** 兵器上帶著的元素 */
+export const edgeOn = (h: StatusHost): StatusEffect | undefined =>
+	h.statuses.map((s) => STATUSES[s.id]).find((s) => s.edge)
+export const unguarded = (h: StatusHost): boolean =>
+	h.statuses.some((s) => STATUSES[s.id].unguarded)
 /** 帶著會變慢的狀態 */
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 1 點走得到的距離還剩幾成 */

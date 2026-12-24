@@ -5,13 +5,13 @@ import { chunkHidden, wallHidden } from './camera/clearance.js'
 import { space } from './camera/space.js'
 import { BossCine } from './core.js'
 import { PROP_LOOKS } from './propLooks.js'
-import { buildSet, rebuildSet } from '../set/index.js'
+import { buildSet, rebuildSet, SetKit } from '../set/index.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
 export function shapeVec(s, heroes) {
 	if (!s) return [0, 0, 0, 0]
 	if (s.type === 'ring') return [1, s.from, s.to, 0]
-	if (s.type === 'beam') return [2, s.angle, s.half, 0]
+	if (s.type === 'beam') return [2, s.angle, s.half, s.far || 0]
 	if (s.type === 'disc') return [3, s.x, s.z, s.r]
 	const at = heroes[s.uid]
 	return at ? [3, at.x, at.z, 0.95] : [0, 0, 0, 0]
@@ -35,7 +35,7 @@ BossCine.createTerrain = (THREE, env) => {
 
 	// ── 石橋與岩台：鋪法在布景資料，這裡只交出工具 ──
 	const relief = space().relief || new Relief(-7, 7, -5, 11)
-	const kit = {
+	const kit = new SetKit({
 		THREE,
 		stageRig,
 		causeway,
@@ -47,7 +47,7 @@ BossCine.createTerrain = (THREE, env) => {
 		load,
 		ink,
 		relief,
-	}
+	})
 	buildSet(kit, env.set)
 	const wall = kit.wall
 
@@ -131,8 +131,10 @@ BossCine.createTerrain = (THREE, env) => {
 		pillars = []
 	let tipT = 0,
 		tipFoe = null
+	/** 場地可以換掉某一種的長相，規則不變 */
+	const looks = { ...PROP_LOOKS, ...env.looks }
 	function addProp(kind, proto) {
-		const look = PROP_LOOKS[kind]
+		const look = looks[kind]
 		const g = new THREE.Group()
 		g.visible = false
 		stageRig.add(g)
@@ -158,7 +160,7 @@ BossCine.createTerrain = (THREE, env) => {
 	/** 全部模型到齊才照規則的順序建：畫面的第 i 個就是 room.props[i] */
 	const ready = Promise.all(
 		def.props.map(({ kind }) => {
-			const look = PROP_LOOKS[kind]
+			const look = looks[kind]
 			return load(look.file).then((res) => res && look.dress(res.scene, tools))
 		}),
 	).then((models) => {
@@ -416,6 +418,7 @@ BossCine.createTerrain = (THREE, env) => {
 		const dv = f.dv,
 			dt = dv / 1000,
 			k = 1 - Math.exp(-dv * 0.01)
+		for (const piece of kit.pieces) piece.step(dv)
 		const u = ground.fx
 		const put = (list, x, y) => {
 			x.value.fromArray(shapeVec(list[0], f.heroes))

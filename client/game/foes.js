@@ -1,5 +1,6 @@
 // 場上的敵人：各自的模型、受力、命中光、倒下與轉身。舞台只認得 FoeActor，不管牠是山一樣大還是跟人一樣高。
 import { Color, Vector3 } from 'three/webgpu'
+import { createCloth } from './cloth.js'
 import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
@@ -99,6 +100,7 @@ export class FoeActor {
 					weight: () => this.buttress.held * (1 - this.sink),
 				}),
 			this.shell,
+			this.look.drapes ? createCloth(THREE, model) : null,
 		])
 	}
 	/** 身上一塊石頭鬆脫：灰塵與碎屑。rocks：另外掉幾塊看得見的石頭 */
@@ -333,7 +335,13 @@ export class Walker extends FoeActor {
 	}
 	/** at：牠會躍到哪裡；沒說就是現在站的地方 */
 	frameFor(home, at) {
-		return new Duel(home, at || this.at, this.look.chest, this.env.sight)
+		// 躍砸看落點；直衝要看得到他從哪裡衝過來
+		return new Duel(
+			home,
+			at?.airborne === false ? this.home : at || this.at,
+			this.look.chest,
+			this.env.sight,
+		)
 	}
 	ahead(home) {
 		const x = this.at.x - home.x,
@@ -345,6 +353,39 @@ export class Walker extends FoeActor {
 	leapAt(lead) {
 		return smooth(520, 40, lead)
 	}
+	/** 直衝：命中那一刻剛好撞上人，再順著衝到底 */
+	dashAt(lead, { land, aim }) {
+		const x = land.x - this.home.x,
+			z = land.z - this.home.z,
+			all = Math.hypot(x, z) || 1,
+			to = aim ? ((aim.x - this.home.x) * x + (aim.z - this.home.z) * z) / all : all,
+			meet = clamp((to - this.look.gap * 0.6) / all, 0, 1)
+		return lead > 0
+			? meet * clamp((520 - lead) / 520, 0, 1) ** 1.7
+			: lerp(meet, 1, 1 - (1 - clamp(-lead / 300, 0, 1)) ** 2)
+	}
+	/** 站著揮的招：打中前踏上去，最後一段打完再退回來 */
+	stepIn(f, D) {
+		const { look } = this
+		let far = 0
+		if (look.lunge && D && !D.land && D.aim) {
+			const first = D.hits[0] - f.el,
+				after = f.el - D.hits[D.hits.length - 1]
+			far =
+				clamp(Math.hypot(D.aim.x - this.at.x, D.aim.z - this.at.z) - look.gap, 0, look.lunge) *
+				smooth(300, 20, first) *
+				(1 - smooth(260, 620, after))
+		}
+		return far
+	}
+	/** 衝過去時腳下揚起的灰 */
+	scuff(dv) {
+		this.dust = (this.dust || 0) - dv
+		if (this.dust > 0) return
+		this.dust = 45
+		const { x, z } = this.at
+		this.env.fx.smoke({ x, y: 0.5, z, size: 0.9, color: 0x77706a, vy: 0.5, life: 700 })
+	}
 	place(f) {
 		const { look, body } = this,
 			D = f.strike,
@@ -352,10 +393,13 @@ export class Walker extends FoeActor {
 			lead = D ? D.hits[0] - f.el : 0
 		// 躍砸：從原地跳到落點；打完就站在那裡，等規則說牠在哪
 		if (D && D.land) {
-			const k = this.leapAt(lead)
+			// 躍起來砸，或是貼著地面衝過去
+			const flat = D.land.airborne === false,
+				k = flat ? this.dashAt(lead, D) : this.leapAt(lead)
 			this.at.x = lerp(this.home.x, D.land.x, k)
 			this.at.z = lerp(this.home.z, D.land.z, k)
-			this.up = Math.sin(k * Math.PI) * look.jump
+			this.up = flat ? 0 : Math.sin(k * Math.PI) * look.jump
+			if (flat && k > 0 && k < 1) this.scuff(f.dv)
 			this.landed = { ...D.land, from: { ...f.spot }, left: 2500 }
 		} else {
 			const l = this.landed
@@ -375,7 +419,7 @@ export class Walker extends FoeActor {
 			d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing))
 		this.facing += d * (1 - Math.exp(-f.dv * (D ? 0.012 : 0.005)))
 		// 往後仰是往自己的背後
-		const back = body.z * 0.28 + f.reel * 0.5,
+		const back = body.z * 0.28 + f.reel * 0.5 - this.stepIn(f, D),
 			s = Math.sin(this.facing),
 			c = Math.cos(this.facing),
 			jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.05 * body.amp : 0

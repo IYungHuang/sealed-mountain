@@ -25,10 +25,12 @@ import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { inkModel, makeEmber, makeSmolder, makeHitLight } from '../gfx/ink.js'
-import { matterOf } from '../gfx/matter/index.js'
+import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
 import { RubblePool } from './rubble.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { gripOf } from '../../src/rules/soak.ts'
+import { ITEMS, itemsOf } from '../../src/rules/items.ts'
+import { ITEM_LOOKS } from './itemLooks.js'
 import { createPost } from '../gfx/post.js'
 import { openWorld } from '../world/index.js'
 import { CameraDirector } from './camera/director.js'
@@ -54,6 +56,8 @@ import {
 	BOSS_FEINT_LEAD_MS,
 	canCast,
 	canKindle,
+	canUse,
+	throughGuard,
 	COST,
 	coverAt,
 	damageFrom,
@@ -86,7 +90,7 @@ import {
 import { HEROES as HERO_RULES, heroOf, sourcesOf } from '../../src/rules/heroes.ts'
 import { propOf } from '../../src/rules/props.ts'
 import { CAST_COST } from '../../src/rules/sources.ts'
-import { hasStatus, slackWith, soiled, STATUSES } from '../../src/rules/status.ts'
+import { edgeOn, hasStatus, slackWith, soiled, STATUSES } from '../../src/rules/status.ts'
 import { BLAST_REACH, SURFACE_R } from '../../src/rules/surfaces.ts'
 import { targetOf } from '../../src/rules/targets.ts'
 
@@ -234,6 +238,11 @@ export const ready = (async () => {
 	const todo = [[], [], [], []]
 	/** 正要放的元素；null 是在走位。畫面、鏡頭與按鈕都跟走位相同，只有點下去做的事不一樣 */
 	let pouring = null
+	/** 拿著哪一種藥，等著選要給誰 */
+	let passing = null
+	function letGo() {
+		pouring = passing = null
+	}
 	let lastSpillSeq = 0
 	/** 飛在半空、還沒落地的那幾次施放 */
 	let airborne = []
@@ -250,7 +259,7 @@ export const ready = (async () => {
 	let gateTimer = 0
 	const cutIn = new CutIn()
 	/** 元素按鈕的按鍵，由左到右 */
-	const OFFER_KEYS = ['KeyQ', 'KeyW', 'KeyF']
+	const OFFER_KEYS = ['KeyQ', 'KeyW', 'KeyF', 'KeyT', 'KeyG']
 	const PAN_KEYS = {
 		ArrowLeft: [-1, 0],
 		ArrowRight: [1, 0],
@@ -558,6 +567,7 @@ export const ready = (async () => {
 		onImpact(p, act) {
 			if (p) {
 				if (stage3d) stage3d.cine.onImpact(p)
+				clangShield(p)
 				if (p.style === 'shove' && stage3d && p.post)
 					stage3d.terrain.topple(p.post.i, stage3d.foeSpot(p.foe))
 				strikeSound(p, 0)
@@ -679,9 +689,9 @@ export const ready = (async () => {
 			const t = tagOf(uid)
 			t.name.textContent = uid === myUid || p.bot ? '' : p.name
 			t.el.classList.toggle('down', !!p.downed && !unseen(uid))
+			t.el.classList.toggle('pick', !!passing && !!canUse(S, myUid, passing, uid))
 			t.marks.innerHTML =
 				(S.status === 'playing' ? marksOf(p, aim && aim.heroes[uid]) : '') +
-				(p.kindled ? '<q class="burning">火</q>' : '') +
 				(aim && aim.hurt[uid] ? '<q class="burn">−' + Math.round(aim.hurt[uid]) + '</q>' : '')
 		}
 	}
@@ -723,7 +733,7 @@ export const ready = (async () => {
 		menuNext = null
 		mode = 'field'
 		held = []
-		pouring = null
+		letGo()
 		airborne = []
 		for (const q of todo) q.length = 0
 		hideQteUi()
@@ -810,6 +820,21 @@ export const ready = (async () => {
 			playSpill(x, x.seat, p && shove ? Math.max(0, FLING_MS - (p.t - p.impactT)) : 0)
 		}
 	}
+	/** 正面砍在舉著的盾上：聽得出、看得出沒砍進去 */
+	function clangShield(p) {
+		const who = S.players[S.seatOrder[p.hero]],
+			foe = foeById(S, p.foe)
+		if (!stage3d || !who || !foe || p.style === 'support' || p.style === 'shove') return
+		if (throughGuard(S, foe, who) > 0.85) return
+		stage3d.cine.clang(foe.id, who)
+		sfx.ward()
+	}
+	/** 用藥：自己做個動作，好處落在用的人身上 */
+	function playItem({ item, target }, seat) {
+		const look = ITEM_LOOKS[item]
+		stage3d.cine.dose(seat, seatOf(target), look)
+		sfx[look.sound]()
+	}
 	function playTodo() {
 		playFollowing()
 		todo.forEach((q, i) => {
@@ -817,6 +842,7 @@ export const ready = (async () => {
 				const x = q.shift()
 				if (x.path) stage3d.cine.walk(i, x.path)
 				else if (x.spill) playSpill(x, i)
+				else if (x.item) playItem(x.item, i)
 				else playAction(x.act, i, false)
 			}
 		})
@@ -896,8 +922,8 @@ export const ready = (async () => {
 	}
 	/** 身上看得到的狀態，敵我一樣：元素還在飛、人還在走，就先照之前的樣子 */
 	const worn = {}
-	/** 箭尖帶著火的人 */
-	const embers = new Set()
+	/** 兵器上帶著元素的人 → 哪一種 */
+	const embers = new Map()
 	function wornBy(x) {
 		const id = x.uid === undefined ? foeTag(x) : x.uid
 		const due = spilling() || (x.uid !== undefined && treading(seatOf(x.uid)))
@@ -1133,7 +1159,7 @@ export const ready = (async () => {
 		if (!isMyTurnReady()) return
 		target = id || null
 		if (!canAct()) return
-		pouring = null
+		letGo()
 		mode = 'menu'
 		sfx.select()
 		renderHud()
@@ -1157,7 +1183,7 @@ export const ready = (async () => {
 		menuNext = null
 		sfx.select()
 		mode = 'field'
-		pouring = null
+		letGo()
 		lockCast(600)
 		sendBossPayload({ kind: 'end' })
 	}
@@ -1203,16 +1229,61 @@ export const ready = (async () => {
 				name: '沾火',
 				mark: '沾',
 				ready: isMyTurnReady() && allowed(S, 'kindle') && canKindle(S, myUid),
-				on: !!me.kindled,
+				on: hasStatus(me, 'kindled'),
 				use: kindleArrow,
 			})
+		// 開打前先看這一關會發什麼
+		const bag = {
+			items: (S.status === 'playing' ? me.items : defOf(S).packs?.[heroOf(p).id]) || {},
+		}
+		for (const it of itemsOf(bag))
+			list.push({
+				id: it.id,
+				look: it.id,
+				pic: `/ui/item_${it.id}.png`,
+				flask: true,
+				name: it.name,
+				left: bag.items[it.id],
+				ready: isMyTurnReady() && allowed(S, 'item') && patients(it.id).length > 0,
+				on: passing === it.id,
+				use: () => takeItem(it.id),
+			})
 		return list
+	}
+	/** 這種藥現在能給誰；自己排第一個 */
+	const patients = (id) =>
+		[myUid, ...S.seatOrder.filter((u) => u !== myUid)].filter((u) => canUse(S, myUid, id, u))
+	/** 只有一個人用得上就直接用；不只一個時先拿在手上，點人就給他，再按一次用在自己身上 */
+	function takeItem(id) {
+		const who = isMyTurnReady() && allowed(S, 'item') ? patients(id) : []
+		if (!who.length) return
+		if (mode === 'menu') closeMenu()
+		if (who.length === 1 || passing === id) return give(id, who[0])
+		letGo()
+		passing = id
+		sfx.focus(true)
+		dropAim()
+		renderTags()
+	}
+	function give(item, target) {
+		letGo()
+		lockCast(600)
+		sendBossPayload({ kind: 'item', item, target })
+		dropAim()
+		renderTags()
+	}
+	/** 指著誰：腳邊最近的那一個 */
+	function giveAt(q) {
+		const near = (u) => Math.hypot(S.players[u].x - q.x, S.players[u].z - q.z)
+		const [u] = q ? patients(passing).sort((a, b) => near(a) - near(b)) : []
+		if (u && near(u) < 1) give(passing, u)
+		else sfx.focus(false)
 	}
 	/** 按鈕裡面：瓶子剩幾個就畫幾個，用完只剩字；太多就改寫數字 */
 	function offerFace(o) {
 		if (!o.flask)
 			return (o.mark || o.name) + (o.left === undefined ? '' : `<small>${o.left}</small>`)
-		const one = `<img src="/ui/flask_${o.look}.png" alt="" draggable="false">`
+		const one = `<img src="${o.pic || `/ui/flask_${o.look}.png`}" alt="" draggable="false">`
 		return o.left > 3
 			? `${one}<small>${o.name}${o.left}</small>`
 			: one.repeat(o.left) + `<small>${o.name}</small>`
@@ -1225,7 +1296,7 @@ export const ready = (async () => {
 	function kindleArrow() {
 		if (!isMyTurnReady() || !allowed(S, 'kindle') || !canKindle(S, myUid)) return
 		if (mode === 'menu') closeMenu()
-		pouring = null
+		letGo()
 		lockCast(700)
 		sendBossPayload({ kind: 'kindle' })
 		dropAim()
@@ -1234,6 +1305,7 @@ export const ready = (async () => {
 	function takeElement(e) {
 		if (!e || !canPour(e)) return
 		if (mode === 'menu') closeMenu()
+		passing = null
 		pouring = pouring === e ? null : e
 		sfx.focus(!!pouring)
 		dropAim()
@@ -1347,7 +1419,7 @@ export const ready = (async () => {
 		}
 		const { x, z, foe, target } = hover,
 			element = pouring
-		pouring = null
+		letGo()
 		menuNext = null
 		lockCast(700)
 		sendBossPayload({ kind: 'cast', element, ...(foe ? { foe } : target ? { target } : { x, z }) })
@@ -1673,6 +1745,18 @@ export const ready = (async () => {
 			.map((u) => S.players[u])
 			.find((q) => threatened(foe, pat.shapes, q, q.uid))
 		if (veiled) return { x: veiled.x + 1.1, z: veiled.z + 0.5, y: 0 }
+		return shapeAt(pat, foe)
+	}
+	/** 會走動的敵人往哪邊出手：範圍裡有人就朝他，都沒有就朝範圍。只吃餘波的人不算 */
+	function faceAt(pat) {
+		const foe = foeById(S, pat.foe),
+			inside = [myUid, ...S.seatOrder]
+				.map((u) => S.players[u])
+				.find((q) => q && !q.downed && threatened(foe, pat.shapes, q, q.uid))
+		return inside ? { x: inside.x, z: inside.z } : shapeAt(pat, foe)
+	}
+	/** 範圍的中央 */
+	function shapeAt(pat, foe) {
 		const s = pat.shapes[pat.shapes.length - 1]
 		if (!s || s.type === 'mark') return { x: 0, z: 2, y: 0 }
 		if (s.type === 'disc') return { x: s.x, z: s.z, y: 0 }
@@ -1698,6 +1782,7 @@ export const ready = (async () => {
 			skip: all.length - hits.length, // 前幾段不是打我的（掩體擋下，或我不在範圍內）
 			covers,
 			to: strikeAt(pat),
+			face: faceAt(pat),
 			land: leapOf(S),
 			bonus: getMe() ? slackWith(getMe()) : 0,
 			startedAt: nowMs(),
@@ -1859,9 +1944,18 @@ export const ready = (async () => {
 		stageEl.classList.toggle('no-act', field && !allowed(S, 'attack') && !allowed(S, 'rescue'))
 		stageEl.classList.toggle('no-cast', field && !allowed(S, 'cast'))
 		if (!mine) return
-		if (pouring && (me.downed || !sourceFor(me, pouring))) pouring = null
+		if (pouring && (me.downed || !sourceFor(me, pouring))) letGo()
+		if (passing && (me.downed || !me.items[passing])) letGo()
 		const own = offers(),
-			want = !ready ? 0 : pouring ? CAST_COST : hover && hover.plan ? hover.plan.cost : 0,
+			want = !ready
+				? 0
+				: pouring
+					? CAST_COST
+					: passing
+						? ITEMS[passing].cost
+						: hover && hover.plan
+							? hover.plan.cost
+							: 0,
 			key = [me.ap, want, ready, mode, canAct(), me.hero, fieldCue()]
 				.concat(own.map((o) => [o.id, o.left, o.ready, o.on]))
 				.join('/')
@@ -2169,12 +2263,12 @@ export const ready = (async () => {
 		}
 		// 有人剛把箭尖點著
 		for (const u of S.seatOrder) {
-			const kindled = !!S.players[u] && S.players[u].kindled
-			if (kindled && !embers.has(u) && stage3d) {
-				stage3d.cine.ember(seatOf(u))
-				sfx.pour_fire()
+			const edge = S.players[u] && edgeOn(S.players[u])?.edge
+			if (edge && embers.get(u) !== edge && stage3d) {
+				stage3d.cine.ember(seatOf(u), ELEMENT_COLOR[edge])
+				sfx['pour_' + edge]()
 			}
-			if (kindled) embers.add(u)
+			if (edge) embers.set(u, edge)
 			else embers.delete(u)
 		}
 		const spill = S.spill && S.spill.seq > lastSpillSeq ? S.spill : null
@@ -2183,7 +2277,7 @@ export const ready = (async () => {
 			const x = { spill, surfaces: S.surfaces, props: S.props, fresh: S }
 			if (spill.by === myUid) castInFlight = false
 			if (!stage3d) airborne = []
-			else if (spill.via === 'shove' || spill.via === 'arrow') {
+			else if (['shove', 'arrow', 'blade'].includes(spill.via)) {
 				// 等那一下打出去才算
 				x.seat = seatOf(spill.by)
 				x.follows = true
@@ -2202,7 +2296,8 @@ export const ready = (async () => {
 			lastActionSeq = act.seq
 			const seat = seatOf(act.uid)
 			if (mine) castInFlight = false
-			if (mine || !stage3d) playAction(act, seat, mine)
+			if (act.item) todo[seat].push({ item: act })
+			else if (mine || !stage3d) playAction(act, seat, mine)
 			else todo[seat].push({ act })
 		}
 		if (!director.pendingImpact() && !acting()) shownBossHp = null
@@ -2279,7 +2374,7 @@ export const ready = (async () => {
 			// 敵人搶先出手時，送出去還沒回音的動作已經作廢
 			castInFlight = false
 			mode = 'field'
-			pouring = null
+			letGo()
 		}
 		hover = null
 		showGround(prevStatus !== 'playing')
@@ -2447,11 +2542,13 @@ export const ready = (async () => {
 		const causeway = view.causeway ? await loadGlb('causeway.glb') : { scene: new THREE.Group() }
 		if (!causeway) return null
 		useSpace(new view.space({ zones: def.zones }))
+		useLight(view.light || GATE_LIGHT)
 		const stonework = matterOf('flagstone').ground(attribute('color'))
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
 			set: view.set,
+			looks: view.looks,
 			stone: stonework,
 			earth: matterOf('earth').ground(attribute('color')),
 			plank: matterOf('timber').ground(attribute('color')),
@@ -2463,6 +2560,14 @@ export const ready = (async () => {
 				// 可互動的石柱：比岩壁亮，一眼分得出來
 				rock(o) {
 					matterOf('pillar').paint(o)
+					return this.unit(o)
+				},
+				/** 人砌的：跟地板同一種石頭 */
+				masonry(o) {
+					o.traverse((m) => m.isMesh && (m.material = stonework))
+					return this.unit(o)
+				},
+				unit(o) {
 					const unit = new THREE.Group(),
 						inner = normalizeGlb(o, 6.2)
 					inner.scale.setScalar(1 / 6.2)
@@ -2488,7 +2593,7 @@ export const ready = (async () => {
 		// 爬梯的動作還只認得一把梯子
 		const [ladder] = def.floor.flatMap((q) => q.ladders || [])
 
-		const gate = openWorld(def.id, { scene, load: loadGlb })
+		const gate = openWorld(def.id, { scene, load: loadGlb, stone: stonework })
 		const clearance = new Clearance({ terrain, gate })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
 
@@ -2740,7 +2845,8 @@ export const ready = (async () => {
 			overlay: post.uniforms,
 			lift: terrain.lift,
 			room: roomFrom,
-			gate: { ...ladder, y: terrain.lift(ladder.x - 0.5, ladder.z) },
+			// 有的場地沒有梯子
+			gate: ladder && { ...ladder, y: terrain.lift(ladder.x - 0.5, ladder.z) },
 			chain: gate.drag,
 			vessels,
 			waiting: (i) => todo[i].length > 0,
@@ -2945,6 +3051,11 @@ export const ready = (async () => {
 		}
 		function cancelPick() {
 			if (pouring) takeElement(pouring)
+			if (passing) {
+				letGo()
+				dropAim()
+				renderTags()
+			}
 			closeMenu()
 		}
 		/** 看得到全場、玩家能自己轉的鏡頭 */
@@ -3016,6 +3127,10 @@ export const ready = (async () => {
 				if (e.button || !isMyTurnReady() || !fieldCam.settled) return
 				if (pouring) {
 					pourAt(pickPour(ptrX, ptrY))
+					return
+				}
+				if (passing) {
+					giveAt(pick(ptrX, ptrY))
 					return
 				}
 				const q = pick(ptrX, ptrY)
@@ -3403,7 +3518,7 @@ export const ready = (async () => {
 							id: ds.pat.id,
 							foe: ds.pat.foe,
 							land: ds.land,
-							aim: ds.to,
+							aim: ds.face,
 							to: ds.to,
 							shapes: ds.pat.shapes,
 							hits: ds.all,
@@ -3523,10 +3638,13 @@ export const ready = (async () => {
 					v.coats.step(director.clock.dVis, worn, { x, y: 1.1, z, w: 0.6, h: 1.2 })
 				})
 			if (S)
-				for (const u of embers) {
+				for (const [u, edge] of embers) {
 					const i = S.seatOrder.indexOf(u),
-						shot = director.perfs().some((p) => p.hero === i && p.impactT !== null)
-					if (i >= 0 && !shot) cine.brand(i, director.clock.dVis)
+						// 沾一次的火隨箭出去；塗在兵器上的一直都在
+						shot =
+							hasStatus(S.players[u] || { statuses: [] }, 'kindled') &&
+							director.perfs().some((p) => p.hero === i && p.impactT !== null)
+					if (i >= 0 && !shot) cine.brand(i, director.clock.dVis, edge)
 				}
 			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0) + menace.level * 0.8)
 			shieldRing.visible = !!(S && S.foes[0].shieldActive)
@@ -4080,6 +4198,11 @@ export const ready = (async () => {
 		}
 		if (e.code === 'Escape') {
 			if (pouring) takeElement(pouring)
+			if (passing) {
+				letGo()
+				dropAim()
+				renderTags()
+			}
 			closeMenu()
 			return
 		}

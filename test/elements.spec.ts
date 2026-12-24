@@ -261,7 +261,7 @@ describe('沾火', () => {
 		expect(act(r, { kind: 'attack', card: 'steady' })).toBe(true)
 		expect(ids(r)).toEqual(['burning'])
 		expect(r.spill).toMatchObject({ via: 'arrow', element: 'fire', foe: 'herlan' })
-		expect(p0.kindled).toBe(false)
+		expect(hasStatus(p0, 'kindled')).toBe(false)
 		expect(canKindle(r, 'p0')).toBe(false)
 	})
 	it('對方沾了油，帶火的箭就引爆', () => {
@@ -294,7 +294,7 @@ describe('沾火', () => {
 		expect(act(r, { kind: 'kindle' }, 'p1')).toBe(false)
 		act(r, { kind: 'kindle' })
 		pass(r)
-		expect(r.players.p0.kindled).toBe(false)
+		expect(hasStatus(r.players.p0, 'kindled')).toBe(false)
 	})
 })
 

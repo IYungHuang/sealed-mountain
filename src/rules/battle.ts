@@ -27,6 +27,7 @@ import { deviceOf, devicesOf } from './devices.js'
 import { groundOf, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
 import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
+import { GATE_HALL } from './bosses/brann.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
@@ -36,6 +37,7 @@ import { DEFEAT_ALL } from './goals.js'
 import { ageGround } from './ground.js'
 import { HEROES, heroOf, sourcesOf } from './heroes.js'
 import { ageProps, type Ground, kindle } from './kindle.js'
+import { type Item, type ItemId, ITEMS, type Pack } from './items.js'
 import {
 	firstLesson,
 	type Lesson,
@@ -45,6 +47,7 @@ import {
 	type LessonView,
 	nextLesson,
 } from './lessons.js'
+import type { FoeGuard } from './guards.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
 import { type PropKind, propOf, type PropState } from './props.js'
@@ -56,18 +59,22 @@ import type { Delivery, ElementSource, Flasks } from './sources.js'
 import {
 	addStatus,
 	dealtWith,
+	edgeOn,
+	endStatus,
 	hasStatus,
 	paceWith,
 	payTax,
 	slackWith,
 	slowed,
 	soiled,
+	sourcesWith,
 	spendStrikes,
 	STATUSES,
 	type StatusState,
 	strikesWith,
 	takenWith,
 	tickStatuses,
+	unguarded,
 } from './status.js'
 import {
 	BLAST_REACH,
@@ -81,9 +88,10 @@ import {
 	SURFACE_TURNS,
 } from './surfaces.js'
 import { type Target, targetOf } from './targets.js'
+import type { Arrival, Travel } from './travel.js'
 
 export type BossCardId = 'steady' | 'power' | 'smash' | 'guard' | 'rally'
-export type BossActId = BossCardId | 'topple' | 'rescue' | 'device'
+export type BossActId = BossCardId | 'topple' | 'rescue' | 'device' | 'item'
 export type BossQteGrade = 'perfect' | 'good' | 'miss'
 export type Tempo = 'quick' | 'even' | 'late'
 export type HitResult = 'parry' | 'dodge' | 'hit'
@@ -96,6 +104,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[OUTSIDE.id]: OUTSIDE,
 	[BLOCKED_WAY.id]: BLOCKED_WAY,
 	[COURT.id]: COURT,
+	[GATE_HALL.id]: GATE_HALL,
 }
 
 // ── 數值 ──
@@ -110,6 +119,7 @@ export const COST: Record<BossActId, number> = {
 	topple: 2,
 	rescue: 2,
 	device: 2,
+	item: 1,
 }
 export const BASE_DMG: Record<BossActId, number> = {
 	steady: 13,
@@ -120,6 +130,7 @@ export const BASE_DMG: Record<BossActId, number> = {
 	topple: 40,
 	rescue: 0,
 	device: 60,
+	item: 0,
 }
 /** 演出用：每招幾段 */
 export const STRIKES: Record<BossActId, number> = {
@@ -131,6 +142,7 @@ export const STRIKES: Record<BossActId, number> = {
 	topple: 0,
 	rescue: 0,
 	device: 1,
+	item: 0,
 }
 export const BOSS_QTE_MULT: Record<BossQteGrade, number> = { perfect: 1.3, good: 1, miss: 0.65 }
 /** 走不到這麼遠就算沒換位置 */
@@ -185,8 +197,8 @@ export interface BossPlayerState extends Vec {
 	casts: number
 	/** 腰上每種瓶子剩幾個 */
 	flasks: Flasks
-	/** 箭尖帶著火：這回合的下一箭會點著對手 */
-	kindled: boolean
+	/** 包裡的藥與油脂各剩幾份 */
+	items: Pack
 	/** 這回合沾過火了：一回合只能沾一次 */
 	lit: boolean
 	/** 連續幾回合沒走動：越久越容易被盯上 */
@@ -272,6 +284,8 @@ export interface BossActionRecord {
 	target?: string
 	/** 推倒的是第幾個 */
 	prop?: number
+	/** 用掉的道具 */
+	item?: ItemId
 	at: number
 }
 export interface BossDefenseRecord {
@@ -340,6 +354,8 @@ export interface BossSubmitInput {
 	element?: string
 	/** 用哪一個機關 */
 	device?: string
+	/** 用哪一種道具 */
+	item?: string
 	/** 此刻在做什麼，見 pace.ts */
 	pace?: string
 	/** 防守按鍵紀錄：相對於魔王出手起算的毫秒 */
@@ -623,7 +639,7 @@ export const soakedHero = (room: BossRoomState, p: BossPlayerState): Soaked => (
 	high: isHigh(defOf(room), p),
 	grounded: true,
 	statuses: p.statuses,
-	resists: [{ origin: 'nature', resists: heroOf(p).resists }],
+	resists: [{ origin: 'nature', resists: heroOf(p).resists }, ...sourcesWith(p)],
 })
 /** 敵人沾上元素時要看的那一面 */
 export const soakedFoe = (room: BossRoomState, foe: FoeState): Soaked => {
@@ -636,7 +652,7 @@ export const soakedFoe = (room: BossRoomState, foe: FoeState): Soaked => {
 		high: false,
 		grounded: !!body,
 		statuses,
-		resists: [{ origin: 'nature', resists }],
+		resists: [{ origin: 'nature', resists }, ...sourcesWith(foe)],
 	}
 }
 /** 牠是不是真的踩在這塊地面裡。嵌在場景裡的魔王碰不到地 */
@@ -715,7 +731,15 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 
 /** 牠沒面向的那一側 */
 export const isFlank = (room: BossRoomState, at: Vec, foe = nearestFoe(room, at)): boolean =>
-	turnBetween(angleFrom(foe, at), facingOf(room, foe)) > FLANK_ANGLE
+	offFront(room, foe, at) > (guardOf(room, foe)?.flank ?? FLANK_ANGLE)
+const offFront = (room: BossRoomState, foe: FoeState, at: Vec): number =>
+	turnBetween(angleFrom(foe, at), facingOf(room, foe))
+/** 此刻舉著的防護；門戶大開時沒有 */
+export const guardOf = (room: BossRoomState, foe: FoeState): FoeGuard | undefined =>
+	unguarded(foe) ? undefined : kindOf(room, foe).guard
+/** 從這裡打過去，防護放過幾成 */
+export const throughGuard = (room: BossRoomState, foe: FoeState, at: Vec): number =>
+	guardOf(room, foe)?.through(offFront(room, foe, at)) ?? 1
 
 /** 這回合走開夠遠就重新算起 */
 export const stayMult = (p: BossPlayerState, at: Vec): number =>
@@ -750,7 +774,8 @@ export function damageFrom(
 		(zone?.out ?? 1) *
 		dealtWith(p) *
 		stayMult(p, at) *
-		shield
+		shield *
+		throughGuard(room, foe, at)
 	)
 }
 
@@ -855,7 +880,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		spare: 0,
 		casts: 0,
 		flasks: { ...HEROES[hero].flasks },
-		kindled: false,
+		items: {},
 		lit: false,
 		stay: 0,
 		from: { x: 0, z: 0 },
@@ -1105,6 +1130,7 @@ export function startBossMatch(
 	})
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
+		p.items = { ...defOf(room).packs?.[heroOf(p).id] }
 		Object.assign(p, nearestSpot(defOf(room).floor, solidsOf(room), othersOf(room, u), p))
 		p.from = { x: p.x, z: p.z }
 	}
@@ -1240,7 +1266,6 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 		p.rally = 0
 		p.spare = 0
 		p.casts = 0
-		p.kindled = false
 		p.lit = false
 		p.hops = 0
 		p.wards = 0
@@ -1627,10 +1652,10 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		if (!sub.hitsTaken || p.downed || pend.outside) continue
 		effects((e) => e.onStruck(ctx, uid))
 	}
-	// 這一擊也會毀掉替人擋刀的東西
+	effects((e) => e.onSwung(ctx))
+	// 這一擊也會毀掉替人擋刀的東西。先讓他衝完：撞上的就是那一根
 	for (const { prop } of room.strike?.breaks ?? []) room.props[prop].standing = false
 	for (const z of room.strike?.chips ?? []) room.cover[z] -= 1
-	effects((e) => e.onSwung(ctx))
 	if (rec.counterTriggered) {
 		foe.shieldActive = false
 		hurtFoe(room, foe, rec.counterDamage)
@@ -1859,13 +1884,44 @@ function clearSpot(room: BossRoomState, foe: FoeState, at: Vec): Vec {
 	)
 }
 const pick = ({ x, z }: Vec): Vec => ({ x, z })
-/** 這次出手會躍到哪裡；留在原地就是 null。畫面先跳過去，結算後站的就是同一點 */
-export function leapOf(room: BossRoomState): Vec | null {
+/** 這次出手會換到哪裡；留在原地就是 null。畫面先過去，結算後站的就是同一點 */
+export function leapOf(room: BossRoomState): (Vec & { airborne: boolean }) | null {
 	const foe = swingingFoe(room)
-	const s = room.strike?.shapes.find((q) => q.type === 'disc')
-	if (!foe || s?.type !== 'disc' || !moveOf(room, foe).effects?.some((e) => e.leaps)) return null
-	return landingOf(room, foe, s)
+	const go = foe && travelOf(moveOf(room, foe))
+	const to = go && arrive(room, foe, go, room.strike?.shapes ?? [])
+	return to ? { ...to.at, airborne: go!.airborne } : null
 }
+const travelOf = (move: BossMove): Travel | undefined =>
+	move.effects?.find((e) => e.travel)?.travel ?? undefined
+const arrive = (room: BossRoomState, foe: FoeState, go: Travel, shapes: readonly Shape[]) =>
+	go.arrive({
+		from: pick(foe),
+		shapes,
+		landing: (at) => landingOf(room, foe, at),
+		dash: (angle, far) => dash(room, foe, angle, far),
+	})
+/** 貼著地直衝：一步步往前，撞到東西、別的敵人、台階或場邊就停。人不擋路，會被撞開 */
+function dash(room: BossRoomState, foe: FoeState, angle: number, far: number): Arrival {
+	const def = defOf(room)
+	const { body = 0 } = kindOf(room, foe)
+	const s = Math.sin(angle)
+	const c = Math.cos(angle)
+	let at = pick(foe)
+	for (let d = DASH_STEP; d <= far; d += DASH_STEP) {
+		const next = { x: foe.x + s * d, z: foe.z + c * d }
+		const nose = { x: next.x + s * body, z: next.z + c * body }
+		// 本來就貼著的不算撞上，往外走得開
+		const prop = room.props.findIndex(
+			(p) => p.standing && dist(p, next) < body + propOf(p).radius && dist(p, next) < dist(p, at),
+		)
+		if (prop >= 0) return { at: clearSpot(room, foe, at), prop }
+		if (!onFloor(def.floor, nose) || zoneAt(def, nose)?.climb) break
+		if (bodiesOf(room, foe).some((b) => dist(b, next) < b.body + body)) break
+		at = next
+	}
+	return { at: clearSpot(room, foe, at), prop: -1 }
+}
+const DASH_STEP = 0.2
 
 /** 招式效果能用的功能 */
 function moveContext(
@@ -1890,10 +1946,17 @@ function moveContext(
 		},
 		stagger: (uid, points) => (room.players[uid].stagger += points),
 		shield: () => (foe.shieldActive = true),
+		douse: (uid, element) => apply(room, planDouse(room, [element], room.players[uid])),
 		land() {
-			const s = shapes.find((x) => x.type === 'disc')
-			if (s?.type === 'disc') Object.assign(foe, landingOf(room, foe, s))
+			const go = travelOf(moveOf(room, foe))
+			const to = go && arrive(room, foe, go, shapes)
+			if (!to) return false
+			Object.assign(foe, to.at)
+			if (to.prop < 0) return false
+			room.props[to.prop].standing = false
+			return true
 		},
+		suffer: (status) => addStatus(foe, status),
 		leave(element) {
 			for (const s of shapes) if (s.type === 'disc') spill(room, '', element, s, now)
 		},
@@ -2062,10 +2125,26 @@ function spreadFrom(
 	}
 }
 /** 把這幾樣依序潑在他身上會怎樣 */
-export function planDouse(room: BossRoomState, elements: readonly Element[], host: Host): PourPlan {
-	const { statuses, reactions } = soak(soakedOf(room, host), elements)
+export function planDouse(
+	room: BossRoomState,
+	elements: readonly Element[],
+	host: Host,
+	/** 沾過去幾成 */
+	share = 1,
+): PourPlan {
+	const { statuses: all, reactions } = soak(soakedOf(room, host), elements)
+	const statuses = share < 1 ? thin(all, host.statuses, share) : all
 	return spreadFrom(room, host, statuses, reactions)
 }
+
+/** 新沾上的打折；原本身上的不會因此變短 */
+const thin = (next: StatusState[], old: readonly StatusState[], share: number): StatusState[] =>
+	next.flatMap((s) => {
+		if (old.includes(s) || s.left === null) return [s]
+		const had = old.find((o) => o.id === s.id)
+		const left = Math.max(had?.left ?? 0, Math.round(s.left * share * 100) / 100)
+		return left > 0 ? [{ ...s, left }] : []
+	})
 
 /** 他碰到地上這一塊會怎樣；沒事就是 null。by：自己走進去的才算他引發的 */
 function meet(
@@ -2342,8 +2421,13 @@ function executeAttack(
 	const flank = damage > 0 && isFlank(room, p, foe)
 	p.ap -= COST[card]
 	if (qte === 'perfect') p.perfects += 1
-	const shieldBroken = card === 'smash' && foe.shieldActive
+	/** 盾擋掉的那幾成，兵器上的東西也沾不過去 */
+	const through = throughGuard(room, foe, p)
+	const guarding = !!guardOf(room, foe) && !flank
+	const shieldBroken = card === 'smash' && damage > 0 && (foe.shieldActive || guarding)
 	if (shieldBroken) foe.shieldActive = false
+	// 重砸在盾上：這回合剩下的時間他舉不起來，讓隊友接著打
+	if (shieldBroken && guarding) addStatus(foe, 'opened', { left: 1 })
 	for (const u of reached) {
 		const m = room.players[u]
 		if (card === 'guard') addStatus(m, 'guarded')
@@ -2365,14 +2449,21 @@ function executeAttack(
 		shieldBroken,
 		reached,
 	})
-	if (p.kindled && damage > 0) {
-		p.kindled = false
+	const edge = damage > 0 ? edgeOn(p) : undefined
+	if (edge?.edge) {
+		if (edge.once) endStatus(p, edge.id)
 		if (foe.hp > 0)
 			publish(
 				room,
-				{ by: uid, element: 'fire', at: foe, foe: foe.id, via: 'arrow' },
+				{
+					by: uid,
+					element: edge.edge,
+					at: foe,
+					foe: foe.id,
+					via: heroOf(p).melee ? 'blade' : 'arrow',
+				},
 				now,
-				planDouse(room, ['fire'], foe),
+				planDouse(room, [edge.edge], foe, through),
 			)
 	}
 	return true
@@ -2405,7 +2496,44 @@ export function canKindle(room: BossRoomState, uid: string): boolean {
 }
 function executeKindle(room: BossRoomState, uid: string): boolean {
 	if (!canKindle(room, uid)) return false
-	room.players[uid].kindled = room.players[uid].lit = true
+	addStatus(room.players[uid], 'kindled')
+	room.players[uid].lit = true
+	return true
+}
+/** 道具用在誰身上；沒說就是自己。搆不到、用完、沒用處都回傳 null */
+export function canUse(
+	room: BossRoomState,
+	uid: string,
+	id: unknown,
+	target: string = uid,
+): Item | null {
+	const p = room.players[uid]
+	if (typeof id !== 'string' || !Object.hasOwn(ITEMS, id) || !canAct(room, uid)) return null
+	const item = ITEMS[id as ItemId]
+	const who = Object.hasOwn(room.players, target) ? room.players[target] : undefined
+	if (!who || who.downed || !p.items[item.id] || p.ap < item.cost || !item.helps(who)) return null
+	return who === p || (!item.own && dist(p, who) <= TOUCH) ? item : null
+}
+function executeItem(
+	room: BossRoomState,
+	uid: string,
+	input: BossSubmitInput,
+	now: number,
+): boolean {
+	const item = canUse(room, uid, input.item, input.target)
+	if (!item) return false
+	const p = room.players[uid]
+	const who = room.players[input.target ?? uid]
+	p.ap -= item.cost
+	p.items = { ...p.items, [item.id]: p.items[item.id]! - 1 }
+	item.use(
+		{
+			heal: (n) => (who.hp = Math.min(who.maxHp, roundHp(who.hp + n))),
+			give: (status) => addStatus(who, status),
+		},
+		who,
+	)
+	record(room, uid, now, { card: 'item', item: item.id, target: who.uid, reached: [who.uid] })
 	return true
 }
 function executeCast(
@@ -2592,6 +2720,7 @@ export function submitBossBeat(
 		(input.kind === 'attack' && executeAttack(room, uid, input, now)) ||
 		(input.kind === 'cast' && executeCast(room, uid, input, now)) ||
 		(input.kind === 'kindle' && executeKindle(room, uid)) ||
+		(input.kind === 'item' && executeItem(room, uid, input, now)) ||
 		(input.kind === 'topple' && executeTopple(room, uid, input, now)) ||
 		(input.kind === 'rescue' && executeRescue(room, uid, input, now)) ||
 		(input.kind === 'device' && executeDevice(room, uid, input, now))

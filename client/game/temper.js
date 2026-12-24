@@ -128,6 +128,35 @@ export class Smoulder extends Temper {
 		}),
 	]
 }
+/** 死人：眼窩裡一點冷光，越等越亮；忍到極限盾往前一頂。只有眼睛會發光，盔甲不燒 */
+export class Vigil extends Temper {
+	moods = [
+		new Mood({ power: 1.6, halo: 0.02 }),
+		new Mood({ power: 3, halo: 0.05, reach: 0.4, stare: true, stir: 0.6, jolt: 0.12, raise: 0.05 }),
+		new Mood({
+			power: 4.2,
+			halo: 0.1,
+			reach: 3,
+			glow: 0xff2a10,
+			flicker: [5, 0.35],
+			stare: true,
+			stir: 0.9,
+			jolt: 0.25,
+			raise: 0.18,
+		}),
+		new Mood({
+			power: 7,
+			halo: 0.14,
+			reach: 3,
+			glow: 0xfff0d4,
+			stare: true,
+			stir: 0,
+			jolt: 0.45,
+			raise: 0.32,
+			shed: new EyeTrail(0.5),
+		}),
+	]
+}
 /** 石像：紋路燒起來，石頭繃得掉屑。size：相對於人的大小；越小的紋路要越亮，遠看才看得到 */
 export class Kiln extends Temper {
 	constructor(size) {

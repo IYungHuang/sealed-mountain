@@ -11,6 +11,8 @@ import { viewOf } from '../client/game/views.js'
 import { BRIDGE_SET, PIECES, YARD_SET, pieceOf } from '../client/set/index.js'
 
 const PIECE_IDS = [
+	'hallfloor',
+	'fallen',
 	'causeway',
 	'shoulder',
 	'high',

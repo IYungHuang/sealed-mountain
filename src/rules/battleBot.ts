@@ -7,6 +7,7 @@ import {
 	burnAt,
 	canCast,
 	canKindle,
+	canUse,
 	flameNear,
 	climbCost,
 	bossTick,
@@ -51,6 +52,7 @@ import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
 import { hasStatus, heftOf, soiled, type StatusId, takenWith } from './status.js'
+import { itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { CAST_COST } from './sources.js'
 import { Body, Comrade, Floor, type Target } from './targets.js'
@@ -326,6 +328,25 @@ function bestCast(
 	return best
 }
 
+/** 包裡最值得現在用的一樣，用在自己或搆得到的隊友身上 */
+function bestItem(
+	room: BossRoomState,
+	uid: string,
+): { value: number; cost: number; act: BossSubmitInput } | null {
+	const cold = livingFoes(room).some((f) =>
+		kindOf(room, f).moves.some((m) => m.effects?.some((e) => e.soaks === 'ice')),
+	)
+	let best: { value: number; cost: number; act: BossSubmitInput } | null = null
+	for (const item of itemsOf(room.players[uid]))
+		for (const target of activeSeats(room)) {
+			if (!canUse(room, uid, item.id, target)) continue
+			const value = item.worth(room.players[target], { cold }) - THRIFT
+			if (value > (best?.value ?? 0))
+				best = { value, cost: item.cost, act: { kind: 'item', item: item.id, target } }
+		}
+	return best
+}
+
 /** 帶火的箭射在他身上，比普通一箭多值多少 */
 function burnArrow(room: BossRoomState, uid: string, taste: Taste): number {
 	if (!heroOf(room.players[uid]).kindles) return 0
@@ -414,6 +435,8 @@ export function readBoard(
 	const pourAt = bestCast(room, uid, taste)
 	if (pourAt && pourAt.value > 0)
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
+	const pack = bestItem(room, uid)
+	if (pack) consider(pack.value + after(p, p.ap - pack.cost, p.spare), pack.act)
 	const s = bestStrike(room, uid, p, p.ap)
 	if (s)
 		consider(s.value + after(p, p.ap - COST[s.card], p.spare), {

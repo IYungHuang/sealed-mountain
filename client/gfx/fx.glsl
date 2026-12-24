@@ -292,7 +292,9 @@ float inside(vec4 s, vec2 p, vec2 boss) {
 	float si = sin(s.y);
 	float co = cos(s.y);
 	float band = min(r - s.y, s.z - r);
-	float strip = min(s.z - abs(d.x * co - d.y * si), d.x * si + d.y * co);
+	float along = d.x * si + d.y * co;
+	float len = s.w > 0.0 ? s.w : 999.0;
+	float strip = min(s.z - abs(d.x * co - d.y * si), min(along, len - along));
 	float disc = s.w - length(p - vec2(s.y, s.z));
 	return s.x < 0.5 ? -99.0 : (s.x < 1.5 ? band : (s.x < 2.5 ? strip : disc));
 }
@@ -302,7 +304,7 @@ vec2 fuse(vec4 s, vec2 p, vec2 boss, float burn) {
 	vec2 d = p - boss;
 	float disc = length(p - vec2(s.y, s.z)) / max(s.w, 0.01);
 	float band = (length(d) - s.y) / max(min(s.z, 15.0) - s.y, 0.01);
-	float strip = (d.x * sin(s.y) + d.y * cos(s.y)) / 15.0;
+	float strip = (d.x * sin(s.y) + d.y * cos(s.y)) / (s.w > 0.0 ? s.w : 15.0);
 	float t = s.x < 1.5 ? band : (s.x < 2.5 ? strip : disc);
 	float on = smoothstep(0.0, 0.08, inside(s, p, boss)) * step(0.001, burn);
 	return vec2(1.0 - smoothstep(burn - 0.05, burn, t), exp(-sq((t - burn) / 0.028))) * on;

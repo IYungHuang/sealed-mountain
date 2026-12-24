@@ -927,6 +927,18 @@ body {
 .boss-element.ice {
 	--c: #c4f0ff;
 }
+.boss-element.salve {
+	--c: #9fe0b4;
+}
+.boss-element.warmth {
+	--c: #f0c48a;
+}
+.boss-element.pitch {
+	--c: #ff8a4a;
+}
+.boss-element.frostSalt {
+	--c: #c4f0ff;
+}
 .boss-element:not(:disabled):hover {
 	border-color: var(--c);
 }
@@ -1101,6 +1113,23 @@ body {
 .boss-tag q.frozen {
 	color: #c4f0ff;
 }
+.boss-tag q.rimed {
+	color: #c4f0ff;
+}
+.boss-tag q.kindled,
+.boss-tag q.firebrand {
+	color: #ff8a4a;
+}
+.boss-tag q.warmed {
+	color: #f0c48a;
+}
+.boss-tag q.opened {
+	color: #fff1d8;
+}
+/* 手上拿著藥：能給的人名字亮起來 */
+.boss-tag.pick {
+	filter: drop-shadow(0 0 5px #9fe0b4);
+}
 .boss-tag q.thawed {
 	color: #9fb4bd;
 }
@@ -1132,8 +1161,9 @@ body {
 	color: #ff6a50;
 }
 .boss-tag.foe {
-	width: 132px;
-	grid-template-columns: auto 1fr auto;
+	width: max-content;
+	min-width: 132px;
+	grid-template-columns: max-content 1fr auto;
 }
 .boss-tag.foe.minor {
 	width: 96px;

@@ -2,7 +2,7 @@
 import { ButtressLook } from './buttress.js'
 import { Weathering } from './rubble.js'
 import { GAZE } from './pose/gaze.js'
-import { Kiln, Smoulder, Temper } from './temper.js'
+import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
 
 const pair = (s) => [
 	{ rz: 2.5, s },
@@ -18,6 +18,9 @@ export class BossLook {
 	walks = false
 	chest = 3.6
 	jump = 0
+	/** 站著揮的招往前踏多遠（公尺）；踏到離人 gap 公尺就停 */
+	lunge = 0
+	gap = 1.5
 	/** 倒下後重新站起來要多久（毫秒） */
 	rise = 300
 	/** 腳底的位置與前傾 */
@@ -42,6 +45,8 @@ export class BossLook {
 	rooted = false
 	/** 頭能轉多少，見 pose/gaze.ts */
 	gaze = GAZE
+	/** 模型上有披風骨鏈，要即時解算 */
+	drapes = false
 	/** 各階段會剝落的外殼，見 pose/shedding.ts */
 	sheds = []
 	/** 頂著、靠著的大東西，見 buttress.js；沒有是 null */
@@ -229,7 +234,36 @@ class Guard extends Sentinel {
 	}
 }
 
+/** 門衛隊長：盾舉在身前的死人，會走、會衝。倒下時跪著，不沉進地裡：他守到最後 */
+class Brann extends BossLook {
+	walks = true
+	rooted = true
+	drapes = true
+	lunge = 2
+	model = 'boss_brann.glb'
+	height = 2.45
+	chest = 1.45
+	rise = 1500
+	tagY = 2.7
+	heart = [0.08, 1.78, 0.1]
+	gaze = { ...GAZE, yaw: 0.5, down: 0.3, wander: 0.15 }
+	ink = { flat: 0.25, sat: 0.75, gain: 1.7, brush: 7, rim: 1.5, glow: 5 }
+	anyWave = []
+	temper = new Vigil()
+	win = '布倫放下了盾'
+	again = '再闖山門'
+	arm(move, i) {
+		if (move === 'sweep') return i % 2 ? 'Back' : 'Sweep'
+		if (move === 'charge') return 'Charge'
+		return move === 'lock' ? 'Lock' : ''
+	}
+	sinkAt() {
+		return 0
+	}
+}
+
 const LOOKS = {
+	brann: new Brann(),
 	guard: new Guard(),
 	herlan: new Herlan(),
 	sentinel: new Sentinel(),

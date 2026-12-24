@@ -10,6 +10,7 @@ import {
 	YardLadders,
 	rebuildYard,
 } from './corner.js'
+import { FallenAisle, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
@@ -31,6 +32,8 @@ export const PIECES = {
 	crack: CrackEdge,
 	luggage: LuggagePile,
 	blend: GroundBlend,
+	hallfloor: HallFloor,
+	fallen: FallenAisle,
 }
 
 export function pieceOf(type) {
@@ -71,10 +74,17 @@ export const FIELD_SET = {
 	pieces: [{ type: 'flagstone' }, { type: 'walk' }, { type: 'ladders' }],
 }
 
+/** 山門大廳。live：零件自己處理換地形，不整批重鋪 */
+export const HALL_SET = {
+	live: true,
+	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }],
+}
+
 export { rebuildGrey, rebuildYard }
 
 export function rebuildSet(kit, set = YARD_SET) {
-	if (set === YARD_SET) rebuildYard(kit)
+	if (set.live) for (const piece of kit.pieces) piece.on({ type: 'reshape', kit })
+	else if (set === YARD_SET) rebuildYard(kit)
 	else if (set.pieces.some((p) => p.type === 'flagstone')) {
 		const drop = (root) => {
 			for (const o of [...root.children]) {
@@ -88,10 +98,8 @@ export function rebuildSet(kit, set = YARD_SET) {
 }
 
 export function buildSet(kit, set = BRIDGE_SET) {
-	return laySet(
-		kit,
-		set.pieces.map((item) => pieceOf(item.type)),
-	)
+	kit.pieces = set.pieces.map((item) => pieceOf(item.type))
+	return laySet(kit, kit.pieces)
 }
 
 export { SetKit } from './kit.js'

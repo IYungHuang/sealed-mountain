@@ -920,7 +920,8 @@ export const BossCine = (() => {
 	 * 選招鏡位：側後 3/4，英雄在一側、霸王連頭在另一側。blocks：[{x, z, r}] 石柱與隊友。
 	 * dir：霸王與選單展開的方向（1＝畫面右側）
 	 */
-	function menuCam(home, aspect) {
+	/** human：對手跟人差不多大，不必壓低視線仰看 */
+	function menuCam(home, aspect, human = false) {
 		// 英雄在左、霸王在右；擋到的隊友與石柱由畫面淡出，不換邊。站在橋外右側時霸王在左手邊，整個鏡像
 		const narrow = aspect < 1.05,
 			flip = home.x > space().ledge ? -1 : 1,
@@ -929,10 +930,10 @@ export const BossCine = (() => {
 		const shoulder = space().offLedge(home) && home.z < 0
 		const az = shoulder ? 166 : (narrow ? [160, 148, 128] : [128, 118, 124])[side + 1],
 			// 越靠近他越要仰頭：放寬視角、英雄往下移，臉才不會頂到血條
-			near = shoulder ? 0 : clamp((1.2 - home.z) / 2.2, 0, 1),
+			near = shoulder || human ? 0 : clamp((1.2 - home.z) / 2.2, 0, 1),
 			// 站在後面兩塊地時橫向角度大：退到更正後方，畫面不夠寬也裝得下他
 			deep = space().offLedge(home) && home.z > 3 ? clamp(1.9 - aspect, 0.12, 0.6) : 0,
-			fov = (narrow ? 72 : shoulder ? 66 : 56) + near * 9
+			fov = (narrow ? 72 : shoulder ? 66 : human ? 46 : 56) + near * 9
 		const pos = around(
 			{ x: home.x, y: 0.35, z: home.z },
 			az + deep * 45,
@@ -948,7 +949,7 @@ export const BossCine = (() => {
 				{ x: home.x, y: 1.55, z: home.z },
 				narrow
 					? [-0.46 * flip, 0.05 - near * 0.12]
-					: [-0.5 * flip, (shoulder ? -0.46 : -0.25) - near * 0.18],
+					: [-0.5 * flip, (shoulder ? -0.46 : human ? -0.02 : -0.25) - near * 0.18],
 				fov,
 				aspect,
 			),

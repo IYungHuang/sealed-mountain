@@ -1,5 +1,5 @@
 // 每一種立著的東西長什麼樣、怎麼碎、著火時哪裡冒火。規則在 src/rules/props.ts，這裡只管畫面
-class PropLook {
+export class PropLook {
 	/** 模型檔 */
 	file = ''
 	/** 畫面上的大小（公尺）；模型先正規化成高 1 */
@@ -19,7 +19,7 @@ class PropLook {
 	turn(i) {
 		return 0.6 + i * 1.9
 	}
-	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood } */
+	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry } */
 	dress(scene, tools) {
 		return tools.rock(scene)
 	}
@@ -28,6 +28,31 @@ class PillarLook extends PropLook {
 	file = 'pillar_basalt.glb'
 	size = [1.75, 2.9, 1.75]
 	drops = false
+}
+/** 大廳砌的東西：跟地板同一種石頭 */
+class MasonryLook extends PropLook {
+	dust = 0xaab4bf
+	turn(i) {
+		return (i * Math.PI) / 2
+	}
+	dress(scene, tools) {
+		return tools.masonry(scene)
+	}
+}
+/** 柱廊的方柱 */
+export class ColumnLook extends MasonryLook {
+	file = 'hall_column.glb'
+	size = [3.9, 3.9, 3.9]
+	drops = false
+	spread = 0.1
+}
+/** 柱廊塌下來滾到中廳的石塊 */
+export class BlockLook extends MasonryLook {
+	file = 'hall_block.glb'
+	size = [1.3, 1.3, 1.3]
+	turn(i) {
+		return i * 2.1
+	}
 }
 class BoulderLook extends PropLook {
 	file = 'pillar_basalt.glb'

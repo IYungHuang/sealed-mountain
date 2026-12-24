@@ -901,7 +901,9 @@ export const inside = /*@__PURE__*/ Fn(
 		const si = sin(s.y)
 		const co = cos(s.y)
 		const band = min(r.sub(s.y), s.z.sub(r))
-		const strip = min(s.z.sub(abs(d.x.mul(co).sub(d.y.mul(si)))), d.x.mul(si).add(d.y.mul(co)))
+		const along = d.x.mul(si).add(d.y.mul(co))
+		const len = select(s.w.greaterThan(0.0), s.w, 999.0)
+		const strip = min(s.z.sub(abs(d.x.mul(co).sub(d.y.mul(si)))), min(along, len.sub(along)))
 		const disc = s.w.sub(length(p.sub(vec2(s.y, s.z))))
 
 		return select(
@@ -923,7 +925,7 @@ export const fuse = /*@__PURE__*/ Fn(
 		const strip = d.x
 			.mul(sin(s.y))
 			.add(d.y.mul(cos(s.y)))
-			.div(15.0)
+			.div(select(s.w.greaterThan(0.0), s.w, 15.0))
 		const t = select(s.x.lessThan(1.5), band, select(s.x.lessThan(2.5), strip, disc))
 		const on = ss(0.0, 0.08, inside(s, p, boss)).mul(step(0.001, burn))
 

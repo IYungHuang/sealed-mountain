@@ -33,7 +33,7 @@ const MAX_ROOMS = 200
 const rooms = new Map<string, Room>()
 
 /** 只挑出引擎認得的欄位；防守結果一律由伺服器重算 */
-function parseBeat(body: Record<string, unknown>): BossSubmitInput {
+export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 	const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 	const num = (v: unknown) => (typeof v === 'number' ? v : undefined)
 	return {
@@ -41,6 +41,7 @@ function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 		card: str(body.card),
 		element: str(body.element),
 		device: str(body.device),
+		item: str(body.item),
 		qte: str(body.qte),
 		x: num(body.x),
 		z: num(body.z),

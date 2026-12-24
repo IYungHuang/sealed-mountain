@@ -1143,6 +1143,13 @@ BossCine.createStage = (THREE, env) => {
 
 	const brandT = {}
 	/** 箭尖在哪（舞台座標，低於 2 的部分不含地面高度）；沒有弓就回傳 null */
+	/** 兵器帶著元素時冒在哪：搭著箭就是箭尖，其餘在刃上 */
+	const edgeAt = (i) => {
+		const at = arrowTip(i)
+		if (at) return at
+		const tip = new THREE.Vector3()
+		return muzzle(i, tip) ? tip : null
+	}
 	function arrowTip(i) {
 		const v = heroes[i],
 			sk = v && v.skinned && v.skinned.skeleton,
@@ -2955,9 +2962,9 @@ BossCine.createStage = (THREE, env) => {
 		CLIMB_CLIP = 1.8,
 		CLIMB_MS = 1450,
 		WALK_MAX = 2900
-	const gate = env.gate, // { x, z, y }：梯子與台面高度
-		foot = { x: gate.x + 0.65, z: gate.z },
-		ledge = { x: gate.x - 0.73, z: gate.z }
+	const gate = env.gate, // { x, z, y }：梯子與台面高度；沒有梯子的場地是空的
+		foot = gate && { x: gate.x + 0.65, z: gate.z },
+		ledge = gate && { x: gate.x - 0.73, z: gate.z }
 	function walk(i, path) {
 		const v = heroes[i],
 			segs = v.walk ? v.walk.segs : [],
@@ -2971,7 +2978,7 @@ BossCine.createStage = (THREE, env) => {
 		}
 		path.forEach((b, n) => {
 			const next = path[n + 1]
-			if (!next || Math.hypot(b.x - gate.x, b.z - gate.z) > 0.02) return run(b)
+			if (!gate || !next || Math.hypot(b.x - gate.x, b.z - gate.z) > 0.02) return run(b)
 			const up = lift(next.x, next.z) > 1
 			if (up === high) return
 			run(up ? foot : ledge)
@@ -3683,18 +3690,73 @@ BossCine.createStage = (THREE, env) => {
 			vessels.step(dv / 1000)
 		},
 		/** 箭尖剛點著 */
-		ember(i) {
-			const at = arrowTip(i)
-			if (at)
-				sparks({ ...at, count: 26, speed: 1.4, dy: 2, color: 0xff8a3a, size: 0.03, spread: 0.2 })
+		ember(i, color) {
+			const at = edgeAt(i)
+			if (at) sparks({ ...at, count: 26, speed: 1.4, dy: 2, color, size: 0.03, spread: 0.2 })
 		},
-		/** 箭尖一直燒著，直到射出去 */
-		brand(i, dv) {
+		/** 用藥：seat 的人做動作，好處在 to 身上。look 見 itemLooks.js */
+		dose(seat, to, look) {
+			heroReact[seat] = { kind: 'Parry', t: 0, dir: 1, from: null }
+			const v = heroes[to]
+			if (!v || !v.group.visible) return
+			const { x, z } = v.group.position
+			ring({ x, y: 0.44, z, size: 1.5, color: look.color, life: 700, ground: true })
+			sparks({
+				x,
+				y: 0.9,
+				z,
+				count: 26,
+				speed: 0.6,
+				dy: look.rise,
+				color: look.color,
+				life: 1,
+				size: 0.026,
+				spread: 0.5,
+			})
+		},
+		/** 兵器砍在舉著的盾上：火花往砍的人那邊噴，盾整個震一下 */
+		clang(id, from) {
+			const a = foeOf(id),
+				k = 0.75 / (Math.hypot(from.x - a.at.x, from.z - a.at.z) || 1),
+				at = {
+					x: a.at.x + (from.x - a.at.x) * k,
+					y: a.look.chest,
+					z: a.at.z + (from.z - a.at.z) * k,
+				}
+			star({ ...at, size: 1.1, color: 0xfff2d0, life: 170 })
+			sparks({
+				...at,
+				count: 46,
+				speed: 4.4,
+				dy: 0.6,
+				color: 0xffd9a0,
+				life: 0.5,
+				size: 0.022,
+				spread: 0.3,
+			})
+			a.rock(0.12, 0, 70)
+		},
+		/** 兵器上帶著元素：火一直竄，冰往下落寒氣 */
+		brand(i, dv, element = 'fire') {
 			brandT[i] = (brandT[i] || 0) - dv
 			if (brandT[i] > 0) return
 			brandT[i] = 40
-			const at = arrowTip(i)
+			const at = edgeAt(i)
 			if (!at) return
+			if (element !== 'fire') {
+				brandT[i] = 90
+				sparks({
+					...at,
+					count: 2,
+					speed: 0.2,
+					dy: -0.5,
+					color: 0xc4f0ff,
+					life: 0.6,
+					size: 0.014,
+					spread: 0.16,
+				})
+				return
+			}
 			smoke({ ...at, size: 0.2, color: 0xff8a2c, vy: 0.75, life: 260 })
 			sparks({
 				...at,

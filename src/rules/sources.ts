@@ -3,7 +3,7 @@
 import type { Element } from './surfaces.js'
 
 /** 送出去的方式，畫面照這個演 */
-export type Delivery = 'spell' | 'throw' | 'shove' | 'arrow' | 'tread'
+export type Delivery = 'spell' | 'throw' | 'shove' | 'arrow' | 'blade' | 'tread'
 export type Flasks = Partial<Record<Element, number>>
 /** 身上帶著來源的人 */
 export interface Carrier {

@@ -248,6 +248,20 @@ export class YardSpace extends ArenaSpace {
 	}
 }
 
+/** 山門大廳：三面有牆的長方形。側牆擋到時會淡出，所以鏡頭可以退到牆外一點 */
+export class HallSpace extends YardSpace {
+	aimGiant = false
+	bounds = { box: { x0: -11, x1: 11, z0: -6.3, z1: 15 }, ceiling: 16 }
+	shadow = { left: -15, right: 15, top: 17, bottom: -15, near: 2, far: 60 }
+	constructor(opts = {}) {
+		super(opts)
+		if (!opts.relief) {
+			const { box } = this.bounds
+			this.relief = new Relief(box.x0, box.x1, box.z0, box.z1)
+		}
+	}
+}
+
 let current = new BridgeSpace()
 export const space = () => current
 export function useSpace(next) {

@@ -13,6 +13,8 @@ export class Piece {
 	}
 	stamp(_kit) {}
 	on(_event) {}
+	/** 每幀（毫秒）：會動的零件才需要 */
+	step(_dv) {}
 }
 
 /** 面：這塊地鋪什麼 */

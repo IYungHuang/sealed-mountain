@@ -27,8 +27,8 @@ export type Solid = PropState | Body
 export type Shape =
 	/** 以魔王為圓心的環帶 */
 	| { type: 'ring'; from: number; to: number }
-	/** 從魔王射出的直條 */
-	| { type: 'beam'; angle: number; half: number }
+	/** 從魔王射出的直條；far 是多長，沒寫就到底 */
+	| { type: 'beam'; angle: number; half: number; far?: number }
 	/** 地面上的圓；從天而降，掩體擋不住 */
 	| { type: 'disc'; x: number; z: number; r: number }
 	/** 點名某個人，站哪都躲不掉 */
@@ -68,7 +68,8 @@ export function inShape(shape: Shape, boss: Vec, p: Vec, uid = ''): boolean {
 			const dz = p.z - boss.z
 			const s = Math.sin(shape.angle)
 			const c = Math.cos(shape.angle)
-			return dx * s + dz * c > 0 && Math.abs(dx * c - dz * s) < shape.half
+			const along = dx * s + dz * c
+			return along > 0 && along < (shape.far ?? Infinity) && Math.abs(dx * c - dz * s) < shape.half
 		}
 		case 'disc':
 			return dist(shape, p) < shape.r

@@ -3,7 +3,9 @@ import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
 import type { DeviceSpot, Layout } from './layout.js'
 import type { Goal } from './goals.js'
+import type { Pack } from './items.js'
 import type { Lesson } from './lessons.js'
+import type { FoeGuard } from './guards.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
 import type { Resists } from './resist.js'
@@ -100,6 +102,8 @@ export interface FoeDef {
 	foot: number
 	/** 近戰最遠打得到的距離 */
 	reach: number
+	/** 有方向的防護；沒寫就是哪一面都打得動 */
+	guard?: FoeGuard
 	/** 天生的抗性與弱點 */
 	resists?: Resists
 	moves: readonly BossMove[]
@@ -144,6 +148,8 @@ export interface Encounter extends ArenaDef {
 	goal?: Goal
 	/** 最多幾人，含 AI；沒寫就是滿隊 */
 	seats?: number
+	/** 進場時每位英雄帶著什麼，照英雄的 id；沒寫就是空的 */
+	packs?: Readonly<Record<string, Pack>>
 	/** 教學裡倒在場上等人救的隊友 */
 	mate?: Vec
 	/** 有課程的是教學關：照課程出招，不會死，學完才算打倒 */

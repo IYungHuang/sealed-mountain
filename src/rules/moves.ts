@@ -1,6 +1,8 @@
 // 魔王招式的附加效果。招式本身是資料，效果是可以自由組合的元件，規則核心只負責在對的時機呼叫。
 import type { PropKind } from './props.js'
+import type { StatusId } from './status.js'
 import type { Element } from './surfaces.js'
+import { Dash, Leap, type Travel } from './travel.js'
 
 /** 效果能動用的規則核心功能；元件不直接改房間 */
 export interface MoveContext {
@@ -9,17 +11,23 @@ export interface MoveContext {
 	/** 下回合少幾點 */
 	stagger(uid: string, points: number): void
 	shield(): void
+	/** 把元素潑在挨打的人身上 */
+	douse(uid: string, element: Element): void
 	/** 在這次實際打到的圓形範圍圓心留下元素 */
 	leave(element: Element): void
-	/** 跳到這次實際打到的圓形範圍，之後就站在那裡 */
-	land(): void
+	/** 照這一招的走法換位置，之後就站在那裡；回傳有沒有撞上東西 */
+	land(): boolean
+	/** 出手的敵人自己染上一種狀態 */
+	suffer(status: StatusId): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
 }
 
 export abstract class MoveEffect {
-	/** 這一招會躍到落點 */
-	readonly leaps: boolean = false
+	/** 這一招會換位置；沒有就留在原地 */
+	readonly travel: Travel | null = null
+	/** 會把哪種元素弄到人身上 */
+	readonly soaks: Element | null = null
 	/** 有人至少挨了一下而且還站著 */
 	onStruck(_ctx: MoveContext, _uid: string): void {}
 	/** 整招打完，反擊之前 */
@@ -44,6 +52,15 @@ export class Stagger extends MoveEffect {
 		ctx.stagger(uid, this.points)
 	}
 }
+/** 挨了這一下的人身上沾到元素 */
+export class Splash extends MoveEffect {
+	constructor(override readonly soaks: Element) {
+		super()
+	}
+	override onStruck(ctx: MoveContext, uid: string): void {
+		ctx.douse(uid, this.soaks)
+	}
+}
 export class RaiseShield extends MoveEffect {
 	override onSwung(ctx: MoveContext): void {
 		ctx.shield()
@@ -51,9 +68,16 @@ export class RaiseShield extends MoveEffect {
 }
 /** 躍砸：打到哪就落在哪，不會走路的敵人靠它移動 */
 export class Pounce extends MoveEffect {
-	override readonly leaps = true
+	override readonly travel = new Leap()
 	override onSwung(ctx: MoveContext): void {
 		ctx.land()
+	}
+}
+/** 持盾直衝：站到底。撞上柱子就把它撞斷，自己也門戶大開，等下一個我方回合過完才舉得起盾 */
+export class Rush extends MoveEffect {
+	override readonly travel = new Dash()
+	override onSwung(ctx: MoveContext): void {
+		if (ctx.land()) ctx.suffer('opened')
 	}
 }
 export class Leave extends MoveEffect {

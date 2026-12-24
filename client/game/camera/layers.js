@@ -120,7 +120,7 @@ export class MenuLayer extends CameraLayer {
 		const key = home && [home.x + home.z, f.aspect, foe].join()
 		if (open && home && (!this.set || this.set.key !== key)) {
 			const fr = frameFor(home),
-				shot = BossCine.menuCam(fr.into(home), f.aspect)
+				shot = BossCine.menuCam(fr.into(home), f.aspect, fr.duel)
 			this.set = fr.from([shot.pos]).camera(shot)
 			this.set.dir *= fr.side || 1
 			this.set.key = key
