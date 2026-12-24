@@ -274,6 +274,26 @@ export function stoneMaterial(seen) {
 	return m
 }
 
+/** 剛崩下來的石塊：灰石帶石灰斑與深色麻點，斷口的凹處比較暗。每塊的座標是自己的，滾動時花紋跟著轉 */
+export function rubbleMaterial(ink) {
+	const m = new InkMaterial(ink)
+	m.roughness = 0.94
+	m.metalness = 0
+	const p = positionGeometry
+	const wash = mx_noise_float(p.mul(1.7)).mul(0.5).add(0.5)
+	const lime = mx_noise_float(p.mul(3.1).add(7)).smoothstep(0.1, 0.45)
+	const pits = mx_noise_float(p.mul(8.5)).smoothstep(0.12, 0.36)
+	const seam = mx_noise_float(p.mul(vec3(2.2, 3.4, 2.2)).add(3))
+		.abs()
+		.smoothstep(0, 0.07)
+	const grey = mix(vec3(0.24, 0.245, 0.27), vec3(0.46, 0.465, 0.49), wash)
+	m.colorNode = mix(grey, vec3(0.68, 0.66, 0.61), lime.mul(0.5))
+		.mul(pits.mul(-0.4).add(1))
+		.mul(seam.mul(0.55).add(0.45))
+		.mul(p.length().smoothstep(0.5, 0.95).mul(0.5).add(0.5))
+	return m
+}
+
 /** 泥土碎石：中性灰褐，不能偏橘，否則跟預告與油混在一起 */
 export function earthMaterial(seen) {
 	const m = new InkMaterial({ brush: 2.2, rim: 0.5 })

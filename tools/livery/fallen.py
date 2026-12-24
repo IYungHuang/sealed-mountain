@@ -1,4 +1,4 @@
-"""倒在火門上的巨型石衛：腰抵著門、往前傾，臉被赫蘭撐著。擺好姿勢後就是一整塊石頭，只有臉上的門楣石還能掉。
+"""倒在火門上的巨型石衛：背抵著門、往前垮，下巴壓在赫蘭肩上，整張臉朝外。擺好姿勢後就是一整塊石頭，只有風化的表層會一階段一階段崩掉。
 blender -b -P tools/livery/fallen.py -- 石像模型 輸出"""
 import os
 import sys
@@ -7,14 +7,16 @@ sys.path.insert(0, os.path.dirname(__file__))
 import numpy as np
 
 from body import Body
-from herlan import LIME, STONE, Fresh, masonry, rock, slab, veins, wrought
+from crust import Crust, Growth, Rays
+from herlan import Fresh, masonry, rock, veins, wrought
 from loft import Loft, area, weigh
 from masonry import Masonry, egg, melt
+from petrified import Petrify
 from stance import turn
 from steps import Drop, Paint, Step, noise, smooth
 
 # 往前傾的是整座石像（遊戲裡轉），這裡只擺脖子與肩膀
-BEND = {"Chest": (6, 0, 0), "Head": (-46, -10, 6), "LeftUpperArm": (-14, 0, -6), "LeftLowerArm": (-26, 0, 0), "LeftUpperLeg": (18, 0, 0), "RightUpperLeg": (-10, 0, 0)}
+BEND = {"Chest": (-6, 0, 0), "Head": (-50, -14, 13), "LeftUpperArm": (-14, 0, -6), "LeftLowerArm": (-26, 0, 0), "LeftUpperLeg": (10, 0, 0), "RightUpperLeg": (22, 0, 0)}
 
 
 class Frame:
@@ -118,14 +120,66 @@ def quarried(at, facing, old):
     red, green, blue = old.T
     odd = np.maximum(smooth(0.03, 0.1, green - red), smooth(0.1, 0.25, blue - red))
     shade = np.clip(old.mean(1) / 0.45, 0.4, 1.25)
-    return base * (shade + (0.85 - shade) * odd)[:, None], rough, metal
+    return base * (1.35 * (shade + (0.85 - shade) * odd))[:, None], rough, metal
+
+
+class Region(Step):
+    """石像現有的表面取個名字，風化層才知道要長在誰身上"""
+
+    def __init__(self, name):
+        self.name = name
+
+    def apply(self, body):
+        if not hasattr(body, "areas"):
+            body.areas = {}
+        body.areas[self.name] = body.bone >= 0
+
+
+class Rind(Growth):
+    """風化的表層：一圈大塊的石皮，中間厚、邊緣薄。spots：(中心, 半徑)…；free：這些地方要留白 (中心, 半徑)…"""
+
+    def __init__(self, spots, free=(), size=0.085, deep=0.03):
+        self.spots, self.free, self.size, self.deep = spots, free, size, deep
+
+    def grain(self, p):
+        return self.size * (0.6 + 0.8 * noise(p, 7, 51))
+
+    def thick(self, p):
+        return np.full(p.shape[:-1], self.deep)
+
+    def healed(self):
+        return 0.45
+
+    def cover(self, p):
+        far = lambda spot: np.linalg.norm(p - spot[0], axis=-1) - spot[1]
+        d = -np.min([far(s) for s in self.spots], 0)
+        for spot in self.free:
+            d = np.minimum(d, far(spot))
+        return d + (noise(p, 9, 52) - 0.5) * 0.06
+
+    def bone(self, p):
+        return "Hips"
+
+
+class Hollow(Step):
+    """眼睛熄了：只剩兩個黑洞。原本發青光的地方就是眼睛"""
+
+    def __init__(self, middle, reach):
+        self.middle, self.reach = np.array(middle), reach
+
+    def apply(self, body):
+        old = body.origin
+        m = (body.bone >= 0) & (np.linalg.norm(body.at - self.middle, axis=-1) < self.reach)
+        k = smooth(0.12, 0.35, old[..., 2] - old[..., 0]) * m
+        body.color[:] = body.color * (1 - 0.96 * k)[..., None]
+        body.flare[..., 0] = np.maximum(body.flare[..., 0] * (1 - k), 0)
 
 
 class Split(Step):
     """被頂了二十年的裂紋：從臉往身體裂，受熱才亮"""
 
-    def __init__(self, heart, wall):
-        self.heart, self.wall = np.array(heart), wall
+    def __init__(self, heart, walls):
+        self.heart, self.walls = np.array(heart), walls
 
     def apply(self, body):
         m = (body.bone >= 0) & ~np.any([body.areas[n] for n in body.areas if n.startswith("staple")], 0)
@@ -134,8 +188,9 @@ class Split(Step):
         v = smooth(0.0055, 0.0015, veins(at, 9, 71)) * smooth(0.7 - 0.3 * near, 0.85 - 0.3 * near, noise(at, 4, 72))
         body.flare[m, 0] = np.maximum(body.flare[m, 0], v)
         body.color[m] *= (1 - 0.45 * v)[:, None]
-        m = area(self.wall.name)(body)
-        body.flare[m, 0] = np.maximum(body.flare[m, 0], smooth(0.004, 0.001, self.wall.gap(body.at[m])))
+        for wall in self.walls:
+            m = area(wall.name)(body)
+            body.flare[m, 0] = np.maximum(body.flare[m, 0], 0.6 * smooth(0.003, 0.0008, wall.gap(body.at[m])))
 
 
 if __name__ == "__main__":
@@ -143,39 +198,43 @@ if __name__ == "__main__":
     body = Body(source)
     frame = Frame(body.glb, BEND)
     face = lambda x, y, z: frame.put("Head", [x, y, z])
-    lintel = lambda p: slab(frame.back("Head", p), np.array([0.0, 1.86, 0.36]), [0.265, 0.095, 0.15], 0.07)
-    LINTEL = Masonry("lintel", (832, 416), lintel, face(0, 1.86, 0.3), [face(-0.16, 1.85, 0.5), face(0.04, 1.88, 0.5), face(0.19, 1.83, 0.5)], lambda s: True, lambda s: "Hips", thick=0.03, seed=5, axes=frame.moves["Head"][0], solid=True)
+    # 頭頂與外側的臉頰先崩，再來是肩膀；眼、鼻、嘴與靠赫蘭的那一側一直看得見
+    spare = [(face(0, 1.83, 0.42), 0.17), (face(-0.02, 1.7, 0.42), 0.17), (face(-0.2, 1.7, 0.25), 0.16)]
+    SKULL = Crust("skull", (640, 384), ["stone"], Rays(face(0, 1.85, 0.2), 0.42), Rind([(face(0.02, 2.06, 0.18), 0.21), (face(0.2, 1.84, 0.2), 0.15)], spare), 9, 0, level=5)
+    top = frame.put("Chest", (0.42, 1.8, -0.05))
+    RUBBLE = Crust("rubble", (640, 384), ["stone"], Rays(frame.put("Chest", (0.4, 1.55, -0.05)), 0.6), Rind([(top, 0.34)], size=0.12, deep=0.045), 8, 10, level=4)
     # 右臂斷了，只剩一團碎石堵在肩上
     stump = lambda p: melt(egg(p, [-0.44, 1.62, -0.08], [0.19, 0.27, 0.3]), egg(p, [-0.5, 1.42, 0.02], [0.13, 0.2, 0.18]), 0.06)
     STUMP = Masonry("stump", (512, 256), stump, (-0.42, 1.58, -0.06), 11, lambda s: s[0] < -0.4, lambda s: "Hips", level=4, seed=9, first=20)
     ahead = frame.moves["Head"][0] @ [0, 0, 1.0]
     chest = frame.moves["Chest"][0] @ [0, 0, 1.0]
     staples = [
-        ("Head", (-0.14, 1.9, 0.52), (0.0, 1.89, 0.52)), ("Head", (0.05, 1.84, 0.525), (0.19, 1.86, 0.525)),
+        ("Head", (-0.1, 1.93, 0.52), (0.04, 1.95, 0.52)), ("Head", (-0.16, 1.66, 0.5), (-0.15, 1.78, 0.5)),
         ("Chest", (-0.13, 1.42, 0.33), (0.12, 1.45, 0.33)), ("Chest", (-0.2, 1.27, 0.31), (-0.17, 1.12, 0.3)),
     ]
-    todo = [Drop(["RightUpperArm", "RightLowerArm", "RightHand", "LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg"], lambda p: p[:, 1] > -1), Settle(frame), Condense(0.78), LINTEL, STUMP]
+    todo = [Drop(["RightUpperArm", "RightLowerArm", "RightHand", "LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg"], lambda p: p[:, 1] > -1), Settle(frame), Condense(0.78), Region("stone"), SKULL, RUBBLE, STUMP]
     for step in todo:
         step.apply(body)
-    # 門楣石上的兩根釘在石塊上，石塊掉了跟著掉
-    holds = ["Shell01", "Shell02", "Hips", "Hips"]
     for i, (bone, a, b) in enumerate(staples):
         way = ahead if bone == "Head" else chest
         land = lambda p: body.hit(frame.put(bone, p) + way * 0.5, -way)
-        Staple(f"staple{i}", land(a), land(b), way, holds[i]).apply(body)
+        Staple(f"staple{i}", land(a), land(b), way, "Hips").apply(body)
     names = [f"staple{i}" for i in range(len(staples))]
-    # 赫蘭的手掌按在哪：門楣石還在時、掉了之後
-    spot = frame.put("Head", (-0.13, 1.8, 0.4))
-    shells = body.joints[body.tris[:, 0], 0] >= body.bones.index("Shell00")  # 門楣石與斷臂
-    body.add_bone("Press", "Hips", body.hit(spot + ahead * 0.6, -ahead))
-    body.add_bone("PressBare", "Hips", body.hit(spot + ahead * 0.6, -ahead, ~shells))
+    # 赫蘭的手托在哪：下巴靠他那一側。碎屑從哪裡掉：下巴、眉骨、鼻子，都在臉的正面才看得到
+    jaw = frame.put("Head", (-0.13, 1.64, 0.36))
+    body.add_bone("Press", "Hips", body.hit(jaw + [-0.25, -0.45, 0.25], [0.25, 0.45, -0.25]))
+    face_drops = [(0.02, 1.62, 0.5), (-0.14, 1.66, 0.44), (-0.08, 1.9, 0.54), (0.1, 1.92, 0.53), (0, 1.78, 0.56)]
+    for i, p in enumerate(face_drops):
+        body.add_bone(f"Crumb{i}", "Hips", frame.put("Head", p))
     for step in [
         Fresh(),
         Paint(lambda b: (b.bone >= 0) & ~b.kept, quarried),
-        Paint(area("lintel"), masonry(LINTEL)),
+        Petrify(SKULL, 0.4, 0.62),
+        Petrify(RUBBLE, 0.4, 0.5),
+        Hollow(face(0, 1.82, 0.42), 0.3),
         Paint(area("stump"), masonry(STUMP)),
         Paint(area(*names), wrought),
-        Split(spot, LINTEL),
+        Split(jaw, (SKULL, RUBBLE)),
     ]:
         step.apply(body)
     body.save(out)

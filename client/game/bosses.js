@@ -1,5 +1,6 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
 import { ButtressLook } from './buttress.js'
+import { Weathering } from './rubble.js'
 import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper } from './temper.js'
 
@@ -71,25 +72,35 @@ export class BossLook {
 const plates = (from, to) => (bone) =>
 	bone.startsWith('Shell') && +bone.slice(5) >= from && +bone.slice(5) < to
 
-/** 倒在火門上的巨型石衛：腰抵著門，臉被赫蘭撐著 */
+/** 倒在火門上的巨型石衛：背抵著門，下巴壓在赫蘭左肩上，整張臉朝外 */
 class FallenGuard extends ButtressLook {
 	model = 'guard_fallen.glb'
-	scale = 12
-	turn = [0.5, -0.12, 0]
-	palm = [4.6, 6.2, -8.6]
-	gap = [0, 0.9, -0.55]
+	scale = 13
+	turn = [0.95, -0.12, 0]
+	palm = [3.46, 5.7, -4.6]
+	gap = [0.3, 0.7, -0.4]
 	grips = [
 		{ phase: 0, bone: 'Press' },
-		// 頂不住了：石頭壓到肩上，連身體一起頂
-		{ phase: 2, bone: 'PressBare', palm: [3.7, 6.4, -7.8], turn: [0.7, -0.12, 0] },
+		// 一階段比一階段壓得低
+		{ phase: 1, bone: 'Press', palm: [3.39, 5.2, -4.5], turn: [0.98, -0.14, 0.03] },
+		{ phase: 2, bone: 'Press', palm: [3.39, 4.6, -4.4], turn: [1.02, -0.16, 0.06] },
 	]
 	limb = { upper: 'LeftUpperArm', lower: 'LeftLowerArm', hand: 'HandL', lowerLength: 0.329 }
-	heart = [-0.13, 1.8, 0.4]
+	heart = [-0.1, 1.55, 0.4]
 	slip = [-0.1, -0.25, 0.75]
 	tip = 0.05
 	ink = { flat: 0.42, sat: 0.9, gain: 2.6, brush: 4, rim: 1.5, glow: 2.4, bump: false }
-	// 臉上的門楣石：最後一段才掉，露出底下的臉
-	sheds = [{ phase: 2, takes: plates(0, 20) }]
+	// 頭頂與外側臉頰先崩，再來是肩膀與斷臂
+	sheds = [
+		{ phase: 1, takes: plates(0, 10) },
+		{ phase: 2, takes: plates(10, 40) },
+	]
+	spill = [-3, 0, 2.6]
+	weathering = new Weathering([
+		{ every: [1.8, 4], count: [1, 3], size: [0.1, 0.24] },
+		{ every: [0.9, 2.2], count: [2, 5], size: [0.12, 0.36] },
+		{ every: [0.35, 1.1], count: [3, 7], size: [0.14, 0.42] },
+	])
 }
 
 /** 用身體頂住火門的老國王：岩殼先裹住全身，打一段掉一段 */
@@ -123,8 +134,11 @@ class Herlan extends BossLook {
 	heart = [0.42, 1.4, -0.05]
 	temper = new Smoulder()
 	buttress = new FallenGuard()
-	// 頂不住了：背抵著門，兩手都撐開
-	stances = [{ phase: 2, clip: 'IdleLast', length: 2.133 }]
+	// 肩膀頂著石衛的下巴，門閂插在橋上撐著；一階段比一階段沉
+	stances = [
+		{ phase: 1, clip: 'IdleWorn', length: 2.133 },
+		{ phase: 2, clip: 'IdleLast', length: 2.133 },
+	]
 	win = '赫蘭倒下了'
 	again = '再戰赫蘭'
 	// 橫掃一來一回、石雨是拿門閂頓地、拖拽是往回抽；直劈與砸地都從頭頂砸下

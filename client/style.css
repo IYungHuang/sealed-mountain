@@ -958,6 +958,17 @@ body {
 	background: rgba(233, 226, 211, 0.28);
 	border-color: var(--bone);
 }
+/* 出過招了：剩下的點只能走位、丟瓶子，或留著 */
+.boss-ap.spent i {
+	width: 7px;
+	height: 7px;
+	align-self: center;
+}
+.boss-ap.spent i.on {
+	background: none;
+	border-color: rgba(233, 226, 211, 0.75);
+	box-shadow: none;
+}
 .boss-cursor {
 	position: absolute;
 	left: 0;

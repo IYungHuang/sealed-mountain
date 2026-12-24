@@ -1,5 +1,6 @@
 // 支撐物：魔王頂著、靠著或抓著的大東西。長什麼樣、按哪裡由 ButtressLook 給；手怎麼貼上去見 pose/press.ts。
 import { SheddingLayer } from './pose/shedding.js'
+import { Crumbler } from './rubble.js'
 
 export class ButtressLook {
 	/** assets/models 下的檔名 */
@@ -23,6 +24,10 @@ export class ButtressLook {
 	heart = [0, 0, 0]
 	/** 會剝落的部分，見 pose/shedding.ts */
 	sheds = []
+	/** 平常怎麼掉碎石，見 rubble.js；沒有是 null。從模型裡 Crumb 開頭的骨頭掉 */
+	weathering = null
+	/** 碎石往哪邊崩（每秒公尺）：朝場地，才會落在看得到的地方 */
+	spill = [0, 0, 0]
 	gripAt(phase) {
 		return this.grips.findLast((g) => phase >= g.phase) || this.grips[0]
 	}
@@ -38,10 +43,13 @@ const SHIFT = 2.5
 const FIRM = 0.8
 /** 倒下時掉多深（公尺） */
 const DROP = 20
+/** 一根骨頭在舞台座標的哪裡 */
+const parentSpot = ({ THREE, parent }, bone) =>
+	parent.worldToLocal(bone.getWorldPosition(new THREE.Vector3()))
 const ease = (dt, speed) => 1 - Math.exp(-dt * speed)
 
 export class Buttress {
-	/** env：{ THREE, parent, onLoose(點，舞台座標), onCatch(點), onRelease(點) } */
+	/** env：{ THREE, parent, onLoose(點，舞台座標), onCatch(點), onRelease(點), onCrumb(點, { count, size() }) } */
 	constructor(env, look) {
 		const { THREE } = env
 		this.env = env
@@ -58,6 +66,13 @@ export class Buttress {
 		this.now = null
 		this.shell = null
 		this.at = new THREE.Vector3()
+		this.crumbs = []
+		this.crumbler =
+			look.weathering &&
+			new Crumbler(look.weathering, (fall) => {
+				const from = this.crumbs[Math.floor(Math.random() * this.crumbs.length)]
+				if (from) env.onCrumb(parentSpot(env, from), fall)
+			})
 	}
 	dress(model) {
 		const { THREE, parent, onLoose } = this.env,
@@ -86,6 +101,7 @@ export class Buttress {
 				},
 			]),
 		)
+		model.traverse((o) => o.name.startsWith('Crumb') && this.crumbs.push(o))
 		group.visible = true
 	}
 	/** 手腕該到哪（舞台座標）；石頭滑出來時手跟著石面走 */
@@ -124,6 +140,7 @@ export class Buttress {
 			root.z + look.gap[2] + sink * 1.5,
 		)
 		group.visible = sink < 1
+		if (this.crumbler && group.visible) this.crumbler.step(dt, phase)
 		if (this.shell) {
 			this.shell.enter(phase)
 			this.shell.restore()

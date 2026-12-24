@@ -356,8 +356,11 @@ class StoneArm:
 
     @staticmethod
     def skin(body, pos, used):
-        src = StoneArm.source
-        return {"LeftUpperArm": src.on("LeftUpperArm")[used], "LeftLowerArm": src.on("LeftLowerArm")[used], "HandL": src.on("LeftHand")[used]}
+        # 手肘與手腕前後一段漸漸換手，彎起來才不會拉成刀片
+        way = (WRIST - ELBOW) / np.linalg.norm(WRIST - ELBOW)
+        past = lambda joint, soft: smooth(-soft, soft, (pos - joint) @ way)
+        lower, hand = past(ELBOW, 0.085), past(WRIST, 0.04)
+        return {"LeftUpperArm": 1 - lower, "LeftLowerArm": lower * (1 - hand), "HandL": lower * hand}
 
     @classmethod
     def load(cls):

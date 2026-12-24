@@ -116,10 +116,10 @@ class Scab(Limb):
 
 
 class Petrify(Step):
-    """石化的顏色：石粒深淺不一，縫裡是石灰；底下那層的明暗透上來，皺紋與鬍鬚才看得出來。carve：透多少"""
+    """石化的顏色：石粒深淺不一，縫裡是石灰；底下那層的明暗透上來，皺紋與鬍鬚才看得出來。carve：透多少；tone：整體明暗"""
 
-    def __init__(self, wall, carve):
-        self.wall, self.carve = wall, carve
+    def __init__(self, wall, carve, tone=1.0):
+        self.wall, self.carve, self.tone = wall, carve, tone
 
     def under(self, body, p):
         """底下那層的亮度"""
@@ -153,4 +153,4 @@ class Petrify(Step):
         lime = smooth(0.0034, 0.0012, gap) * smooth(0.52, 0.68, noise(p, 15, 35)) * 0.8
         dust = smooth(0.4, 0.95, body.facing[m][:, 1]) * smooth(0.4, 0.7, noise(p, 26, 34)) * 0.35
         color += (LIME * 0.8 - color) * np.maximum(lime, dust)[:, None]
-        body.color[m], body.orm[m, 1], body.orm[m, 2] = color, 0.9, 0
+        body.color[m], body.orm[m, 1], body.orm[m, 2] = color * self.tone, 0.9, 0

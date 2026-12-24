@@ -57,10 +57,14 @@ export class FoeActor {
 				{
 					THREE: env.THREE,
 					parent: env.parent,
-					onLoose: (at) => this.crumble(at),
-					onRelease: (at) => this.crumble(at),
+					onLoose: (at) => this.crumble(at, 5),
+					onRelease: (at) => this.crumble(at, 2),
+					onCrumb: (at, { count, size }) => {
+						this.shake(at, 0.5)
+						for (let i = 0; i < count; i++) env.rubble?.drop(at, size(), 0.6, buttress.spill)
+					},
 					onCatch: (at) => {
-						this.crumble(at)
+						this.crumble(at, 4)
 						this.rock(0.12, 0, 40)
 					},
 				},
@@ -97,14 +101,19 @@ export class FoeActor {
 			this.shell,
 		])
 	}
-	/** 身上一塊石頭鬆脫：灰塵與碎屑 */
-	crumble({ x, y, z }) {
+	/** 身上一塊石頭鬆脫：灰塵與碎屑。rocks：另外掉幾塊看得見的石頭 */
+	crumble(at, rocks = 1) {
+		this.shake(at, 1)
+		for (let i = 0; i < rocks; i++) this.env.rubble?.drop(at, 0.1 + Math.random() * 0.22, 1.4)
+	}
+	/** 一陣灰：k 是大小 */
+	shake({ x, y, z }, k) {
 		const { sparks, smoke } = this.env.fx
 		sparks({
 			x,
 			y,
 			z,
-			count: 9,
+			count: Math.round(9 * k),
 			speed: 2.4,
 			dy: -1,
 			color: 0xb9ae98,
@@ -112,7 +121,7 @@ export class FoeActor {
 			size: 0.09,
 			spread: 0.7,
 		})
-		smoke({ x, y, z, size: 1.7, color: 0x77706a, vy: -0.5, life: 1100 })
+		smoke({ x, y, z, size: 1.7 * k, color: 0x77706a, vy: -0.5, life: 1100 })
 	}
 	/** 一招用的座標：跟這個敵人對打時，畫面怎麼轉 */
 	frameFor(home, at) {

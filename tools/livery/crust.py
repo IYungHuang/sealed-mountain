@@ -183,6 +183,11 @@ class Crust(Masonry):
         near &= self.growth.cover(middle) > -0.03
         return np.where((self.growth.cover(self.grains[who]) > 0) & near, self.chunk[who], -1)
 
+    def torn(self, corners):
+        # 相鄰兩條射線打到胸口與手臂各一點，中間會拉出一根尖刺
+        long = np.linalg.norm(corners - np.roll(corners, 1, 1), axis=2).max(1)
+        return long > np.median(long) * 5
+
     def heights(self, base):
         # 網格刻不出來的小石粒交給法線貼圖，免得邊緣成鋸齒
         k = smooth(0.012, 0.03, self.growth.grain(base))

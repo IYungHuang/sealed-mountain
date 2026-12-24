@@ -1,5 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { InkMaterial, earthMaterial, inkModel, stoneMaterial, timberMaterial } from '../ink.js'
+import {
+	InkMaterial,
+	earthMaterial,
+	inkModel,
+	rubbleMaterial,
+	stoneMaterial,
+	timberMaterial,
+} from '../ink.js'
 import { Painted } from './source.js'
 
 const missing = (name) => {
@@ -49,6 +56,14 @@ export class Timber extends InkMatter {
 
 export class Iron extends InkMatter {
 	id = 'iron'
+}
+
+/** 崩下來的碎石：沒有貼圖，花紋用算的 */
+export class Gravel extends InkMatter {
+	id = 'gravel'
+	mesh() {
+		return rubbleMaterial(this.ink)
+	}
 }
 
 /** 泥土碎石地 */

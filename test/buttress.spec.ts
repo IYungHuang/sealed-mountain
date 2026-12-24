@@ -25,7 +25,14 @@ beforeEach(() => {
 	stage = new THREE.Group()
 	caught = freed = 0
 	stone = new Buttress(
-		{ THREE, parent: stage, onLoose: () => {}, onCatch: () => caught++, onRelease: () => freed++ },
+		{
+			THREE,
+			parent: stage,
+			onLoose: () => {},
+			onCatch: () => caught++,
+			onRelease: () => freed++,
+			onCrumb: () => {},
+		},
 		look,
 	)
 	stone.dress(guard.scene)
@@ -42,16 +49,21 @@ const face = (phase = 0) => {
 }
 
 describe('倒在門上的石衛', () => {
-	it('每個階段都有按點，最後一段換到門楣石底下', () => {
+	it('每個階段都有按點，一段比一段壓得低', () => {
 		const bones = bonesByName(guard.scene)
 		for (const g of look.grips) {
 			expect(bones[g.bone]).toBeTruthy()
 			expect(g.phase).toBeLessThanOrEqual(last)
 		}
-		expect(look.gripAt(0).bone).not.toBe(look.gripAt(last).bone)
+		const low = [0, 1, last].map((phase) => {
+			run(4, { phase })
+			return stone.wrist().y
+		})
+		expect(low[1]).toBeLessThan(low[0])
+		expect(low[2]).toBeLessThan(low[1])
 	})
 	it('按點貼著手掌，換階段後也是', () => {
-		for (const phase of [0, last]) {
+		for (const phase of [0, 1, last]) {
 			run(4, { phase })
 			const palm = stone.wrist().add(new THREE.Vector3(...look.gap))
 			expect(face(phase).distanceTo(palm)).toBeLessThan(0.05)
@@ -69,7 +81,7 @@ describe('倒在門上的石衛', () => {
 	})
 	it('腰抵著火門：碰得到，也不穿過去', () => {
 		// 門面在 z = -22，見 client/world/gate.js
-		for (const phase of [0, last]) {
+		for (const phase of [0, 1, last]) {
 			run(4, { phase })
 			stage.updateMatrixWorld(true)
 			const v = new THREE.Vector3()
@@ -117,6 +129,7 @@ describe('撐住的手', () => {
 		const mixer = new THREE.AnimationMixer(king.scene)
 		for (const [phase, name] of [
 			[0, 'Idle'],
+			[1, boss.stanceAt(1).clip],
 			[last, boss.stanceAt(last).clip],
 		] as const) {
 			mixer.stopAllAction()

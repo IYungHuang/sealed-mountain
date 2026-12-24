@@ -119,6 +119,10 @@ class Masonry(Step):
         """每片三角形歸哪一塊；-1 是不要"""
         return self.to(middle, self.seeds).argmin(1)
 
+    def torn(self, corners):
+        """哪些面橫跨了兩塊不相連的表面，不要"""
+        return np.zeros(len(corners), bool)
+
     def heights(self, base):
         """石頭表面：邊角磨圓，面上有鑿痕"""
         return smooth(0, 0.016, self.gap(base)) * self.thick * 0.55 + (noise(base, 9, 5) - 0.5) * 0.04 + (np.abs(noise(base, 26, 6) - 0.5) - 0.15) * 0.016
@@ -157,7 +161,7 @@ class Masonry(Step):
         if self.holes is not None:
             way, tris = self.pierce(way, tris)
         base = self.surface(way)
-        whose = self.owners(base[tris].mean(1))
+        whose = np.where(self.torn(base[tris]), -1, self.owners(base[tris].mean(1)))
         at = plot(body, self.name, *self.page)
         rnd = np.random.default_rng(self.seed + 1)
         rise = self.heights(base)

@@ -26,6 +26,7 @@ import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { inkModel, makeEmber, makeHitLight } from '../gfx/ink.js'
 import { matterOf } from '../gfx/matter/index.js'
+import { RubblePool } from './rubble.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { gripOf } from '../../src/rules/soak.ts'
 import { createPost } from '../gfx/post.js'
@@ -1862,7 +1863,7 @@ export const ready = (async () => {
 		if (pouring && (me.downed || !sourceFor(me, pouring))) pouring = null
 		const own = offers(),
 			want = !ready ? 0 : pouring ? CAST_COST : hover && hover.plan ? hover.plan.cost : 0,
-			key = [me.ap, want, ready, mode, canAct(), me.hero, fieldCue()]
+			key = [me.ap, want, ready, mode, canAct(), me.attacked, me.hero, fieldCue()]
 				.concat(own.map((o) => [o.id, o.left, o.ready, o.on]))
 				.join('/')
 		if (key === pipKey) return
@@ -1870,6 +1871,8 @@ export const ready = (async () => {
 		let html = ''
 		for (let i = 0; i < Math.max(4, me.ap); i++)
 			html += '<i class="' + (i >= me.ap ? '' : i >= me.ap - want ? 'use' : 'on') + '"></i>'
+		// 這回合的招出過了：剩下的點只能拿來走位、丟瓶子，或留到下回合
+		$('boss-ap').classList.toggle('spent', me.attacked)
 		$('boss-ap').innerHTML = html
 		$('boss-elements').innerHTML = own
 			.map(
@@ -1881,7 +1884,7 @@ export const ready = (async () => {
 		$('boss-act').textContent = mode === 'menu' ? '走位' : '出招'
 		$('boss-end').disabled = !ready
 		const cue = fieldCue()
-		$('boss-end').classList.toggle('lit', cue === 'end')
+		$('boss-end').classList.toggle('lit', cue === 'end' || (!S.lesson && ready && !canAct()))
 		$('boss-act').classList.toggle('lit', cue === 'act')
 		for (const b of $('boss-elements').children)
 			b.classList.toggle('lit', cue === b.dataset.element)
@@ -2627,6 +2630,23 @@ export const ready = (async () => {
 		stageRig.add(guardDome)
 
 		// ── 真實雕塑 CC0 GLB 巨型霸王（已綁定骨架動畫・僅見上半身自深淵探出）──
+		const rubble = new RubblePool({
+			THREE,
+			parent: stageRig,
+			material: matterOf('gravel').mesh(),
+			floorAt: (x, z) =>
+				onFloor((S ? defOf(S) : def).floor, { x, z }) ? 0.35 + terrain.lift(x, z) : null,
+			onLand: (at, size) =>
+				cine.smoke({
+					x: at.x,
+					y: at.y,
+					z: at.z,
+					size: size * 3,
+					color: 0x77706a,
+					vy: 0.4,
+					life: 600,
+				}),
+		})
 		const foes = def.foes.map(({ id, foe, at }) => {
 			const look = lookOf(foe.id),
 				hit = makeHitLight(),
@@ -2645,6 +2665,7 @@ export const ready = (async () => {
 							sfx.stir({ gain: 0.6 + 0.4 * stage, rate: 0.9 + 0.15 * stage })
 					},
 					lift: terrain.lift,
+					rubble,
 					fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
 					sight: { crowd: crowding, clear: (pos, to) => terrain.relief.clear(pos, to) },
 				})
@@ -3439,6 +3460,7 @@ export const ready = (async () => {
 					!(S.strike && S.strike.foe === x.id),
 				burntOf = (x) => fuses.find((q) => q.id === x.id)?.k || 0,
 				rest = fighting ? S.foes.slice(1).filter(waiting) : []
+			rubble.step(director.clock.dVis / 1000, !!(cine.shot || cine.guard))
 			terrain.update({
 				dv: director.clock.dVis,
 				close: !!(cine.shot || cine.guard),
