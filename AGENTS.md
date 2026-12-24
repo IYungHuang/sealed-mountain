@@ -25,6 +25,7 @@
 | `Soaked`、`ResistSource`               | `src/rules/soak.ts`、`resist.ts`                          | 新的身體、新的抗性來源     |
 | `ElementSource`、`Target`、`Hero`      | `src/rules/sources.ts`、`targets.ts`、`heroes.ts`         | 各一個子類別               |
 | `Coat`、`Delivery`                     | `client/game/coats.js`、`delivery.js`                     | 各一個子類別               |
+| `Reach`（敵人隔空的招）                | `client/game/reach.js`、`bosses.js` 的 `reaches`          | 子類別＋一筆登記           |
 | 場地、材質、鏡頭空間；裝備、符文與升級 | `docs/arena-kit.md`、`docs/gear-kit.md`（設計，尚未完成） | 照文件的介面做             |
 
 ## 命令
