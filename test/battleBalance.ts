@@ -46,9 +46,8 @@ type Policy = (room: BossRoomState, uid: string, skill: number) => BossSubmitInp
 /** 在原地打最重的一招，打完就結束 */
 function strike(room: BossRoomState, uid: string): BossSubmitInput {
 	const p = room.players[uid]
-	if (!p.attacked)
-		for (const card of [leadFoe(room).shieldActive ? 'smash' : 'power', 'steady'] as const)
-			if (p.ap >= COST[card] && damageFrom(room, uid, card) > 0) return { kind: 'attack', card }
+	for (const card of [leadFoe(room).shieldActive ? 'smash' : 'power', 'steady'] as const)
+		if (p.ap >= COST[card] && damageFrom(room, uid, card) > 0) return { kind: 'attack', card }
 	return { kind: 'end' }
 }
 /** 先走到最符合條件的地方（要留得起點數出招），再打 */
@@ -56,10 +55,9 @@ function goThen(
 	room: BossRoomState,
 	uid: string,
 	want: (at: Vec) => number,
-	keep = 1,
+	keep = COST.steady,
 ): BossSubmitInput {
 	const p = room.players[uid]
-	if (p.attacked) return { kind: 'end' }
 	const now = want(p)
 	const list = spots(room)
 		.map((at) => ({ at, v: want(at) }))
@@ -95,7 +93,7 @@ export const POLICIES: Record<string, Policy> = {
 	alwaysDodge: (room, uid) => {
 		const p = room.players[uid]
 		const safe = (at: Vec) => !livingFoes(room).some((f) => inAny(f.candidates!.flat(), f, at, uid))
-		if (safe(p)) return p.attacked ? { kind: 'end' } : strike(room, uid)
+		if (safe(p)) return strike(room, uid)
 		return goThen(
 			room,
 			uid,
@@ -108,7 +106,7 @@ export const POLICIES: Record<string, Policy> = {
 		const foe = leadFoe(room)
 		const own = sourcesOf(p).filter((s) => s.ready(p))
 		const element = own[room.turnNo % own.length]?.element
-		if (canCast(room, uid, element, new Body(room, foe)) && p.ap > CAST_COST)
+		if (canCast(room, uid, element, new Body(room, foe)) && p.ap >= CAST_COST + COST.steady)
 			return { kind: 'cast', element, foe: foe.id }
 		return strike(room, uid)
 	},

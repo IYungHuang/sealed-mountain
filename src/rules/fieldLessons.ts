@@ -102,7 +102,7 @@ export class FlankLesson extends FieldLesson {
 		return f.kind === 'attack' && f.flank
 	}
 	override verdict(f: LessonFacts): boolean | null {
-		// 一回合只能出一招，打正面就是沒做到
+		// 這一課教的是繞到側面，打正面就是沒做到
 		return f.kind === 'attack' ? this.learned(f) : super.verdict(f)
 	}
 }

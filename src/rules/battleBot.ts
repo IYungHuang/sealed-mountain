@@ -152,7 +152,7 @@ interface Blow {
 	/** 打誰；補血之類的沒有對象 */
 	foe?: string
 }
-/** 還沒出招時，從 at 用 ap 點能打出的最好一招 */
+/** 從 at 用 ap 點能打出的最好一招 */
 function bestStrike(room: BossRoomState, uid: string, at: Vec, ap: number): Blow | null {
 	const p = room.players[uid]
 	let best: Blow | null = null
@@ -401,7 +401,7 @@ export function readBoard(
 		if (score > top.score + 0.01) top = { score, act }
 	}
 	const push = toppler(room, uid, taste)
-	const ember = p.attacked || p.kindled ? 0 : burnArrow(room, uid, taste)
+	const ember = p.lit ? 0 : burnArrow(room, uid, taste)
 	// 沾火不花點，還有一箭可射就先沾
 	if (ember > 0 && p.ap >= COST.steady && canKindle(room, uid)) return { kind: 'kindle' }
 	if (p.ap >= COST.topple && propNear(room, p) >= 0)
@@ -411,22 +411,21 @@ export function readBoard(
 	const pourAt = bestCast(room, uid, taste)
 	if (pourAt && pourAt.value > 0)
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
-	if (!p.attacked) {
-		const s = bestStrike(room, uid, p, p.ap)
-		if (s)
-			consider(s.value + after(p, p.ap - COST[s.card], p.spare), {
-				kind: 'attack',
-				card: s.card,
-				foe: s.foe,
-			})
-	}
+	const s = bestStrike(room, uid, p, p.ap)
+	if (s)
+		consider(s.value + after(p, p.ap - COST[s.card], p.spare), {
+			kind: 'attack',
+			card: s.card,
+			foe: s.foe,
+		})
+
 	// 先換位再出招，或純粹換位等魔王
 	const ranked = all
 		.slice(1)
 		.map((at, i) => {
 			const ap = p.ap - rough(p, at, p.spare)
 			if (ap < 0) return null
-			const s = p.attacked ? null : bestStrike(room, uid, at, ap)
+			const s = bestStrike(room, uid, at, ap)
 			const wait = holds[i + 1] + keep(ap)
 			const lit = s && ember && flameNear(room, at) ? ember : 0
 			const strike = s ? s.value + lit + after(at, ap - COST[s.card], 0) : -Infinity

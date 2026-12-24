@@ -58,6 +58,8 @@ import {
 	COST,
 	coverAt,
 	damageFrom,
+	guardHelps,
+	wearOf,
 	defOf,
 	facingOf,
 	foeById,
@@ -1040,15 +1042,15 @@ export const ready = (async () => {
 					danger: me.ap < COST[id],
 					ok: ok && me.ap >= COST[id],
 				})
-		// 一回合只出一招；出過之後只剩場上的事可做
-		if (!me.attacked)
-			for (const c of CARDS.filter((x) => allowed(S, 'attack', x.id)))
-				add(
-					c.id,
-					c.cat,
-					actOf(myKind(), c.id).name,
-					c.cat === 'skill' || damageFrom(S, myUid, c.id, undefined, targetFoe()) > 0,
-				)
+		for (const c of CARDS.filter((x) => allowed(S, 'attack', x.id)))
+			add(
+				c.id,
+				c.cat,
+				actOf(myKind(), c.id).name,
+				c.id === 'guard'
+					? guardHelps(S, myUid)
+					: c.cat === 'skill' || damageFrom(S, myUid, c.id, undefined, targetFoe()) > 0,
+			)
 		const post = propNear(S, me)
 		if (post >= 0 && allowed(S, 'topple'))
 			add('topple', 'field', '推倒' + propOf(S.props[post]).name, true)
@@ -1863,7 +1865,7 @@ export const ready = (async () => {
 		if (pouring && (me.downed || !sourceFor(me, pouring))) pouring = null
 		const own = offers(),
 			want = !ready ? 0 : pouring ? CAST_COST : hover && hover.plan ? hover.plan.cost : 0,
-			key = [me.ap, want, ready, mode, canAct(), me.attacked, me.hero, fieldCue()]
+			key = [me.ap, want, ready, mode, canAct(), me.hero, fieldCue()]
 				.concat(own.map((o) => [o.id, o.left, o.ready, o.on]))
 				.join('/')
 		if (key === pipKey) return
@@ -1871,8 +1873,6 @@ export const ready = (async () => {
 		let html = ''
 		for (let i = 0; i < Math.max(4, me.ap); i++)
 			html += '<i class="' + (i >= me.ap ? '' : i >= me.ap - want ? 'use' : 'on') + '"></i>'
-		// 這回合的招出過了：剩下的點只能拿來走位、丟瓶子，或留到下回合
-		$('boss-ap').classList.toggle('spent', me.attacked)
 		$('boss-ap').innerHTML = html
 		$('boss-elements').innerHTML = own
 			.map(
@@ -3168,6 +3168,7 @@ export const ready = (async () => {
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
 						phase: x.stage,
+						wear: wearOf(S, x),
 						watch: watchedBy(x),
 						coats: S.status === 'playing' ? gripsOf(x) : [],
 						move: x.move,

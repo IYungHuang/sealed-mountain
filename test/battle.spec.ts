@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { canStand, dist, findPath, onFloor, type Vec } from '../src/rules/arena.js'
 import {
+	COST,
+	RALLY_HEAL,
 	activeSeats,
 	ENCOUNTERS,
 	type BossRoomState,
@@ -142,13 +144,40 @@ describe('走位', () => {
 })
 
 describe('行動點', () => {
-	it('一回合只能出招一次，之後仍可走', () => {
+	const act = (r: BossRoomState, input: object) => submitBossBeat(r, 'p0', input, 1).accepted
+	it('有點數就能再出招，中間也能走；不夠就不行', () => {
 		const r = room()
 		r.props = []
 		put(r, 'p0', { x: 0, z: 1 })
-		expect(submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady' }, 1).accepted).toBe(true)
-		expect(submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady' }, 2).accepted).toBe(false)
-		expect(submitBossBeat(r, 'p0', { kind: 'move', x: 0, z: 2 }, 3).accepted).toBe(true)
+		r.players.p0.ap = MAX_AP
+		expect(act(r, { kind: 'attack', card: 'steady' })).toBe(true)
+		expect(act(r, { kind: 'move', x: 0, z: 2 })).toBe(true)
+		expect(act(r, { kind: 'attack', card: 'steady' })).toBe(true)
+		expect(r.players.p0.ap).toBe(MAX_AP - 2 * COST.steady - 1)
+		expect(act(r, { kind: 'attack', card: 'steady' })).toBe(false)
+	})
+	it('同樣的點數，重擊比普攻划算，但剩下的不夠再出一招', () => {
+		const r = room()
+		const each = (card: 'steady' | 'power') => damageFrom(r, 'p0', card) / COST[card]
+		put(r, 'p0', { x: 0, z: -1 })
+		expect(each('power')).toBeGreaterThan(each('steady'))
+		expect(TURN_AP - COST.power).toBeLessThan(COST.steady)
+		expect(TURN_AP / COST.steady).toBe(2)
+	})
+	it('守護不會疊：都護著了就不能再花點', () => {
+		const r = room()
+		r.players.p0.ap = MAX_AP
+		expect(act(r, { kind: 'attack', card: 'guard' })).toBe(true)
+		expect(act(r, { kind: 'attack', card: 'guard' })).toBe(false)
+	})
+	it('戰吼補血要 3 點：一回合的點數只夠喊一次，攢滿才能喊兩次', () => {
+		const r = room()
+		expect(Math.floor(TURN_AP / COST.rally)).toBe(1)
+		r.players.p0.ap = MAX_AP
+		r.players.p0.hp = 10
+		expect(act(r, { kind: 'attack', card: 'rally' })).toBe(true)
+		expect(act(r, { kind: 'attack', card: 'rally' })).toBe(true)
+		expect(r.players.p0.hp).toBe(10 + 2 * RALLY_HEAL)
 	})
 	it('沒用完的最多帶兩點', () => {
 		const r = room(1, 'dummy')
@@ -160,12 +189,15 @@ describe('行動點', () => {
 		expect(r.turnNo).toBe(2)
 		expect(r.players.p0.ap).toBe(MAX_AP)
 	})
-	it('點數用完自動結束回合', () => {
+	it('點數用完還是由玩家自己結束回合', () => {
 		const r = room()
 		r.props = []
 		put(r, 'p0', { x: 0, z: 1 })
 		submitBossBeat(r, 'p0', { kind: 'attack', card: 'power' }, 1)
 		submitBossBeat(r, 'p0', { kind: 'move', x: 0, z: 2 }, 2)
+		expect(r.players.p0.ap).toBe(0)
+		expect(r.phase).toBe('player_turn')
+		end(r)
 		expect(r.phase).toBe('boss_turn')
 	})
 })

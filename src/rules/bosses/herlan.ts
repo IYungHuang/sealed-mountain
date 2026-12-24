@@ -19,7 +19,7 @@ const beam = (side: number): Shape => ({ type: 'beam', angle: side * TURN, half:
 export const HERLAN: FoeDef = {
 	id: 'herlan',
 	name: '赫蘭',
-	hp: [410, 880, 1360, 1840],
+	hp: [370, 670, 980, 1250],
 	power: [0.9, 1.1, 1.25, 1.5],
 	turn: TURN,
 	near: NEAR,

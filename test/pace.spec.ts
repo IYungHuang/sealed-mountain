@@ -150,14 +150,14 @@ describe('好幾個敵人各自蓄力', () => {
 	it('赫蘭先等不及；打完接回同一回合，點數與已經做的事都在', () => {
 		const room = open('court')
 		room.players.a.ap = 3
-		room.players.a.attacked = true
+		room.players.a.casts = 1
 		const at = run(room, 0, 60_000, swinging)
 		expect(at).toBe(20_000)
 		expect(room.strike?.foe).toBe('king')
 		run(room, at, at + 20_000, back)
 		expect(room.turnNo).toBe(1)
 		expect(room.players.a.ap).toBe(3)
-		expect(room.players.a.attacked).toBe(true)
+		expect(room.players.a.casts).toBe(1)
 		expect(foeById(room, 'king')!.candidates).toBeNull()
 		expect(foeById(room, 'left')!.candidates).not.toBeNull()
 	})

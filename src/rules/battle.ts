@@ -96,11 +96,11 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 export const TURN_AP = 4
 export const MAX_AP = 6
 export const COST: Record<BossActId, number> = {
-	steady: 1,
+	steady: 2,
 	power: 3,
 	smash: 3,
 	guard: 2,
-	rally: 2,
+	rally: 3,
 	topple: 2,
 	rescue: 2,
 	device: 2,
@@ -177,14 +177,14 @@ export interface BossPlayerState extends Vec {
 	ap: number
 	/** 已付點數但還沒走完的距離 */
 	spare: number
-	/** 這回合出過招了 */
-	attacked: boolean
 	/** 這回合施過幾次法 */
 	casts: number
 	/** 腰上每種瓶子剩幾個 */
 	flasks: Flasks
 	/** 箭尖帶著火：這回合的下一箭會點著對手 */
 	kindled: boolean
+	/** 這回合沾過火了：一回合只能沾一次 */
+	lit: boolean
 	/** 連續幾回合沒走動：越久越容易被盯上 */
 	stay: number
 	/** 回合開始時的位置 */
@@ -854,10 +854,10 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		downed: false,
 		ap: TURN_AP,
 		spare: 0,
-		attacked: false,
 		casts: 0,
 		flasks: { ...HEROES[hero].flasks },
 		kindled: false,
+		lit: false,
 		stay: 0,
 		from: { x: 0, z: 0 },
 		path: [],
@@ -1242,9 +1242,9 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 		p.stagger = 0
 		p.rally = 0
 		p.spare = 0
-		p.attacked = false
 		p.casts = 0
 		p.kindled = false
+		p.lit = false
 		p.hops = 0
 		p.guarded = false
 		p.wards = 0
@@ -2224,6 +2224,14 @@ function publish(
 	}
 }
 
+/** 打到多殘：整數是第幾階段，小數是這階段的血打掉幾成。畫面拿來決定崩到哪裡 */
+export function wearOf(room: BossRoomState, foe: FoeState): number {
+	const { phases } = kindOf(room, foe)
+	const top = phases[foe.stage].below
+	const low = phases[foe.stage + 1]?.below ?? 0
+	return foe.stage + clamp((top - foe.hp / foe.maxHp) / (top - low), 0, 0.999)
+}
+
 function hurtFoe(room: BossRoomState, b: FoeState, dmg: number): void {
 	b.hp = Math.max(0, roundHp(b.hp - dmg))
 	const { phases } = kindOf(room, b)
@@ -2309,6 +2317,12 @@ function aimedAt(room: BossRoomState, input: BossSubmitInput, from: Vec): FoeSta
 	return named && named.hp > 0 ? named : nearestFoe(room, from)
 }
 
+/** 守護不會疊：身邊至少要有一個人還沒被護著 */
+export const guardHelps = (room: BossRoomState, uid: string): boolean =>
+	activeSeats(room).some(
+		(u) => !room.players[u].guarded && dist(room.players[u], room.players[uid]) <= AURA,
+	)
+
 function executeAttack(
 	room: BossRoomState,
 	uid: string,
@@ -2319,7 +2333,8 @@ function executeAttack(
 	const card = (['steady', 'power', 'smash', 'guard', 'rally'] as const).find(
 		(c) => c === input.card,
 	)
-	if (!card || p.attacked || p.ap < COST[card]) return false
+	if (!card || p.ap < COST[card]) return false
+	if (card === 'guard' && !guardHelps(room, uid)) return false
 	const support = card === 'guard' || card === 'rally'
 	const foe = aimedAt(room, input, p)
 	const reachable = damageFrom(room, uid, card, p, foe)
@@ -2329,7 +2344,6 @@ function executeAttack(
 	const reached = support ? activeSeats(room).filter((u) => dist(room.players[u], p) <= AURA) : []
 	const flank = damage > 0 && isFlank(room, p, foe)
 	p.ap -= COST[card]
-	p.attacked = true
 	if (qte === 'perfect') p.perfects += 1
 	const shieldBroken = card === 'smash' && foe.shieldActive
 	if (shieldBroken) foe.shieldActive = false
@@ -2391,11 +2405,11 @@ export function canCast(
 /** 能不能把箭尖探進身旁的火 */
 export function canKindle(room: BossRoomState, uid: string): boolean {
 	const p = room.players[uid]
-	return canAct(room, uid) && heroOf(p).kindles && !p.attacked && !p.kindled && flameNear(room, p)
+	return canAct(room, uid) && heroOf(p).kindles && !p.lit && flameNear(room, p)
 }
 function executeKindle(room: BossRoomState, uid: string): boolean {
 	if (!canKindle(room, uid)) return false
-	room.players[uid].kindled = true
+	room.players[uid].kindled = room.players[uid].lit = true
 	return true
 }
 function executeCast(
@@ -2586,8 +2600,9 @@ export function submitBossBeat(
 		(input.kind === 'rescue' && executeRescue(room, uid, input, now)) ||
 		(input.kind === 'device' && executeDevice(room, uid, input, now))
 	if (!ok) return reply(false)
-	if ((input.kind === 'end' || room.players[uid].ap <= 0) && !room.actedUids.includes(uid))
-		room.actedUids.push(uid)
+	// 點數用完也由玩家自己結束；上課與 AI 隊友沒有別的事可做，直接收
+	const spent = room.players[uid].ap <= 0 && (!!room.lesson || room.players[uid].bot)
+	if ((input.kind === 'end' || spent) && !room.actedUids.includes(uid)) room.actedUids.push(uid)
 	syncPartyHp(room)
 	if (room.lesson) {
 		const step = (kind = input.kind ?? '') =>
