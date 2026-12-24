@@ -222,4 +222,5 @@ def main():
     merge(tmp, dst, clip)
 
 
-main()
+if __name__ == "__main__":
+    main()

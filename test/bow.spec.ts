@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 // @ts-expect-error three 沒有附型別宣告
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { BossCine } from '../client/game/core.js'
 import { ARCHER_BOW, BowLayer } from '../client/game/pose/bow.js'
 
 const load = async (hero: string) => {
@@ -50,7 +51,6 @@ function at(clip: string, t: number) {
 
 describe('拉弓', () => {
 	const FULL: [string, number][] = [
-		['Slash', 0.24],
 		['Cleave', 0.3],
 		['Cleave', 0.38],
 		['Crush', 0.42],
@@ -74,5 +74,75 @@ describe('拉弓', () => {
 	})
 	it('沒有弓的角色不建立', async () => {
 		expect(BowLayer.create(THREE, new THREE.Group(), ARCHER_BOW)).toBeNull()
+	})
+})
+
+describe('放箭', () => {
+	/** 照遊戲的播法走一遍：拉弓進度 → 命中 → 實速收勢，姿勢層的狀態一路帶著 */
+	function play(card: string) {
+		const m = BossCine.moveOf(2, card)
+		const captured = BossCine.CAPTURED.includes(m.clip) ? 1 : 0
+		const root = archer.scene
+		root.scale.setScalar(1.2)
+		const mixer = new THREE.AnimationMixer(root)
+		const layer = BowLayer.create(THREE, root)!
+		const action = mixer.clipAction(archer.animations.find((a: any) => a.name === m.clip)).play()
+		action.paused = true
+		const step = (t: number) => {
+			action.time = t
+			layer.restore()
+			mixer.update(0)
+			layer.step({ dt: 1 / 60, floorY: 0, captured })
+			root.updateWorldMatrix(true, true)
+			const p = (n: string) =>
+				new THREE.Vector3().setFromMatrixPosition(root.getObjectByName(n).matrixWorld)
+			const [L, R, S, E, H, foot] = [
+				'HandL',
+				'HandR',
+				'String',
+				'RightLowerArm',
+				'Head',
+				'LeftFoot',
+			].map(p)
+			const back = S.clone().sub(L)
+			return {
+				hand: R,
+				foot,
+				grip: R.distanceTo(S),
+				jaw: R.distanceTo(H),
+				off: (E.clone().sub(R).angleTo(back) * 180) / Math.PI,
+			}
+		}
+		const draw = []
+		for (let i = 0; i <= 45; i++) draw.push(step(BossCine.swingT(m, i / 45)))
+		const loose = []
+		for (let t = m.contact; t < m.end; t += 1 / 60) loose.push(step(t))
+		layer.restore()
+		mixer.stopAllAction()
+		return { draw, loose }
+	}
+
+	it('普攻：離手前一刻手還扣著弦，手肘和箭成一線', () => {
+		const { draw } = play('steady')
+		const last = draw.at(-1)!
+		expect(last.grip).toBeLessThan(0.01)
+		// 真人拉到底時手肘會略繞到背後，比手工姿勢寬一點
+		expect(last.off).toBeLessThan(35)
+		for (const s of draw) expect(s.grip).toBeLessThan(0.02)
+	})
+	it('普攻：離手後手往後彈，不往下掉、不停在臉前', () => {
+		const { draw, loose } = play('steady')
+		const held = draw.at(-1)!
+		// 模型面向 +z
+		expect(held.hand.z - loose[0].hand.z).toBeGreaterThan(0.1)
+		for (const s of loose.slice(0, 7)) {
+			expect(s.hand.z).toBeLessThan(held.hand.z)
+			expect(s.hand.y).toBeGreaterThan(held.hand.y - 0.03)
+		}
+		expect(loose[12].jaw).toBeGreaterThan(0.45)
+	})
+	it('普攻：從頭到尾雙腳釘在原地', () => {
+		const { draw, loose } = play('steady')
+		for (const s of [...draw, ...loose]) expect(s.foot.distanceTo(draw[0].foot)).toBeLessThan(0.03)
 	})
 })

@@ -97,6 +97,14 @@ export const BossCine = (() => {
 	// raise：蓄滿停住；contact：命中；end：收招完
 	// 四人共用同一組時間點，動作內容各自不同；parryAt：格擋接觸點相對英雄的 [x, 高度]（A、B）
 	// tip：遠程光束的起點骨頭與沿骨頭方向的距離（杖頭、弓握把）
+	const READY = {
+		steady: 'ReadySteady',
+		power: 'ReadyPower',
+		smash: 'ReadySmash',
+		guard: 'ReadyGuard',
+		rally: 'ReadyRally',
+		defend: 'ReadyDefend',
+	}
 	const movesOf = (extra) =>
 		Object.assign(
 			{
@@ -108,14 +116,7 @@ export const BossCine = (() => {
 				rescue: { clip: 'Roar', raise: 0.28, contact: 0.4, end: 1.35 },
 				topple: { clip: 'Ram', raise: 0.24, contact: 0.36, end: 1.05 },
 				counter: { clip: 'Counter', raise: 0.6, contact: 0.72, end: 2 },
-				stance: {
-					steady: 'ReadySteady',
-					power: 'ReadyPower',
-					smash: 'ReadySmash',
-					guard: 'ReadyGuard',
-					rally: 'ReadyRally',
-					defend: 'ReadyDefend',
-				},
+				stance: READY,
 				parry: ['ParryA', 'ParryB'],
 				parryContact: 0.1,
 				down: 'Down',
@@ -125,6 +126,7 @@ export const BossCine = (() => {
 		)
 	const MOVES = {
 		// beats：普攻每一下命中，距第一下的毫秒數（騎士、聖騎士與動作檔的接觸格一致；法師、弓手是彈道落點）
+		// held：命中前最多播到哪裡，沒寫就是貼著命中點之前；planted：雙腳釘在原地，不往前滑
 		// leap：命中時的離地高度，沒寫就用 MOVE_LEAP；back：原地施法命中後幾毫秒開始與結束退回陣位，要等定格的姿勢收完，才不會跪著往後滑
 		0: movesOf({
 			steady: { clip: 'Slash', raise: 0.24, contact: 0.36, end: 1.5, beats: [0, 250, 500] },
@@ -172,7 +174,16 @@ export const BossCine = (() => {
 			tip: ['HandR', 0.5],
 		}),
 		2: movesOf({
-			steady: { clip: 'Slash', raise: 0.24, contact: 0.36, end: 1.1, beats: [0, 90, 180] },
+			// 動捕：拉滿第 13 格、最後扣著弦第 18 格、離手第 19 格（30 fps，見 tools/rigging/captured.py）
+			steady: {
+				clip: 'Shoot',
+				raise: 13 / 30,
+				held: 18 / 30,
+				contact: 19 / 30,
+				end: 34 / 30,
+				beats: [0, 90, 180],
+				planted: true,
+			},
 			power: { clip: 'Cleave', raise: 0.3, contact: 0.43, end: 1.45, back: [570, 960] },
 			smash: {
 				clip: 'Crush',
@@ -191,6 +202,7 @@ export const BossCine = (() => {
 				beats: [0, 480],
 				back: [490, 900],
 			},
+			stance: { ...READY, steady: 'ReadyShoot' },
 			parryAt: [
 				[-0.45, 2.0],
 				[0.2, 1.95],
@@ -226,6 +238,8 @@ export const BossCine = (() => {
 	// 沒有專屬動作的模型（或舊快取）退回通用動作，不可停在 Idle
 	const CLIP_FALLBACK = {
 		Slash: 'Attack',
+		Shoot: 'Slash',
+		ReadyShoot: 'ReadySteady',
 		Cleave: 'Attack',
 		Crush: 'Attack',
 		Ram: 'Attack',
@@ -255,8 +269,10 @@ export const BossCine = (() => {
 	function swingT(m, k) {
 		return k < 0.84
 			? lerp(0, m.raise, smooth(0.04, 0.66, k))
-			: lerp(m.raise, m.contact - 0.015, (k - 0.84) / 0.16)
+			: lerp(m.raise, m.held || m.contact - 0.015, (k - 0.84) / 0.16)
 	}
+	/** 手臂與弓弦來自動捕的動作：前端只把弦黏在手上，不再搬動手臂 */
+	const CAPTURED = ['Shoot', 'ReadyShoot']
 
 	// ── 進攻按法 ──  依角色與招式各有一種；還沒設計的招式共用單擊
 	// tap：在每一拍按下；charge：按住，三顆亮起後放開，過熱降一級；draw：按住拉弓，滿弦瞬間放開，拉過頭就失手
@@ -722,6 +738,11 @@ export const BossCine = (() => {
 		if (style === 'support') return { x: home.x * 0.8, y: 0, z: Math.max(-1.9, home.z - 1.0) }
 		return { x: home.x * 0.45, y: 1.55, z: CONTACT_Z }
 	}
+	/** 這一招出手時站在哪 */
+	function contactOf(p, home) {
+		const mv = moveOf(kindOf(p), p.card)
+		return mv && mv.planted ? { x: home.x, y: 0, z: home.z } : heroContact(home, p.style, p.post)
+	}
 	function windupPos(home, c, k, melee) {
 		if (!melee) {
 			const e = smooth(0, 0.55, k)
@@ -754,7 +775,7 @@ export const BossCine = (() => {
 		const melee = p.style === 'melee'
 		const mv = moveOf(kindOf(p), p.card),
 			body = mv ? 0.3 : 1 // 專屬動作自帶身體前傾
-		const c = heroContact(home, p.style, p.post),
+		const c = contactOf(p, home),
 			start = home
 		if (mv && melee) c.y = mv.leap === undefined ? MOVE_LEAP : mv.leap
 		const last = lastBeat(p),
@@ -1610,7 +1631,7 @@ export const BossCine = (() => {
 			q = hit ? p.t - p.impactT - last : -last - 1000 * (1 - k)
 		const list = takesOf(kind, p.card),
 			take = list.find((s) => s.until === null || (!hit && k < s.until)),
-			ct = heroContact(home, p.style, p.post)
+			ct = contactOf(p, home)
 		const fol = take.follow === undefined ? 1 : take.follow,
 			cx = hit ? ct.x : lerp(ct.x, heroPos.x, fol),
 			cz = hit ? ct.z : lerp(ct.z, heroPos.z, fol)
@@ -1691,7 +1712,7 @@ export const BossCine = (() => {
 			melee = p.style === 'melee'
 		const shot = hit && (stay || q >= HOLD) ? 'c' : !hit && k < CUT ? 'a' : 'b',
 			g = set[shot],
-			ct = heroContact(home, p.style, p.post)
+			ct = contactOf(p, home)
 		const e =
 			shot === 'a'
 				? k / CUT
@@ -2156,6 +2177,7 @@ export const BossCine = (() => {
 		kindOf,
 		stanceOf,
 		swingT,
+		CAPTURED,
 		heroPose,
 		attackCam,
 		visualLead,

@@ -68,5 +68,6 @@
 | --- | --- | --- |
 | 四位角色的 `Run` 動作（`tools/rigging/mocap/run.json`） | Adobe Mixamo「Running」，由專案擁有者下載 | 只取關節軌跡，重新套到我們的骨架與持武姿勢。Mixamo 動作可用於遊戲，但不可把原始動作檔單獨散布，所以 FBX 不放進版控 |
 | 四位角色的 `Climb` 動作（`tools/rigging/mocap/climb.json`） | Adobe Mixamo 的爬梯動作，由專案擁有者下載 | 同上：只取關節軌跡，FBX 不放進版控 |
+| 弓手的 `Shoot`、`ReadyShoot`（`tools/rigging/mocap/draw_arrow.json`、`aim_recoil.json`） | Adobe Mixamo「Standing Draw Arrow」「Standing Aim Recoil」，專案擁有者的帳號下載 | 同上。Adobe 官方說明（2021-09-14 版，2026-12-24 查閱）：角色與動作可免權利金用於個人、商業與非營利專案，明列電玩遊戲 |
 
 新增任何素材都要在這裡登記來源與授權。

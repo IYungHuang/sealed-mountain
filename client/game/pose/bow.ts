@@ -107,7 +107,7 @@ export class BowLayer extends PoseLayer {
 		return need.every((n) => bones[n]) ? new BowLayer(THREE, root, bones, spec) : null
 	}
 
-	protected solve({ dt }: PoseContext): void {
+	protected solve({ dt, captured = 0 }: PoseContext): void {
 		const { V, spec, bow, draw } = this
 		const scale = this.root.getWorldScale(V()).x
 		const at = (b: BoneLike) => V().setFromMatrixPosition(b.matrixWorld)
@@ -118,7 +118,8 @@ export class BowLayer extends PoseLayer {
 		const forward = grip.clone().sub(nock).normalize()
 		const pulled = grip.distanceTo(nock) / scale - this.brace
 		const held = 1 - smooth(HELD * 0.4, HELD, hand.distanceTo(nock) / scale)
-		const w = held * smooth(0.03, 0.12, pulled)
+		// 動捕的手臂本來就對，只黏弦；手工關鍵格的才需要搬
+		const w = held * smooth(0.03, 0.12, pulled) * (1 - captured)
 
 		const keep = Math.exp(-dt / FOLLOW)
 		for (const h of [bow, draw]) h.off.multiplyScalar(keep)
@@ -133,21 +134,27 @@ export class BowLayer extends PoseLayer {
 			this.aimOffset(bow, push.sub(grip), w)
 			this.aimOffset(draw, full.sub(hand), w)
 		}
-		if (bow.off.lengthSq() + draw.off.lengthSq() < 1e-6) return
-
+		if (bow.off.lengthSq() + draw.off.lengthSq() < 1e-6) {
+			this.glue(held)
+			return
+		}
 		const back = V()
 			.copy(forward)
 			.multiplyScalar(-0.4 * scale)
 		this.place(bow, bow.limb.elbow(V()))
 		// 扣弦時手肘往箭的正後方；放開後回到動作檔的手肘
 		this.place(draw, elbow.lerp(at(draw.bone).add(this.world(draw.off)).add(back), w))
-		if (w > 0) {
-			const to = at(draw.bone)
-			for (const b of [this.string, this.arrow]) {
-				const p = at(b).lerp(to, held)
-				b.position.copy(b.parent.worldToLocal(p))
-				b.updateWorldMatrix(false, true)
-			}
+		if (w > 0) this.glue(held)
+	}
+
+	/** 弦與箭尾貼著扣弦手 */
+	private glue(held: number): void {
+		if (held <= 0) return
+		const to = this.V().setFromMatrixPosition(this.draw.bone.matrixWorld)
+		for (const b of [this.string, this.arrow]) {
+			const p = this.V().setFromMatrixPosition(b.matrixWorld).lerp(to, held)
+			b.position.copy(b.parent.worldToLocal(p))
+			b.updateWorldMatrix(false, true)
 		}
 	}
 

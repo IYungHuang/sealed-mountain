@@ -2204,6 +2204,13 @@ export const ready = (async () => {
 					wantSoft = !!soft
 					if (want !== 'Idle') actions[want].time = Math.min(time, actions[want].getClip().duration)
 				},
+				/** 這些動作現在佔多少（0～1） */
+				share(names) {
+					return Math.min(
+						1,
+						names.reduce((sum, n) => sum + (weights[n] || 0), 0),
+					)
+				},
 				/** 權重用真實時間收斂，頓幀當下也會貼到命中姿勢 */
 				blend(realDt) {
 					const k = wantSnap ? 1 : 1 - Math.exp(-realDt * (wantSoft ? 9 : 20))
@@ -3230,6 +3237,7 @@ export const ready = (async () => {
 				if (v.pose && v.group.visible)
 					v.pose.step({
 						dt: director.clock.dVis / 1000,
+						captured: v.anim ? v.anim.share(BossCine.CAPTURED) : 0,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
 			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0) + menace.level * 0.8)
