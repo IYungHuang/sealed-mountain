@@ -88,9 +88,46 @@
 
 天空、霧、四盞燈、底色與飄塵。燈光數量固定，執行中不增減（重編著色器會卡頓）。
 
-### 鏡頭要的資料
+### 鏡頭層（`client/game/camera/`）
 
-`CameraSpace` 由規則資料與布景的高度圖算出來，不再手寫 `WALL`、`EDGE`。旋轉範圍、縮放與入口寫在 `ArenaDef`。
+2026-12-24 攝影師（AI agent）離線計算：放寬 `WALL`、`EDGE` 沒有用，合格數完全不變。真正的原因是巨型敵人的機位固定朝場景正前方（`foes.js` 的 `frameFor` 一律回傳 `STRAIGHT`）。改以「英雄 → 目標」為軸，四個難站位的防守鏡頭就都拍得到赫蘭的頭。
+
+| 元件                   | 做什麼                                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GiantFrame`           | 巨型敵人的座標跟著目標轉，焦段與距離不變。直橋保留 `STRAIGHT`，已定案的分鏡一個數字都不動                  |
+| `CameraSpace`（介面）  | 哪裡放得下鏡頭、兩點之間看不看得到、能轉多少。直橋用 `BridgeSpace` 原樣包住現有數字，其餘共用 `ArenaSpace` |
+| `Volume`（介面）       | 懸空物（礦斗、鎖鏈、屋頂）的上下緣。高度圖只管貼地的東西，否則礦斗會變成一根實心柱                         |
+| `Occluder`（介面）     | 會擋鏡頭的東西：`never` 不淡、`close` 特寫可淡、`overview` 俯視可淡、`lid` 屋頂                            |
+| `Clearance`            | 每幀唯一決定誰淡、淡多少的地方，取代現有五套（`sides`、`near`、`above`、`clearView`、石柱）                |
+| `ChangeCue`、`CueShot` | 階段變化與機關回報「哪裡、多大、哪一類」，自動構圖。新場地的變化不寫鏡頭也有像樣的畫面                     |
+
+```ts
+interface CameraSpace {
+	// 一律用舞台座標
+	bounds: { box: Box; ceiling: number } // 界外就是不可放，不夾到邊緣
+	orbit: { yaw: number; sweep: number; zoom: [number, number]; tilt: [number, number] }
+	free(p: Point, r?: number): boolean
+	floorAt(x: number, z: number, belowY: number): number
+	hits(a: Point, b: Point, r?: number): Hit[]
+	sweep(a: Point, b: Point, r?: number): number // 探索鏡頭撞牆前能走多遠
+	lift(p: Point, targets: Point[], max: number): number | null // 抬不過就回 null
+	crowd(p: Point): number
+	version: number // Layout 改變就加一
+}
+```
+
+淡出規則：
+
+- 優先順序：鏡頭在物體內 → 擋到主角、目標的頭或接觸點 → 俯視時的掩體與機關（不低於 0.35，一定看得到）→ 只影響構圖的不淡。
+- 硬切時在切鏡那一幀一次到位，鏡頭內不再改；混合時同時看目前與目的機位，0.15 秒內淡完。
+- 藏起來的東西影子要留著。火焰不登記，照舊可以擋畫面。
+- 淡出值放在物件上，不放在共用材質上；接上 `alphaHash` 還沒實測。
+
+旋轉範圍、縮放與入口寫在 `ArenaDef`。水面倒影要用光源的實際位置計算；現在的門縫倒影假設門在正前方無限遠，鏡頭轉開就消失。
+
+事件鏡頭：同一次換階段只拍一個主事件，總長不超過 2.5 秒；礦斗的完整鏡頭只給操作的人；開啟減少動態時不移動鏡頭，只亮出變化範圍。
+
+材質的細節依螢幕上每公尺幾個像素分三層淡入：大色塊永遠看得到，石縫與木紋在 60～120，顆粒在 250～400。俯視約 53，2.5 公尺特寫約 463（1080p）。
 
 ## 每個場地都要過的檢查
 
@@ -111,11 +148,13 @@
 
 每一步結束時，現有四場遭遇戰的畫面、鏡頭紀錄與規則紀錄都不變。
 
-1. 規則層：`Deck` 產生現在的 `floor` 與 `zones`，結果逐一比對；赫蘭的落點搬進 `Marks`。
-2. 材質層：現有的石材、木料、岩石搬成 `Matter`；`ink.js` 裡寫死的火光方向改由 `Mood` 給。
-3. 布景層：`terrain.js` 裡鋪直橋的部分搬成 `Piece` 與 `DeckSkin`。
-4. `Layout`、`Reshape`、`Device`：先在測試場地跑通，不碰現有場地。
-5. 卸貨場的灰色方塊，照 [arena.md](arena.md) 的順序往下做。
+1. 補基準：修好錄製時的滑鼠；加錄石衛場、旋轉與縮放、淡出值、直橋高度圖與人形敵人的機位。
+2. 規則層：`Deck` 產生現在的 `floor` 與 `zones`，結果逐一比對；赫蘭的落點搬進 `Marks`。
+3. `CameraSpace`：直橋用 `BridgeSpace` 原樣包住現有數字。
+4. 材質層與布景層：石材、木料、岩石搬成 `Matter`，鋪直橋的部分搬成 `Piece`，淡出統一交給 `Clearance`。
+5. `GiantFrame` 與卸貨場的灰色方塊：重跑四個難站位。
+6. 自動挑機位，在灰色方塊上做。
+7. `Layout`、`Reshape`、`Device` 與事件鏡頭，照 [arena.md](arena.md) 往下做。
 
 ## 刻意不做
 
