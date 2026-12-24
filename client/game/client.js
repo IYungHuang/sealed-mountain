@@ -484,6 +484,8 @@ export const ready = (async () => {
 		})
 	if (music) {
 		music.setOn(!musicOff)
+		// 不等 3D 場景載完，先知道要放哪一首
+		music.setMood(moodNow())
 		music.load('theme', '/bgm/theme.m4a')
 		music.load('boss', '/bgm/boss.m4a')
 	}

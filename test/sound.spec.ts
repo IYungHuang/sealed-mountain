@@ -132,6 +132,17 @@ describe('music', () => {
 		return { music, theme: made[0]!, boss: made[1]!, doc, on, levels }
 	}
 
+	it('第一次操作就解開被瀏覽器鎖住的聲音，不必等音效', () => {
+		const heard: Record<string, () => void> = {}
+		const ctx = { state: 'suspended', resume: async () => void (ctx.state = 'running') }
+		createMusic({
+			ctx,
+			doc: { hidden: false, addEventListener: (t: string, f: () => void) => (heard[t] = f) },
+		})
+		expect(ctx.state).toBe('suspended')
+		heard.pointerdown()
+		expect(ctx.state).toBe('running')
+	})
 	it('plays only the theme in the lobby, and stops when switched off or hidden', async () => {
 		const h = await harness()
 		expect([h.theme.loop, h.theme.paused, h.boss.paused]).toEqual([true, false, true])

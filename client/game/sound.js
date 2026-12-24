@@ -159,13 +159,15 @@ export function createMusic(env) {
 	const current = () => mood && tracks[MOODS[mood][0]]
 	function sync() {
 		const now = current()
+		// 瀏覽器先鎖住聲音，操作過才解得開；只叫曲子播放會變成無聲地跑
+		if (on && !doc.hidden && ctx.state === 'suspended') ctx.resume().catch(() => {})
 		for (const t of Object.values(tracks)) {
 			if (!on || doc.hidden) t.audio.pause()
 			// 第一次操作前瀏覽器會擋下播放，之後的操作再補
 			else if (t === now && t.audio.paused) t.audio.play().catch(() => {})
 		}
 	}
-	for (const type of ['pointerdown', 'keydown', 'visibilitychange'])
+	for (const type of ['pointerdown', 'pointerup', 'keydown', 'visibilitychange'])
 		doc.addEventListener(type, sync)
 	const level = (name) => (mood && MOODS[mood][0] === name ? MOODS[mood][1] : 0)
 	return {
