@@ -1,10 +1,12 @@
-// 手腕：動作檔只管武器在哪、手肘大概在哪；拳頭怎麼握、前臂怎麼扭由這裡解。
-// 武器的位置和方向一概不動。放在拉弓之後、布料之前。
+// 手腕：動作檔只管武器在哪；拳頭怎麼握、手肘往哪擺照 armPlan 的走法，這裡負責把手臂接好、分擔扭轉。
+// 除了扭轉要接著上一格的方向，不記任何狀態。武器的位置和方向一概不動。放在拉弓之後、布料之前。
+import type { PlannedArm } from './armPlan.js'
 import { type Grip, Fixed, Open, Shaft } from './grip.js'
 import { bonesByName, type BoneLike, type PoseContext, PoseLayer } from './layer.js'
 import { Limb, type LimbSpec } from './limb.js'
 
-export interface WristSpec extends LimbSpec {
+export interface WristSpec extends LimbSpec, PlannedArm {
+	upper: string
 	/** 握持骨：武器跟著它走 */
 	hold: string
 	/** 掛在握持骨底下、可以自己轉的拳頭 */
@@ -13,7 +15,6 @@ export interface WristSpec extends LimbSpec {
 	palm: string
 	/** 由手肘往手腕，各分擔多少扭轉 */
 	twist: readonly (readonly [string, number])[]
-	grip: Grip
 	/** 扣著弦的手：手肘已經由拉弓那一層擺好，按扣弦的程度讓位 */
 	yields?: boolean
 }
@@ -23,17 +24,16 @@ export interface Yield {
 	weight(): number
 }
 
-/** 手肘最多偏離動作檔幾度 */
-const SWIVEL = 60
 /** 扭轉有多少由整條前臂（手肘以下）承擔，剩下的才沿著前臂慢慢扭 */
 const FOREARM = 0.34
-/** 拳頭與手肘跟上新角度的時間（秒） */
-const FOLLOW = 0.012
+/** 扭轉換邊時每秒最多轉多少（弧度） */
+const UNWIND = 30
+/** 手肘每秒最多比原動作多走多遠（模型單位）。走法本身碰不到，只有動作交接時才會用上 */
+const SWEEP = 4.5
 /** 肩膀最多往前送多少（模型單位） */
 const SHRUG = 0.06
-const ROUNDS = 6
-/** 新的擺法至少要好這麼多才換（弧度） */
-const SETTLE = 0.01
+/** 拳頭斜一點，手腕就動一點，手肘也跟著動：來回幾次就對上 */
+const ROUNDS = 3
 const RAD = Math.PI / 180
 
 interface Hand {
@@ -48,10 +48,12 @@ interface Hand {
 	/** 靜置時拳頭相對前臂的轉動 */
 	fit: any
 	rest: any
-	/** 上一幀的結果 */
-	spin: any
-	swivel: number
+	/** 手肘要去的位置；沒有規劃走法就是 null，照動作檔 */
+	pole: BoneLike | null
+	/** 上一格扭了多少 */
 	roll: number
+	/** 上一格手肘相對肩膀的位置（模型座標）：解完的、動作檔原本的 */
+	past: { elbow: any; raw: any }
 }
 
 export class WristLayer extends PoseLayer {
@@ -98,9 +100,9 @@ export class WristLayer extends PoseLayer {
 				along,
 				fit: this.turnOf(limb.lower).invert().multiply(this.turnOf(fist)),
 				rest: fist.quaternion.clone(),
-				spin: this.q(),
-				swivel: 0,
+				pole: root.getObjectByName(spec.pole) ?? null,
 				roll: 0,
+				past: { elbow: this.v(), raw: this.v() },
 			}
 		})
 	}
@@ -120,10 +122,32 @@ export class WristLayer extends PoseLayer {
 
 	protected solve({ dt }: PoseContext): void {
 		// 頓幀時姿勢還會貼到命中的那一格，直接到位
-		const k = this.fresh || dt <= 0 ? 1 : 1 - Math.exp(-dt / FOLLOW)
+		const free = this.fresh || dt <= 0 ? Infinity : dt
 		this.fresh = false
 		const lead = this.lead ? this.lead.weight() : 0
-		for (const h of this.hands) this.place(h, k, h.spec.yields ? 1 - lead : 1)
+		for (const h of this.hands) this.place(h, free, h.spec.yields ? 1 - lead : 1)
+	}
+
+	/** 規劃走法要用的幾何，都是世界座標（tools/arms/plan.ts） */
+	arms() {
+		return this.hands.map((h) => {
+			const shoulder = h.limb.shoulder(this.v())
+			const elbow = h.limb.elbow(this.v())
+			return {
+				spec: h.spec,
+				shoulder,
+				elbow,
+				upper: elbow.distanceTo(shoulder),
+				lower: h.spec.lowerLength * this.root.getWorldScale(this.v()).x,
+				hold: this.turnOf(h.hold),
+				origin: this.v().setFromMatrixPosition(h.fist.matrixWorld),
+				/** 拳頭不轉時，握持骨座標裡手腕的位置與前臂的方向 */
+				wrist: h.wrist.clone().applyQuaternion(h.rest),
+				along: h.along.clone().applyQuaternion(h.rest),
+				parent: h.limb.upper.parent,
+				free: h.spec.yields && this.lead ? 1 - this.lead.weight() : 1,
+			}
+		})
 	}
 
 	/** 手腕彎了幾度、前臂扭了幾度、手腕離前臂末端多遠（世界單位），測試與除錯用 */
@@ -142,59 +166,42 @@ export class WristLayer extends PoseLayer {
 		})
 	}
 
-	private place(h: Hand, k: number, free: number): void {
+	private place(h: Hand, dt: number, free: number): void {
 		const { limb, fist } = h
 		const scale = this.root.getWorldScale(this.v()).x
 		const shoulder = limb.shoulder(this.v())
 		const pole = limb.elbow(this.v())
+		const inside = this.turnOf(this.root).invert()
+		const raw = pole.clone().sub(shoulder).applyQuaternion(inside).divideScalar(scale)
+		const upper = pole.distanceTo(shoulder)
+		const lower = h.spec.lowerLength * scale
+		const reach = (upper + lower) * 0.998
+		if (h.pole) pole.lerp(this.v().setFromMatrixPosition(h.pole.matrixWorld), free)
 		const hold = this.turnOf(h.hold)
 		const back = hold.clone().invert()
 		const origin = this.v().setFromMatrixPosition(fist.matrixWorld)
-		const lower = h.spec.lowerLength * scale
-		const upper = limb.elbow(this.v()).distanceTo(shoulder)
-		const reach = (upper + lower) * 0.998
-		const wristAt = (spin: any) =>
+		const wristAt = (turn: any) =>
 			h.wrist
 				.clone()
 				.multiplyScalar(scale)
-				.applyQuaternion(hold.clone().multiply(spin).multiply(h.rest))
+				.applyQuaternion(hold.clone().multiply(turn).multiply(h.rest))
 				.add(origin)
 		const along = h.along.clone().applyQuaternion(h.rest)
-		/** 這樣擺，手腕要彎多少（弧度）；手肘偏離動作檔也算一點 */
-		const cost = (turn: any, swing: number) => {
-			const wrist = wristAt(turn)
-			const elbow = this.elbowAt(shoulder, wrist, pole, swing, upper, lower)
-			const come = along.clone().applyQuaternion(turn).applyQuaternion(hold)
-			return wrist.sub(elbow).angleTo(come) + 0.12 * Math.abs(swing)
-		}
-		const spin = h.spin.clone()
-		const goal = this.q()
-		let swivel = h.swivel
-		this.within(spin, wristAt, shoulder, reach)
-		const best = { spin: spin.clone(), swivel, cost: cost(spin, swivel) - SETTLE }
-		// 拳頭朝手肘轉、手肘往拳頭後面靠，輪流幾次就會對上；比現在好才換，靜止時才不會在兩個解之間跳
+		/** 走法給的轉法，之後每一輪都從這裡修起 */
+		const base = fist.quaternion.clone().multiply(h.rest.clone().invert())
+		const turn = base.clone()
+		this.within(turn, wristAt, shoulder, reach)
 		for (let i = 0; i < ROUNDS; i++) {
-			const wrist = wristAt(spin)
-			const elbow = this.elbowAt(shoulder, wrist, pole, swivel, upper, lower)
-			const want = wrist.clone().sub(elbow).normalize().applyQuaternion(back)
-			h.spec.grip.turn(this.THREE, along, want, goal)
-			spin.slerp(goal, 0.7)
-			this.within(spin, wristAt, shoulder, reach)
-			const at = wristAt(spin)
-			const behind = along.clone().applyQuaternion(spin).applyQuaternion(hold)
-			const to = this.swivelTo(shoulder, at, pole, at.clone().addScaledVector(behind, -lower))
-			swivel += (to - swivel) * 0.7
-			const now = cost(spin, swivel)
-			if (now < best.cost) Object.assign(best, { spin: spin.clone(), swivel, cost: now })
+			const wrist = wristAt(turn)
+			const elbow = elbowAt(this.THREE, shoulder, wrist, pole, upper, lower)
+			turn.copy(base)
+			const want = wrist.sub(elbow).normalize().applyQuaternion(back)
+			h.spec.grip.settle(this.THREE, along, want, turn)
+			this.within(turn, wristAt, shoulder, reach)
 		}
-		spin.copy(best.spin)
-		swivel = best.swivel
-		h.spin.slerp(spin, k)
-		this.within(h.spin, wristAt, shoulder, reach)
-		h.swivel += (swivel - h.swivel) * k
-		fist.quaternion.copy(h.spin).multiply(h.rest)
+		fist.quaternion.copy(turn).multiply(h.rest)
 		fist.updateWorldMatrix(false, true)
-		const wrist = wristAt(h.spin)
+		const wrist = wristAt(turn)
 		// 伸直了還差一點，就把肩膀往前送
 		const short = wrist.clone().sub(shoulder)
 		const lack = short.length() - reach
@@ -203,22 +210,53 @@ export class WristLayer extends PoseLayer {
 			limb.upper.position.copy(limb.upper.parent.worldToLocal(at.clone()))
 			limb.upper.updateWorldMatrix(false, true)
 			pole.add(at).sub(shoulder)
-			shoulder.copy(at)
 		}
-		limb.solve(wrist, this.elbowAt(shoulder, wrist, pole, h.swivel * free, upper, lower))
-		// 扭轉繞過半圈時接著上一幀的方向走，太多了才換邊
+		const at = limb.shoulder(this.v())
+		const most = (SWEEP * dt + raw.distanceTo(h.past.raw)) * scale
+		const before = h.past.elbow
+			.clone()
+			.multiplyScalar(scale)
+			.applyQuaternion(this.turnOf(this.root))
+		this.sweep(
+			at,
+			wrist,
+			before.add(at),
+			pole,
+			most,
+			elbowAt(this.THREE, at, wrist, pole, upper, lower),
+		)
+		limb.solve(wrist, pole)
+		h.past.raw.copy(raw)
+		h.past.elbow.copy(limb.elbow(this.v()).sub(at).applyQuaternion(inside).divideScalar(scale))
+		// 扭轉繞過半圈時接著上一格的方向走，太多了才慢慢換邊
 		let roll = this.rollOf(h)
 		roll += Math.round((h.roll - roll) / (2 * Math.PI)) * 2 * Math.PI
 		if (Math.abs(roll) > 215 * RAD) roll -= Math.sign(roll) * 2 * Math.PI
-		h.roll = roll
+		h.roll += Math.max(-UNWIND * dt, Math.min(UNWIND * dt, roll - h.roll))
 		const y = this.v(0, 1, 0)
 		const about = (angle: number) => this.q().setFromAxisAngle(y, angle)
-		limb.lower.quaternion.multiply(about(roll * FOREARM))
+		limb.lower.quaternion.multiply(about(h.roll * FOREARM))
 		limb.lower.updateWorldMatrix(false, true)
 		for (const t of h.twist) {
-			t.bone.quaternion.copy(t.rest).multiply(about(roll * (1 - FOREARM) * t.share))
+			t.bone.quaternion.copy(t.rest).multiply(about(h.roll * (1 - FOREARM) * t.share))
 			t.bone.updateWorldMatrix(false, true)
 		}
+	}
+
+	/** 手肘一格走太遠：繞著「肩膀到手腕」轉過去，走到 most 為止。改寫 pole */
+	private sweep(shoulder: any, wrist: any, from: any, pole: any, most: number, to: any): void {
+		if (from.distanceTo(to) <= most) return
+		const line = wrist.clone().sub(shoulder).normalize()
+		const flat = (p: any) => {
+			const d = p.clone().sub(shoulder)
+			return d.addScaledVector(line, -d.dot(line))
+		}
+		const a = flat(from)
+		const b = flat(to)
+		if (a.lengthSq() < 1e-8 || b.lengthSq() < 1e-8) return
+		const angle = Math.atan2(a.clone().cross(b).dot(line), a.dot(b))
+		const step = Math.min(Math.abs(angle), most / b.length())
+		pole.copy(a.applyAxisAngle(line, Math.sign(angle) * step).add(shoulder))
 	}
 
 	/** 手臂搆不到就少轉一點，手腕才不會脫開 */
@@ -233,46 +271,6 @@ export class WristLayer extends PoseLayer {
 			else high = mid
 		}
 		spin.copy(none.slerp(spin.clone(), low))
-	}
-
-	/** 手肘的位置：從動作檔的方向繞「肩膀到手腕」轉 swivel */
-	private elbowAt(
-		shoulder: any,
-		wrist: any,
-		pole: any,
-		swivel: number,
-		upper: number,
-		lower: number,
-	): any {
-		const line = wrist.clone().sub(shoulder)
-		const len = Math.max(Math.abs(upper - lower) + 1e-4, Math.min(line.length(), upper + lower))
-		line.normalize()
-		const along = (upper * upper - lower * lower + len * len) / (2 * len)
-		const out = Math.sqrt(Math.max(0, upper * upper - along * along))
-		return this.side(shoulder, line, pole)
-			.applyAxisAngle(line, swivel)
-			.multiplyScalar(out)
-			.addScaledVector(line, along)
-			.add(shoulder)
-	}
-
-	private side(shoulder: any, line: any, to: any): any {
-		const s = to.clone().sub(shoulder)
-		s.addScaledVector(line, -s.dot(line))
-		return s.lengthSq() < 1e-10 ? this.v(0, -1, 0).cross(line).normalize() : s.normalize()
-	}
-
-	/** 要讓手肘靠到 to，得轉多少；肩、腕、to 快成一線時不算數 */
-	private swivelTo(shoulder: any, wrist: any, pole: any, to: any): number {
-		const line = wrist.clone().sub(shoulder)
-		const len = line.length()
-		line.normalize()
-		const from = this.side(shoulder, line, pole)
-		const side = to.clone().sub(shoulder)
-		side.addScaledVector(line, -side.dot(line))
-		const sure = Math.min(1, side.length() / (0.25 * len))
-		const angle = Math.atan2(from.clone().cross(side).dot(line), from.dot(side))
-		return Math.max(-SWIVEL * RAD, Math.min(SWIVEL * RAD, angle)) * sure
 	}
 
 	/** 拳頭相對前臂，繞前臂轉了多少（弧度） */
@@ -298,6 +296,26 @@ export class WristLayer extends PoseLayer {
 	}
 }
 
+/** 上臂與前臂多長是固定的：手肘在哪個圓上由長度決定，pole 決定在圓的哪一側 */
+export function elbowAt(
+	THREE: any,
+	shoulder: any,
+	wrist: any,
+	pole: any,
+	upper: number,
+	lower: number,
+): any {
+	const line = wrist.clone().sub(shoulder)
+	const len = Math.max(Math.abs(upper - lower) + 1e-4, Math.min(line.length(), upper + lower))
+	line.normalize()
+	const along = (upper * upper - lower * lower + len * len) / (2 * len)
+	const out = Math.sqrt(Math.max(0, upper * upper - along * along))
+	const side = pole.clone().sub(shoulder)
+	side.addScaledVector(line, -side.dot(line))
+	if (side.lengthSq() < 1e-10) side.copy(new THREE.Vector3(0, -1, 0).cross(line))
+	return side.setLength(out).addScaledVector(line, along).add(shoulder)
+}
+
 const hand = (
 	side: 'Left' | 'Right',
 	hold: string,
@@ -308,6 +326,7 @@ const hand = (
 	hold,
 	fist: 'Fist' + side[0],
 	palm: 'Palm' + side[0],
+	pole: 'Pole' + side[0],
 	upper: side + 'UpperArm',
 	lower: side + 'LowerArm',
 	lowerLength,

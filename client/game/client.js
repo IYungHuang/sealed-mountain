@@ -6,6 +6,8 @@ import { createCloth } from './cloth.js'
 import { Belt, VesselKit, VESSELS } from './vessels.js'
 import { AimLayer } from './pose/aim.js'
 import { BOW_AIM, BowLayer } from './pose/bow.js'
+import { planArms } from './pose/armPlan.js'
+import { armPlanFor } from './pose/plans/index.js'
 import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
@@ -2547,7 +2549,7 @@ export const ready = (async () => {
 				ticket = ++vEntry.load
 			vEntry.kind = kind
 			const livery = LIVERIES[kind]
-			loadGlb(livery.file).then((res) => {
+			Promise.all([loadGlb(livery.file), armPlanFor(livery.file)]).then(([res, plan]) => {
 				// 還沒載完又換了人：舊的作廢
 				if (!res || !res.scene || ticket !== vEntry.load) return
 				if (vEntry.body) {
@@ -2581,7 +2583,10 @@ export const ready = (async () => {
 				})
 				vEntry.group.add(heroWrap)
 				vEntry.body = heroWrap
-				vEntry.anim = attachAnimRig(res.scene, res.animations)
+				vEntry.anim = attachAnimRig(
+					res.scene,
+					planArms(THREE, res.scene, res.animations, HERO_WRISTS[kind], plan),
+				)
 				// 布料最後解算，才會避開修正過的手臂
 				vEntry.cloth = createCloth(THREE, res.scene)
 				const bow = BowLayer.create(THREE, res.scene),

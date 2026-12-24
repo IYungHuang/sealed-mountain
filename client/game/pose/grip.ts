@@ -6,18 +6,22 @@ export interface GripMath {
 }
 
 export abstract class Grip {
+	/** 事先規劃時要不要試不同的 angle */
+	readonly spins: boolean = false
+	/** 規劃好的轉法：拳頭在握持骨裡轉 angle（弧度） */
+	at(_THREE: GripMath, _angle: number, out: any): any {
+		return out.identity()
+	}
 	/**
-	 * along：前臂在拳頭座標裡的方向（目前姿勢不轉拳頭時）；want：前臂實際來的方向。
-	 * 都是握持骨座標的單位向量。把拳頭該轉的量寫進 out
+	 * 在規劃好的轉法上再順著前臂修一點。
+	 * along：不轉拳頭時前臂在握持骨裡的方向；want：前臂實際來的方向；turn：目前的轉法，直接改寫
 	 */
-	abstract turn(THREE: GripMath, along: any, want: any, out: any): void
+	abstract settle(THREE: GripMath, along: any, want: any, turn: any): void
 }
 
 /** 綁死的，例如盾牌 */
 export class Fixed extends Grip {
-	turn(_THREE: GripMath, _along: any, _want: any, out: any): void {
-		out.identity()
-	}
+	settle(): void {}
 }
 
 /** 空手：手腕自然彎一點，多出來的由手掌跟著前臂 */
@@ -25,16 +29,17 @@ export class Open extends Grip {
 	constructor(private readonly ease = 25) {
 		super()
 	}
-	turn(THREE: GripMath, along: any, want: any, out: any): void {
+	settle(THREE: GripMath, along: any, want: any, turn: any): void {
 		const angle = along.angleTo(want)
 		const ease = (this.ease * Math.PI) / 180
 		const k = angle > ease ? (angle - ease) / angle : 0
-		out.identity().slerp(new THREE.Quaternion().setFromUnitVectors(along, want), k)
+		turn.identity().slerp(new THREE.Quaternion().setFromUnitVectors(along, want), k)
 	}
 }
 
 /** 握著一根柄：拳頭繞著柄轉，柄還能在掌心斜一點 */
 export class Shaft extends Grip {
+	override readonly spins = true
 	/** axis：柄的方向（握持骨座標）；lean：最多斜幾度 */
 	constructor(
 		private readonly axis: readonly [number, number, number] = [0, 1, 0],
@@ -42,20 +47,15 @@ export class Shaft extends Grip {
 	) {
 		super()
 	}
-	turn(THREE: GripMath, along: any, want: any, out: any): void {
-		const axis = new THREE.Vector3(...this.axis).normalize()
-		const flat = (v: any) => v.clone().addScaledVector(axis, -v.dot(axis))
-		const a = flat(along)
-		const b = flat(want)
-		// 前臂快要和柄平行時，繞柄轉沒有意義，慢慢放掉
-		const sure = Math.min(1, b.length() / 0.35)
-		const spin = Math.atan2(a.clone().cross(b).dot(axis), a.dot(b)) * sure
-		out.setFromAxisAngle(axis, spin)
-		const now = along.clone().applyQuaternion(out)
+	override at(THREE: GripMath, angle: number, out: any): any {
+		return out.setFromAxisAngle(new THREE.Vector3(...this.axis).normalize(), angle)
+	}
+	settle(THREE: GripMath, along: any, want: any, turn: any): void {
+		const now = along.clone().applyQuaternion(turn)
 		const left = now.angleTo(want)
 		const lean = Math.min(1, (this.lean * Math.PI) / 180 / Math.max(left, 1e-6))
 		const tilt = new THREE.Quaternion()
 		tilt.slerp(new THREE.Quaternion().setFromUnitVectors(now, want), lean)
-		out.premultiply(tilt)
+		turn.premultiply(tilt)
 	}
 }

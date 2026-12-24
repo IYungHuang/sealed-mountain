@@ -1,3 +1,4 @@
 dist
 pnpm-lock.yaml
 assets
+client/game/pose/plans/*.json

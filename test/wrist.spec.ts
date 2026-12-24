@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error three 沒有附型別宣告
 import * as THREE from 'three'
+import { LIVERIES } from '../client/game/livery.js'
+import { planArms } from '../client/game/pose/armPlan.js'
+import { armPlanFor } from '../client/game/pose/plans/index.js'
 import { BossCine } from '../client/game/core.js'
 import { BowLayer } from '../client/game/pose/bow.js'
 import { Fixed, Open, Shaft } from '../client/game/pose/grip.js'
@@ -15,13 +18,16 @@ const HEROES = [
 	['聖騎士', 'hero_paladin_grip', ['HandL', 'HandR']],
 ] as const
 
-/** 照遊戲的順序搭好姿勢層；weights 決定各動作混多少 */
-async function stage(kind: number) {
-	const { scene, animations } = await loadHero(HEROES[kind][1])
+/** 照遊戲的順序搭好姿勢層；solved 是 false 就只有動作檔加拉弓 */
+async function stage(kind: number, solved = true) {
+	const model = HEROES[kind][1]
+	const { scene, animations: clips } = await loadHero(model)
+	const plan = await armPlanFor(`${model}.glb`)
+	const animations = solved ? planArms(THREE, scene, clips, HERO_WRISTS[kind], plan) : clips
 	const mixer = new THREE.AnimationMixer(scene)
 	const bow = BowLayer.create(THREE, scene)
 	const wrists = WristLayer.create(THREE, scene, HERO_WRISTS[kind], bow)!
-	const stack = new PoseStack([bow, wrists])
+	const stack = new PoseStack(solved ? [bow, wrists] : [bow])
 	const actions = new Map<string, any>()
 	for (const clip of animations) {
 		const a = mixer.clipAction(clip).play()
@@ -36,7 +42,7 @@ async function stage(kind: number) {
 		scene,
 		wrists,
 		at,
-		step(mix: [string, number, number][], solve = true, dt = 1 / 60) {
+		step(mix: [string, number, number][], dt = 1 / 60) {
 			stack.restore()
 			for (const a of actions.values()) a.setEffectiveWeight(0)
 			for (const [name, time, weight] of mix) {
@@ -45,74 +51,122 @@ async function stage(kind: number) {
 			}
 			mixer.update(0)
 			const captured = mix.some(([n]) => BossCine.CAPTURED.includes(n)) ? 1 : 0
-			if (solve) stack.step({ dt, floorY: 0, captured })
+			stack.step({ dt, floorY: 0, captured })
 			scene.updateWorldMatrix(true, true)
 		},
 	}
 }
 
+const SIDES = ['Left', 'Right']
+/** 手肘相對肩膀的位置 */
+const elbows = (s: Awaited<ReturnType<typeof stage>>) =>
+	SIDES.map((k) => s.at(`${k}LowerArm`).sub(s.at(`${k}UpperArm`)))
+
+it('遊戲裡穿的每一套都有規劃好的手臂走法', async () => {
+	for (const [kind, livery] of LIVERIES.entries()) {
+		expect(livery.file).toBe(`${HEROES[kind][1]}.glb`)
+		expect(Object.keys((await armPlanFor(livery.file)).clips).length).toBeGreaterThan(20)
+	}
+})
+
 HEROES.forEach(([who, , holds], kind) =>
 	describe(`${who}的手腕`, () => {
 		let s: Awaited<ReturnType<typeof stage>>
+		let raw: Awaited<ReturnType<typeof stage>>
 		beforeAll(async () => {
 			s = await stage(kind)
+			raw = await stage(kind, false)
 		})
 
-		it('每個動作：手接在前臂上，手腕不折斷', () => {
+		it('每個動作：手接在前臂上、手腕不折斷、手肘不瞬移', () => {
 			let frames = 0
 			let bent = 0
 			for (const clip of s.clips) {
-				for (let i = 0; i < 12; i++) s.step([[clip.name, 0, 1]])
-				for (let t = 0; t <= clip.duration; t += 1 / 60) {
-					s.step([[clip.name, t, 1]])
+				for (let i = 0; i < 12; i++) for (const x of [s, raw]) x.step([[clip.name, 0, 1]])
+				let last = elbows(s)
+				let past = elbows(raw)
+				const own: number[][] = []
+				const base: number[][] = []
+				for (let t = 1 / 60; t <= clip.duration; t += 1 / 60) {
+					for (const x of [s, raw]) x.step([[clip.name, t, 1]])
+					const now = elbows(s)
+					const was = elbows(raw)
+					own.push(now.map((e, i) => e.distanceTo(last[i])))
+					base.push(was.map((e, i) => e.distanceTo(past[i])))
+					last = now
+					past = was
 					for (const m of s.wrists.measure()) {
 						const where = `${clip.name} ${t.toFixed(2)}s ${m.name}`
 						expect(m.gap, where).toBeLessThan(0.002)
-						expect(m.bend, where).toBeLessThan(100)
+						expect(m.bend, where).toBeLessThan(90)
 						frames++
-						if (m.bend > 70) bent++
+						if (m.bend > 65) bent++
 					}
 				}
+				// 動作本來就快的地方手肘跟著快；比前後幾格都多出一截才算瞬移
+				own.forEach((f, i) =>
+					f.forEach((far, k) => {
+						const usual = Math.max(...base.slice(Math.max(0, i - 2), i + 3).map((b) => b[k]))
+						expect(far - usual, `${clip.name} ${SIDES[k]} ${i}`).toBeLessThan(0.1)
+					}),
+				)
 			}
 			// 盾綁在前臂上，聖騎士的左手只能靠手肘
-			expect(bent / frames).toBeLessThan(kind === 3 ? 0.12 : 0.03)
+			expect(bent / frames).toBeLessThan(kind === 3 ? 0.06 : 0.03)
 		})
 
-		it('動作交接到一半，手也不會脫開', () => {
+		it('動作交接：手不脫開、不折斷，手肘不會突然換邊', () => {
 			for (const clip of s.clips)
-				for (let i = 0; i <= 10; i++) {
-					s.step([
-						['Idle', 0.3, 1 - i / 10],
-						[clip.name, clip.duration / 2, i / 10],
-					])
-					for (const m of s.wrists.measure()) expect(m.gap, clip.name).toBeLessThan(0.002)
+				for (const time of [0, clip.duration]) {
+					const mix = (x: typeof s, i: number) => {
+						// 和 client.js 的 blend 一樣的節奏
+						const k = i < 0 ? 0 : 1 - Math.exp((-20 * (i + 1)) / 60)
+						x.step([
+							['Idle', 0.3, clip.name === 'Idle' ? 1 : 1 - k],
+							...(clip.name === 'Idle' ? [] : [[clip.name, time, k] as [string, number, number]]),
+						])
+						return elbows(x)
+					}
+					for (let i = 0; i < 5; i++) for (const x of [s, raw]) mix(x, -1)
+					let last = elbows(s)
+					let past = elbows(raw)
+					for (let i = 0; i < 16; i++) {
+						const now = mix(s, i)
+						const was = mix(raw, i)
+						for (const m of s.wrists.measure()) {
+							expect(m.gap, clip.name).toBeLessThan(0.002)
+							expect(m.bend, `${clip.name} ${i} ${m.name}`).toBeLessThan(115)
+						}
+						now.forEach((e, k) =>
+							expect(
+								e.distanceTo(last[k]) - was[k].distanceTo(past[k]),
+								`${clip.name} ${i} ${SIDES[k]}`,
+							).toBeLessThan(0.17),
+						)
+						last = now
+						past = was
+					}
 				}
 		})
 
-		// 弓手的手本來就由拉弓那一層搬動，另外在 bow.spec 測
-		it.skipIf(kind === 2)('武器一動也不動：只轉拳頭和手臂', () => {
+		it('手腕這一層不動武器：和只有動作檔加拉弓時在同一個地方', () => {
 			for (const clip of s.clips) {
 				const t = clip.duration * 0.4
-				const read = () => holds.map((h) => s.scene.getObjectByName(h).matrix.toArray())
-				s.step([[clip.name, t, 1]], false)
-				const before = read()
-				s.step([[clip.name, t, 1]])
-				expect(read()).toEqual(before)
+				for (let i = 0; i < 12; i++) for (const x of [s, raw]) x.step([[clip.name, t, 1]])
+				for (const h of holds) {
+					const [a, b] = [s, raw].map((x) => x.scene.getObjectByName(h).matrixWorld.toArray())
+					a.forEach((v: number, i: number) => expect(v, `${clip.name} ${h}`).toBeCloseTo(b[i], 4))
+				}
 			}
 		})
 
 		it('姿勢不變時手肘不晃', () => {
-			for (const clip of s.clips.filter((c) => c.name.startsWith('Ready') || c.name === 'Down')) {
+			for (const clip of s.clips) {
 				const pose: [string, number, number][] = [[clip.name, clip.duration, 1]]
-				for (let i = 0; i < 40; i++) s.step(pose)
-				const elbows = ['LeftLowerArm', 'RightLowerArm']
-				const before = elbows.map(s.at)
-				for (let i = 0; i < 20; i++) {
-					s.step(pose)
-					elbows.forEach((e, k) =>
-						expect(s.at(e).distanceTo(before[k]), clip.name).toBeLessThan(0.02),
-					)
-				}
+				for (let i = 0; i < 30; i++) s.step(pose)
+				const before = elbows(s)
+				s.step(pose)
+				elbows(s).forEach((e, k) => expect(e.distanceTo(before[k]), clip.name).toBeLessThan(0.001))
 			}
 		})
 	}),
@@ -120,14 +174,14 @@ HEROES.forEach(([who, , holds], kind) =>
 
 describe('握法', () => {
 	const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize()
-	const left = (grip: any, a: any, b: any) => {
-		const q = new THREE.Quaternion()
-		grip.turn(THREE, a, b, q)
+	const settle = (grip: any, angle: number, a: any, b: any) => {
+		const q = grip.at(THREE, angle, new THREE.Quaternion())
+		grip.settle(THREE, a, b, q)
 		return { q, deg: (a.clone().applyQuaternion(q).angleTo(b) * 180) / Math.PI }
 	}
-	it('柄：繞著柄轉到前臂那一側，柄最多斜幾度', () => {
-		expect(left(new Shaft(), v(0, 0, 1), v(1, 0, -0.2)).deg).toBeLessThan(0.1)
-		const { q, deg } = left(new Shaft([0, 1, 0], 20), v(0, 0, 1), v(1, 1, 0))
+	it('柄：照規劃的角度繞柄轉，剩下的靠柄在掌心斜，最多斜幾度', () => {
+		expect(settle(new Shaft(), Math.PI / 2, v(0, 0, 1), v(1, 0, 0)).deg).toBeLessThan(0.1)
+		const { q, deg } = settle(new Shaft([0, 1, 0], 20), Math.PI / 2, v(0, 0, 1), v(1, 1, 0))
 		expect(deg).toBeCloseTo(25, 0)
 		expect(
 			(v(0, 1, 0)
@@ -138,7 +192,7 @@ describe('握法', () => {
 		).toBeLessThan(20.1)
 	})
 	it('空手留一點自然的彎；盾牌不轉', () => {
-		expect(left(new Open(25), v(0, 0, 1), v(1, 0, 0)).deg).toBeCloseTo(25, 1)
-		expect(left(new Fixed(), v(0, 0, 1), v(1, 0, 0)).deg).toBeCloseTo(90, 1)
+		expect(settle(new Open(25), 0, v(0, 0, 1), v(1, 0, 0)).deg).toBeCloseTo(25, 1)
+		expect(settle(new Fixed(), 1, v(0, 0, 1), v(1, 0, 0)).deg).toBeCloseTo(90, 1)
 	})
 })
