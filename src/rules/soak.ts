@@ -68,6 +68,12 @@ export function soak(
 	return { statuses, reactions }
 }
 
+/** 這個狀態此刻咬得多緊，1 是一般；畫面拿來決定火竄多高、寒氣多濃 */
+export function gripOf(who: Soaked, s: StatusState): number {
+	const { coat } = STATUSES[s.id]
+	return heftOf(s) * (coat ? 1 - resistAll(who.resists, [coat]) : 1)
+}
+
 /** 沾在身上的火比站在火裡輕多少：人會拍掉，巨人不會 */
 const CLING = { hero: 0.5, boss: 1 }
 

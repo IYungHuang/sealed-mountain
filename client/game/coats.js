@@ -108,32 +108,36 @@ const COATS = {
 	frozen: new Frosted(80, 0.26),
 }
 
-/** 一個人身上全部的 */
+/** 把咬得多緊拉開一點，兩成的差別才看得出來 */
+const shown = (grip) => Math.max(0.25, grip * grip)
+
+/** 一個人身上全部的。worn：[{ id, grip }]，grip 見 rules/soak.ts 的 gripOf */
 export class CoatLayer {
 	constructor(fx) {
 		this.fx = fx
 		this.wait = {}
 	}
 	/** 把身上的顏色加進 light（受擊光，每幀重設） */
-	light(light, ids, time) {
-		for (const id of ids) {
+	light(light, worn, time) {
+		for (const { id, grip } of worn) {
 			const coat = COATS[id]
 			if (!coat || coat.tint === null) continue
-			const v = coat.pulse(time)
+			const v = coat.pulse(time) * shown(grip)
 			TINT.set(coat.tint)
 			light.r += TINT.r * v
 			light.g += TINT.g * v
 			light.b += TINT.b * v
 		}
 	}
-	step(dt, ids, at) {
-		for (const id of ids) {
+	step(dt, worn, at) {
+		for (const { id, grip } of worn) {
 			const coat = COATS[id]
 			if (!coat) continue
 			this.wait[id] = (this.wait[id] || 0) - dt
 			if (this.wait[id] > 0) continue
-			this.wait[id] = coat.every
-			coat.emit(at, this.fx)
+			const much = shown(grip)
+			this.wait[id] = coat.every / much
+			coat.emit({ ...at, w: at.w * Math.sqrt(much), h: at.h * much }, this.fx)
 		}
 	}
 }

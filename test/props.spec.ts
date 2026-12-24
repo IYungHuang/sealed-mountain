@@ -99,7 +99,7 @@ describe('火與立著的東西', () => {
 			submitBossBeat(room, 'a', { kind: 'cast', element: 'fire', x: 1.4, z: 3.4 }, 1).accepted,
 		).toBe(true)
 		expect(room.props).toEqual(plan.props)
-		expect(hp - room.players.a.hp).toBe(plan.reactions[0].hurt.a)
+		expect(hp - room.players.a.hp).toBeCloseTo(plan.reactions[0].hurt.a, 5)
 	})
 })
 

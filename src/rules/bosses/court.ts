@@ -18,6 +18,7 @@ export const GUARD: FoeDef = {
 	near: 3,
 	foot: 0.9,
 	reach: 3,
+	resists: { fire: 0.35, ice: -0.25, water: 0.1, oil: 0.15 },
 	phases: [{ below: 1, moves: ['pounce', 'swat'], reach: 0, quick: 0, patience: 24_000 }],
 	moves: [
 		{

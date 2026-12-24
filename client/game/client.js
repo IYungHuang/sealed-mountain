@@ -21,6 +21,7 @@ import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { inkModel, makeEmber, makeHitLight, stoneMaterial } from '../gfx/ink.js'
 import { onFloor } from '../../src/rules/arena.ts'
+import { gripOf } from '../../src/rules/soak.ts'
 import { createPost } from '../gfx/post.js'
 import { openWorld } from '../world/index.js'
 import { CameraDirector } from './camera/director.js'
@@ -56,6 +57,7 @@ import {
 	kindOf,
 	COUNTER_SHOW_MS,
 	livingFoes,
+	soakedOf,
 	judgeDefense,
 	lessonOf,
 	moveOf,
@@ -888,6 +890,11 @@ export const ready = (async () => {
 		const due = spilling() || (x.uid !== undefined && treading(seatOf(x.uid)))
 		if (!due || !worn[id]) worn[id] = x.statuses
 		return worn[id]
+	}
+	/** 每一種咬得多緊：耐火的人火小，怕火的竄得高 */
+	function gripsOf(x) {
+		const who = soakedOf(S, x)
+		return wornBy(x).map((s) => ({ id: s.id, grip: gripOf(who, s) }))
 	}
 	const treading = (i) => !!stage3d && (stage3d.cine.walking(i) || todo[i].some((x) => x.path))
 	/** 已經算進血量、畫面上還沒炸到的傷害 */
@@ -3123,7 +3130,7 @@ export const ready = (async () => {
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
 						watch: watchedBy(x),
-						coats: S.status === 'playing' ? wornBy(x).map((s) => s.id) : [],
+						coats: S.status === 'playing' ? gripsOf(x) : [],
 						move: x.move,
 						// 最後一擊的特寫演完才一起倒；其他的打到當下就倒
 						down:
@@ -3463,18 +3470,14 @@ export const ready = (async () => {
 			if (S)
 				S.seatOrder.forEach((u, i) => {
 					const v = villagers[i],
-						worn = S.status === 'playing' ? wornBy(S.players[u]) : []
+						worn = S.status === 'playing' ? gripsOf(S.players[u]) : []
 					if (!worn.length || !v.group.visible) return
 					v.coats ||= new CoatLayer({
 						sparks: (o) => cine.sparks(o),
 						smoke: (o) => cine.smoke(o),
 					})
 					const { x, z } = v.group.position
-					v.coats.step(
-						director.clock.dVis,
-						worn.map((s) => s.id),
-						{ x, y: 1.1, z, w: 0.6, h: 1.2 },
-					)
+					v.coats.step(director.clock.dVis, worn, { x, y: 1.1, z, w: 0.6, h: 1.2 })
 				})
 			if (S)
 				for (const u of embers) {

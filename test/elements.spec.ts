@@ -1,3 +1,4 @@
+import './plain.js'
 import { describe, expect, it } from 'vitest'
 import {
 	BODY_BLAST,
