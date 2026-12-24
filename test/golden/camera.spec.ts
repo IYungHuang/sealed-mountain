@@ -57,6 +57,6 @@ it('對巨型魔王的每一顆鏡頭與站位都和定案時相同', () => {
 	const lines = record()
 	expect(lines.length).toBeGreaterThan(2000)
 	expect(createHash('sha256').update(lines.join('\n')).digest('hex')).toBe(
-		'88091adba6e80627e5708464bdd4807237307d425467e5c0e3cd8c8bd3c48ec5',
+		'f4c48f0d1c734b838e82cac2906eea36bd991aec7cb38e28eb9c2405f3d8fdfd',
 	)
 })

@@ -73,9 +73,9 @@ class CapturedClip(ABC):
     """軀幹、腳照動捕；手怎麼拿東西由子類別決定"""
 
     def __init__(self, rig, cut):
-        """cut：[(片段名或 Motion, 起格, 迄格)]，依序接起來；格數從 0 算"""
+        """cut：[(片段名或 Motion, 起格, 迄格[, 每隔幾格取一格])]，依序接起來；格數從 0 算"""
         self.rig = rig
-        self.track = [(m, i) for src, a, b in cut for m in [src if isinstance(src, Motion) else Motion(src)] for i in range(a, b + 1)]
+        self.track = [(m, i) for src, a, b, *step in cut for m in [src if isinstance(src, Motion) else Motion(src)] for i in range(a, b + 1, *step)]
         m, i = self.track[0]
         B = rig.B
         self.leg = self.span(*(B("Left" + n) for n in ("UpperLeg", "LowerLeg", "Foot"))) / self.span(*(m.at(i, "Left" + n) for n in ("UpLeg", "Leg", "Foot")))
@@ -237,6 +237,23 @@ def riposte(r):
     return join(away, BowClip(r, [(DRAW, 18, 31), (LOOSE, 1, 21)], 0, 19).poses(), 7)
 
 
+def sink(p, k):
+    """重心壓低、往前沉；腳不動"""
+    x, y, z = p["hips"]
+    a, b, c = p["hrot"]
+    return P(p, hips=(x, y - 0.05 * k, z - 0.13 * k), hrot=(a + 5 * k, b, c), cape=(6 * k, 0))
+
+
+def volley(r):
+    """沉身連抽三箭：第一箭拉滿，後兩箭半弓速射。第 19、26、34 格離手"""
+    def again(last):
+        return BowClip(r, [(DRAW, 19, 28, 3), (LOOSE, 5, last)], 0, 5).poses()
+
+    first = BowClip(r, [(DRAW, 18, 31), (LOOSE, 1, 9)], 0, 19).poses()
+    seq = join(join(first, again(10), 2), again(21), 2)
+    return [sink(p, min(1, i / 12) * min(1, (len(seq) - 1 - i) / 12)) for i, p in enumerate(seq)]
+
+
 def repel(r):
     """雙手舉杖過頂，跨步推出去。第 35 格推到底，停住再收"""
     up, high, out = (0, -0.1, 1), (-0.15, 0.45, 0.85), (0.22, -0.9, 0.36)
@@ -249,6 +266,7 @@ CLIPS = {
         "Shoot": lambda r: BowClip(r, [(DRAW, 18, 31), (LOOSE, 1, 21)], 0, 19).poses(),
         "ReadyShoot": lambda r: breathe(BowClip(r, [(DRAW, 18, 18)], 0, 1).poses()[0]),
         "Riposte": riposte,
+        "Volley": volley,
     },
     "mage": {"Repel": repel},
 }

@@ -178,13 +178,15 @@ export const BossCine = (() => {
 				planted: true,
 			},
 			power: { clip: 'Cleave', raise: 0.3, contact: 0.43, end: 1.45, back: [570, 960] },
+			// 沉身站定，連抽三箭：第 19、26、34 格離手
 			smash: {
-				clip: 'Crush',
-				raise: 0.42,
-				contact: 0.54,
-				end: 1.85,
+				clip: 'Volley',
+				raise: 13 / 30,
+				held: 18 / 30,
+				contact: 19 / 30,
+				end: 49 / 30,
 				beats: [0, 250, 500],
-				back: [420, 800],
+				planted: true,
 			},
 			guard: { clip: 'Ward', raise: 0.3, contact: 0.48, end: 1.55, back: [670, 1010] },
 			rally: {
@@ -239,6 +241,7 @@ export const BossCine = (() => {
 		Crush: 'Attack',
 		Ram: 'Attack',
 		Counter: 'Attack',
+		Volley: 'Crush',
 		Riposte: 'Counter',
 		Repel: 'Counter',
 		Ward: 'Cast',
@@ -269,7 +272,7 @@ export const BossCine = (() => {
 			: lerp(m.raise, m.held || m.contact - 0.015, (k - 0.84) / 0.16)
 	}
 	/** 手臂與弓弦來自動捕的動作：前端只把弦黏在手上，不再搬動手臂 */
-	const CAPTURED = ['Shoot', 'ReadyShoot', 'Riposte']
+	const CAPTURED = ['Shoot', 'ReadyShoot', 'Riposte', 'Volley']
 
 	// ── 進攻按法 ──  依角色與招式各有一種；還沒設計的招式共用單擊
 	// tap：在每一拍按下；charge：按住，三顆亮起後放開，過熱降一級；draw：按住拉弓，滿弦瞬間放開，拉過頭就失手
@@ -1381,7 +1384,7 @@ export const BossCine = (() => {
 					],
 				},
 			],
-			// 迴旋躍射：低處等他跳起，三箭都在同一顆鏡頭裡，跟著他落地
+			// 連珠箭：側面看他沉下重心拉滿，切到肩後，三箭一路往前推
 			smash: [
 				{
 					id: 'a',
@@ -1391,17 +1394,18 @@ export const BossCine = (() => {
 						{ az: 52, azN: 46, d: 2.15, y: 0.3, fov: 52, n: [-0.28, -0.18] },
 					],
 					keys: [
-						{ at: ['k', 0], az: 62, azN: 52, d: 3.0, y: 0.4, fov: 50, n: [-0.3, -0.2] },
-						{ at: ['k', 0.34], az: 60, azN: 50, d: 2.9, y: 0.2, fov: 52, n: [-0.3, -0.26] },
+						{ at: ['k', 0], az: 62, azN: 52, d: 2.7, y: 0.5, fov: 48, n: [-0.3, -0.16] },
+						{ at: ['k', 0.34], az: 58, azN: 48, d: 2.4, y: 0.4, fov: 48, n: [-0.3, -0.2] },
 					],
 				},
 				{
 					id: 'b',
 					until: null,
 					keys: [
-						{ at: ['k', 0.34], az: 112, azN: 136, d: 4.3, y: 0.05, fov: 64, n: [-0.5, -0.36] },
-						{ at: ['q', 60], az: 118, azN: 140, d: 4.0, y: 0.1, fov: 64, n: [-0.5, -0.4] },
-						{ at: ['q', 560], az: 102, azN: 104, d: 3.1, y: 0.3, fov: 54, n: [-0.46, -0.28] },
+						{ at: ['k', 0.34], az: 126, azN: 146, d: 3.6, y: 0.4, fov: 56, n: [-0.5, -0.34] },
+						{ at: ['q', -500], az: 130, azN: 148, d: 3.3, y: 0.4, fov: 54, n: [-0.5, -0.34] },
+						{ at: ['q', 0], az: 134, azN: 150, d: 2.8, y: 0.45, fov: 50, n: [-0.48, -0.3] },
+						{ at: ['q', 560], az: 118, azN: 130, d: 2.9, y: 0.45, fov: 50, n: [-0.46, -0.24] },
 					],
 				},
 			],
@@ -1626,7 +1630,9 @@ export const BossCine = (() => {
 			k = hit ? 1 : windOf(p).k,
 			last = lastBeat(p),
 			q = hit ? p.t - p.impactT - last : -last - 1000 * (1 - k)
-		const list = takesOf(kind, p.card),
+		const mv = moveOf(kind, p.card),
+			stands = p.style === 'ranged' && mv && mv.planted,
+			list = stands ? ledged(takesOf(kind, p.card), home) : takesOf(kind, p.card),
 			take = list.find((s) => s.until === null || (!hit && k < s.until)),
 			ct = contactOf(p, home)
 		const fol = take.follow === undefined ? 1 : take.follow,
@@ -1643,6 +1649,7 @@ export const BossCine = (() => {
 			b = take.keys[Math.min(i + 1, take.keys.length - 1)]
 		const first =
 			take === list[0] &&
+			!take.behind &&
 			(home.x > 1.2 ||
 				(post &&
 					segDist(
@@ -1931,7 +1938,7 @@ export const BossCine = (() => {
 		],
 	]
 	/**
-	 * 在場邊原地反擊。貼著霸王的窄台：正側面會拍進他的袍子，開場也從後方拍；右邊那塊他在左手邊，整個鏡像。
+	 * 遠程英雄在場邊原地出手（反擊、站定的射擊）。貼著霸王的窄台：正側面會拍進他的袍子，開場也從後方拍；右邊那塊他在左手邊，整個鏡像。
 	 * 高台：第二鏡一路留在肩後，不繞回側面，旁邊有立柱
 	 */
 	function ledged(list, home) {
@@ -1945,7 +1952,9 @@ export const BossCine = (() => {
 				n: [k.n[0] * side, k.n[1]],
 			})
 		return list.map((s, i) =>
-			i || close ? Object.assign({}, s, { keys: s.keys.map((k) => from(k, i ? 134 : 116)) }) : s,
+			i || close
+				? Object.assign({}, s, { behind: true, keys: s.keys.map((k) => from(k, i ? 134 : 116)) })
+				: s,
 		)
 	}
 	function counterCam(t, home, narrow, slot, kind0, aspect0, lens, room) {

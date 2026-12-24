@@ -1612,9 +1612,9 @@ BossCine.createStage = (THREE, env) => {
 			if (seen(p) && perfect) flash = 0.07
 		} else if (p.card === 'smash') {
 			const at = [
-				[-0.7, 4.3, -3.9],
-				[0.7, 3.6, -3.9],
-				[0, 2.8, -3.7],
+				[-0.45, 3.9, -3.9],
+				[0.45, 3.7, -3.9],
+				[0, 3.4, -3.7],
 			][i]
 			v3b.set(at[0], at[1], at[2] - 0.3)
 			beam(v3a, v3b, col, true)

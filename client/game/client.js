@@ -132,7 +132,7 @@ export const ready = (async () => {
 					name: '滿弦',
 					look: '',
 				},
-				smash: { name: '迴旋躍射' },
+				smash: { name: '連珠箭' },
 				guard: { name: '煙幕' },
 				rally: { name: '信號箭' },
 			},

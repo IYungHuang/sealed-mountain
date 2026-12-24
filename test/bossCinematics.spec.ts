@@ -359,7 +359,7 @@ describe('attack input patterns', () => {
 			[1, 'guard', 1.12],
 			[1, 'rally', 1.36],
 			[2, 'power', 1.0],
-			[2, 'smash', 1.45],
+			[2, 'smash', 1.6],
 			[2, 'guard', 1.14],
 			[2, 'rally', 1.36],
 			[3, 'guard', 1.15],
@@ -371,7 +371,7 @@ describe('attack input patterns', () => {
 			const at = (q: number) =>
 				Cine.heroPose({ hero, own: true, card, style, t: 760 + q, impactT: 760, loose: 640 }, HOME)
 					.pos
-			const spot = { z: HOME.z - (style === 'support' ? 1 : 0.55) }
+			const spot = { z: HOME.z - (m.planted ? 0 : style === 'support' ? 1 : 0.55) }
 			for (let q = 80; q <= (holdEnd - m.contact) * 1000; q += 20)
 				expect(at(q).z, [hero, card, q].join(' ')).toBeCloseTo(spot.z, 5)
 			expect(at(last + T.POST).z).toBeCloseTo(HOME.z, 5)

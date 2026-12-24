@@ -47,6 +47,33 @@ describe('反擊站位', () => {
 		expect(tight).toBeCloseTo(home.z + 0.3)
 		expect(Cine.counterHero(HIT, home, 0, 2, 0).pos.z).toBe(home.z)
 	})
+	it('站定的射擊人不動；貼著霸王的窄台兩側，人和霸王都在畫面裡', () => {
+		for (const card of ['steady', 'smash'])
+			for (const home of HOMES)
+				for (let t = 700; t <= 1500; t += 40) {
+					const p = {
+						id: 1,
+						hero: 2,
+						own: true,
+						card,
+						style: Cine.styleFor(2, card),
+						t,
+						impactT: t >= 780 ? 780 : null,
+						loose: t >= 740 ? 740 : null,
+					}
+					const { pos } = Cine.heroPose(p, home)
+					const tag = `${card} ${home.x},${home.z} ${t}`
+					expect(Math.hypot(pos.x - home.x, pos.z - home.z), tag).toBeLessThan(1e-9)
+					const c = Cine.attackCam(p, home, pos, false, null, 1.8)
+					const chest = Cine.project(c, { x: home.x, y: 1.6, z: home.z }, 1.8)
+					const flank = Math.max(-1.2, Math.min(1.2, home.x))
+					const boss = Cine.project(c, { x: flank, y: 3, z: -5 }, 1.8)
+					expect(chest.w, tag).toBeGreaterThan(1)
+					expect(Math.abs(chest.x), tag).toBeLessThan(0.9)
+					expect(Math.abs(boss.x), tag).toBeLessThan(1.1)
+					expect(Math.sign(boss.x - chest.x), tag).toBe(home.x === 4.4 ? -1 : 1)
+				}
+	})
 	it('騎士和聖騎士照樣衝到面前', () => {
 		for (const kind of [0, 3])
 			expect(Cine.counterHero(HIT, HOMES[0], 0, kind).pos.z).toBeLessThan(-2)
