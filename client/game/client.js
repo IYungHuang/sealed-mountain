@@ -2660,6 +2660,15 @@ export const ready = (async () => {
 					})
 				actor.dress(m, attachAnimRig(res.scene, res.animations))
 			})
+			const { buttress } = actor
+			if (buttress)
+				loadGlb(buttress.look.model).then((res) => {
+					if (!res || !res.scene) return
+					// 跟魔王一起燒，熱從手掌按的地方傳過來
+					const heat = { ...ember, origin: makeEmber(buttress.look.heart).origin }
+					inkModel(res.scene, { ...buttress.look.ink, hit: makeHitLight(), ember: heat })
+					buttress.dress(res.scene)
+				})
 			return actor
 		})
 		const actorOf = (id) => foes.find((a) => a.id === id) || foes[0]

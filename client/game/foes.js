@@ -4,8 +4,10 @@ import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
 import { Duel, STRAIGHT } from './duel.js'
+import { Buttress } from './buttress.js'
 import { GazeLayer } from './pose/gaze.js'
 import { PoseStack } from './pose/layer.js'
+import { PressLayer } from './pose/press.js'
 import { SheddingLayer } from './pose/shedding.js'
 
 const { clamp, lerp, smooth } = BossCine
@@ -46,6 +48,22 @@ export class FoeActor {
 		this.raised = this.raisedRear = 0
 		/** 站姿播到哪（秒），見 BossLook.stances */
 		this.breath = 0
+		const { buttress } = env.look
+		/** 牠頂著的東西 */
+		this.buttress =
+			buttress &&
+			new Buttress(
+				{
+					THREE: env.THREE,
+					parent: env.parent,
+					onLoose: (at) => this.crumble(at),
+					onCatch: (at) => {
+						this.crumble(at)
+						this.rock(0.12, 0, 40)
+					},
+				},
+				buttress,
+			)
 		/** 擋住鏡頭時淡出 */
 		this.mats = []
 		this.seen = 1
@@ -69,6 +87,11 @@ export class FoeActor {
 				},
 				this.look.gaze,
 			),
+			this.buttress &&
+				PressLayer.create(THREE, model, this.look.buttress.limb, {
+					target: () => this.buttress.wrist(),
+					weight: () => this.buttress.held * (1 - this.sink),
+				}),
 			this.shell,
 		])
 	}
@@ -224,6 +247,13 @@ export class FoeActor {
 			t = this.breath
 		}
 		if (this.anim) this.anim.drive(clip, t, snap)
+		// 揮下去的時候手才離開
+		this.buttress?.step({
+			dv: f.dv,
+			hold: !(bp && bp.clip === 'Strike'),
+			phase: f.phase || 0,
+			sink: this.sink,
+		})
 		this.place(f)
 	}
 	place(_f) {}

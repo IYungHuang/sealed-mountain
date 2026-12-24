@@ -54,12 +54,15 @@ def split(way, tris, where):
 
 class Masonry(Step):
     """hull(p)：到外形的距離，內負外正，從 center 看出去不能有重疊；count：大概幾塊，或直接給一串石塊中心；keep(石塊中心)：哪些塊要留；
-    parent(石塊中心)：掛在哪根骨頭下；holes(p)：到要挖空的地方（眼縫）的距離，內負外正；first：石塊骨頭從幾號開始編"""
+    parent(石塊中心)：掛在哪根骨頭下；holes(p)：到要挖空的地方（眼縫）的距離，內負外正；first：石塊骨頭從幾號開始編；
+    axes：貼圖繞著哪根軸攤開（第二欄是軸），石塊朝上仰時要跟著轉；
+    solid：整塊實心，切面封起來（不然是貼在身上的薄殼，翻過來是空的）"""
 
-    def __init__(self, name, page, hull, center, count, keep, parent, thick=0.035, holes=None, level=5, seed=3, first=0):
+    def __init__(self, name, page, hull, center, count, keep, parent, thick=0.035, holes=None, level=5, seed=3, first=0, axes=None, solid=False):
         self.name, self.page, self.hull, self.center = name, page, hull, np.array(center)
         self.count, self.keep, self.parent, self.thick = count, keep, parent, thick
         self.holes, self.level, self.seed, self.first = holes, level, seed, first
+        self.axes, self.solid = np.eye(3) if axes is None else axes, solid
         self.blocks = []
 
     def surface(self, way):
@@ -105,6 +108,29 @@ class Masonry(Step):
         # 洞的距離只在正面有意義，跨到背面的邊不算
         real = lambda a, b: (far[a] * far[b] < 0) & (np.maximum(far[a], far[b]) < 0.5)
         return split(way, tris, lambda a, b: np.where(real(a, b), far[a] / np.where(real(a, b), far[a] - far[b], 1), np.nan))
+
+    @staticmethod
+    def lid(pos, faces, rim, out):
+        """每一圈切口往它自己的中央封成一面。pos 前半是外面、後半是裡面"""
+        n = len(out)
+        ring = np.arange(n)
+        for _ in range(n):
+            low = np.minimum(ring[rim[:, 0]], ring[rim[:, 1]])
+            new = ring.copy()
+            np.minimum.at(new, rim[:, 0], low)
+            np.minimum.at(new, rim[:, 1], low)
+            if (new == ring).all():
+                break
+            ring = new
+        ways = [out, out]
+        for k in np.unique(ring[rim[:, 0]]):
+            mine = rim[ring[rim[:, 0]] == k]
+            pos = np.concatenate([pos, pos[mine[:, 0] + n].mean(0)[None]])
+            ways.append(out[mine[:, 0]].mean(0)[None])
+            tip = np.full(len(mine), len(pos) - 1)
+            faces = np.concatenate([faces, np.stack([mine[:, 1] + n, mine[:, 0] + n, tip], 1)])
+        way = np.concatenate(ways)
+        return pos, faces, way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
 
     def apply(self, body):
         self.seeds = self.settle()
@@ -162,12 +188,14 @@ class Masonry(Step):
             wall = np.concatenate([np.stack([rim[:, 1], rim[:, 0], rim[:, 0] + n], 1), np.stack([rim[:, 1], rim[:, 0] + n, rim[:, 1] + n], 1)])
             pos = np.concatenate([top, low])
             faces = np.concatenate([local, wall, local[:, ::-1] + n])
-            turn = lambda d: np.arctan2(d[..., 0], d[..., 2]) / (2 * np.pi)
+            if self.solid:
+                pos, faces, out = self.lid(pos, np.concatenate([local, wall]), rim, out)
+            turn = lambda d: np.arctan2(d @ self.axes[:, 0], d @ self.axes[:, 2]) / (2 * np.pi)
             middle = turn((seed - self.center) / np.linalg.norm(seed - self.center))
             u = middle + (turn(out) - middle + 0.5) % 1 - 0.5
-            v = np.arccos(np.clip(out[:, 1], -1, 1)) / np.pi
+            v = np.arccos(np.clip(out @ self.axes[:, 1], -1, 1)) / np.pi
             uv = at((u + 0.75) / 1.5, v)
             bone = f"Shell{self.first + len(self.blocks):02d}"
             body.add_bone(bone, self.parent(seed), seed)
-            body.grow(pos, weld_normals(pos, faces), np.concatenate([uv, uv]), faces, skin=weigh(body, {bone: 1}, 2 * n))
+            body.grow(pos, weld_normals(pos, faces), uv if self.solid else np.concatenate([uv, uv]), faces, skin=weigh(body, {bone: 1}, len(pos)))
             self.blocks.append((bone, seed))

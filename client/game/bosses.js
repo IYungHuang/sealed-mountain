@@ -1,4 +1,5 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
+import { ButtressLook } from './buttress.js'
 import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper } from './temper.js'
 
@@ -42,6 +43,8 @@ export class BossLook {
 	gaze = GAZE
 	/** 各階段會剝落的外殼，見 pose/shedding.ts */
 	sheds = []
+	/** 頂著、靠著的大東西，見 buttress.js；沒有是 null */
+	buttress = null
 	win = ''
 	again = '再戰'
 	/** 打完接著去哪一關 { stage, text } */
@@ -67,6 +70,27 @@ export class BossLook {
 /** 外殼骨頭的編號在 [from, to) 之間 */
 const plates = (from, to) => (bone) =>
 	bone.startsWith('Shell') && +bone.slice(5) >= from && +bone.slice(5) < to
+
+/** 倒在火門上的巨型石衛：腰抵著門，臉被赫蘭撐著 */
+class FallenGuard extends ButtressLook {
+	model = 'guard_fallen.glb'
+	scale = 13
+	turn = [0.85, -0.12, 0]
+	palm = [4.6, 6.2, -8.6]
+	gap = [0, 0.9, -0.55]
+	grips = [
+		{ phase: 0, bone: 'Press' },
+		// 頂不住了：石頭壓到肩上，連身體一起頂
+		{ phase: 2, bone: 'PressBare', palm: [3.7, 6.4, -7.8] },
+	]
+	limb = { upper: 'LeftUpperArm', lower: 'LeftLowerArm', hand: 'HandL', lowerLength: 0.329 }
+	heart = [-0.13, 1.8, 0.4]
+	slip = [-0.1, -0.25, 0.75]
+	tip = 0.05
+	ink = { flat: 0.42, sat: 0.9, gain: 2.6, brush: 4, rim: 1.5, glow: 2.4, bump: false }
+	// 臉上的門楣石：最後一段才掉，露出底下的臉
+	sheds = [{ phase: 2, takes: plates(0, 20) }]
+}
 
 /** 用身體頂住火門的老國王：岩殼先裹住全身，打一段掉一段 */
 class Herlan extends BossLook {
@@ -98,6 +122,7 @@ class Herlan extends BossLook {
 	// 熱從頂著門的左肩傳進身體
 	heart = [0.42, 1.4, -0.05]
 	temper = new Smoulder()
+	buttress = new FallenGuard()
 	// 頂不住了：背抵著門，兩手都撐開
 	stances = [{ phase: 2, clip: 'IdleLast', length: 2.133 }]
 	win = '赫蘭倒下了'
