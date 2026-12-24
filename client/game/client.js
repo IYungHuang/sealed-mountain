@@ -2556,13 +2556,15 @@ export const ready = (async () => {
 		if (!causeway) return null
 		useSpace(new view.space({ zones: def.zones }))
 		useLight(view.light || GATE_LIGHT)
-		const stonework = matterOf('flagstone').ground(attribute('color'))
+		const stonework = matterOf('flagstone').ground(attribute('color')),
+			masonry = matterOf('masonry').ground(attribute('color'))
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
 			set: view.set,
 			looks: view.looks,
 			stone: stonework,
+			masonry,
 			earth: matterOf('earth').ground(attribute('color')),
 			plank: matterOf('timber').ground(attribute('color')),
 			cloth: matterOf('cloth').mesh(),
@@ -2577,7 +2579,7 @@ export const ready = (async () => {
 				},
 				/** 人砌的：跟地板同一種石頭 */
 				masonry(o) {
-					o.traverse((m) => m.isMesh && (m.material = stonework))
+					o.traverse((m) => m.isMesh && (m.material = masonry))
 					return this.unit(o)
 				},
 				unit(o) {
@@ -2606,7 +2608,7 @@ export const ready = (async () => {
 		// 爬梯的動作還只認得一把梯子
 		const [ladder] = def.floor.flatMap((q) => q.ladders || [])
 
-		const gate = openWorld(def.id, { scene, load: loadGlb, stone: stonework })
+		const gate = openWorld(def.id, { scene, load: loadGlb, masonry, above: terrain.above })
 		const clearance = new Clearance({ terrain, gate })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
 
@@ -3432,6 +3434,7 @@ export const ready = (async () => {
 					if (lead <= 0 && !ds.landed[i]) {
 						ds.landed[i] = true
 						for (const b of ds.covers) if (b.at === i) terrain.breakPillar(b.prop)
+						if (!i && ds.land?.prop >= 0) terrain.breakPillar(ds.land.prop)
 						cine.onLand(ds.pat.shapes, foeById(S, ds.pat.foe), heroSpots())
 						if (i >= ds.all.length - ds.reach) cine.onSweep(foeById(S, ds.pat.foe))
 						if (i < ds.skip) {
@@ -3905,10 +3908,10 @@ export const ready = (async () => {
 				if (s.layout && s.layout !== seenLayout) {
 					if (seenLayout && terrain.reshape) terrain.reshape(def)
 					seenLayout = s.layout
-					if (space().aimGiant && seenLayout !== 'open') {
-						const at = seenLayout === 'fall' ? { x: -6.7, z: 5 } : { x: 0, z: 4.1 }
+					const cue = view.cues?.[seenLayout]
+					if (cue) {
 						cueCam.play(
-							new ChangeCue({ at, r: 2.4, kind: 'reshape' }),
+							new ChangeCue({ r: 2.4, ...cue, kind: 'reshape' }),
 							{ reduced: reducedMotion(), view: cams.view, operator: true },
 							nowMs(),
 						)

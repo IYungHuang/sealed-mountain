@@ -9,6 +9,8 @@ export interface ArenaContext {
 	spots(mark: string): readonly Vec[]
 	/** 在附近立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind, near: Vec): void
+	/** 這附近立著的這種東西倒下 */
+	fell(kind: PropKind, near: Vec): void
 	/** 這一區的掩護垮掉 */
 	collapse(zone: string): void
 	leave(element: Element, at: Vec): void
@@ -38,6 +40,21 @@ export class Drop extends ArenaChange {
 	}
 	apply(ctx: ArenaContext): void {
 		for (const at of ctx.spots(this.mark)) ctx.raise(this.kind, at)
+	}
+}
+/** 原本立著的東西垮掉 */
+export class Topple extends ArenaChange {
+	constructor(
+		private readonly kind: PropKind,
+		private readonly mark: string,
+	) {
+		super()
+	}
+	override get marks(): readonly string[] {
+		return [this.mark]
+	}
+	apply(ctx: ArenaContext): void {
+		for (const at of ctx.spots(this.mark)) ctx.fell(this.kind, at)
 	}
 }
 export class Collapse extends ArenaChange {

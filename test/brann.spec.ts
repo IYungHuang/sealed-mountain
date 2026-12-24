@@ -113,6 +113,9 @@ describe('柱廊塌一側', () => {
 		expect(inside).toBe(false)
 		expect(dist(room.players.a, { x: 6.5, z: 0 })).toBeGreaterThan(1)
 		expect(room.props.some((p) => p.kind === 'boulder' && p.standing)).toBe(true)
+		const up = room.props.filter((p) => p.kind === 'pillar' && p.standing)
+		expect(up.filter((p) => p.x > 0).map((p) => p.z)).toEqual([3.8])
+		expect(up.filter((p) => p.x < 0)).toHaveLength(3)
 	})
 })
 

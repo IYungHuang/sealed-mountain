@@ -13,6 +13,7 @@ import { BRIDGE_SET, PIECES, YARD_SET, pieceOf } from '../client/set/index.js'
 const PIECE_IDS = [
 	'hallfloor',
 	'fallen',
+	'beams',
 	'causeway',
 	'shoulder',
 	'high',

@@ -266,7 +266,8 @@ export function inkModel(root, opts) {
 }
 
 /** 石材：沒有貼圖，色塊、筆觸與磨白的邊全用算的。頂點色 r 深淺、g 到石縫距離、b 離頂面深度 */
-export function stoneMaterial(seen) {
+/** dry：牆與柱子不會濕也不會燒，省掉整套地面元素的運算 */
+export function stoneMaterial(seen, dry = false) {
 	const m = new InkMaterial({ brush: 1.6, rim: 0.8 })
 	m.roughness = 0.56
 	m.metalness = 0
@@ -286,10 +287,11 @@ export function stoneMaterial(seen) {
 		.mul(seen.b.smoothstep(0, 0.1).oneMinus())
 		.mul(wash)
 	const soot = float(1).sub(seen.b.smoothstep(0.06, 0.55).mul(0.75))
-	const dry = mix(base, vec3(0.125, 0.125, 0.145), worn.mul(0.7))
+	const plain = mix(base, vec3(0.125, 0.125, 0.145), worn.mul(0.7))
 		.mul(fleck.mul(-0.22).add(1))
 		.mul(soot)
-	soakStone(m, dry, m.roughness)
+	if (dry) m.colorNode = vec4(plain, 1)
+	else soakStone(m, plain, m.roughness)
 	return m
 }
 

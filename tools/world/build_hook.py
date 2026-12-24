@@ -1,4 +1,4 @@
-"""牆上掛名牌的鐵鉤：一面牆兩千多支，所以只留六十幾個面，不帶貼圖。
+"""牆上掛名牌的鐵鉤：一面牆兩千多支，所以只留不到三十個面，不帶貼圖。
 
 blender -b -P tools/world/build_hook.py -- <fishing-hook.glb> <輸出.glb>
 原點在釘進牆的那一點，鉤尖朝 +Z（離開牆面），高 0.17 公尺。
@@ -21,7 +21,7 @@ bpy.ops.mesh.select_all(action="SELECT")
 bpy.ops.mesh.remove_doubles(threshold=1e-4)
 bpy.ops.object.mode_set(mode="OBJECT")
 mod = ob.modifiers.new("d", "DECIMATE")
-mod.ratio = 64 / max(1, sum(len(f.vertices) - 2 for f in ob.data.polygons))
+mod.ratio = 28 / max(1, sum(len(f.vertices) - 2 for f in ob.data.polygons))
 bpy.ops.object.modifier_apply(modifier="d")
 lo, hi = ([f(v.co[i] for v in ob.data.vertices) for i in range(3)] for f in (min, max))
 k = 0.17 / (hi[2] - lo[2])

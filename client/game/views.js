@@ -12,7 +12,14 @@ const HERLAN_BRIDGE = { ...BRIDGE, setpieces: [new Breach(), new LaidCrown()] }
 const VIEWS = {
 	herlan: HERLAN_BRIDGE,
 	court: HERLAN_BRIDGE,
-	yard: { space: YardSpace, set: YARD_SET, causeway: false, setpieces: [] },
+	yard: {
+		space: YardSpace,
+		set: YARD_SET,
+		causeway: false,
+		setpieces: [],
+		// 換 Layout 時鏡頭去看哪裡
+		cues: { crack: { at: { x: 0, z: 4.1 } }, fall: { at: { x: -6.7, z: 5 } } },
+	},
 	hall: {
 		space: HallSpace,
 		set: HALL_SET,
@@ -20,6 +27,7 @@ const VIEWS = {
 		setpieces: [],
 		looks: { pillar: new ColumnLook(), boulder: new BlockLook() },
 		light: new DaylightRig(),
+		cues: { fallen: { at: { x: 6, y: 1.9, z: -0.6 }, from: { x: -2.6, y: 2.7, z: 5.2 } } },
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

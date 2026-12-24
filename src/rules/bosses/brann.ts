@@ -1,6 +1,6 @@
 // 門衛隊長布倫：親手落鎖的人，死後還在守。盾舉在身前，正面砍不太動；繞過去，或引他撞柱子。
 import { angleFrom, dist, type Shape } from '../arena.js'
-import { Drop, Reshape } from '../arenaChanges.js'
+import { Drop, Reshape, Topple } from '../arenaChanges.js'
 import { AT_HALL, HALL } from '../arenas/hall.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { FrontShield } from '../guards.js'
@@ -51,7 +51,7 @@ export const BRANN: FoeDef = {
 			quick: 0.35,
 			patience: 16_000,
 			// 他把東側的柱子撞垮：少一條繞路，滾下來的石塊可以躲
-			enter: [new Reshape('fallen'), new Drop('boulder', 'fall')],
+			enter: [new Topple('pillar', 'east'), new Reshape('fallen'), new Drop('boulder', 'fall')],
 		},
 	],
 	moves: [

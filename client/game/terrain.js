@@ -42,6 +42,10 @@ BossCine.createTerrain = (THREE, env) => {
 		stone,
 		earth: env.earth,
 		plank: env.plank,
+		masonry: env.masonry,
+		fx: hooks,
+		/** 橫過頭上的東西，俯視時淡出：[{ object, mats }] */
+		above: [],
 		cloth: env.cloth,
 		def,
 		load,
@@ -549,7 +553,10 @@ BossCine.createTerrain = (THREE, env) => {
 		},
 		/** 魔王第一刀砸在第 i 根上 */
 		breakPillar(i) {
-			if (pillars[i]) shatter(pillars[i], null)
+			if (!pillars[i]) return
+			// 這一下還沒結算，伺服器那邊它還立著：別讓下一次同步又把它立回來
+			pillars[i].hold = 4000
+			shatter(pillars[i], null)
 		},
 		/** 擋住鏡頭時淡出（1＝完整）。變淡時不寫深度，否則後面的光點與火花會被整片吃掉 */
 		seePillar(i, v) {
@@ -561,6 +568,7 @@ BossCine.createTerrain = (THREE, env) => {
 		standing: () => pillars.filter((p) => p.state === 'intact'),
 		pillars,
 		relief,
+		above: kit.above,
 		wall,
 		/** 換 Layout 之後重鋪灰盒，高度與能走的範圍跟著規則走 */
 		reshape(next) {

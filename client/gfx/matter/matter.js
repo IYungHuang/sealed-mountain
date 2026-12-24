@@ -36,6 +36,14 @@ export class Flagstone extends Matter {
 	}
 }
 
+/** 砌起來的牆與柱：跟石板同一種石頭，但不吃地上的元素 */
+export class Masonry extends Flagstone {
+	id = 'masonry'
+	ground(seen) {
+		return stoneMaterial(seen, true)
+	}
+}
+
 /** 貼圖模型：參數只在這裡寫一次 */
 export class InkMatter extends Matter {
 	paint(root) {

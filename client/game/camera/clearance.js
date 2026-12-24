@@ -4,8 +4,8 @@ import { BossCine } from '../core.js'
 const clamp01 = (v) => Math.min(1, Math.max(0, v))
 
 /** 上空鎖鏈：鏡頭愈高愈收 */
-export function aboveSeen(y) {
-	return clamp01((15.6 - y) / 1.2)
+export function aboveSeen(y, aloft = 15.6) {
+	return clamp01((aloft - y) / 1.2)
 }
 
 /** 右側岩塊要不要整塊收起來 */

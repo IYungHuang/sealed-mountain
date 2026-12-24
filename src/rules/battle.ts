@@ -1743,6 +1743,11 @@ function changeArena(room: BossRoomState, now: number): boolean {
 	const ctx: ArenaContext = {
 		spots: (mark) => defOf(room).marks?.[mark] ?? [],
 		raise: (kind, near) => raiseProp(room, kind, near),
+		fell: (kind, near) => {
+			room.props = room.props.map((c) =>
+				c.kind === kind && c.standing && dist(c, near) < 0.6 ? { ...c, standing: false } : c,
+			)
+		},
 		collapse: (zone) => (room.cover[zone] = 0),
 		leave: (element, at) => spill(room, '', element, at, now),
 		rouse: (kind, share) => rouse(room, kind, share),
@@ -1884,12 +1889,12 @@ function clearSpot(room: BossRoomState, foe: FoeState, at: Vec): Vec {
 	)
 }
 const pick = ({ x, z }: Vec): Vec => ({ x, z })
-/** 這次出手會換到哪裡；留在原地就是 null。畫面先過去，結算後站的就是同一點 */
-export function leapOf(room: BossRoomState): (Vec & { airborne: boolean }) | null {
+/** 這次出手會換到哪裡；留在原地就是 null；prop 是撞上第幾個東西（-1 沒有）。畫面先過去，結算後站的就是同一點 */
+export function leapOf(room: BossRoomState): (Vec & { airborne: boolean; prop: number }) | null {
 	const foe = swingingFoe(room)
 	const go = foe && travelOf(moveOf(room, foe))
 	const to = go && arrive(room, foe, go, room.strike?.shapes ?? [])
-	return to ? { ...to.at, airborne: go!.airborne } : null
+	return to ? { ...to.at, airborne: go!.airborne, prop: to.prop } : null
 }
 const travelOf = (move: BossMove): Travel | undefined =>
 	move.effects?.find((e) => e.travel)?.travel ?? undefined

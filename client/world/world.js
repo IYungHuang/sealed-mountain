@@ -157,13 +157,15 @@ export class World {
 	glow = { color: 0xff6a22, power: 60, reach: 15, at: [0, -1.5, -7.5] }
 	/** 霧濃度：底部額外、全體 */
 	haze = [0.05, 0.017]
+	/** 鏡頭升到這麼高之前，橫過上空的東西要全部淡掉 */
+	aloft = 15.6
 
 	/** 玩家能轉的視角：正面朝哪、左右各幾度（弧度）、[最近, 最遠]、俯仰能加減多少。由場地空間給 */
 	get view() {
 		return space().orbit
 	}
 
-	constructor({ scene, load }) {
+	constructor({ scene, load, above = [] }) {
 		this.scene = scene
 		this.load = load
 		this.root = new THREE.Group()
@@ -173,7 +175,7 @@ export class World {
 		/** 靠鏡頭這一側的岩塊，看全場時會淡出：[{ object, mats }] */
 		this.near = []
 		/** 橫過場地上空的東西，俯得越低越會擋住魔王，鏡頭升到上方前先淡出：[{ object, mats }] */
-		this.above = []
+		this.above = above
 		/** 甩出去的鎖鏈；沒有的場景 mesh 是 null */
 		this.drag = { mesh: null, link: 1, size: 1 }
 	}
@@ -227,7 +229,7 @@ export class World {
 	}
 	/** 鏡頭離地 y：越過上空的東西之前先讓它們消失。預設俯視時它們本來就在畫面外 */
 	clearAbove(y) {
-		const seen = aboveSeen(y)
+		const seen = aboveSeen(y, this.aloft)
 		for (const { object, mats } of this.above) {
 			object.visible = seen > 0
 			for (const m of mats) m.opacity = seen

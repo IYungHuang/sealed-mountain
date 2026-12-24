@@ -10,7 +10,7 @@ import {
 	YardLadders,
 	rebuildYard,
 } from './corner.js'
-import { FallenAisle, HallFloor } from './hall.js'
+import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
@@ -34,6 +34,7 @@ export const PIECES = {
 	blend: GroundBlend,
 	hallfloor: HallFloor,
 	fallen: FallenAisle,
+	beams: HallBeams,
 }
 
 export function pieceOf(type) {
@@ -77,7 +78,7 @@ export const FIELD_SET = {
 /** 山門大廳。live：零件自己處理換地形，不整批重鋪 */
 export const HALL_SET = {
 	live: true,
-	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }],
+	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }, { type: 'beams' }],
 }
 
 export { rebuildGrey, rebuildYard }

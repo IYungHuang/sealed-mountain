@@ -30,9 +30,10 @@ export class HallWorld extends World {
 	fill = { color: 0xb4bcc2, power: 2.8, at: [5, 9, 14] }
 	glow = { color: 0xa9cdec, power: 34, reach: 13, at: [0, 4.4, -5.4] }
 	haze = [0.01, 0.013]
+	aloft = 6.5
 	constructor(env) {
 		super(env)
-		this.stone = env.stone
+		this.masonry = env.masonry
 	}
 	airColor(dir) {
 		return airColor(dir)
@@ -70,7 +71,7 @@ export class HallWorld extends World {
 		]) {
 			const wall = hall.scene.getObjectByName(name)
 			if (!wall) continue
-			wall.material = this.stone
+			wall.material = this.masonry
 			wall.position.y += BASE
 			wall.receiveShadow = true
 			this.root.add(wall)

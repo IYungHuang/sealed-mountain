@@ -57,8 +57,11 @@ def courses(x0, x1, high, hole=None):
         while x < x1:
             wide = random.uniform(0.8, 1.7)
             a, b = max(x, x0), min(x + wide, x1)
-            mid = (a + b) / 2, y + tall / 2
-            if b - a > 0.15 and not (hole and hole(*mid)):
+            # 門洞：跨到洞裡的那一截切掉，邊藏在石拱後面
+            w = hole(y + tall / 2) if hole else 0
+            for a, b in ((a, min(b, -w)), (max(a, w), b)) if w and a < w and b > -w else ((a, b),):
+                if b - a < 0.15:
+                    continue
                 out = random.choice((0, 0, 0.03, 0.06, -0.05))
                 stones.append((quad(a + 0.02, b - 0.02, y + 0.02, y + tall - 0.02), out, -0.5))
             x += wide
@@ -148,9 +151,25 @@ SIDE = 7.2 + 12.5
 MID = (12.5 - 7.2) / 2
 
 
-def gap(x, y):
-    """門洞：下半直、上半圓"""
-    return abs(x) < 3.05 and y < 5.6 and math.hypot(x, max(0, y - 2.7)) < 3.05
+def gap(y):
+    """門洞在這個高度半邊多寬：下半直、上半圓，比石拱的外緣小一圈"""
+    return math.sqrt(max(0, 3.1**2 - max(0, y - 6.4) ** 2))
+
+
+def beams(name, side):
+    """柱頭上的石樑：一條沿著柱列，三條搭到側牆"""
+    low, stones = TOP + 3.88, []
+    for a, b in ((-3.7, -1.4), (-1.36, 1.5), (1.54, 4.5)):
+        stones.append((quad(4.6 - 0.42, 4.6 + 0.42, a, b), low + 0.5, low))
+    for z in (-3, 0.4, 3.8):
+        stones.append((quad(5.06, 8.75, z - 0.36, z + 0.36), low + 0.46, low + 0.02))
+    if side < 0:
+        stones = [([Vector((-p.x, p.y)) for p in poly[::-1]], t, b) for poly, t, b in stones]
+    ob = rock(name, stones, (0, 0, 0), 0.05, 5000, 0.35)
+    for c in ob.data.color_attributes["Color"].data:
+        r, g, b, a = c.color
+        c.color = (r, g, b * 0.12, a)
+    return ob
 
 
 #: 零件名 → 怎麼做。各自一個程序跑，最後用 merge 併成一個檔
@@ -165,7 +184,9 @@ PARTS = {
     # 側牆：正面朝中廳
     "wallL": lambda: wall("wallL", -SIDE / 2, SIDE / 2, 6.6, 14000, at(-8.7, TOP - 0.1, MID, math.pi / 2)),
     "wallR": lambda: wall("wallR", -SIDE / 2, SIDE / 2, 6.6, 14000, at(8.7, TOP - 0.1, MID, -math.pi / 2)),
-    "back": lambda: wall("back", -9.2, 9.2, 9.5, 18000, at(0, TOP - 0.1, -7.2), gap),
+    "back": lambda: wall("back", -9.2, 9.2, 10.4, 18000, at(0, TOP - 0.1, -7.2), gap),
+    "beamL": lambda: beams("beamL", -1),
+    "beamR": lambda: beams("beamR", 1),
     "fallen": lambda: heap("fallen", debris(4.9, 8.6, -6.6, 3.0, 90, 2.6), 20000),
 }
 

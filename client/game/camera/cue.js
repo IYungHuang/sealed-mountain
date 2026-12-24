@@ -7,6 +7,8 @@ export class ChangeCue {
 		this.at = cue.at
 		this.r = cue.r
 		this.kind = cue.kind
+		/** 從哪裡看；沒給就自己在旁邊找 */
+		this.from = cue.from || null
 	}
 }
 
@@ -19,14 +21,15 @@ export class CueShot {
 			return { ms: 0, pos: view.pos, look: view.look, fov: view.fov, roll: view.roll || 0 }
 		const r = Math.max(1.2, cue.r)
 		const pos = { x: cue.at.x + r * 1.6, y: 3.2 + r, z: cue.at.z + r * 2.2 }
-		if (!space().free(pos, 0.4)) {
+		if (cue.from) Object.assign(pos, cue.from)
+		else if (!space().free(pos, 0.4)) {
 			pos.x = cue.at.x - r * 1.6
 			pos.z = cue.at.z + r * 2.2
 		}
 		return {
 			ms: Math.min(2500, HOLD[cue.kind] || 2000),
 			pos,
-			look: { x: cue.at.x, y: 0.5, z: cue.at.z },
+			look: { x: cue.at.x, y: cue.at.y ?? 0.5, z: cue.at.z },
 			fov: 48,
 			roll: 0,
 		}
