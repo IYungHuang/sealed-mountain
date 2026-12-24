@@ -333,14 +333,16 @@ function bestItem(
 	room: BossRoomState,
 	uid: string,
 ): { value: number; cost: number; act: BossSubmitInput } | null {
-	const cold = livingFoes(room).some((f) =>
-		kindOf(room, f).moves.some((m) => m.effects?.some((e) => e.soaks === 'ice')),
+	const soaks = new Set(
+		livingFoes(room).flatMap((f) =>
+			kindOf(room, f).moves.flatMap((m) => m.effects?.flatMap((e) => e.soaks ?? []) ?? []),
+		),
 	)
 	let best: { value: number; cost: number; act: BossSubmitInput } | null = null
 	for (const item of itemsOf(room.players[uid]))
 		for (const target of activeSeats(room)) {
 			if (!canUse(room, uid, item.id, target)) continue
-			const value = item.worth(room.players[target], { cold }) - THRIFT
+			const value = item.worth(room.players[target], { soaks }) - THRIFT
 			if (value > (best?.value ?? 0))
 				best = { value, cost: item.cost, act: { kind: 'item', item: item.id, target } }
 		}

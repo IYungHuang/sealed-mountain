@@ -58,6 +58,7 @@ import { contact, endure, trail, underfoot } from './contact.js'
 import type { Delivery, ElementSource, Flasks } from './sources.js'
 import {
 	addStatus,
+	cleansed,
 	dealtWith,
 	edgeOn,
 	endStatus,
@@ -69,7 +70,6 @@ import {
 	soiled,
 	sourcesWith,
 	spendStrikes,
-	STATUSES,
 	type StatusState,
 	strikesWith,
 	takenWith,
@@ -79,9 +79,9 @@ import {
 import {
 	BLAST_REACH,
 	type Element,
+	type Flash,
 	icyLength,
 	type Reaction,
-	type ReactionType,
 	standingIn,
 	type Surface,
 	SURFACE_R,
@@ -2018,7 +2018,7 @@ function harm(room: BossRoomState, p: BossPlayerState, dmg: number): void {
 	p.hp = Math.max(room.lesson ? 1 : 0, roundHp(p.hp - dmg))
 	p.downed = p.hp <= 0
 	// 沾上的東西跟著倒下消失，增益還在：救起來接著用
-	if (p.downed) p.statuses = p.statuses.filter((s) => STATUSES[s.id].shelf !== 'coat')
+	if (p.downed) p.statuses = cleansed(p)
 }
 export interface PourPlan {
 	surfaces: Surface[]
@@ -2075,12 +2075,14 @@ function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 			const { hero, boss } = ruleOf(e.type)
 			return {
 				...e,
-				hurt: hero ? Object.fromEntries(near.map(([u, p]) => [u, reactionHurt(p, e.type)])) : {},
+				hurt: hero
+					? Object.fromEntries(near.map(([u, p]) => [u, reactionHurt(p, e.type, e.dose)]))
+					: {},
 				foes: boss
 					? Object.fromEntries(
 							livingFoes(room)
 								.filter((f) => treads(room, f, area))
-								.map((f) => [f.id, reactionHurt(soakedFoe(room, f), e.type)]),
+								.map((f) => [f.id, reactionHurt(soakedFoe(room, f), e.type, e.dose)]),
 						)
 					: {},
 			}
@@ -2094,7 +2096,7 @@ function spreadFrom(
 	room: BossRoomState,
 	host: Host,
 	statuses: StatusState[],
-	reactions: readonly ReactionType[],
+	reactions: readonly Flash[],
 ): PourPlan {
 	const def = defOf(room)
 	const hero = isHero(host)
@@ -2112,19 +2114,22 @@ function spreadFrom(
 		props: room.props,
 		statuses: hero ? {} : { [host.id]: statuses },
 		heroes: hero ? { [host.uid]: statuses } : {},
-		reactions: reactions.map((type) => ({
+		reactions: reactions.map(({ type, dose }) => ({
 			type,
+			...(dose ? { dose } : {}),
 			x,
 			z,
 			r: SURFACE_R,
 			high,
 			hurt: ruleOf(type).hero
 				? Object.fromEntries(
-						mates.map((u) => [u, reactionHurt(soakedHero(room, room.players[u]), type)]),
+						mates.map((u) => [u, reactionHurt(soakedHero(room, room.players[u]), type, dose)]),
 					)
 				: {},
 			foes: ruleOf(type).boss
-				? Object.fromEntries(struck.map((f) => [f.id, reactionHurt(soakedFoe(room, f), type)]))
+				? Object.fromEntries(
+						struck.map((f) => [f.id, reactionHurt(soakedFoe(room, f), type, dose)]),
+					)
 				: {},
 		})),
 	}

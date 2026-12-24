@@ -2,6 +2,7 @@
 import { fxMesh } from '../gfx/fx.js'
 import { spotAt, spotOf, SPOTS, toStage } from '../gfx/ground.js'
 import { onFloor } from '../../src/rules/arena.ts'
+import { ruleOf } from '../../src/rules/reactions.ts'
 import { SURFACE_R } from '../../src/rules/surfaces.ts'
 
 const TOP = 0.35
@@ -165,7 +166,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 		// 潑在身上的，地上不留東西，只畫會波及多遠
 		if (!aim.foe) lay(goal, aim, aim.r, ELEMENT_COLOR[aim.element], 0)
 		aim.reactions
-			.filter((e) => e.type === 'blast')
+			.filter((e) => ruleOf(e.type).hero)
 			.slice(0, booms.length)
 			.forEach((e, i) => lay(booms[i], e, e.r + reach, 0xff3a14, 1))
 	}

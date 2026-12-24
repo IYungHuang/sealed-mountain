@@ -1,5 +1,5 @@
 // 元素相遇的反應。每條規則是一個類別，放下元素時依序詢問；新增元素就是多幾條規則。
-import { oilFire } from './ground.js'
+import { GROUND, oilFire } from './ground.js'
 import type { StatusId } from './status.js'
 import {
 	type Element,
@@ -28,6 +28,10 @@ export abstract class ReactionRule {
 	readonly boss: number = 0
 	/** 傷害受哪一種抗性影響 */
 	readonly kins: readonly Element[] = ['fire', 'oil']
+	/** 傷多重；dose 是這次用掉幾份 */
+	force(build: 'hero' | 'boss', _dose: number): number {
+		return this[build]
+	}
 	/** 發生在魔王腳邊時，替他加上的狀態 */
 	readonly status: StatusId | null = null
 	/** 剛放下 now。回傳 true 代表它已經用掉，不會留在地上；可以直接改 now.kind */
@@ -139,15 +143,14 @@ export function pour(
 		near: (s, kind) => out.filter((o) => o.kind === kind && touching(o, s)),
 		remove: (gone) => (out = out.filter((s) => !gone.includes(s))),
 		settle: (s) => out.push({ ...s, id: ++id }),
-		note: (type, { x, z, r, high }) => reactions.push({ type, x, z, r, high }),
+		note: (type, { x, z, r, high, dose }) =>
+			reactions.push({ type, x, z, r, high, ...(dose ? { dose } : {}) }),
 	}
 	if (!rules.some((r) => r.react(now, pool))) {
-		// 同一種幾乎疊在一起：換成新的，不累積
+		// 同一種幾乎疊在一起：併成一塊
 		const same = out.filter((o) => o.kind === now.kind && touching(o, now, 0.6))
 		out = out.filter((o) => !same.includes(o))
-		// 油火上再放一把火，不會變小
-		const big = same.find((o) => o.fed)
-		out.push(big && !now.fed ? { ...big, id: now.id } : now)
+		out.push({ ...GROUND[now.kind].meld(now, same), id: now.id })
 	}
 	return { list: out.slice(-MAX_SURFACES), reactions }
 }

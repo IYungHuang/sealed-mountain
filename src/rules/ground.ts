@@ -1,5 +1,5 @@
 // 地面自己的行為：站著會怎樣、每回合怎麼變。每一種是一個類別；之後的藤蔓、毒沼、氣流都加在這裡。
-import { type Surface, touching } from './surfaces.js'
+import { type ReactionType, type Surface, touching } from './surfaces.js'
 
 /** 被油助燃的火燒幾回合 */
 export const OIL_FIRE_TURNS = 3
@@ -15,13 +15,26 @@ export const oilFire = (s: Surface): Surface => ({
 	fed: true,
 })
 
+/** 沾在身上的比踩在裡面輕多少 */
+const CLING = { hero: 0.5, boss: 1 }
+
 export abstract class GroundBehaviour {
+	/** 著火的人踩進去會點著它，起的是哪一種反應；null 是點不著 */
+	readonly fuel: ReactionType | null = null
 	/** 魔王出手後，站在上面的人與腳邊的魔王各掉多少血 */
 	hero(_s: Surface): number {
 		return 0
 	}
 	boss(_s: Surface): number {
 		return 0
+	}
+	/** 沾在身上每回合掉多少血；人會拍掉，巨人不會 */
+	worn(build: 'hero' | 'boss', s: Surface): number {
+		return this[build](s) * CLING[build]
+	}
+	/** 新放的 now 幾乎疊在同一種的 same 上，併成什麼樣子 */
+	meld(now: Surface, _same: readonly Surface[]): Surface {
+		return now
 	}
 	/** 過一回合：回傳自己的新樣子。list 是這一刻的全部地面 */
 	age(s: Surface, _list: readonly Surface[]): Surface {
@@ -40,6 +53,11 @@ class Fire extends GroundBehaviour {
 	override boss(s: Surface): number {
 		return s.fed ? 10 : 7
 	}
+	/** 油火上再放一把火，不會變小 */
+	override meld(now: Surface, same: readonly Surface[]): Surface {
+		const big = same.find((o) => o.fed)
+		return big && !now.fed ? big : now
+	}
 	/** 有油才會往外燒；旁邊的水與冰擋得住火勢 */
 	override age(s: Surface, list: readonly Surface[]): Surface {
 		if (!s.fed) return s
@@ -52,12 +70,15 @@ class Fire extends GroundBehaviour {
 	}
 }
 class Still extends GroundBehaviour {}
+class Oil extends GroundBehaviour {
+	override readonly fuel = 'blast'
+}
 
 const still = new Still()
 export const GROUND: Record<Surface['kind'], GroundBehaviour> = {
 	fire: new Fire(),
 	water: still,
-	oil: still,
+	oil: new Oil(),
 	ice: still,
 	steam: still,
 }

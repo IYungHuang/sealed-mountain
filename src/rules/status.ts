@@ -20,7 +20,9 @@ export type StatusId =
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
 /** edge 是附在兵器上的，potion 是喝下去的：各只留最新的一種 */
+/** coat 是沾在身上的 */
 export type Shelf = 'coat' | 'boon' | 'bane' | 'potion' | 'edge'
+const SOILS: readonly Shelf[] = ['coat']
 const ROOM: Record<Shelf, number> = { coat: MAX_STATUSES, boon: 2, bane: 2, potion: 1, edge: 1 }
 
 /** 存在房間裡、會送到前端的部分 */
@@ -30,6 +32,8 @@ export interface StatusState {
 	left: number | null
 	/** 被油助燃：燒得更旺 */
 	fed?: boolean
+	/** 疊了幾層；沒寫就是不會疊的 */
+	stack?: number
 	/** 用掉才消失的狀態有多重；沒寫是 1 */
 	power?: number
 }
@@ -48,6 +52,8 @@ export abstract class StatusEffect {
 	readonly turns: number | null = null
 	/** 身上沾著哪種元素；沒寫就不是沾上去的 */
 	readonly coat: Element | null = null
+	/** 會一層層疊上去 */
+	readonly stacks: boolean = false
 	/** 份量受哪些抗性影響，各占一份；沾上去的看 coat */
 	readonly kins: readonly Element[] = []
 	/** 份量不到一半時改成這一種；提早退掉的零頭也變成這一種 */
@@ -247,9 +253,12 @@ export function addStatus(
 export function endStatus(h: StatusHost, id: StatusId): void {
 	h.statuses = without(h.statuses, id)
 }
-/** 身上沾著什麼，不算增益與減益 */
-export const soiled = (h: StatusHost): boolean =>
-	h.statuses.some((s) => STATUSES[s.id].shelf === 'coat')
+/** 沾上去的，不是增益與減益 */
+const clings = (s: StatusState): boolean => SOILS.includes(STATUSES[s.id].shelf)
+/** 身上沾著什麼 */
+export const soiled = (h: StatusHost): boolean => h.statuses.some(clings)
+/** 沾上的全部拿掉，只留增益與減益 */
+export const cleansed = (h: StatusHost): StatusState[] => h.statuses.filter((s) => !clings(s))
 /** 全部狀態乘起來的倍率 */
 export const dealtWith = (h: StatusHost): number =>
 	h.statuses.reduce((k, s) => k * STATUSES[s.id].dealt, 1)

@@ -1,17 +1,18 @@
 // 腳碰到地上的元素。走過去、停下來、敵人出手後還站在裡面，都問同一份；敵我都一樣。
 import { dist, type Vec } from './arena.js'
 import { hasCoat } from './body.js'
+import { GROUND } from './ground.js'
 import { reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
 import { STATUSES, type StatusState } from './status.js'
-import type { ReactionType, Surface } from './surfaces.js'
+import type { Flash, Surface } from './surfaces.js'
 
 /** 只是走過去沾到的，撐到這回合結束 */
 const PASSING = 1
 
 export interface Contact {
 	statuses: StatusState[]
-	reactions: ReactionType[]
-	/** 身上的火把腳下這塊油點著了 */
+	reactions: Flash[]
+	/** 身上的火把腳下這一塊點著了 */
 	ignites: boolean
 }
 /** 碰到這一塊會怎樣；沒有任何變化就是 null。stay：停在裡面，不只是走過 */
@@ -20,8 +21,13 @@ export function contact(who: Soaked, s: Surface, stay: boolean): Contact | null 
 	if (kind === 'steam') return null
 	// 冰面很滑但不沾身：濕的人停在上面才會凍住
 	if (kind === 'ice' && !(stay && hasCoat(who.statuses, 'water'))) return null
-	if (kind === 'oil' && hasCoat(who.statuses, 'fire'))
-		return { statuses: [...who.statuses], reactions: ['blast'], ignites: true }
+	const { fuel } = GROUND[kind]
+	if (fuel && hasCoat(who.statuses, 'fire'))
+		return {
+			statuses: [...who.statuses],
+			reactions: [{ type: fuel, ...(s.dose ? { dose: s.dose } : {}) }],
+			ignites: true,
+		}
 	const old = who.statuses.find((o) => STATUSES[o.id].coat === kind)
 	if (old && (!stay || old.left === null)) return null
 	const next = soak(who, [kind])
@@ -59,7 +65,7 @@ export function endure(
 		const met = contact({ ...who, statuses }, s, true)
 		if (!met) continue
 		statuses = met.statuses
-		for (const type of met.reactions) hurt += reactionHurt(who, type)
+		for (const { type, dose } of met.reactions) hurt += reactionHurt(who, type, dose)
 		reacted ||= met.reactions.length > 0
 	}
 	return { hurt: reacted ? hurt : searOf({ ...who, statuses }, surfaces), statuses }

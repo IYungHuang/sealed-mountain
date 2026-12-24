@@ -12,6 +12,8 @@ export interface Surface extends Vec {
 	left: number
 	/** 有油助燃：燒得更旺、更久，還會往外蔓延 */
 	fed?: boolean
+	/** 有多濃，一份一份往上疊；沒寫就是不分濃淡 */
+	dose?: number
 	/** 誰放的；魔王留下的是空字串 */
 	by: string
 }
@@ -19,9 +21,14 @@ export interface Surface extends Vec {
 export type ReactionType = 'blast' | 'flare' | 'steam' | 'freeze'
 export interface Reaction extends Vec {
 	type: ReactionType
+	/** 用掉了幾份；沒寫就是不分濃淡 */
+	dose?: number
 	r: number
 	high: boolean
 }
+
+/** 發生在身上的反應：不必說在哪裡 */
+export type Flash = Pick<Reaction, 'type' | 'dose'>
 
 export const SURFACE_R = 1.5
 export const SURFACE_TURNS = 2

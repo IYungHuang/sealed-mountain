@@ -191,7 +191,7 @@ describe('冰與水', () => {
 		['ice', 'water'],
 	] as const)('%s 再 %s：凍住，水和冰都用掉', (a, b) => {
 		const { statuses, reactions } = douse([], [a, b])
-		expect(reactions).toEqual(['freeze'])
+		expect(reactions).toEqual([{ type: 'freeze' }])
 		expect(statuses.map((s) => s.id)).toEqual(['frozen'])
 	})
 	it('只有冰是變慢：這回合不出快刀，也不少打', () => {
@@ -209,11 +209,11 @@ describe('冰與水', () => {
 	it('水澆熄身上的火，火也燒乾身上的水', () => {
 		expect(douse([{ id: 'burning', left: 2 }], ['water'])).toEqual({
 			statuses: [],
-			reactions: ['steam'],
+			reactions: [{ type: 'steam' }],
 		})
 		expect(douse([{ id: 'wet', left: 2 }], ['fire'])).toEqual({
 			statuses: [],
-			reactions: ['steam'],
+			reactions: [{ type: 'steam' }],
 		})
 	})
 	it('剛解凍時凍不住，冰還留在身上', () => {

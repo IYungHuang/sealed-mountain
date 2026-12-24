@@ -2,6 +2,7 @@
 // 效果一律變成 status.ts 的狀態或回血，規則、AI 與畫面只問 Item，不認得任何一種。
 import type { StatusHost, StatusId } from './status.js'
 import { hasStatus, STATUSES } from './status.js'
+import type { Element } from './surfaces.js'
 
 export type ItemId = 'salve' | 'warmth' | 'pitch' | 'frostSalt'
 export type Pack = Partial<Record<ItemId, number>>
@@ -18,6 +19,11 @@ export interface ItemContext {
 	give(status: StatusId): void
 }
 
+/** 這場的敵人會把哪些元素弄到人身上 */
+export interface Threat {
+	readonly soaks: ReadonlySet<Element>
+}
+
 export abstract class Item {
 	abstract readonly id: ItemId
 	abstract readonly name: string
@@ -28,8 +34,8 @@ export abstract class Item {
 	/** 對他有沒有用；沒用就不讓人浪費 */
 	abstract helps(who: Patient): boolean
 	abstract use(ctx: ItemContext, who: Patient): void
-	/** 折合成幾點傷害的好處，AI 用。cold：這場的敵人會不會凍人 */
-	abstract worth(who: Patient, foe: { cold: boolean }): number
+	/** 折合成幾點傷害的好處，AI 用 */
+	abstract worth(who: Patient, foe: Threat): number
 }
 
 /** 止血膏：傷得越重越值得 */
@@ -63,8 +69,8 @@ class Warmth extends Coating {
 	readonly id = 'warmth'
 	readonly name = '暖身酒'
 	readonly status = 'warmed'
-	worth(_who: Patient, { cold }: { cold: boolean }): number {
-		return cold ? 7 : 0
+	worth(_who: Patient, { soaks }: Threat): number {
+		return soaks.has('ice') ? 7 : 0
 	}
 }
 abstract class Grease extends Coating {

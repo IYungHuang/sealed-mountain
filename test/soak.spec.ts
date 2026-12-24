@@ -105,7 +105,7 @@ describe('沾上元素', () => {
 	})
 	it('耐冰夠高就凍不住，只是變慢', () => {
 		const { statuses, reactions } = soak(who([worn('wet')], { ice: 0.5, water: 0.5 }), ['ice'])
-		expect(reactions).toEqual(['freeze'])
+		expect(reactions).toEqual([{ type: 'freeze' }])
 		expect(statuses.map((s) => s.id)).toEqual(['chilled'])
 		expect(afflict(who([], { ice: 0.5 }), 'frozen')).toEqual([
 			{ id: 'frozen', left: null, power: 0.75 },

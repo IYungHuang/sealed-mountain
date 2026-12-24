@@ -28,6 +28,7 @@ import { inkModel, makeEmber, makeSmolder, makeHitLight } from '../gfx/ink.js'
 import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
 import { RubblePool } from './rubble.js'
 import { onFloor } from '../../src/rules/arena.ts'
+import { ruleOf } from '../../src/rules/reactions.ts'
 import { gripOf } from '../../src/rules/soak.ts'
 import { ITEMS, itemsOf } from '../../src/rules/items.ts'
 import { ITEM_LOOKS } from './itemLooks.js'
@@ -908,7 +909,7 @@ export const ready = (async () => {
 					sfx[r.type]()
 					for (const u in r.hurt) stage3d.cine.react(seatOf(u), 'Hit')
 					for (const id in r.foes) stage3d.cine.jolt(id)
-					if (r.type === 'blast' && api.haptic) api.haptic(50, 0.7, 0.5)
+					if (ruleOf(r.type).hero && api.haptic) api.haptic(50, 0.7, 0.5)
 				}
 				// 有反應就等炸開那一下，東西才跟著碎
 				if (step || !last) stage3d.terrain.sync({ ...S, props: x.props }, false)

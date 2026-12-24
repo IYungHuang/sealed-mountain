@@ -6,7 +6,7 @@ import { GROUND } from './ground.js'
 import { ruleOf } from './reactions.js'
 import { eased, lasting, resistAll, type ResistKind, type ResistSource, roundHp } from './resist.js'
 import { heftOf, STATUSES, type StatusId, type StatusState, withStatus } from './status.js'
-import { type Element, type ReactionType, type Surface } from './surfaces.js'
+import { type Element, type Flash, type ReactionType, type Surface } from './surfaces.js'
 
 export interface Soaked extends Vec {
 	/** 傷害表看哪一欄：差別在體型，不在敵我 */
@@ -29,9 +29,9 @@ const hurtBy = (who: Soaked, kinds: readonly ResistKind[], dmg: number): number 
 const kindsOf = (s: Surface): readonly ResistKind[] => (s.kind === 'steam' ? [] : [s.kind])
 
 /** 這種反應傷他多少 */
-export function reactionHurt(who: Soaked, type: ReactionType): number {
+export function reactionHurt(who: Soaked, type: ReactionType, dose = 1): number {
 	const rule = ruleOf(type)
-	return hurtBy(who, rule.kins, rule[who.build])
+	return hurtBy(who, rule.kins, rule.force(who.build, dose))
 }
 
 /** 加上一種狀態；份量照抗性增減，太輕就換成比較輕的那一種 */
@@ -46,9 +46,9 @@ export function afflict(who: Soaked, id: StatusId): StatusState[] {
 export function soak(
 	who: Soaked,
 	elements: readonly Element[],
-): { statuses: StatusState[]; reactions: ReactionType[] } {
+): { statuses: StatusState[]; reactions: Flash[] } {
 	let statuses = [...who.statuses]
-	const reactions: ReactionType[] = []
+	const reactions: Flash[] = []
 	for (const element of elements) {
 		const before = statuses
 		const next = douse(before, [element])
@@ -74,9 +74,6 @@ export function gripOf(who: Soaked, s: StatusState): number {
 	return heftOf(s) * (coat ? 1 - resistAll(who.resists, [coat]) : 1)
 }
 
-/** 沾在身上的火比站在火裡輕多少：人會拍掉，巨人不會 */
-const CLING = { hero: 0.5, boss: 1 }
-
 /** 腳下與身上的，敵人出手後一共會傷他多少；只算最痛的一處 */
 export const searOf = (who: Soaked, surfaces: readonly Surface[]): number =>
 	Math.max(
@@ -86,9 +83,7 @@ export const searOf = (who: Soaked, surfaces: readonly Surface[]): number =>
 			.map((s) => hurtBy(who, kindsOf(s), GROUND[s.kind][who.build](s))),
 		...who.statuses.flatMap((worn) =>
 			coatsOf([worn]).map((s) =>
-				roundHp(
-					hurtBy(who, kindsOf(s), GROUND[s.kind][who.build](s) * CLING[who.build]) * heftOf(worn),
-				),
+				roundHp(hurtBy(who, kindsOf(s), GROUND[s.kind].worn(who.build, s)) * heftOf(worn)),
 			),
 		),
 	)
