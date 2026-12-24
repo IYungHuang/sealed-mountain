@@ -3,7 +3,8 @@ import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
 import { createCloth } from './cloth.js'
-import { BowLayer } from './pose/bow.js'
+import { AimLayer } from './pose/aim.js'
+import { BOW_AIM, BowLayer } from './pose/bow.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { Colossus, Walker } from './foes.js'
@@ -2401,7 +2402,10 @@ export const ready = (async () => {
 				vEntry.anim = attachAnimRig(res.scene, res.animations)
 				// 布料最後解算，才會避開修正過的手臂
 				vEntry.cloth = createCloth(THREE, res.scene)
-				vEntry.pose = new PoseStack([BowLayer.create(THREE, res.scene), vEntry.cloth])
+				const bow = BowLayer.create(THREE, res.scene),
+					aim = bow && AimLayer.create(THREE, res.scene, BOW_AIM, bow)
+				// 先轉上半身對準，再把弦黏到手上，最後才是披風
+				vEntry.pose = new PoseStack([aim, bow, vEntry.cloth])
 				cine.addHero(i)
 			})
 		}
@@ -2510,6 +2514,7 @@ export const ready = (async () => {
 			foes,
 			overlay: post.uniforms,
 			lift: terrain.lift,
+			room: roomFrom,
 			gate: { ...ladder.gate, y: terrain.lift(ladder.gate.x - 0.5, ladder.gate.z) },
 			chain: gate.drag,
 			waiting: (i) => todo[i].length > 0,
@@ -2949,6 +2954,20 @@ export const ready = (async () => {
 			if (S) S.seatOrder.forEach((u, i) => (o[u] = villagers[i].home))
 			return o
 		}
+		/** 從 at 往 dir（單位向量）最多能退多遠：不掉下去、不撞上石柱 */
+		function roomFrom(at, dir) {
+			const STEP = 0.1,
+				y = terrain.lift(at.x, at.z),
+				gap = (q, p) => Math.hypot(q.x - p.x, q.z - p.z)
+			let free = 0
+			for (let d = STEP; d <= 1.2; d += STEP) {
+				const p = { x: at.x + dir.x * d, z: at.z + dir.z * d }
+				if (!onFloor(defOf(S).floor, p) || terrain.lift(p.x, p.z) !== y) break
+				if (terrain.standing().some((q) => gap(q, p) < 1.05 && gap(q, p) < gap(q, at))) break
+				free = d
+			}
+			return free
+		}
 		/** 會擋到這個位置的石柱 */
 		function postNear(p) {
 			let best = null,
@@ -3238,6 +3257,7 @@ export const ready = (async () => {
 					v.pose.step({
 						dt: director.clock.dVis / 1000,
 						captured: v.anim ? v.anim.share(BossCine.CAPTURED) : 0,
+						aim: v.aim,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
 			gate.flicker(t, (isRaged ? 0.9 : 0) + Math.abs(cine.rear || 0) + menace.level * 0.8)

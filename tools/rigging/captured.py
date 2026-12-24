@@ -34,6 +34,33 @@ class Motion:
         return Quaternion(self.rows[i]["turn"][joint]).to_matrix()
 
 
+class Hop(Motion):
+    """跳開的片段：動作留在原點，位移交給前端（core.js 的 StandingStaging）
+
+    air：雙腳都離地的起迄格。位移只在這段時間交接，著地的腳才不會滑。
+    step：想要的位移（動捕座標的公尺）；onto：落地時雙腳要對上的 (片段, 格)。
+    """
+
+    def __init__(self, name, air, step, onto):
+        super().__init__(name)
+        self.air, self.step = air, step
+        self.home = {n: V(self.rows[0]["at"][n]) for n in ("Hips", "LeftFoot", "RightFoot")}
+        self.gone = {n: V(self.rows[-1]["at"][n]) - p for n, p in self.home.items()}
+        self.land = {n: onto[0].at(onto[1], n) for n in self.home}
+
+    def at(self, i, joint):
+        p = super().at(i, joint)
+        side = next((s for _, s in SIDES if joint in (s + "Foot", s + "ToeBase")), None)
+        k = side + "Foot" if side else "Hips"
+        went = super().at(i, k) - self.home[k]
+        done = max(0, min(1, went.y / self.gone[k].y))
+        a, b = self.air
+        # 每個關節各自換算：走完多少比例，就前進到新落點的多少比例
+        to = (self.land[k] - self.home[k]) * done
+        out = max(0, min(1, (i - a) / (b - a)))
+        return V((p.x - went.x + to.x, p.y - went.y + to.y + self.step * (done - out), p.z))
+
+
 def degrees(m):
     """rig_knight.rot 的反函數：Rz·Rx·Ry → 角度"""
     x = math.asin(max(-1, min(1, m[2][1])))
@@ -46,9 +73,9 @@ class CapturedClip(ABC):
     """軀幹、腳照動捕；手怎麼拿東西由子類別決定"""
 
     def __init__(self, rig, cut):
-        """cut：[(片段名, 起格, 迄格)]，依序接起來；格數從 0 算"""
+        """cut：[(片段名或 Motion, 起格, 迄格)]，依序接起來；格數從 0 算"""
         self.rig = rig
-        self.track = [(m, i) for name, a, b in cut for m in [Motion(name)] for i in range(a, b + 1)]
+        self.track = [(m, i) for src, a, b in cut for m in [src if isinstance(src, Motion) else Motion(src)] for i in range(a, b + 1)]
         m, i = self.track[0]
         B = rig.B
         self.leg = self.span(*(B("Left" + n) for n in ("UpperLeg", "LowerLeg", "Foot"))) / self.span(*(m.at(i, "Left" + n) for n in ("UpLeg", "Leg", "Foot")))
@@ -140,6 +167,51 @@ class BowClip(CapturedClip):
         return p
 
 
+class StaffClip(CapturedClip):
+    """法杖握在右手、左手張開。動捕是空手演的，手腕會亂轉，所以杖往哪指由 aim 指定"""
+
+    def __init__(self, rig, cut, aim):
+        """aim：[(格, 杖頭方向)]，格與格之間平滑過去"""
+        super().__init__(rig, cut)
+        self.aim = [(f, V(d).normalized()) for f, d in aim]
+
+    def staff(self, frame):
+        """杖頭方向與杖背方向：從直立轉過去，杖不會自己打轉"""
+        a = next((k for k in reversed(self.aim) if k[0] <= frame), self.aim[0])
+        b = next((k for k in self.aim if k[0] >= frame), self.aim[-1])
+        t = 0 if a[0] == b[0] else (frame - a[0]) / (b[0] - a[0])
+        d = a[1].lerp(b[1], t * t * (3 - 2 * t)).normalized()
+        return d, V((0, 0, 1)).rotation_difference(d) @ V((0, 1, 0))
+
+    def hands(self, p, m, i, frame):
+        # 左手的動捕靜置是 T 字：指尖朝外、掌心朝下
+        open_hand = [m.turn(i, "LeftHand") @ v for v in (V((1, 0, 0)), V((0, 0, 1)))]
+        for k, (d, b) in (("L", open_hand), ("R", self.staff(frame))):
+            p["dir" + k], p["back" + k] = tuple(d), tuple(b)
+        for _ in range(4):
+            for k, n in SIDES:
+                p["pole" + k] = self.pole(p, m, i, n)
+                p["hand" + k] = tuple(self.grip(k, n, self.wrist(p, m, i, n), V(p["dir" + k]), V(p["back" + k])))
+        return p
+
+
+def join(a, b, over):
+    """兩段姿勢接起來，重疊 over 格慢慢換手。腳沿用前一段（落點要先對好），換手時才不會滑"""
+    out = a[: len(a) - over]
+    for j in range(over):
+        p, q = a[len(a) - over + j], b[j]
+        k = (j + 1) / (over + 1)
+        k = k * k * (3 - 2 * k)
+        out.append({n: p[n] if n.startswith("foot") and n in p else blend(p.get(n, q[n]), q[n], k) for n in q})
+    return out + b[over:]
+
+
+def blend(x, y, k):
+    if isinstance(x, (int, float)):
+        return x + (y - x) * k
+    return tuple(i + (j - i) * k for i, j in zip(x, y))
+
+
 def breathe(p, seconds=2, sway=0.012):
     """停在一個姿勢上呼吸：頭尾相同，可以循環"""
     n = round(seconds * 30)
@@ -154,12 +226,31 @@ def breathe(p, seconds=2, sway=0.012):
 
 
 DRAW, LOOSE = "draw_arrow", "aim_recoil"
+
+
+def riposte(r):
+    """後躍讓開，落地同時搭箭拉滿，放一箭。第 7～17 格在空中，第 35 格離手"""
+    hop = Hop("dodge_back", (11, 21), 0.95, (Motion(DRAW), 18))
+    away = BowClip(r, [(hop, 4, 26)], 999, 999).poses()
+    for p in away:
+        p["arrow"] = 1  # 箭已經捏在手上
+    return join(away, BowClip(r, [(DRAW, 18, 31), (LOOSE, 1, 21)], 0, 19).poses(), 7)
+
+
+def repel(r):
+    """雙手舉杖過頂，跨步推出去。第 35 格推到底，停住再收"""
+    up, high, out = (0, -0.1, 1), (-0.15, 0.45, 0.85), (0.22, -0.9, 0.36)
+    return StaffClip(r, [("magic2h", 1, 70)], [(0, up), (12, (-0.1, -0.35, 1)), (24, high), (29, high), (35, out), (48, out), (64, up)]).poses()
+
+
 CLIPS = {
     "archer": {
         # 搭著箭的架勢 → 拉滿（第 13 格）→ 多拉一點（18）→ 離手（19）→ 收勢，尾端停住讓前端淡出
         "Shoot": lambda r: BowClip(r, [(DRAW, 18, 31), (LOOSE, 1, 21)], 0, 19).poses(),
         "ReadyShoot": lambda r: breathe(BowClip(r, [(DRAW, 18, 18)], 0, 1).poses()[0]),
+        "Riposte": riposte,
     },
+    "mage": {"Repel": repel},
 }
 
 
@@ -177,7 +268,7 @@ def main():
     made = {n: CLIPS[hero][n](R) for n in names}
     for n, seq in made.items():
         party_moves.SETS[hero][n] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
-        print("POSES", n, len(seq), "draw", [round(p["draw"], 2) for p in seq][::3])
+        print("POSES", n, len(seq), "draw", [round(p.get("draw", 0), 2) for p in seq][::3])
     tmp = os.path.join(bpy.app.tempdir, f"{hero}_captured.glb")
     party_moves.bake(R, mesh, arm, tmp, None, names)
     if prev:

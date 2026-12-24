@@ -8,6 +8,8 @@ export interface PoseContext {
 	floorY: number
 	/** 目前姿勢有多少來自動捕（0～1）；修手臂的層要讓位 */
 	captured?: number
+	/** 武器要指著哪裡（世界座標）；沒有就照動作檔 */
+	aim?: { x: number; y: number; z: number } | null
 }
 
 /** three 沒有附型別，只列出姿勢層用得到的部分 */

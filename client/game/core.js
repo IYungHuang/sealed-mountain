@@ -1,4 +1,6 @@
 import { BOSS_INPUT_COOLDOWN_MS, BOSS_PARRY_MS } from '../../src/rules/battle.ts'
+import { clamp, lerp, smooth } from './ease.js'
+import { LeapStaging, StandingStaging } from './staging.js'
 
 // 演出核心：雙時鐘、招式表、鏡位與時間軸取樣。純計算，不碰 THREE，可在 node 測試
 export const BossCine = (() => {
@@ -26,17 +28,6 @@ export const BossCine = (() => {
 		GLEAM_LEAD: 250, // 出刀閃光：真刀才有，假動作沒有
 		RECOVER: 100, // 前一刀接觸後至少停這麼久才抬手（快刀的接觸幀才看得到）
 	}
-	function clamp(v, lo, hi) {
-		return Math.max(lo, Math.min(hi, v))
-	}
-	function lerp(a, b, k) {
-		return a + (b - a) * k
-	}
-	function smooth(a, b, v) {
-		const k = clamp((v - a) / (b - a), 0, 1)
-		return k * k * (3 - 2 * k)
-	}
-
 	// ── 防守判定：規則檔的同一份 ──
 	const J = { PARRY: BOSS_PARRY_MS, COOLDOWN: BOSS_INPUT_COOLDOWN_MS }
 
@@ -167,6 +158,8 @@ export const BossCine = (() => {
 				beats: [0, 480],
 				back: [490, 900],
 			},
+			// 動捕：第 35 格推到底
+			counter: { clip: 'Repel', contact: 35 / 30, end: 69 / 30 },
 			parryAt: [
 				[-0.25, 2.1],
 				[0.15, 2.0],
@@ -202,6 +195,8 @@ export const BossCine = (() => {
 				beats: [0, 480],
 				back: [490, 900],
 			},
+			// 動捕：第 7～17 格在空中，第 35 格離手
+			counter: { clip: 'Riposte', contact: 35 / 30, end: 50 / 30 },
 			stance: { ...READY, steady: 'ReadyShoot' },
 			parryAt: [
 				[-0.45, 2.0],
@@ -244,6 +239,8 @@ export const BossCine = (() => {
 		Crush: 'Attack',
 		Ram: 'Attack',
 		Counter: 'Attack',
+		Riposte: 'Counter',
+		Repel: 'Counter',
 		Ward: 'Cast',
 		Roar: 'Cast',
 		Call: 'Cast',
@@ -272,7 +269,7 @@ export const BossCine = (() => {
 			: lerp(m.raise, m.held || m.contact - 0.015, (k - 0.84) / 0.16)
 	}
 	/** 手臂與弓弦來自動捕的動作：前端只把弦黏在手上，不再搬動手臂 */
-	const CAPTURED = ['Shoot', 'ReadyShoot']
+	const CAPTURED = ['Shoot', 'ReadyShoot', 'Riposte']
 
 	// ── 進攻按法 ──  依角色與招式各有一種；還沒設計的招式共用單擊
 	// tap：在每一拍按下；charge：按住，三顆亮起後放開，過熱降一級；draw：按住拉弓，滿弦瞬間放開，拉過頭就失手
@@ -1835,63 +1832,24 @@ export const BossCine = (() => {
 	function counterBars(t) {
 		return smooth(0, 260, t) * (1 - smooth(2080, 2460, t))
 	}
-	// 四人各自的反擊：beats 為每一下距命中的毫秒（與 Counter 動作的關鍵格一致），land：命中後幾毫秒著地（要早於第二拍）
-	// z／leap：命中當下的站位與騰空高度。騎士、聖騎士貼身；法師懸在半途；弓手躍到霸王面前滿弓
+	const COUNTER_HOLD = 820, // 收招定格演完才退回陣位
+		COUNTER_X = [-0.75, 0.75, -1.75, 1.75]
+	const leap = (o) => new LeapStaging(T, COUNTER_HOLD, { lanes: COUNTER_X, ...o })
+	const stand = (o) => new StandingStaging(T, COUNTER_HOLD, o)
+	// 四人各自的反擊：beats 為每一下距命中的毫秒，stage 決定人站在哪。騎士、聖騎士躍過去貼身打，法師、弓手留在原地
 	const COUNTERS = [
-		{ beats: [0, 140], land: 110, z: CONTACT_Z, leap: 1.2 },
-		{ beats: [0, 230], land: 150, z: -0.9, leap: 1.0 },
-		{ beats: [0, 170], land: 200, z: -1.5, leap: 1.3 },
-		{ beats: [0, 260], land: 95, z: CONTACT_Z + 0.1, leap: 1.45 },
+		{ beats: [0, 140], stage: leap({ land: 110, z: CONTACT_Z, leap: 1.2 }) },
+		{ beats: [0, 230], stage: stand() },
+		{ beats: [0, 170], stage: stand({ back: 0.9, air: [7 / 30, 17 / 30] }) },
+		{ beats: [0, 260], stage: leap({ land: 95, z: CONTACT_Z + 0.1, leap: 1.45 }) },
 	]
-	const COUNTER_X = [-0.75, 0.75, -1.75, 1.75],
-		COUNTER_HOLD = 820 // 收招定格演完才退回陣位
-	/** slot：0 給畫面的主角（離岩壁最遠、構圖最好），隊友依序往外站 */
-	function counterSpot(slot, kind) {
-		const m = COUNTERS[kind]
-		return { x: COUNTER_X[slot], y: m.leap, z: m.z + (slot < 2 ? 0 : 0.35) }
+	/** slot：0 給畫面的主角（離岩壁最遠、構圖最好），隊友依序往外站；room：身後還有多少空地 */
+	function counterSpot(slot, kind, home, room) {
+		return COUNTERS[kind].stage.spot({ slot, home, room })
 	}
-	function counterHero(t, home, slot, kind0) {
-		const kind = kind0 === undefined ? slot : kind0,
-			m = COUNTERS[kind],
-			c = counterSpot(slot, kind),
-			start = 560 + slot * 25,
-			mv = moveOf(kind, 'counter')
-		if (t < T.COUNTER_IMPACT) {
-			const k = clamp((t - start) / (T.COUNTER_IMPACT - start), 0, 1),
-				crouch = smooth(180, 520, t) * (1 - smooth(560, 680, t)),
-				e = k * k * (2 - k)
-			return {
-				pos: {
-					x: lerp(home.x, c.x, e),
-					y: c.y * smooth(0.35, 0.95, k),
-					z: lerp(home.z, c.z, e) + crouch * 0.28,
-				},
-				clip: mv.clip,
-				clipT:
-					t < start
-						? 0.3 * smooth(80, 520, t)
-						: k < 0.82
-							? lerp(0.3, mv.raise, k / 0.82)
-							: lerp(mv.raise, mv.contact - 0.015, (k - 0.82) / 0.18),
-				lean: 0.25 * (crouch * 0.2 + smooth(0, 0.3, k) * 0.45),
-				snap: false,
-				dash: k > 0.02 && k < 0.8,
-			}
-		}
-		const q = t - T.COUNTER_IMPACT,
-			e = smooth(COUNTER_HOLD, 1260, q)
-		return {
-			pos: {
-				x: lerp(c.x, home.x, e),
-				y: c.y * (1 - smooth(10, m.land, q)),
-				z: lerp(c.z, home.z, e),
-			},
-			clip: q < (mv.end - mv.contact) * 1000 ? mv.clip : null,
-			clipT: Math.min(mv.end, mv.contact + q / 1000),
-			lean: 0.08 * (1 - smooth(60, 380, q)),
-			snap: q < 40,
-			dash: q > COUNTER_HOLD + 40 && q < 1180,
-		}
+	function counterHero(t, home, slot, kind0, room) {
+		const kind = kind0 === undefined ? slot : kind0
+		return COUNTERS[kind].stage.at(t, { slot, home, room }, moveOf(kind, 'counter'))
 	}
 	// 反擊分鏡：四人各自一套，英雄在左、霸王在右。at 為反擊時間（毫秒）；最後一次切鏡在命中前半秒
 	const COUNTER_TAKES = [
@@ -1914,42 +1872,41 @@ export const BossCine = (() => {
 				],
 			},
 		],
-		// 法師：慢慢升起，切到身後高處看她懸空砸杖、推掌
+		// 法師：正面看她舉杖過頂，切到肩後，沿著杖尖推向霸王
 		[
 			{
 				until: 640,
 				keys: [
-					{ at: 0, az: -6, azN: -6, d: 2.7, y: 0.9, fov: 46, n: [-0.2, -0.12] },
-					{ at: 640, az: -20, azN: -20, d: 2.55, y: 0.3, fov: 48, n: [-0.2, -0.24] },
+					{ at: 0, az: -6, azN: -6, d: 2.8, y: 0.8, fov: 46, n: [-0.2, -0.12] },
+					{ at: 640, az: -20, azN: -20, d: 3.0, y: 0.4, fov: 50, n: [-0.2, -0.24] },
 				],
 			},
 			{
 				until: null,
 				keys: [
-					{ at: 640, az: 140, azN: 152, d: 4.2, y: 1.5, fov: 54, n: [-0.46, -0.3] },
-					{ at: 1180, az: 128, azN: 146, d: 3.8, y: 1.1, fov: 56, n: [-0.48, -0.3] },
-					{ at: 1410, az: 116, azN: 136, d: 3.5, y: 0.8, fov: 56, n: [-0.5, -0.28] },
-					{ at: 2000, az: 100, azN: 122, d: 3.0, y: 0.7, fov: 52, n: [-0.46, -0.2] },
+					{ at: 640, az: 142, azN: 158, d: 3.5, y: 0.9, fov: 52, n: [-0.46, -0.32] },
+					{ at: 1180, az: 134, azN: 158, d: 3.1, y: 0.7, fov: 50, n: [-0.46, -0.3] },
+					{ at: 1420, az: 132, azN: 160, d: 2.8, y: 0.7, fov: 47, n: [-0.46, -0.26] },
+					{ at: 2000, az: 112, azN: 116, d: 2.9, y: 0.6, fov: 48, n: [-0.44, -0.2] },
 				],
 			},
 		],
-		// 弓手：側臉特寫 → 低機位從肩後看他躍起，放箭瞬間收緊
+		// 弓手：側面看他後躍讓開，落地才切到肩後；第二拍沿著箭推進
 		[
 			{
-				until: 620,
+				until: 660,
 				keys: [
-					{ at: 0, az: 70, azN: 58, d: 2.8, y: 1.0, fov: 42, n: [-0.34, -0.08] },
-					{ at: 620, az: 62, azN: 52, d: 2.65, y: 0.6, fov: 42, n: [-0.32, -0.24] },
+					{ at: 0, az: 70, azN: 58, d: 3.1, y: 0.7, fov: 46, n: [-0.26, -0.14] },
+					{ at: 660, az: 64, azN: 54, d: 3.3, y: 0.4, fov: 46, n: [-0.26, -0.22] },
 				],
 			},
 			{
 				until: null,
 				keys: [
-					{ at: 620, az: 146, azN: 158, d: 3.6, y: 0.1, fov: 62, n: [-0.5, -0.3] },
-					{ at: 1060, az: 144, azN: 156, d: 3.3, y: 0.1, fov: 62, n: [-0.5, -0.3] },
-					{ at: 1200, az: 144, azN: 156, d: 3.2, y: 0.1, fov: 50, n: [-0.46, -0.26] },
-					{ at: 1500, az: 138, azN: 152, d: 3.2, y: 0.3, fov: 54, n: [-0.48, -0.3] },
-					{ at: 2000, az: 112, azN: 134, d: 2.9, y: 0.6, fov: 50, n: [-0.46, -0.16] },
+					{ at: 660, az: 138, azN: 152, d: 3.1, y: 0.5, fov: 52, n: [-0.46, -0.3] },
+					{ at: 1160, az: 144, azN: 160, d: 2.8, y: 0.5, fov: 48, n: [-0.46, -0.28] },
+					{ at: 1420, az: 145, azN: 163, d: 2.6, y: 0.55, fov: 44, n: [-0.46, -0.24] },
+					{ at: 2000, az: 116, azN: 118, d: 2.8, y: 0.6, fov: 48, n: [-0.44, -0.16] },
 				],
 			},
 		],
@@ -1973,16 +1930,35 @@ export const BossCine = (() => {
 			},
 		],
 	]
-	function counterCam(t, home, narrow, slot, kind0, aspect0, lens) {
+	/**
+	 * 在場邊原地反擊。貼著霸王的窄台：正側面會拍進他的袍子，開場也從後方拍；右邊那塊他在左手邊，整個鏡像。
+	 * 高台：第二鏡一路留在肩後，不繞回側面，旁邊有立柱
+	 */
+	function ledged(list, home) {
+		if (Math.abs(home.x) <= 3.2) return list
+		const close = home.z < 2,
+			side = close && home.x > 0 ? -1 : 1
+		const from = (k, az) =>
+			Object.assign({}, k, {
+				az: Math.max(k.az, az) * side,
+				azN: Math.max(k.azN, az) * side,
+				n: [k.n[0] * side, k.n[1]],
+			})
+		return list.map((s, i) =>
+			i || close ? Object.assign({}, s, { keys: s.keys.map((k) => from(k, i ? 134 : 116)) }) : s,
+		)
+	}
+	function counterCam(t, home, narrow, slot, kind0, aspect0, lens, room) {
 		const s0 = slot || 0,
 			kind = kind0 === undefined ? s0 : kind0,
 			aspect = aspect0 || (narrow ? 0.66 : 1.8),
-			list = COUNTER_TAKES[kind]
+			rushes = COUNTERS[kind].stage.rushes,
+			list = rushes ? COUNTER_TAKES[kind] : ledged(COUNTER_TAKES[kind], home)
 		const si = list.findIndex((s) => s.until === null || t < s.until),
 			take = list[si],
 			hit = t >= T.COUNTER_IMPACT,
-			ct = counterSpot(s0, kind),
-			h = counterHero(t, home, s0, kind).pos
+			ct = counterSpot(s0, kind, home, room),
+			h = counterHero(t, home, s0, kind, room).pos
 		const fol = take.follow === undefined ? 1 : take.follow,
 			x = hit ? ct.x : lerp(ct.x, h.x, fol),
 			z = hit ? ct.z : lerp(ct.z, h.z, fol) // 退回陣位時鏡頭留在原地
@@ -2000,7 +1976,7 @@ export const BossCine = (() => {
 				home,
 				narrow,
 				aspect,
-				3.4,
+				rushes ? 3.4 : undefined, // 衝到場中央的才會碰到岩壁
 				lens,
 			),
 			q = t - T.COUNTER_IMPACT,
@@ -2015,7 +1991,7 @@ export const BossCine = (() => {
 			fov: s.fov,
 			roll: kind === 0 && q > 0 ? 0.05 * Math.exp(-q / 200) : 0,
 			speed:
-				si && kind !== 1
+				si && rushes
 					? smooth(640, 780, t) * (1 - smooth(1080, T.COUNTER_IMPACT, t)) * (kind === 3 ? 0.6 : 1)
 					: 0,
 		}

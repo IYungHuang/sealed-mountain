@@ -490,7 +490,8 @@ describe('hero move table', () => {
 			for (const act of ACTS) {
 				const m = Cine.moveOf(hero, act)
 				expect(clips[m.clip], m.clip).toBeGreaterThanOrEqual(m.end - 0.05)
-				expect(m.raise).toBeLessThan(m.contact)
+				// 動捕照原速播的反擊沒有「舉起停住」這一格
+				if (act !== 'counter') expect(m.raise).toBeLessThan(m.contact)
 				expect(m.contact).toBeLessThan(m.end)
 			}
 			const { stance, parry } = Cine.MOVES[hero]

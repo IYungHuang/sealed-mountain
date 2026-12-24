@@ -23,6 +23,27 @@ BossCine.createStage = (THREE, env) => {
 		return p.frame
 	}
 	const homeOf = (p) => frameOf(p).into(heroes[p.hero].home)
+	/** 對戰座標裡對手的胸口 */
+	const CHEST_AT = { y: 3.6, z: -4.2 }
+	/** 這一招瞄著哪裡：對手的胸口（世界座標） */
+	const aimOf = (p) => {
+		const at = frameOf(p).spot({ x: 0, y: CHEST_AT.y, z: CHEST_AT.z })
+		return stageRig.localToWorld(new THREE.Vector3(at.x, at.y, at.z))
+	}
+	/** 一個敵人現在的胸口（世界座標） */
+	const chestOf = (id) => {
+		const { look, at } = foeOf(id)
+		return stageRig.localToWorld(
+			look.walks
+				? new THREE.Vector3(at.x, look.chest + lift(at.x, at.z), at.z)
+				: new THREE.Vector3(0, CHEST_AT.y, CHEST_AT.z),
+		)
+	}
+	/** 從箭尖穿過胸口，再往後延伸到 z */
+	const through = (from, to, z) => {
+		const k = (z - from.z) / (CHEST_AT.z - from.z)
+		return to.set(from.x * (1 - k), lerp(from.y, CHEST_AT.y, k), z)
+	}
 	/** 以這一招的座標與對象做一件事 */
 	function within(p, fn) {
 		const was = [view, mark]
@@ -1538,7 +1559,7 @@ BossCine.createStage = (THREE, env) => {
 		if (!muzzle(p.hero, v3a)) v3a.set(home.x, 1.8, home.z - 0.7)
 		if (p.card === 'power') {
 			// 一箭貫穿：箭身亮白、風壓環沿路張開、霸王身後噴出去
-			v3b.set(0, 3.9, -9)
+			through(v3a, v3b, -9)
 			beam(v3a, v3b, col, false)
 			if (!miss) beam(v3a, v3b, 0xf4ffe6, true)
 			star({
@@ -1553,8 +1574,8 @@ BossCine.createStage = (THREE, env) => {
 			for (const n of [0, 1, 2]) {
 				const k = 0.12 + n * 0.13
 				ring({
-					x: lerp(v3a.x, 0, k),
-					y: lerp(v3a.y, 3.9, k),
+					x: lerp(v3a.x, v3b.x, k),
+					y: lerp(v3a.y, v3b.y, k),
 					z: lerp(v3a.z, -9, k),
 					size: (0.6 + n * 0.35) * pow,
 					color: 0xdcffc4,
@@ -2581,14 +2602,27 @@ BossCine.createStage = (THREE, env) => {
 	}
 	/** 反擊也是一招：主角對上出手的那個敵人 */
 	function counterPerf(c) {
-		if (!c.perf) c.perf = { foe: c.foe, hero: leadSeat() }
+		if (!c.perf) c.perf = { foe: c.foe, hero: leadSeat(), room: [] }
 		return c.perf
+	}
+	/** 反擊時身後還能退多遠。整段用同一個數字，石柱中途碎掉也不會跳位 */
+	function roomOf(c, i) {
+		const p = counterPerf(c)
+		if (p.room[i] === undefined) {
+			const v = heroes[i],
+				frame = frameOf(p),
+				at = frame.into(v.home),
+				to = frame.out({ x: at.x, y: 0, z: at.z + 1 })
+			p.room[i] = env.room(v.home, { x: to.x - v.home.x, z: to.z - v.home.z })
+		}
+		return p.room[i]
 	}
 	function blowBack(i) {
 		const seat = leadSeat(),
 			kind = kindAt(seat),
 			col = KIND_COL[kind],
-			c = BossCine.counterSpot(0, kind),
+			perf = counterPerf(env.counter() || {}),
+			c = BossCine.counterSpot(0, kind, homeOf({ ...perf, hero: seat })),
 			x = c.x * 0.55
 		if (kind === 0) {
 			// 兩刀分開落下，第二刀補成叉：鋼白刀光，刀緣才帶餘燼
@@ -2627,7 +2661,7 @@ BossCine.createStage = (THREE, env) => {
 			shake = Math.max(shake, i ? 1.7 : 1.1)
 		} else if (kind === 1) {
 			if (i === 0) {
-				// 杖頭砸下：霸王腳下綻開法陣，碎光往上抽
+				// 雙手推出：霸王腳下綻開法陣，碎光往上抽
 				ring({ x: 0, y: 0.45, z: -4.0, size: 4.2, color: 0xa77dff, life: 1100, ground: true })
 				ring({ x: 0, y: 0.47, z: -4.0, size: 2.8, color: col, life: 900, ground: true, age: 90 })
 				sparks({
@@ -2643,8 +2677,8 @@ BossCine.createStage = (THREE, env) => {
 				})
 				shake = Math.max(shake, 0.5)
 			} else {
-				// 左掌轟出：粗光束貫到胸口
-				if (!muzzle(seat, v3a, ['HandL', 0.2])) v3a.set(c.x, 1.8, c.z - 0.6)
+				// 杖尖轟出：粗光束貫到胸口
+				if (!muzzle(seat, v3a, ['HandR', 0.5])) v3a.set(c.x, 1.8, c.z - 0.6)
 				v3b.set(0, 3.7, -4.4)
 				beam(v3a, v3b, col, false)
 				for (const n of [0, 1, 2])
@@ -2673,14 +2707,16 @@ BossCine.createStage = (THREE, env) => {
 			}
 		} else if (kind === 2) {
 			if (i === 0) {
-				// 貼臉滿弓：一箭貫穿，兩道風壓跟在旁邊
+				// 落地滿弓：一箭貫穿，兩道風壓跟在旁邊
 				if (!muzzle(seat, v3a)) v3a.set(c.x, 0.35 + c.y + 1.7, c.z - 0.6)
 				for (const o of [
 					[0, 0],
 					[-0.16, 0.12],
 					[0.16, -0.1],
 				]) {
-					v3b.set(o[0] * 3, 3.7 + o[1] * 3, -7.5)
+					through(v3a, v3b, -7.5)
+					v3b.x += o[0] * 3
+					v3b.y += o[1] * 3
 					beam(v3a, v3b, o[0] ? col : 0xe9ffd8, true)
 				}
 				star({ x: 0, y: 3.6, z: -4.4, size: 1.3, color: 0xdcffc4, life: 200, rot: 0.785 })
@@ -2985,18 +3021,29 @@ BossCine.createStage = (THREE, env) => {
 			const v = heroes[i]
 			if (!v.group.visible) continue
 			let pose = null,
-				frame = STRAIGHT
+				frame = STRAIGHT,
+				act = null
 			if (counter && v.downed) pose = null
 			else if (counter) {
-				frame = frameOf(counterPerf(counter))
+				act = counterPerf(counter)
+				frame = frameOf(act)
 				if (!frame.duel || i === lead)
-					pose = BossCine.counterHero(counter.t, frame.into(v.home), slotFor(i), v.kind)
+					pose = BossCine.counterHero(
+						counter.t,
+						frame.into(v.home),
+						slotFor(i),
+						v.kind,
+						roomOf(counter, i),
+					)
 			} else
 				for (const p of perfs)
 					if (p.hero === i) {
+						act = p
 						frame = frameOf(p)
 						pose = BossCine.heroPose(p, homeOf(p))
 					}
+			// 沒在出招時，搭著箭的手對著盯上的那一個
+			v.aim = act ? aimOf(act) : chestOf(f.gaze)
 			if (pose && frame.duel) pose.pos = { ...frame.out(pose.pos), y: frame.leap(pose.pos.y) }
 			let x = v.home.x,
 				y = 0,
@@ -3019,7 +3066,7 @@ BossCine.createStage = (THREE, env) => {
 					off = Math.atan2(Math.sin(f0 - Math.PI), Math.cos(f0 - Math.PI))
 				turnTo(
 					v,
-					Math.PI + (frame.duel ? frame.yaw : pose ? clamp(off, -0.3, 0.3) : off),
+					Math.PI + (frame.duel ? frame.yaw : pose && !pose.grounded ? clamp(off, -0.3, 0.3) : off),
 					1 - Math.exp(-dv * (pose ? 0.03 : 0.01)),
 				)
 			}
@@ -3033,7 +3080,8 @@ BossCine.createStage = (THREE, env) => {
 				heroReact[i] = null
 			} else if (pose) {
 				// 跳下台面往前衝時，高度隨離開的距離收掉
-				up *= 1 - smooth(0.6, 2.2, Math.hypot(pose.pos.x - v.home.x, pose.pos.z - v.home.z))
+				if (!pose.grounded)
+					up *= 1 - smooth(0.6, 2.2, Math.hypot(pose.pos.x - v.home.x, pose.pos.z - v.home.z))
 				x = pose.pos.x
 				y = pose.pos.y
 				z = pose.pos.z
@@ -3238,6 +3286,7 @@ BossCine.createStage = (THREE, env) => {
 					me.kind,
 					camera.aspect,
 					frameOf(p).lens,
+					roomOf(counter, lead),
 				),
 			)
 		} else
@@ -3262,7 +3311,9 @@ BossCine.createStage = (THREE, env) => {
 		out.foe = counter ? foeOf(counter.foe).id : null
 		if (!counter) for (const p of perfs) if (p.cam) out.foe = foeOf(p.foe).id
 		if (!out.foe && f.attacker) out.foe = f.attacker.id
-		out.path = counter ? [me.home, cf.out(BossCine.counterSpot(0, me.kind))] : null
+		out.path = null
+		if (counter && BossCine.COUNTERS[me.kind].stage.rushes)
+			out.path = [me.home, cf.out(BossCine.counterSpot(0, me.kind, cf.into(me.home)))]
 		// 防守：面對正在出手的那一個。牠躍過來之前就定好方向，整段不換
 		const from = f.defending && f.attacker ? foeOf(f.attacker.id) : null
 		if (!f.defending && defW < 0.02) guard = null

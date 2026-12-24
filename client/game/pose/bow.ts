@@ -1,6 +1,7 @@
 // 拉弓：讓箭線通過下巴，扣弦手、手肘與箭落在同一條線上。任何骨架只要給一份 BowSpec 就能用。
 // 動作檔仍決定何時搭箭、拉多滿、往哪瞄；這裡只修正手臂與弦的位置。
 import { bonesByName, type BoneLike, type PoseContext, PoseLayer } from './layer.js'
+import type { AimGate, AimSpec } from './aim.js'
 import { Limb, type LimbSpec } from './limb.js'
 
 export interface BowSpec {
@@ -32,6 +33,14 @@ export const ARCHER_BOW: BowSpec = {
 	travel: 0.3,
 }
 
+/** 弓的瞄準線：從弦指向握把 */
+export const BOW_AIM: AimSpec = {
+	spine: ['Spine', 'Chest'],
+	tail: 'String',
+	tip: 'HandL',
+	limit: 42,
+}
+
 /** 手離開弦這麼遠就算放開（模型單位） */
 const HELD = 0.03
 /** 放箭後，修正量每過這麼久剩下三分之一左右（秒） */
@@ -51,7 +60,7 @@ interface Hand {
 	off: any
 }
 
-export class BowLayer extends PoseLayer {
+export class BowLayer extends PoseLayer implements AimGate {
 	private readonly bow: Hand
 	private readonly draw: Hand
 	private readonly string: BoneLike
@@ -105,6 +114,15 @@ export class BowLayer extends PoseLayer {
 		const need = [spec.bowHand, spec.drawHand, spec.string, spec.arrow, spec.head]
 		for (const a of [spec.bowArm, spec.drawArm]) need.push(a.upper, a.lower)
 		return need.every((n) => bones[n]) ? new BowLayer(THREE, root, bones, spec) : null
+	}
+
+	/** 手扣著弦、弦拉開了才瞄準 */
+	weight(): number {
+		const at = (b: BoneLike) => this.V().setFromMatrixPosition(b.matrixWorld)
+		const scale = this.root.getWorldScale(this.V()).x
+		const nock = at(this.string)
+		const held = 1 - smooth(HELD * 0.4, HELD, at(this.draw.bone).distanceTo(nock) / scale)
+		return held * smooth(0.02, 0.24, at(this.bow.bone).distanceTo(nock) / scale - this.brace)
 	}
 
 	protected solve({ dt, captured = 0 }: PoseContext): void {

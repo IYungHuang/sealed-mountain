@@ -827,32 +827,32 @@ describe('counter takes', () => {
 			2000: 83,
 		},
 		{
-			100: 29,
-			200: -11,
-			300: -47,
-			400: -57,
-			500: -58,
-			550: -58,
-			1500: 49,
-			1600: 64,
-			1700: 63,
-			1800: 63,
-			1900: 62,
-			2000: 61,
+			100: 46,
+			200: 44,
+			300: 29,
+			400: 10,
+			500: -5,
+			550: -9,
+			1500: -11,
+			1600: -8,
+			1700: 6,
+			1800: 26,
+			1900: 42,
+			2000: 50,
 		},
 		{
-			100: 44,
-			200: 43,
-			300: 44,
-			400: 45,
-			500: 45,
-			550: 46,
-			1500: 81,
-			1600: 79,
-			1700: 78,
-			1800: 78,
-			1900: 78,
-			2000: 78,
+			100: 51,
+			200: 46,
+			300: 53,
+			400: 62,
+			500: 64,
+			550: 67,
+			1500: 85,
+			1600: 70,
+			1700: 61,
+			1800: 53,
+			1900: 50,
+			2000: 47,
 		},
 		{
 			100: 39,
@@ -893,8 +893,9 @@ describe('counter takes', () => {
 					const step = Math.hypot(c.pos.x - prev.pos.x, c.pos.y - prev.pos.y, c.pos.z - prev.pos.z)
 					expect(step, tag + ' t ' + t).toBeLessThan(0.3)
 				}
-				expect(c.pos.x, tag).toBeLessThanOrEqual(3.41)
-				expect(c.pos.x, tag).toBeGreaterThanOrEqual(-4.5)
+				// 衝到場中央的收得更緊；站在原地的只要不出兩側岩壁
+				expect(c.pos.x, tag).toBeLessThanOrEqual(Cine.COUNTERS[kind].stage.rushes ? 3.41 : 4.56)
+				expect(c.pos.x, tag).toBeGreaterThanOrEqual(-4.56)
 				expect(c.pos.z, tag).toBeGreaterThan(-4.4)
 				expect(c.pos.y, tag).toBeGreaterThan(0.3)
 				prev = c
@@ -936,11 +937,9 @@ describe('counter takes', () => {
 		each((kind, seat, x, _aspect, tag) => {
 			const home = { x, z: 1.6 }
 			const at = (t: number) => Cine.counterHero(t, home, seat, kind).pos
-			const { beats, land } = Cine.COUNTERS[kind]
+			const { beats } = Cine.COUNTERS[kind]
 			expect(beats[0]).toBe(0)
-			expect(at(Cine.T.COUNTER_IMPACT + Math.max(beats[1], land)).y, tag).toBeLessThan(
-				0.02 + (beats[1] < land ? 0.2 : 0),
-			)
+			expect(at(Cine.T.COUNTER_IMPACT + beats[1]).y, tag).toBeLessThan(0.02)
 			const finish = at(Cine.T.COUNTER_IMPACT + 300)
 			expect(at(Cine.T.COUNTER_IMPACT + 800)).toEqual(finish)
 			const end = at(Cine.T.COUNTER_END)

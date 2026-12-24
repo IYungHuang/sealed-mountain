@@ -1,22 +1,13 @@
-import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error three 沒有附型別宣告
 import * as THREE from 'three'
-// @ts-expect-error three 沒有附型別宣告
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { BossCine } from '../client/game/core.js'
 import { ARCHER_BOW, BowLayer } from '../client/game/pose/bow.js'
+import { loadHero } from './helpers.js'
 
-const load = async (hero: string) => {
-	const file = readFileSync(`assets/models/${hero}.glb`)
-	const loader = new GLTFLoader()
-	// 測試只要骨架與動作，不解貼圖
-	loader.register(() => ({ name: 'skip', loadTexture: async () => new THREE.Texture() }))
-	return loader.parseAsync(file.buffer.slice(file.byteOffset, file.byteOffset + file.length), '')
-}
 let archer: any
 beforeAll(async () => {
-	archer = await load('hero_archer')
+	archer = await loadHero('hero_archer')
 })
 /** 播到第 t 秒，回傳修正前後的幾何 */
 function at(clip: string, t: number) {
