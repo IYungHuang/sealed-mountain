@@ -1,0 +1,76 @@
+import * as THREE from 'three/webgpu'
+import { InkMaterial, earthMaterial, inkModel, stoneMaterial, timberMaterial } from '../ink.js'
+import { Painted } from './source.js'
+
+const missing = (name) => {
+	throw new Error(`Matter.${name} 要由子類別實作`)
+}
+
+/** 一種材料：底色、粗糙度、起伏。零件只說名字，不自己填參數 */
+export class Matter {
+	id = ''
+	source = new Painted()
+	ink = {}
+	/** 把模型換成這種材料 */
+	paint(_root) {
+		missing('paint')
+	}
+}
+
+/** 石板地：沒有貼圖，顏色用算的，並吃地上的元素 */
+export class Flagstone extends Matter {
+	id = 'flagstone'
+	ink = { brush: 1.6, rim: 0.8 }
+	ground(seen) {
+		return stoneMaterial(seen)
+	}
+	paint(root) {
+		return root
+	}
+}
+
+/** 貼圖模型：參數只在這裡寫一次 */
+export class InkMatter extends Matter {
+	paint(root) {
+		return inkModel(root, this.ink)
+	}
+}
+
+export class Rock extends InkMatter {
+	id = 'rock'
+}
+
+export class Timber extends InkMatter {
+	id = 'timber'
+	ground(seen) {
+		return timberMaterial(seen)
+	}
+}
+
+export class Iron extends InkMatter {
+	id = 'iron'
+}
+
+/** 泥土碎石地 */
+export class Earth extends Matter {
+	id = 'earth'
+	ink = { brush: 2.2, rim: 0.5 }
+	ground(seen) {
+		return earthMaterial(seen)
+	}
+	paint(root) {
+		return root
+	}
+}
+
+/** 布袋、繩索一類的布料 */
+export class Cloth extends InkMatter {
+	id = 'cloth'
+	mesh() {
+		const m = new InkMaterial(this.ink)
+		m.color.copy(new THREE.Color(0x8a8074))
+		m.roughness = 0.9
+		m.metalness = 0
+		return m
+	}
+}

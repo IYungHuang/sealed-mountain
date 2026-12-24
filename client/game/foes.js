@@ -3,7 +3,8 @@ import { Color, Vector3 } from 'three/webgpu'
 import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
-import { Duel, STRAIGHT } from './duel.js'
+import { Duel, GiantFrame, STRAIGHT } from './duel.js'
+import { space } from './camera/space.js'
 import { GazeLayer } from './pose/gaze.js'
 import { PoseStack } from './pose/layer.js'
 
@@ -60,8 +61,9 @@ export class FoeActor {
 		])
 	}
 	/** 一招用的座標：跟這個敵人對打時，畫面怎麼轉 */
-	frameFor(_home, _at) {
-		return STRAIGHT
+	frameFor(home, at) {
+		if (!space().aimGiant) return STRAIGHT
+		return new GiantFrame(home, at || this.at, this.look.chest, this.env.sight)
 	}
 	/** 推一把。a：後仰的幅度；side：往側；stop：先頂住多久 */
 	rock(a, side, stop) {

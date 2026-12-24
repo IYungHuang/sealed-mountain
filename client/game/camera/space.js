@@ -1,0 +1,256 @@
+// 鏡頭可用的空間：哪裡放得下、兩點之間看不看得到、能轉多少。呼叫的一方只認得 CameraSpace。
+import { Relief } from '../relief.js'
+
+const missing = (name) => {
+	throw new Error(`CameraSpace.${name} 要由子類別實作`)
+}
+
+/** 舞台座標裡的鏡頭空間。新場地＝新的子類別或一份資料 */
+export class CameraSpace {
+	bounds = { box: { x0: 0, x1: 0, z0: 0, z1: 0 }, ceiling: 0 }
+	orbit = { yaw: 0, sweep: 0, zoom: [1, 1], tilt: [0, 0] }
+	shadow = { left: 0, right: 0, top: 0, bottom: 0, near: 0, far: 0 }
+	version = 0
+	ledge = 0
+	duelEdge = 0
+	/** 巨型敵人的鏡頭要不要跟著英雄轉。直橋維持正面，已定案的分鏡不動 */
+	aimGiant = false
+	/** @param {{ x: number, y: number, z: number }} _p @param {number} [_r] */
+	free(_p, _r) {
+		missing('free')
+	}
+	/** @param {number} _x @param {number} _z @param {number} _belowY */
+	floorAt(_x, _z, _belowY) {
+		missing('floorAt')
+	}
+	hits() {
+		missing('hits')
+	}
+	sweep() {
+		missing('sweep')
+	}
+	lift() {
+		missing('lift')
+	}
+	/** @param {{ x: number, z: number }} _p */
+	crowd(_p) {
+		missing('crowd')
+	}
+	/** @param {{ x: number, z?: number }} _home */
+	edge(_home) {
+		missing('edge')
+	}
+	/** @param {{ x: number, z?: number }} _home */
+	guardWall(_home) {
+		missing('guardWall')
+	}
+	/** @param {{ x: number, z?: number }} _home */
+	menuCap(_home) {
+		missing('menuCap')
+	}
+	/** @param {{ x: number, z?: number }} _home */
+	offLedge(_home) {
+		missing('offLedge')
+	}
+}
+
+/** 一般場地：界、高度圖、擠不擠都讀這一份數字。新場地＝子類別改數字 */
+export class ArenaSpace extends CameraSpace {
+	ledge = 3.2
+	duelEdge = 4.4
+	wall = 4.55
+	crowdX = 4
+	crowdZ = -3.4
+	/**
+	 * @param {{ zones?: readonly { at: { x0: number, x1: number, z0: number, z1: number }, y?: number, cover?: number }[], relief?: Relief }} [opts]
+	 */
+	constructor({ zones = [], relief } = {}) {
+		super()
+		this.zones = zones
+		const { box } = this.bounds
+		this.relief = relief || new Relief(box.x0, box.x1, box.z0, box.z1)
+	}
+	free(p, r = 0) {
+		const { box, ceiling } = this.bounds
+		return (
+			p.x >= box.x0 + r &&
+			p.x <= box.x1 - r &&
+			p.z >= box.z0 + r &&
+			p.z <= box.z1 - r &&
+			p.y <= ceiling
+		)
+	}
+	floorAt(x, z, belowY) {
+		const h = this.relief.at(x, z)
+		return h <= belowY ? h : 0
+	}
+	hits(a, b, r = 0) {
+		const out = []
+		const far = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1
+		const n = Math.max(1, Math.ceil(far / 0.25))
+		for (let i = 0; i <= n; i++) {
+			const k = i / n,
+				x = a.x + (b.x - a.x) * k,
+				y = a.y + (b.y - a.y) * k,
+				z = a.z + (b.z - a.z) * k
+			if (!this.free({ x, y, z }, r) || this.relief.at(x, z) + 0.15 > y) out.push({ x, y, z, t: k })
+		}
+		return out
+	}
+	sweep(a, b, r = 0) {
+		const far = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
+		if (!far) return 0
+		const n = Math.max(1, Math.ceil(far / 0.25))
+		for (let i = 1; i <= n; i++) {
+			const k = i / n
+			if (
+				!this.free(
+					{ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k },
+					r,
+				)
+			)
+				return ((i - 1) / n) * far
+		}
+		return far
+	}
+	lift(p, targets, max) {
+		const y = this.relief.clear(p, targets)
+		const up = y - p.y
+		return up > max ? null : Math.max(0, up)
+	}
+	crowd(p) {
+		let n = Math.max(0, Math.abs(p.x) - this.crowdX) * 1.5 + Math.max(0, this.crowdZ - p.z)
+		for (const { at, y, cover } of this.zones)
+			if (y || cover)
+				if (p.x > at.x0 - 0.5 && p.x < at.x1 + 0.5 && p.z > at.z0 - 0.5 && p.z < at.z1 + 0.5) n += 1
+		return n
+	}
+	edge(home) {
+		return Math.abs(home.x) > this.ledge ? Math.abs(home.x) + 2.4 : this.wall
+	}
+	guardWall(home) {
+		return Math.max(3.75, Math.abs(home.x) + 1.2)
+	}
+	menuCap(home) {
+		return Math.max(4.9, home.x + 1.7)
+	}
+	offLedge(home) {
+		return Math.abs(home.x) > this.ledge
+	}
+}
+
+/** 直橋：原樣包住現在寫死的數字，畫面不能變 */
+export class BridgeSpace extends CameraSpace {
+	ledge = 3.2
+	duelEdge = 4.4
+	wall = 4.55
+	crowdX = 4
+	crowdZ = -3.4
+	bounds = { box: { x0: -7, x1: 7, z0: -5, z1: 11 }, ceiling: 16 }
+	orbit = { yaw: 0, sweep: Math.PI / 6, zoom: [0.55, 1], tilt: [-0.03, 0.32] }
+	shadow = { left: -13, right: 13, top: 13, bottom: -13, near: 2, far: 52 }
+	/**
+	 * @param {{ zones?: readonly { at: { x0: number, x1: number, z0: number, z1: number }, y?: number, cover?: number }[], relief?: Relief }} [opts]
+	 */
+	constructor({ zones = [], relief } = {}) {
+		super()
+		this.zones = zones
+		const { box } = this.bounds
+		this.relief = relief || new Relief(box.x0, box.x1, box.z0, box.z1)
+	}
+	free(p, r = 0) {
+		const { box, ceiling } = this.bounds
+		return (
+			p.x >= box.x0 + r &&
+			p.x <= box.x1 - r &&
+			p.z >= box.z0 + r &&
+			p.z <= box.z1 - r &&
+			p.y <= ceiling
+		)
+	}
+	floorAt(x, z, belowY) {
+		const h = this.relief.at(x, z)
+		return h <= belowY ? h : 0
+	}
+	hits(a, b, r = 0) {
+		const out = []
+		const far = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1
+		const n = Math.max(1, Math.ceil(far / 0.25))
+		for (let i = 0; i <= n; i++) {
+			const k = i / n,
+				x = a.x + (b.x - a.x) * k,
+				y = a.y + (b.y - a.y) * k,
+				z = a.z + (b.z - a.z) * k
+			if (!this.free({ x, y, z }, r) || this.relief.at(x, z) + 0.15 > y) out.push({ x, y, z, t: k })
+		}
+		return out
+	}
+	sweep(a, b, r = 0) {
+		const far = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
+		if (!far) return 0
+		const n = Math.max(1, Math.ceil(far / 0.25))
+		for (let i = 1; i <= n; i++) {
+			const k = i / n
+			if (
+				!this.free(
+					{ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k },
+					r,
+				)
+			)
+				return ((i - 1) / n) * far
+		}
+		return far
+	}
+	lift(p, targets, max) {
+		const y = this.relief.clear(p, targets)
+		const up = y - p.y
+		return up > max ? null : Math.max(0, up)
+	}
+	crowd(p) {
+		let n = Math.max(0, Math.abs(p.x) - this.crowdX) * 1.5 + Math.max(0, this.crowdZ - p.z)
+		for (const { at, y, cover } of this.zones)
+			if (y || cover)
+				if (p.x > at.x0 - 0.5 && p.x < at.x1 + 0.5 && p.z > at.z0 - 0.5 && p.z < at.z1 + 0.5) n += 1
+		return n
+	}
+	edge(home) {
+		return Math.abs(home.x) > this.ledge ? Math.abs(home.x) + 2.4 : this.wall
+	}
+	guardWall(home) {
+		return Math.max(3.75, Math.abs(home.x) + 1.2)
+	}
+	menuCap(home) {
+		return Math.max(4.9, home.x + 1.7)
+	}
+	offLedge(home) {
+		return Math.abs(home.x) > this.ledge
+	}
+}
+
+/** 卸貨場：比直橋寬，巨型鏡頭跟著英雄轉 */
+export class YardSpace extends ArenaSpace {
+	aimGiant = true
+	ledge = 7.2
+	duelEdge = 12
+	wall = 12
+	crowdX = 8
+	crowdZ = -5
+	bounds = { box: { x0: -13, x1: 13, z0: -6, z1: 14 }, ceiling: 16 }
+	orbit = { yaw: 0, sweep: Math.PI / 3, zoom: [0.55, 1], tilt: [-0.03, 0.32] }
+	shadow = { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 64 }
+	constructor(opts = {}) {
+		super(opts)
+		// 子類別的 bounds 在 super 之後才寫上，高度圖要照真正的界重做
+		if (!opts.relief) {
+			const { box } = this.bounds
+			this.relief = new Relief(box.x0, box.x1, box.z0, box.z1)
+		}
+	}
+}
+
+let current = new BridgeSpace()
+export const space = () => current
+export function useSpace(next) {
+	current = next
+	return current
+}

@@ -1,6 +1,7 @@
 // 風格化材質：分階明暗、筆觸狀的明暗交界、壓平雜訊的底色、乾淨的高光與輪廓光。角色、魔王、場景全部用它
 import * as THREE from 'three/webgpu'
 import { soakStone } from './ground.js'
+import { lightRig } from './matter/light.js'
 import {
 	BRDF_GGX,
 	BRDF_Lambert,
@@ -27,9 +28,10 @@ import {
 } from 'three/tsl'
 
 /** 輪廓光從門縫的方向來 */
-const TO_FIRE = vec3(0, 0.45, -0.9)
-const FIRE_RIM = vec3(1.0, 0.36, 0.09)
-const COLD_RIM = vec3(0.16, 0.3, 0.62)
+const LIGHT = lightRig()
+const TO_FIRE = vec3(...LIGHT.fireDir)
+const FIRE_RIM = vec3(...LIGHT.fireRim)
+const COLD_RIM = vec3(...LIGHT.coldRim)
 
 class InkLighting extends THREE.LightingModel {
 	constructor(ink) {
@@ -83,7 +85,7 @@ class InkLighting extends THREE.LightingModel {
 		const edge = normalView.dot(positionViewDirection).clamp().oneMinus()
 		const band = smoothstep(0.6, 0.8, edge.add(this.stroke.mul(0.12)))
 		const fire = normalWorld.dot(TO_FIRE).smoothstep(-0.3, 0.45)
-		const cold = normalWorld.dot(vec3(-0.5, 0.8, 0.35)).smoothstep(0.2, 0.9)
+		const cold = normalWorld.dot(vec3(...LIGHT.coldDir)).smoothstep(0.2, 0.9)
 		const rim = FIRE_RIM.mul(fire.mul(2.2)).add(COLD_RIM.mul(cold.mul(0.5)))
 		reflectedLight.indirectSpecular.addAssign(
 			rim
@@ -109,7 +111,7 @@ class InkLighting extends THREE.LightingModel {
 		// 水、油、冰：倒映門縫的火與上方的冷光，越斜著看越亮
 		if (this.ink.mirror) {
 			const gate = reflectVector
-				.dot(vec3(0, 0.2, -0.98))
+				.dot(vec3(...LIGHT.gateDir))
 				.smoothstep(0.86, 0.99)
 				.mul(reflectVector.x.abs().sub(0.13).abs().smoothstep(0.02, 0.11).oneMinus().add(0.12))
 			const sky = mix(vec3(0.012, 0.022, 0.05), vec3(0.016, 0.045, 0.1), up.smoothstep(0.1, 0.95))
@@ -253,6 +255,53 @@ export function stoneMaterial(seen) {
 	const dry = mix(base, vec3(0.125, 0.125, 0.145), worn.mul(0.7))
 		.mul(fleck.mul(-0.22).add(1))
 		.mul(soot)
+	soakStone(m, dry, m.roughness)
+	return m
+}
+
+/** 泥土碎石：中性灰褐，不能偏橘，否則跟預告與油混在一起 */
+export function earthMaterial(seen) {
+	const m = new InkMaterial({ brush: 2.2, rim: 0.5 })
+	m.roughness = 0.88
+	m.metalness = 0
+	const p = positionGeometry
+	const wash = mx_noise_float(p.mul(vec3(1.4, 2.6, 1.4)))
+		.mul(0.5)
+		.add(0.5)
+	const grit = mx_noise_float(p.mul(9.2)).smoothstep(0.2, 0.38)
+	const base = mix(
+		vec3(0.07, 0.062, 0.05),
+		vec3(0.13, 0.118, 0.098),
+		seen.r.mul(0.55).add(wash.mul(0.45)),
+	)
+	const dry = base
+		.mul(grit.mul(-0.18).add(1))
+		.mul(float(1).sub(seen.b.smoothstep(0.05, 0.5).mul(0.55)))
+	soakStone(m, dry, m.roughness)
+	return m
+}
+
+/** 舊木棧道：木紋順著板長，縫裡積灰 */
+export function timberMaterial(seen) {
+	const m = new InkMaterial({ brush: 6, rim: 1.1 })
+	m.roughness = 0.78
+	m.metalness = 0
+	const p = positionGeometry
+	const grain = mx_noise_float(p.mul(vec3(18, 2.2, 3.4)))
+		.mul(0.5)
+		.add(0.5)
+	const wash = mx_noise_float(p.mul(vec3(1.2, 2.4, 1.2)))
+		.mul(0.5)
+		.add(0.5)
+	const base = mix(
+		vec3(0.055, 0.038, 0.024),
+		vec3(0.13, 0.092, 0.058),
+		seen.r.mul(0.5).add(grain.mul(0.35)).add(wash.mul(0.15)),
+	)
+	const worn = seen.g.oneMinus().smoothstep(0.55, 0.92).mul(wash)
+	const dry = mix(base, vec3(0.16, 0.12, 0.08), worn.mul(0.45)).mul(
+		float(1).sub(seen.b.smoothstep(0.04, 0.4).mul(0.5)),
+	)
 	soakStone(m, dry, m.roughness)
 	return m
 }

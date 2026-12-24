@@ -1,0 +1,86 @@
+// 材料登記表。新材料＝新的子類別，加上這裡一筆
+import { Cloth, Earth, Flagstone, Iron, Rock, Timber } from './matter.js'
+
+const rock = (id, ink) => Object.assign(new Rock(), { id, ink })
+const timber = (id, ink) => Object.assign(new Timber(), { id, ink })
+const iron = (id, ink) => Object.assign(new Iron(), { id, ink })
+
+export const MATTERS = {
+	flagstone: new Flagstone(),
+	bridgeRock: rock('bridgeRock', {
+		flat: 0.5,
+		sat: 0.25,
+		tint: 0x7d8fb4,
+		tintBy: 0.8,
+		gain: 0.95,
+		brush: 3,
+		rim: 0.8,
+		bump: false,
+		metal: 0,
+	}),
+	fieldRock: rock('fieldRock', {
+		flat: 0.5,
+		sat: 0.25,
+		tint: 0x5f78a8,
+		tintBy: 0.85,
+		gain: 0.8,
+		brush: 3,
+		rim: 0.5,
+		bump: false,
+		metal: 0,
+	}),
+	pillar: rock('pillar', {
+		flat: 0.5,
+		sat: 0.5,
+		tint: 0x9aa3bd,
+		tintBy: 0.45,
+		gain: 1.1,
+		rim: 1.4,
+	}),
+	gate: rock('gate', {
+		flat: 0.45,
+		sat: 0.7,
+		tint: 0x7f8dab,
+		tintBy: 0.5,
+		gain: 0.85,
+		brush: 9,
+		bump: false,
+		metal: 0,
+		rim: 0.4,
+	}),
+	timber: timber('timber', {
+		flat: 0.4,
+		sat: 0.8,
+		gain: 2,
+		brush: 7,
+		rim: 1.4,
+		bump: false,
+		metal: 0,
+	}),
+	ladder: timber('ladder', {
+		flat: 0.4,
+		sat: 0.7,
+		gain: 1.7,
+		brush: 9,
+		rim: 0.8,
+		bump: false,
+		metal: 0,
+	}),
+	chain: iron('chain', { flat: 0.3, sat: 0.4, gain: 0.5, brush: 8, rim: 1.5 }),
+	earth: new Earth(),
+	cloth: Object.assign(new Cloth(), {
+		id: 'cloth',
+		ink: { flat: 0.55, sat: 0.45, gain: 1.1, brush: 5, rim: 0.6, bump: false, metal: 0 },
+	}),
+}
+
+export function matterOf(id) {
+	const m = MATTERS[id]
+	if (!m) throw new Error(`沒有叫「${id}」的材料`)
+	return m
+}
+
+export { Cloth, Earth, Flagstone, Iron, Matter, Rock, Timber } from './matter.js'
+export { Blend } from './blend.js'
+export { GATE_LIGHT, LightRig, lightRig, useLight } from './light.js'
+export { MatterSource, Painted, Trim } from './source.js'

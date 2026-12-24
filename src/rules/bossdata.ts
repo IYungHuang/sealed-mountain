@@ -1,6 +1,7 @@
 // 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
+import type { DeviceSpot, Layout } from './layout.js'
 import type { Goal } from './goals.js'
 import type { Lesson } from './lessons.js'
 import type { MoveEffect } from './moves.js'
@@ -118,6 +119,10 @@ export interface ArenaDef {
 	flames?: readonly Vec[]
 	/** 在這裡打的敵人用得到的落點；少了哪個，test/arenas.spec.ts 會擋下來 */
 	marks?: Marks
+	/** 每個階段一份；沒寫就是地面從頭到尾不變 */
+	layouts?: readonly Layout[]
+	/** 玩家能操作的機關 */
+	devices?: readonly DeviceSpot[]
 }
 
 /** 場上的一個敵人：同一種可以放好幾個，id 不可重複 */

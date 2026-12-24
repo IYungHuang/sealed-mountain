@@ -14,6 +14,8 @@ export interface ArenaContext {
 	leave(element: Element, at: Vec): void
 	/** 倒下的這種敵人重新站起來，帶著幾成血量 */
 	rouse(kind: string, share: number): void
+	/** 換到另一個 Layout：人移到最近空位，懸空的東西清掉 */
+	reshape(layout: string): void
 }
 export abstract class ArenaChange {
 	/** 用到場地的哪些落點 */
@@ -58,6 +60,15 @@ export class Erupt extends ArenaChange {
 	}
 	apply(ctx: ArenaContext): void {
 		for (const at of ctx.spots(this.mark)) ctx.leave(this.element, at)
+	}
+}
+/** 換到另一個 Layout。地面本身變了，上面的人與東西跟著處理 */
+export class Reshape extends ArenaChange {
+	constructor(private readonly layout: string) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.reshape(this.layout)
 	}
 }
 /** 首領把倒下的部下重新喚起；還站著的不受影響 */

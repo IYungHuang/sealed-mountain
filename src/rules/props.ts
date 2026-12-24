@@ -2,7 +2,7 @@
 import type { Vec } from './arena.js'
 import type { Element } from './surfaces.js'
 
-export type PropKind = 'pillar' | 'boulder' | 'rack' | 'barrel'
+export type PropKind = 'pillar' | 'boulder' | 'rack' | 'barrel' | 'load'
 export interface PropState extends Vec {
 	kind: PropKind
 	standing: boolean
@@ -94,11 +94,20 @@ class Barrel extends TerrainProp {
 	}
 }
 
+/** 礦斗砸下後留在原地的鐵斗：矮，貼近才躲得住 */
+class Load extends TerrainProp {
+	readonly kind = 'load'
+	readonly name = '礦斗'
+	readonly radius = 0.8
+	override readonly cover = 2
+}
+
 export const PROPS: Record<PropKind, TerrainProp> = {
 	pillar: new Pillar(),
 	boulder: new Boulder(),
 	rack: new Rack(),
 	barrel: new Barrel(),
+	load: new Load(),
 }
 /** 現在躲在後面多近才算有掩護：燒起來的東西擋不了 */
 export const shelterOf = (p: PropState): number => (p.burn ? 0 : propOf(p).cover)

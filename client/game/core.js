@@ -1,4 +1,5 @@
 import { BOSS_INPUT_COOLDOWN_MS, BOSS_PARRY_MS } from '../../src/rules/battle.ts'
+import { space } from './camera/space.js'
 import { clamp, lerp, smooth } from './ease.js'
 import { LeapStaging, StandingStaging } from './staging.js'
 
@@ -757,7 +758,7 @@ export const BossCine = (() => {
 			return { x: post.x + (home.x - post.x) * k, y: 0, z: post.z + (home.z - post.z) * k }
 		}
 		// 橋外的地都不大：留在原地出手，只微微上前
-		const off = Math.abs(home.x) > 3.2
+		const off = space().offLedge(home)
 		if (off && style !== 'melee') return { x: home.x * 0.98, y: 0, z: home.z - 0.2 }
 		if (style === 'ranged') return { x: home.x * 0.92, y: 0, z: Math.max(-1.9, home.z - 0.55) }
 		if (style === 'support') return { x: home.x * 0.8, y: 0, z: Math.max(-1.9, home.z - 1.0) }
@@ -922,15 +923,15 @@ export const BossCine = (() => {
 	function menuCam(home, aspect) {
 		// 英雄在左、霸王在右；擋到的隊友與石柱由畫面淡出，不換邊。站在橋外右側時霸王在左手邊，整個鏡像
 		const narrow = aspect < 1.05,
-			flip = home.x > 3.2 ? -1 : 1,
+			flip = home.x > space().ledge ? -1 : 1,
 			side = flip < 0 || home.x < -1 ? -1 : home.x > 1 ? 1 : 0
 		// 岩肩緊貼霸王側面：退到英雄正後方、壓低視線，才看得到他的臉
-		const shoulder = Math.abs(home.x) > 3.2 && home.z < 0
+		const shoulder = space().offLedge(home) && home.z < 0
 		const az = shoulder ? 166 : (narrow ? [160, 148, 128] : [128, 118, 124])[side + 1],
 			// 越靠近他越要仰頭：放寬視角、英雄往下移，臉才不會頂到血條
 			near = shoulder ? 0 : clamp((1.2 - home.z) / 2.2, 0, 1),
 			// 站在後面兩塊地時橫向角度大：退到更正後方，畫面不夠寬也裝得下他
-			deep = Math.abs(home.x) > 3.2 && home.z > 3 ? clamp(1.9 - aspect, 0.12, 0.6) : 0,
+			deep = space().offLedge(home) && home.z > 3 ? clamp(1.9 - aspect, 0.12, 0.6) : 0,
 			fov = (narrow ? 72 : shoulder ? 66 : 56) + near * 9
 		const pos = around(
 			{ x: home.x, y: 0.35, z: home.z },
@@ -939,7 +940,7 @@ export const BossCine = (() => {
 			0.5,
 			flip,
 		)
-		pos.x = Math.min(pos.x, Math.max(4.9, home.x + 1.7))
+		pos.x = Math.min(pos.x, space().menuCap(home))
 		return {
 			pos,
 			look: frame(
@@ -1117,9 +1118,8 @@ export const BossCine = (() => {
 			},
 		},
 	}
-	const WALL = 4.55 // 兩側岩壁，鏡頭不可超過
-	/** 站在岩肩、高台上時，機位可以跟著往外 */
-	const edgeOf = (home) => (Math.abs(home.x) > 3.2 ? Math.abs(home.x) + 2.4 : WALL)
+	/** 站在岩肩、高台上時，機位可以跟著往外；數字由場地空間給 */
+	const edgeOf = (home) => space().edge(home)
 	/** 從備選方位挑一個：不撞牆、石柱不擋在鏡頭與英雄之間。只看定值，同一鏡內不會換邊 */
 	function pickAz(g, spots, far, pillar) {
 		const post = pillar || null
@@ -1621,23 +1621,23 @@ export const BossCine = (() => {
 			} // 正面鏡頭則繞到前方，維持原距離
 			o.z = Math.max(o.z, CONTACT_Z - 1.05)
 			// 場邊兩塊地後面就是牆：被推回來的機位改往旁邊讓，不貼到臉上
-			if (Math.abs(home.x) > 3.2) {
+			if (space().offLedge(home)) {
 				const dz = o.z - c.z,
 					dx = o.x - c.x,
 					room = Math.min(2.4, g.d)
 				if (Math.hypot(dx, dz) < room)
 					o.x = c.x + (dx < 0 ? -1 : 1) * Math.sqrt(Math.max(0, room * room - dz * dz))
 			}
-			if (Math.abs(home.x) > 3.2 && o.z < 0.2)
+			if (space().offLedge(home) && o.z < 0.2)
 				o.y = Math.max(o.y, 1.2 * smooth(2.2, 3.3, Math.abs(o.x))) // 岩肩比橋面高，機位不能沉到石板下
-			if (Math.abs(home.x) < 3.2) o.y = Math.max(o.y, 0.35 + 1.0 * smooth(3.1, 4.1, Math.abs(o.x))) // 場邊有矮牆，機位靠外就得抬高
+			if (!space().offLedge(home)) o.y = Math.max(o.y, 0.35 + 1.0 * smooth(3.1, 4.1, Math.abs(o.x))) // 場邊有矮牆，機位靠外就得抬高
 			return o
 		}
 		const pa = place(a),
 			pb = place(b),
 			pos = { x: lerp(pa.x, pb.x, e), y: lerp(pa.y, pb.y, e), z: lerp(pa.z, pb.z, e) }
 		// 場邊的兩個機位可能分在英雄兩側：直線會穿過他，改成繞過去
-		if (Math.abs(home.x) > 3.2) {
+		if (space().offLedge(home)) {
 			const dx = pos.x - anchor.x,
 				dz = pos.z - anchor.z,
 				d = Math.hypot(dx, dz) || 1,
@@ -1967,7 +1967,7 @@ export const BossCine = (() => {
 	 * 高台：第二鏡一路留在肩後，不繞回側面，旁邊有立柱
 	 */
 	function ledged(list, home) {
-		if (Math.abs(home.x) <= 3.2) return list
+		if (!space().offLedge(home)) return list
 		const close = home.z < 2,
 			side = close && home.x > 0 ? -1 : 1
 		const from = (k, az) =>
@@ -2087,9 +2087,9 @@ export const BossCine = (() => {
 			narrow ? lerp(0.35, g.y, 0.5) : g.y,
 			s,
 		)
-		const wall = Math.max(3.75, Math.abs(home.x) + 1.2)
+		const wall = space().guardWall(home)
 		pos.x = clamp(pos.x, -wall, wall)
-		if (Math.abs(home.x) < 3.2)
+		if (!space().offLedge(home))
 			pos.y = Math.max(pos.y, 0.35 + 1.1 * smooth(3.1, 4.1, Math.abs(pos.x)))
 		const n = [
 			s * (narrow ? -0.44 : lerp(g.n[0], -0.3, k)),

@@ -24,6 +24,9 @@ import {
 import { fxTime } from '../gfx/fx.js'
 import { blaze, flame } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
+import { matterOf } from '../gfx/matter/index.js'
+import { aboveSeen } from '../game/camera/clearance.js'
+import { space } from '../game/camera/space.js'
 
 export const additive = (m) =>
 	Object.assign(m, {
@@ -143,17 +146,7 @@ export function fadeable(object) {
 /** 往某個方向看出去的空氣顏色由子類別給；越低越濃 */
 export class World {
 	/** 岩壁材質 */
-	rock = {
-		flat: 0.5,
-		sat: 0.25,
-		tint: 0x5f78a8,
-		tintBy: 0.85,
-		gain: 0.8,
-		brush: 3,
-		rim: 0.5,
-		bump: false,
-		metal: 0,
-	}
+	rock = { ...matterOf('fieldRock').ink }
 	/** 半球光 [天, 地, 強度] */
 	sky = [0x5f86d8, 0x4a1a0a, 0.8]
 	/** 唯一投影的主光 */
@@ -165,8 +158,10 @@ export class World {
 	/** 霧濃度：底部額外、全體 */
 	haze = [0.05, 0.017]
 
-	/** 玩家能轉的視角：正面朝哪、左右各幾度（弧度）、[最近, 最遠]、俯仰能加減多少。岩壁近的場地要窄 */
-	view = { yaw: 0, sweep: Math.PI / 6, zoom: [0.55, 1], tilt: [-0.03, 0.32] }
+	/** 玩家能轉的視角：正面朝哪、左右各幾度（弧度）、[最近, 最遠]、俯仰能加減多少。由場地空間給 */
+	get view() {
+		return space().orbit
+	}
 
 	constructor({ scene, load }) {
 		this.scene = scene
@@ -209,14 +204,7 @@ export class World {
 		fire.target.position.set(0, 1.5, 0)
 		fire.castShadow = true
 		fire.shadow.mapSize.set(2048, 2048)
-		Object.assign(fire.shadow.camera, {
-			left: -13,
-			right: 13,
-			top: 13,
-			bottom: -13,
-			near: 2,
-			far: 52,
-		})
+		Object.assign(fire.shadow.camera, space().shadow)
 		fire.shadow.bias = -0.0006
 		fire.shadow.normalBias = 0.03
 		fire.shadow.radius = 3
@@ -239,7 +227,7 @@ export class World {
 	}
 	/** 鏡頭離地 y：越過上空的東西之前先讓它們消失。預設俯視時它們本來就在畫面外 */
 	clearAbove(y) {
-		const seen = Math.min(1, Math.max(0, (15.6 - y) / 1.2))
+		const seen = aboveSeen(y)
 		for (const { object, mats } of this.above) {
 			object.visible = seen > 0
 			for (const m of mats) m.opacity = seen
@@ -268,7 +256,7 @@ export class World {
 	chains(list) {
 		return this.load('chain.glb').then((res) => {
 			if (!res) return null
-			inkModel(res.scene, { flat: 0.3, sat: 0.4, gain: 0.5, brush: 8, rim: 1.5 })
+			matterOf('chain').paint(res.scene)
 			let mesh = null
 			res.scene.traverse((o) => o.isMesh && (mesh = o))
 			mesh.updateWorldMatrix(true, false)
