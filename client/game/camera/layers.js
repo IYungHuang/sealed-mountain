@@ -150,7 +150,7 @@ export class FarewellLayer extends CameraLayer {
 			const p = this.eye(fallen, front + turn, FarewellLayer.FAR * tall)
 			let n = Math.abs(turn) * 0.5 + (space().free(p, 0.3) ? 0 : 6)
 			n += Math.min(3, space().relief ? space().relief.clear(p, [at]) - p.y : 0) * 2
-			for (const b of blocks) n += Math.max(0, 1.5 - BossCine.segDist(p, at, b)) * 4
+			for (const b of blocks) n += Math.max(0, (b.r || 1.5) - BossCine.segDist(p, at, b)) * 4
 			return n
 		}
 		return front + FarewellLayer.TURNS.reduce((a, b) => (cost(b) < cost(a) ? b : a))

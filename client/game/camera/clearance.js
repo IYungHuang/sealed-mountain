@@ -88,7 +88,7 @@ export class Clearance {
 		terrain.clearView(f.cam, f.close && f.star ? f.star.group.position : null)
 		gate.clearAbove(f.camY)
 		if (walls) {
-			walls.step(f.eyes, f.hero, f.overview, f.cutWalls, f.dt, f.foes, !!f.close)
+			walls.step(f.eyes, f.hero, f.overview, f.cutWalls, f.dt, f.foes, f.focus)
 		}
 		for (const m of gate.sides) m.visible = !sideHidden(f.side)
 		if (walls)

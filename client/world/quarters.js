@@ -26,6 +26,7 @@ export class QuartersWorld extends World {
 	fill = { color: 0xb2bbae, power: 2.7, at: [-5, 10, 14] }
 	/** 角落那處火 */
 	glow = { color: 0xff8a40, power: 26, reach: 9, at: [6.9, 2.1, 8.4] }
+	spot = 0xd9ddc8
 	haze = [0.014, 0.015]
 	constructor(env) {
 		super(env)

@@ -43,12 +43,13 @@ export class NearWalls {
 			if (NearWalls.blocks(w, eye, p) && ++n >= NearWalls.ENOUGH) return true
 		return false
 	}
-	/** eyes：鏡頭現在在哪、正要去哪。hero：自己站哪，被擋到一點都不行。on：現在是看全場的鏡頭；cut：直接切過去，不慢慢變。close：特寫中，屋子讓開之後就不再回來，免得一個鏡頭裡忽有忽無 */
-	step(eyes, hero, on, cut, dt, foes, close = false) {
+	/** eyes：鏡頭現在在哪、正要去哪。hero：自己站哪，被擋到一點都不行。on：現在是看全場的鏡頭；cut：直接切過去，不慢慢變。focus：特寫中拍的是誰、從哪拍，只有屋子照它；屋子讓開之後就不再回來，免得一個鏡頭裡忽有忽無 */
+	step(eyes, hero, on, cut, dt, foes, focus = null) {
 		for (const w of this.list) {
 			// 場中的屋子在特寫裡也會擋到人，隨時都要看
-			let to = (on || w.people) && eyes.some((eye) => this.inWay(w, eye, hero, foes)) ? 0 : 1
-			w.gone = close && w.people && !cut && (w.gone || !to)
+			const at = (w.people && focus) || { eyes, hero }
+			let to = (on || w.people) && at.eyes.some((eye) => this.inWay(w, eye, at.hero, foes)) ? 0 : 1
+			w.gone = !!focus && w.people && !cut && (w.gone || !to)
 			if (w.gone) to = 0
 			w.seen = cut ? to : w.seen + (to - w.seen) * (1 - Math.exp(-dt * 11))
 			if (Math.abs(w.seen - to) < 0.02) w.seen = to

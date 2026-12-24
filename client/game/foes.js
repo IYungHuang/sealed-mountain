@@ -71,6 +71,11 @@ export class FoeActor {
 				},
 				buttress,
 			)
+		/** 哪一招隔著距離打過去、中間看得見什麼，見 reach.js */
+		this.reaches = Object.fromEntries(
+			Object.entries(env.look.reaches).map(([move, make]) => [move, make(this)]),
+		)
+		this.reach = null
 		/** 擋住鏡頭時淡出 */
 		this.mats = []
 		this.seen = 1
@@ -80,6 +85,7 @@ export class FoeActor {
 		this.slot.add(model)
 		this.anim = anim
 		this.model = model
+		for (const r of Object.values(this.reaches)) r.dress(model)
 		const { THREE } = this.env
 		this.shell = SheddingLayer.create(THREE, model, this.look.sheds, {
 			onLoose: (at) => this.crumble(this.env.parent.worldToLocal(AT.copy(at))),
@@ -172,7 +178,18 @@ export class FoeActor {
 	 */
 	step(f) {
 		const D = f.strike,
-			bp = D ? BossCine.bossPose(f.el, D.hits, D.results, D.at, D.feintAt) : null
+			reach = (D && this.reaches[D.id]) || null
+		if (reach !== this.reach) {
+			this.reach?.end()
+			reach?.begin()
+			this.reach = reach
+		}
+		// 東西離手後還要走一段，身體的動作整個提早；它打中什麼，停的也不是身體
+		const early = reach ? reach.early(D) : 0,
+			bp = D
+				? BossCine.bossPose(f.el + early, D.hits, early ? [] : D.results, D.at, D.feintAt)
+				: null
+		f.early = early
 		let clip = null,
 			t = 0,
 			snap = false
@@ -269,6 +286,7 @@ export class FoeActor {
 			sink: this.sink,
 		})
 		this.place(f)
+		reach?.step(D, f.el, f.dv)
 	}
 	place(_f) {}
 	/** 站在 home 的人，兵器迎上去的位置 */
@@ -373,8 +391,9 @@ export class Walker extends FoeActor {
 		const { look } = this
 		let far = 0
 		if (look.lunge && D && !D.land && D.aim) {
-			const first = D.hits[0] - f.el,
-				after = f.el - D.hits[D.hits.length - 1]
+			const el = f.el + (f.early || 0),
+				first = D.hits[0] - el,
+				after = el - D.hits[D.hits.length - 1]
 			far =
 				clamp(Math.hypot(D.aim.x - this.at.x, D.aim.z - this.at.z) - look.gap, 0, look.lunge) *
 				smooth(300, 20, first) *
@@ -429,11 +448,16 @@ export class Walker extends FoeActor {
 			this.home.z = this.at.z
 			this.up *= 1 - k
 		}
-		const want = D && D.aim ? Math.atan2(D.aim.x - this.home.x, D.aim.z - this.home.z) : f.facing,
+		// 有的招是背對著人打的
+		const away = !!D && look.backward.includes(D.id),
+			want =
+				D && D.aim
+					? Math.atan2(D.aim.x - this.home.x, D.aim.z - this.home.z) + (away ? Math.PI : 0)
+					: f.facing,
 			d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing))
 		this.facing += d * (1 - Math.exp(-f.dv * (D ? 0.012 : 0.005)))
 		// 往後仰是往自己的背後
-		const back = body.z * 0.28 + f.reel * 0.5 - this.stepIn(f, D),
+		const back = body.z * 0.28 + f.reel * 0.5 - this.stepIn(f, D) * (away ? -1 : 1),
 			s = Math.sin(this.facing),
 			c = Math.cos(this.facing),
 			jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.05 * body.amp : 0

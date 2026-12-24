@@ -3732,7 +3732,14 @@ export const ready = (async () => {
 						won && lingerOf()
 							? {
 									...actorOf(S.foes[0].id).mourned(),
-									blocks: [...villagers.map((v) => v.home), ...S.props.filter((c) => c.standing)],
+									blocks: [
+										...villagers.map((v) => v.home),
+										...S.props.filter((c) => c.standing),
+										// 一起倒下的也會擋在前面，身子越長離得越遠
+										...foes
+											.filter((a) => a.look.walks && a.id !== S.foes[0].id)
+											.map((a) => ({ ...a.at, r: a.look.gap + 0.6 })),
+									],
 								}
 							: null,
 					menu: {
@@ -3800,6 +3807,8 @@ export const ready = (async () => {
 				// 看鏡頭真正在哪與正要去哪，不看現在算誰的：滑進選單、從特寫滑回來的途中也不能擋
 				const inside = [menuCam, ...cine.layers].some((x) => x.w === 1),
 					to = fieldCam.w ? fieldCam : observeCam
+				// 打贏後鏡頭停在倒下的那一個身上
+				const gone = won && lingerOf() ? actorOf(S.foes[0].id) : null
 				const chest = (q) => ({ x: q.x, y: stageRig.position.y + q.y + 1.3, z: q.z })
 				clearance.attachWalls(walls)
 				clearance.step({
@@ -3809,11 +3818,12 @@ export const ready = (async () => {
 					star,
 					cutNow,
 					dt: rdt,
-					eyes: close ? [camera.position] : [camera.position, to.at.pos],
-					hero:
-						close && star
-							? chest(star.group.position)
-							: { x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
+					eyes: [camera.position, to.at.pos],
+					hero: { x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
+					focus:
+						close || gone
+							? { eyes: [camera.position], hero: chest((gone || star || mine).group.position) }
+							: null,
 					// 特寫只管正在出手的那一個；選單裡只管自己
 					foes: (close ? [foe] : inside ? [] : foes)
 						.filter((a) => a.look.walks)

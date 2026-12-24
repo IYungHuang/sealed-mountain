@@ -4,10 +4,13 @@ import { spotAt, spotOf, SPOTS, toStage } from '../gfx/ground.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
 import { createMiasma } from './miasma.js'
+import { Rack } from './rack.js'
 import { SURFACE_R } from '../../src/rules/surfaces.ts'
 
 const TOP = 0.35
 const FLAMES = 18
+/** 同時最多幾塊毒氣：倒出來的上限加上所有地縫，再留幾塊給正在散掉的 */
+export const GAS_SPOTS = 20
 /** 普通的火只用前幾叢，油火才全開 */
 const PLAIN = 9
 const CHANNEL = { water: 'x', oil: 'y', ice: 'z', fire: 'w' }
@@ -21,7 +24,9 @@ export const ELEMENT_COLOR = {
 
 /** env：stageRig、lift、floor、flames（火焰面片工廠） */
 export function createGround(THREE, { stageRig, lift, floor, flames }) {
-	const slots = Array.from({ length: SPOTS }, () => ({ key: '', grow: 0, on: 0, live: false }))
+	// 毒氣浮在地上，不用石材的濃度格；地縫冒的不算在規則的上限裡，要多留
+	const rack = new Rack({ stone: SPOTS, gas: GAS_SPOTS }),
+		{ slots } = rack
 	// 火舌的落點：中間一叢、外圍一圈，固定位置才不會每次長得不一樣
 	const spread = Array.from({ length: FLAMES }, (_, i) => {
 		const a = i * 2.4,
@@ -35,7 +40,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 	stageRig.add(fire)
 	const fireAt = fire.geometry.getAttribute('aAt'),
 		fireSize = fire.geometry.getAttribute('aSize')
-	const miasma = createMiasma({ count: SPOTS })
+	const miasma = createMiasma({ count: GAS_SPOTS })
 	stageRig.add(miasma.mesh)
 	const quad = new THREE.PlaneGeometry(2, 2)
 	const puffs = Array.from({ length: 18 }, (_, i) => {
@@ -65,7 +70,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 				slot.thick = s.dose || 1
 				continue
 			}
-			slot = slots.find((q) => !q.key) || slots.find((q) => !q.live)
+			slot = rack.free(s.kind === 'poison' ? 'gas' : 'stone')
 			if (!slot) continue
 			Object.assign(slot, s, {
 				key,
@@ -102,12 +107,12 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			}
 			const here = !!q.key,
 				r = here ? q.r * (1 - Math.pow(1 - q.grow, 3)) : 0
+			if (here) q.dense += ((q.thick || 1) - (q.dense || 1)) * (1 - Math.exp(-dv * 0.002))
+			if (q.bay === 'gas') return miasma.set(i - SPOTS, here ? q : null, r, close)
 			spotAt[i].set(q.x || 0, q.y || -99, q.z || 0, r)
 			spotOf[i].set(0, 0, 0, 0)
 			if (here && CHANNEL[q.kind]) spotOf[i][CHANNEL[q.kind]] = q.on
 			if (here && q.kind === 'steam') steam.push(q)
-			if (here) q.dense += ((q.thick || 1) - (q.dense || 1)) * (1 - Math.exp(-dv * 0.002))
-			miasma.set(i, here && q.kind === 'poison' ? q : null, r, close)
 			const burning = here && q.kind === 'fire'
 			for (let n = 0; n < FLAMES; n++) {
 				const k = i * FLAMES + n,

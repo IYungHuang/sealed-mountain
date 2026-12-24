@@ -155,6 +155,8 @@ export class World {
 	fill = { color: 0x7fa8ff, power: 1.9, at: [-7, 12, 12] }
 	/** 會閃爍的火光 */
 	glow = { color: 0xff6a22, power: 60, reach: 15, at: [0, -1.5, -7.5] }
+	/** 特寫時打在主角與近處牆面上的補光 */
+	spot = 0xbcd0ff
 	/** 霧濃度：底部額外、全體 */
 	haze = [0.05, 0.017]
 	/** 鏡頭升到這麼高之前，橫過上空的東西要全部淡掉 */
@@ -218,7 +220,7 @@ export class World {
 		ember.position.set(...glow.at)
 		scene.add(ember)
 		// 主角的補光：跟著特寫的人走，從鏡頭那側打
-		const star = new THREE.PointLight(0xbcd0ff, 0, 9, 1.4)
+		const star = new THREE.PointLight(this.spot, 0, 9, 1.4)
 		scene.add(star)
 		return { fire, cold, ember, star }
 	}

@@ -1,5 +1,6 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
 import { ButtressLook } from './buttress.js'
+import { Breath, Fissure, Hurled, Quake } from './reach.js'
 import { Weathering } from './rubble.js'
 import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
@@ -23,6 +24,8 @@ export class BossLook {
 	gap = 1.5
 	/** 直衝時從人旁邊偏開多少公尺 */
 	veer = 0
+	/** 背對著人打的招 */
+	backward = []
 	/** 倒下後重新站起來要多久（毫秒） */
 	rise = 300
 	/** 腳底的位置與前傾 */
@@ -51,6 +54,8 @@ export class BossLook {
 	drapes = false
 	/** 各階段會剝落的外殼，見 pose/shedding.ts */
 	sheds = []
+	/** 隔著距離打過去的招：{ 招式: (actor) => Reach }，見 reach.js */
+	reaches = {}
 	/** 頂著、靠著的大東西，見 buttress.js；沒有是 null */
 	buttress = null
 	win = ''
@@ -268,6 +273,8 @@ class Brann extends BossLook {
 	}
 }
 
+/** 滲在他們身體裡與地縫裡的氣 */
+const GAS = 0x7c8238
 /** 礦工住處的人：死了還排著隊，倒下時就地躺平，不沉進地裡 */
 class Digger extends BossLook {
 	walks = true
@@ -295,6 +302,10 @@ class Miner extends Digger {
 	ink = { flat: 0.25, sat: 0.7, gain: 1.3, brush: 7, rim: 1.4, glow: 5 }
 	temper = new Vigil()
 	arms = { hurl: 'Hurl', cough: 'Cough' }
+	reaches = {
+		hurl: (a) => new Hurled(a, { part: 'pick' }),
+		cough: (a) => new Breath(a, { color: GAS }),
+	}
 }
 /** 坑馬：頭低著拉車拉到死，韁繩還在 */
 class PitHorse extends Digger {
@@ -308,6 +319,7 @@ class PitHorse extends Digger {
 	ink = { flat: 0.25, sat: 0.7, gain: 1.35, brush: 7, rim: 1.4, glow: 5 }
 	temper = new Vigil()
 	veer = 0.95
+	backward = ['kick']
 	arms = { gallop: 'Charge', kick: 'Kick' }
 }
 /** 領班：雨衣、繩腰帶、一把大鎚；點名時舉手叫人 */
@@ -324,6 +336,10 @@ class Gaffer extends Digger {
 	ink = { flat: 0.25, sat: 0.75, gain: 1.7, brush: 7, rim: 1, glow: 5 }
 	temper = new Vigil()
 	arms = { drag: 'Drag', roll: 'Call' }
+	reaches = {
+		crack: (a) => new Fissure(a, { start: 2.4, color: GAS }),
+		roll: (a) => new Quake(a),
+	}
 	win = '領班點完了名'
 	again = '再進住處'
 	arm(move, i) {
