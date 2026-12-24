@@ -665,11 +665,14 @@ export const BossCine = (() => {
 			clearGate() {
 				gate = null
 			},
-			/** hold：還有人在走位 */
-			pollGate(now, hold) {
+			/** 演完了沒。hold：還有人在走位；spare：之後還要花多少毫秒切鏡，一起算在上限裡 */
+			gateReady(now, hold, spare = 0) {
 				if (!gate) return false
-				const late = now - gate.at >= T.DEFENSE_CAP
-				if ((d.busy() || hold) && !late) return false
+				const late = now - gate.at >= T.DEFENSE_CAP - spare
+				return late || !(d.busy() || hold)
+			},
+			pollGate(now, hold) {
+				if (!d.gateReady(now, hold)) return false
 				if (d.busy()) d.fastForward()
 				clock.clear()
 				gate = null

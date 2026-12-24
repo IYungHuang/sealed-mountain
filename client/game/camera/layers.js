@@ -3,20 +3,18 @@ import { CameraLayer } from './layer.js'
 
 const near = (rate, dt) => 1 - Math.exp(-dt * rate)
 
-/** 墊底：看得到整座戰場。永遠佔滿，其他層疊在它上面 */
+/** 墊底：大廳與結算。永遠佔滿，其他層疊在它上面 */
 export class WatchLayer extends CameraLayer {
 	constructor(fov) {
 		super('watch')
 		this.w = 1
 		this.fov = fov
-		this.back = 5
 		this.dolly = 8.4
 		this.to = { x: 0, y: 0 }
 		this.lean = { x: 0, y: 0 }
 	}
 	step(f) {
 		this.dolly += (8.4 - f.push * 0.45 - this.dolly) * Math.min(1, f.dt * 7)
-		if (f.fighting) this.back += (f.rear - this.back) * near(2, f.rdt)
 		// 滑鼠只讓鏡頭緩緩平移，視線仍鎖著赫蘭。兩段緩衝讓起步與停下都平順
 		const ease = near(5, f.rdt),
 			{ to, lean } = this
@@ -28,22 +26,12 @@ export class WatchLayer extends CameraLayer {
 	shot(f) {
 		const { at } = this,
 			x = f.camX
-		if (f.fighting) {
-			// 退到所有人身後
-			at.pos.x = x * 0.35
-			at.pos.y = 5.6
-			at.pos.z = this.back + 5.4 + this.dolly - 8.4
-			at.look.x = x * 0.1
-			at.look.y = 2.5
-			at.look.z = -4.6
-		} else {
-			at.pos.x = x * 0.42
-			at.pos.y = 2.05
-			at.pos.z = this.dolly
-			at.look.x = x * 0.12
-			at.look.y = 3.85
-			at.look.z = -6.2
-		}
+		at.pos.x = x * 0.42
+		at.pos.y = 2.05
+		at.pos.z = this.dolly
+		at.look.x = x * 0.12
+		at.look.y = 3.85
+		at.look.z = -6.2
 		at.pos.x += this.lean.x * 0.4 * f.lean
 		at.pos.y += this.lean.y * 0.16 * f.lean
 		at.fov = this.fov
@@ -51,22 +39,52 @@ export class WatchLayer extends CameraLayer {
 	}
 }
 
-/** 俯視走位：不跟滑鼠，地面才點得準 */
-export class FieldLayer extends CameraLayer {
-	constructor() {
-		super('field')
-		this.place({ x: 0, y: 13.8, z: 16 }, { x: 0, y: 0, z: 0.5 }, 52)
+/** 繞著場地看的鏡頭：方向與遠近由玩家的 Orbit 決定，子類別只給俯角、距離與看哪裡 */
+class OrbitLayer extends CameraLayer {
+	constructor(id, orbit, { centre, pitch, far, fov }) {
+		super(id)
+		Object.assign(this, { orbit, centre, pitch, far, fov })
 	}
-	step(f) {
-		const to = f.field ? 1 : 0
-		this.w = f.field && (f.sway < 0.5 || f.reduced) ? 1 : this.w + (to - this.w) * near(5, f.rdt)
-		if (Math.abs(this.w - to) < 0.004) this.w = to
-	}
-	shot() {
-		return this.at
+	shot(f) {
+		const at = this.orbit.pivot(this.centre, f.hero)
+		return this.place(this.orbit.eye(at, this.pitch, this.far), at, this.fov)
 	}
 	get share() {
 		return BossCine.smooth(0, 1, this.w)
+	}
+}
+
+/** 觀戰：還沒輪到自己或已經做完了，從隊伍後方看全場 */
+export class ObserveLayer extends OrbitLayer {
+	constructor(orbit) {
+		super('observe', orbit, {
+			centre: { x: 0, y: 2.1, z: -1.2 },
+			pitch: 0.36,
+			far: 14.5,
+			fov: 56,
+		})
+	}
+	step(f) {
+		const to = f.fighting ? 1 : 0
+		if (f.reduced || f.sway < 0.5) this.w = to
+		else this.glide(to, 0.9, f.rdt)
+	}
+}
+
+/** 俯視走位：不跟滑鼠，地面才點得準 */
+export class FieldLayer extends OrbitLayer {
+	constructor(orbit) {
+		super('field', orbit, {
+			centre: { x: 0, y: 0, z: 0.5 },
+			pitch: Math.atan2(13.8, 15.5),
+			far: Math.hypot(13.8, 15.5),
+			fov: 52,
+		})
+	}
+	step(f) {
+		const to = f.field ? 1 : 0
+		if (f.field && (f.sway < 0.5 || f.reduced)) this.w = 1
+		else this.glide(to, 0.45, f.rdt)
 	}
 	/** 鏡頭拉好了，可以點地面 */
 	get settled() {
@@ -113,14 +131,14 @@ export class MenuLayer extends CameraLayer {
 		if (f.cut && open) this.w = 1
 		else if (f.reduced) this.w = to
 		else if (f.sway < 0.5) this.w = 0
-		else this.w += (to - this.w) * near(5.5, f.rdt)
+		else this.glide(to, 0.35, f.rdt)
 	}
 	shot(f) {
 		const { set } = this
 		return this.place(set.pos, set.look, set.fov, f.lift + set.y)
 	}
 	get share() {
-		return this.set ? this.w : 0
+		return this.set ? BossCine.smooth(0, 1, this.w) : 0
 	}
 	get leads() {
 		return this.w > 0.3
@@ -128,5 +146,27 @@ export class MenuLayer extends CameraLayer {
 	/** 選單排在英雄的哪一側 */
 	get dir() {
 		return this.set ? this.set.dir : 1
+	}
+}
+
+/** 敵人要揮了：朝他推近一點點，不轉向，再切到格擋 */
+export class LeadLayer extends CameraLayer {
+	static PUSH = 0.08
+	constructor() {
+		super('lead')
+	}
+	step(f) {
+		this.w = f.reduced ? 0 : LeadLayer.PUSH * BossCine.smooth(0, 1, f.lead)
+	}
+	shot(f, { pos, look, fov }) {
+		const go = (p) => ({
+			x: p.x + f.leadTo.x - pos.x,
+			y: p.y + f.leadTo.y - pos.y,
+			z: p.z + f.leadTo.z - pos.z,
+		})
+		return this.place(go(pos), go(look), fov)
+	}
+	get leads() {
+		return false
 	}
 }

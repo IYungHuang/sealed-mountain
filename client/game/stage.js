@@ -2417,6 +2417,10 @@ BossCine.createStage = (THREE, env) => {
 			rot: 0.4,
 		})
 	}
+	/** 輪到他揮我：身上亮一下，接著就切到格擋鏡頭 */
+	function onLead(id) {
+		star({ ...foeOf(id).gleamAt(0), color: 0xffd9a0, life: 300, rot: 0.2 })
+	}
 	/** 餘波：從赫蘭腳下推出一圈，掃過整座橋；站在範圍外的人看得出為什麼也會挨打 */
 	function onSweep(boss) {
 		for (const [size, life] of [
@@ -3212,7 +3216,7 @@ BossCine.createStage = (THREE, env) => {
 			out.cut = f.menuOpen && !counter
 			defW = 0
 			near = 0
-		} else if (!across) defW += ((f.defending && !counter ? 1 : 0) - defW) * kd
+		} else if (!across) defW = f.defending && !counter ? 1 : defW * (1 - kd)
 		// 最後一刀格擋後繞近，直到輪到我方或反擊開始
 		if (across) nearAt = -1
 		else if (counter || !f.defending) nearAt = -1
@@ -3405,6 +3409,7 @@ BossCine.createStage = (THREE, env) => {
 		onCounterBeat: counterFx,
 		onRubble,
 		onGleam,
+		onLead,
 		onHeavy,
 		onStage,
 		onSweep,

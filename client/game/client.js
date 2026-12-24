@@ -18,7 +18,17 @@ import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
 import { openWorld } from '../world/index.js'
 import { CameraDirector } from './camera/director.js'
-import { ClimbLayer, FieldLayer, MenuLayer, WatchLayer } from './camera/layers.js'
+import { CutIn } from './camera/cutIn.js'
+import {
+	ClimbLayer,
+	FieldLayer,
+	LeadLayer,
+	MenuLayer,
+	ObserveLayer,
+	WatchLayer,
+} from './camera/layers.js'
+import { NearWalls } from './camera/nearWalls.js'
+import { Orbit } from './camera/orbit.js'
 import { flames } from '../world/world.js'
 import {
 	allowed,
@@ -218,6 +228,14 @@ export const ready = (async () => {
 	let resultHold = false
 	let resultTimer = 0
 	let gateTimer = 0
+	const cutIn = new CutIn()
+	const PAN_KEYS = {
+		ArrowLeft: [-1, 0],
+		ArrowRight: [1, 0],
+		ArrowUp: [0, -1],
+		ArrowDown: [0, 1],
+	}
+	const panKeys = new Set()
 	let defended = 0 // 已送出防守回報的那一次出手：等伺服器確認期間，隊友的廣播不可重開防守
 
 	// ── 時間來源：平時就是 performance.now()；開發除錯可切成手動時鐘逐格截圖 ──
@@ -864,6 +882,9 @@ export const ready = (async () => {
 	function myPending() {
 		return S && S.pendingHits ? S.pendingHits[myUid] || null : null
 	}
+	/** 這一刀要我擋，正在等演出收尾或切鏡 */
+	const awaited = () =>
+		!!myPending() && S.phase === 'boss_turn' && director.gateKey() === swingKey()
 	function pollDefenseGate() {
 		const key = director.gateKey()
 		if (key === null) return
@@ -878,6 +899,7 @@ export const ready = (async () => {
 			!S.defendedUids.includes(myUid)
 		if (!valid) {
 			director.clearGate()
+			cutIn.clear()
 			clearTimeout(gateTimer)
 			return
 		}
@@ -888,7 +910,23 @@ export const ready = (async () => {
 			gateTimer = setTimeout(pollDefenseGate, early + 20)
 			return
 		}
-		if (!director.pollGate(nowMs(), moving())) return
+		const now = nowMs()
+		// 要我擋的才切鏡；沒被打的人留在原來的畫面
+		if (myPending() && director.enabled && !reducedMotion()) {
+			if (!cutIn.on) {
+				if (!director.gateReady(now, moving(), CutIn.TOTAL)) return
+				if (director.busy()) director.fastForward()
+				flushTodo()
+				cutIn.begin(now, stage3d.wide())
+				if (!cutIn.cut(now)) stage3d.cine.onLead(S.strike.foe)
+				// 視窗藏起來時沒有畫面更新，靠計時器接手
+				clearTimeout(gateTimer)
+				gateTimer = setTimeout(pollDefenseGate, cutIn.goAt - now + 5)
+			}
+			if (!cutIn.done(now)) return
+			director.clearGate()
+		} else if (!director.pollGate(now, moving())) return
+		cutIn.clear()
 		clearTimeout(gateTimer)
 		flushTodo()
 		startBossDefenseSession(S.strike)
@@ -2523,11 +2561,22 @@ export const ready = (async () => {
 		let seenState = false,
 			lastClose = ''
 		const watchCam = new WatchLayer(CAM_FOV),
-			fieldCam = new FieldLayer(),
+			orbit = new Orbit(gate.view),
+			observeCam = new ObserveLayer(orbit),
+			fieldCam = new FieldLayer(orbit),
 			climbCam = new ClimbLayer(),
 			menuCam = new MenuLayer(),
-			cams = new CameraDirector([watchCam, fieldCam, climbCam, menuCam, ...cine.layers])
-		let lastItems = []
+			cams = new CameraDirector([
+				watchCam,
+				observeCam,
+				fieldCam,
+				climbCam,
+				menuCam,
+				new LeadLayer(),
+				...cine.layers,
+			])
+		let lastItems = [],
+			walls = null
 		const tmpV = new THREE.Vector3(),
 			ringAt = new THREE.Vector3(),
 			starAt = new THREE.Vector3(),
@@ -2565,7 +2614,16 @@ export const ready = (async () => {
 			locate(e)
 			inside = true
 			overBar = !!onUi(e)
-			if (drag && drag.id === e.pointerId) {
+			if (turning && turning.id === e.pointerId) {
+				const dx = e.clientX - turning.x,
+					dy = e.clientY - turning.y
+				if (!turning.moved && Math.hypot(dx, dy) < 5) return
+				turning.moved = true
+				turning.x = e.clientX
+				turning.y = e.clientY
+				orbit.turn(-dx * 0.005, dy * 0.004)
+				stageEl.style.cursor = 'grabbing'
+			} else if (drag && drag.id === e.pointerId) {
 				const d = ptrPy - drag.y
 				if (Math.abs(d) > 38) {
 					drag.moved = true
@@ -2598,6 +2656,19 @@ export const ready = (async () => {
 			}
 			return best && { foe: best }
 		}
+		/** 站在場外的巨人：拿一塊正對鏡頭的板子當他的身體，從哪個角度點都一樣大 */
+		function pickGiant() {
+			const f = S.foes[0]
+			if (actorOf(f.id).look.walks || f.hp <= 0) return null
+			const z0 = f.z + 1,
+				nx = rayAt.x - f.x,
+				nz = rayAt.z - z0,
+				far = Math.hypot(nx, nz),
+				k = -(nx * nx + nz * nz) / (rayTo.x * nx + rayTo.z * nz),
+				y = rayAt.y + rayTo.y * k,
+				side = ((rayAt.x + rayTo.x * k - f.x) * nz - (rayAt.z + rayTo.z * k - z0) * nx) / far
+			return k > 0 && Math.abs(side) < 3 && y > -2 && y < 9 ? { foe: f.id } : null
+		}
 		/** 回傳地上的點；指著敵人回傳 { foe }；都不是回傳 null */
 		function pick(nx, ny) {
 			ray.setFromCamera(new THREE.Vector2(nx, ny), camera)
@@ -2614,11 +2685,7 @@ export const ready = (async () => {
 					q = { x: rayAt.x + rayTo.x * k, z: rayAt.z + rayTo.z * k }
 				if (onFloor(def.floor, q) && terrain.lift(q.x, q.z) === y) return q
 			}
-			const k = (S.foes[0].z + 1 - rayAt.z) / rayTo.z,
-				y = rayAt.y + rayTo.y * k
-			return Math.abs(rayAt.x + rayTo.x * k) < 3 && y > -2 && y < 9 && S.foes[0].hp > 0
-				? { foe: S.foes[0].id }
-				: null
+			return pickGiant()
 		}
 		/** 放元素用：懸空處取橋面高度的落點，指著霸王就是他腳邊 */
 		function pickPour(nx, ny) {
@@ -2631,12 +2698,28 @@ export const ready = (async () => {
 			const k = (0.35 - rayAt.y) / rayTo.y
 			return { x: rayAt.x + rayTo.x * k, z: rayAt.z + rayTo.z * k }
 		}
+		/** 右鍵拖著轉視角 */
+		let turning = null
+		function stopTurning() {
+			turning = null
+			orbit.release()
+			stageEl.style.cursor = 'default'
+			aimKey = ''
+		}
+		function cancelPick() {
+			if (pouring) takeElement(pouring)
+			closeMenu()
+		}
+		/** 看得到全場、玩家能自己轉的鏡頭 */
+		const wide = () =>
+			!!S && S.status === 'playing' && ['observe', 'field', 'climb'].includes(cams.lead)
 		let aimKey = '',
 			inside = false
 		stageEl.addEventListener('pointerenter', () => (inside = true))
 		/** 每幀：鏡頭到位後才算，畫面還在移動時不預覽 */
 		function stepAim() {
-			const on = inside && mode === 'field' && isMyTurnReady() && fieldCam.settled && !overBar
+			const on =
+				inside && mode === 'field' && isMyTurnReady() && fieldCam.settled && !overBar && !turning
 			if (!on) {
 				const marked = hover && hover.pour
 				hover = null
@@ -2644,7 +2727,7 @@ export const ready = (async () => {
 				aimKey = ''
 				if (marked) renderTags()
 			} else {
-				const key = ptrPx + '|' + ptrPy + '|' + S.players[myUid].steps + '|' + S.actionSeq
+				const key = [ptrPx, ptrPy, S.players[myUid].steps, S.actionSeq, orbit.key].join('|')
 				if (key !== aimKey) {
 					aimKey = key
 					const q = pouring ? pickPour(ptrX, ptrY) : pick(ptrX, ptrY)
@@ -2682,8 +2765,10 @@ export const ready = (async () => {
 			}
 			locate(e)
 			if (e.button === 2) {
-				if (pouring) takeElement(pouring)
-				closeMenu()
+				if (wide()) {
+					turning = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
+					stageEl.setPointerCapture(e.pointerId)
+				} else cancelPick()
 				return
 			}
 			if (mode === 'field') {
@@ -2709,6 +2794,12 @@ export const ready = (async () => {
 		})
 		window.addEventListener('pointerup', (e) => {
 			releaseAttack()
+			if (turning && turning.id === e.pointerId) {
+				// 沒拖動就是原來的「右鍵取消」
+				if (!turning.moved) cancelPick()
+				stopTurning()
+				return
+			}
 			const d = drag
 			drag = null
 			if (!d || d.id !== e.pointerId || d.moved) return
@@ -2721,9 +2812,15 @@ export const ready = (async () => {
 		})
 		window.addEventListener('pointercancel', () => {
 			drag = null
+			stopTurning()
 			releaseAttack()
 		})
-		window.addEventListener('blur', releaseAttack)
+		window.addEventListener('blur', () => {
+			stopTurning()
+			panKeys.clear()
+			pushPan()
+			releaseAttack()
+		})
 		// 長按時不可跳出選單、捲動或選字
 		stageEl.addEventListener('contextmenu', (e) => {
 			if (S && S.status === 'playing') e.preventDefault()
@@ -2740,7 +2837,12 @@ export const ready = (async () => {
 			'wheel',
 			(e) => {
 				const rect = stageEl.getBoundingClientRect()
-				if (!ring.over(e.clientX - rect.left, e.clientY - rect.top)) return
+				if (!ring.over(e.clientX - rect.left, e.clientY - rect.top)) {
+					if (!wide() || onUi(e)) return
+					e.preventDefault()
+					orbit.zoom(Math.exp(clamp(e.deltaMode ? e.deltaY * 30 : e.deltaY, -120, 120) * 0.0014))
+					return
+				}
 				e.preventDefault()
 				const now = performance.now()
 				if (now - wheelAt > 250) wheelAcc = 0
@@ -3056,7 +3158,8 @@ export const ready = (async () => {
 					S.phase === 'boss_turn' &&
 					myPending() &&
 					!director.busy() &&
-					!moving()
+					// 切鏡的那一刻才進格擋鏡頭；上一個敵人剛揮完就留在裡面等下一個
+					(cutIn.on ? cutIn.cut(nowMs()) : !awaited() || cine.guard)
 				),
 				narrow: camera.aspect < 1.05,
 				menuOpen: choosing(),
@@ -3151,11 +3254,13 @@ export const ready = (async () => {
 				(fighting &&
 					!defSession &&
 					((isPlanning() && mode === 'field') || !!(walk && fieldCam.w))) ||
+				// 有人要揮我：俯視停在原地等切鏡，不先降下來
+				(fighting && !!fieldCam.w && !defSession && awaited() && !director.busy()) ||
 				// 致命的那一炸：留在俯視看完
 				(!!resultHold && fieldCam.w > 0 && nowMs() < resultHold.until && director.settled())
 			const at = field && walk ? walk.segs.findIndex((s) => s.climb) : -1
-			let rear = 5
-			for (const v of villagers) if (v.group.visible) rear = Math.max(rear, v.home.z)
+			orbit.step(rdt, reduced)
+			const swinger = cutIn.on && S.strike && foeById(S, S.strike.foe)
 			cine.camera(
 				cams.step({
 					dt,
@@ -3164,7 +3269,9 @@ export const ready = (async () => {
 					fighting,
 					field,
 					climbing: at === 0 || (at === 1 && walk.segs[0].len * (1 - walk.segs[0].t / 1000) < 1.6),
-					rear,
+					hero: mv ? mv.home : { x: 0, z: 0 },
+					lead: cutIn.lead(nowMs()),
+					leadTo: swinger ? { x: swinger.x, y: 2, z: swinger.z } : null,
 					camX: cine.camX,
 					push: spDolly.pos,
 					mouse: { x: ptrX, y: ptrY },
@@ -3193,6 +3300,7 @@ export const ready = (async () => {
 			const foe = actorOf(cine.shot || cine.guard ? cine.foe : ring.open ? targetFoe().id : null),
 				head = foe.look.walks ? foe.at : BossCine.HEAD,
 				aim = star && foe.ahead(star.home)
+			const cutNow = close !== lastClose && !!(cine.shot || cine.guard)
 			const onStage = director.perfs()
 			for (const v of villagers) {
 				const block =
@@ -3210,8 +3318,7 @@ export const ready = (async () => {
 							(BossCine.segDist(tmpV, head, v.group.position) < 1.1 ||
 								BossCine.segDist(tmpV, aim, v.group.position) < 1)))
 				const to = block ? 0 : 1
-				v.seen =
-					close !== lastClose && cine.shot ? to : v.seen + (to - v.seen) * (1 - Math.exp(-rdt * 12))
+				v.seen = cutNow ? to : v.seen + (to - v.seen) * (1 - Math.exp(-rdt * 12))
 				if (Math.abs(v.seen - to) < 0.01) v.seen = to
 				for (const m of v.mats) m.opacity = v.seen * (v.ghosted === undefined ? 1 : v.ghosted)
 			}
@@ -3229,15 +3336,26 @@ export const ready = (async () => {
 								Math.hypot(star.group.position.x - g.x, star.group.position.z - g.z) < 1.5) ||
 							Math.hypot(tmpV.x - g.x, tmpV.z - g.z) < 1.8),
 					to = block ? 0 : 1
-				a.seen =
-					close !== lastClose && cine.shot ? to : a.seen + (to - a.seen) * (1 - Math.exp(-rdt * 12))
+				a.seen = cutNow ? to : a.seen + (to - a.seen) * (1 - Math.exp(-rdt * 12))
 				for (const m of a.mats) m.opacity = a.seen
 			}
 			// 石柱擋在鏡頭與主角、或鏡頭與霸王之間時變淡
 			terrain.clearView(tmpV, close && star ? star.group.position : null)
 			// 整段特寫都收起來，開場與結束都落在切鏡或鏡頭離開時，不會在鏡頭裡憑空消失
+			if (walls)
+				walls.step(
+					camera.position,
+					{ x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
+					fighting && !close,
+					close !== lastClose,
+					rdt,
+				)
 			for (const m of gate.sides)
 				m.visible = !((cine.shot && !cine.path) || (close && star && star.home.x > 3))
+			if (walls)
+				for (const w of walls.list)
+					if (!w.seen) w.object.visible = false
+					else if (!gate.sides.includes(w.object)) w.object.visible = true
 			for (const post of terrain.standing()) {
 				const hide =
 						close &&
@@ -3264,11 +3382,13 @@ export const ready = (async () => {
 										) < 1.15,
 								)
 							)),
-					to = hide ? 0.06 : 1
-				post.seen =
-					close !== lastClose && cine.shot
-						? to
-						: post.seen + (to - post.seen) * (1 - Math.exp(-rdt * 10))
+					// 觀戰的角度低，石柱會整個蓋住自己：變淡但留著，掩體的位置還是看得到
+					dim =
+						cams.lead === 'observe' &&
+						!mine.home.y &&
+						BossCine.segDist(tmpV, mine.group.position, post) < 0.75,
+					to = hide ? 0.06 : dim ? 0.35 : 1
+				post.seen = cutNow ? to : post.seen + (to - post.seen) * (1 - Math.exp(-rdt * 10))
 				terrain.seePillar(terrain.pillars.indexOf(post), post.seen)
 			}
 			// 補光放在主角與鏡頭之間偏上、偏側
@@ -3315,6 +3435,13 @@ export const ready = (async () => {
 		// 模型到齊、著色器都編過一次才開演：等待留在載入畫面，不留到第一次出招
 		await Promise.all(pending)
 		await gate.ready
+		scene.updateMatrixWorld(true)
+		const samples = []
+		for (let x = -8; x <= 8; x += 1.5)
+			for (let z = -5; z <= 11; z += 1.5)
+				if (onFloor(def.floor, { x, z }))
+					samples.push({ x, y: stageRig.position.y + 0.4 + terrain.lift(x, z), z })
+		walls = new NearWalls(THREE, scene, gate.near, samples)
 		step(performance.now())
 		cine.warm([stageRig, uiRig], () => {
 			draw()
@@ -3343,6 +3470,8 @@ export const ready = (async () => {
 			menuOpen: () => ring.open,
 			/** 俯視鏡頭拉好了，可以點地面 */
 			settled: () => fieldCam.settled,
+			wide,
+			orbit,
 			ground,
 			resetAim: () => (aimKey = ''),
 			/** 倒地要等炸到才躺下 */
@@ -3534,6 +3663,16 @@ export const ready = (async () => {
 			btnDodge.blur()
 			triggerDefenseInput('dodge')
 		})
+	/** 方向鍵平移戰場視角 */
+	function pushPan() {
+		if (!stage3d) return
+		const push = { x: 0, z: 0 }
+		for (const k of panKeys) {
+			push.x += PAN_KEYS[k][0]
+			push.z += PAN_KEYS[k][1]
+		}
+		stage3d.orbit.push = push
+	}
 	document.addEventListener('keydown', (e) => {
 		if (api.getCurrentTab && api.getCurrentTab() !== 'boss') return
 		if (e.repeat) {
@@ -3572,6 +3711,18 @@ export const ready = (async () => {
 			if (getMe()) takeElement(HERO_RULES[myKind()].elements[e.code === 'KeyQ' ? 0 : 1])
 			return
 		}
+		if (S && S.status === 'playing' && stage3d && stage3d.wide()) {
+			if (PAN_KEYS[e.code]) {
+				e.preventDefault()
+				panKeys.add(e.code)
+				pushPan()
+				return
+			}
+			if (e.code === 'KeyR') {
+				stage3d.orbit.reset()
+				return
+			}
+		}
 		if (e.code === 'Escape') {
 			if (pouring) takeElement(pouring)
 			closeMenu()
@@ -3605,6 +3756,7 @@ export const ready = (async () => {
 	})
 	document.addEventListener('keyup', (e) => {
 		if (e.code === 'Space' || e.code === 'Enter') releaseAttack()
+		if (panKeys.delete(e.code)) pushPan()
 	})
 	const btnStart = $('boss-start')
 	if (btnStart)

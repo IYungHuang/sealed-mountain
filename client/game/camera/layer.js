@@ -27,9 +27,14 @@ export class CameraLayer {
 	step(_f) {
 		throw new Error(this.id + ' 沒有實作 step()')
 	}
-	/** 現在的機位；份量大於 0 才會問 */
-	shot(_f) {
+	/** 現在的機位；份量大於 0 才會問。view 是下面幾層疊好的結果 */
+	shot(_f, _view) {
 		throw new Error(this.id + ' 沒有實作 shot()')
+	}
+	/** 用固定的時間走到 to */
+	glide(to, seconds, dt) {
+		const step = dt / seconds
+		this.w = to > this.w ? Math.min(to, this.w + step) : Math.max(to, this.w - step)
 	}
 	/** 疊在下面那幾層上的比例，要緩入緩出的就覆寫 */
 	get share() {

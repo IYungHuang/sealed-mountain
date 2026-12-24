@@ -128,6 +128,18 @@ export function motes(count, color = [1, 0.3, 0.06], glow = 9, rise = 1) {
 	return mesh
 }
 
+/** 換成自己的一份、可以淡出的材質。載入時就開，之後只改透明度，不重編著色器 */
+function fadeable(object) {
+	const mats = []
+	object.traverse((o) => {
+		if (!o.isMesh) return
+		o.material = o.material.clone()
+		o.material.alphaHash = true
+		mats.push(o.material)
+	})
+	return mats
+}
+
 /** 往某個方向看出去的空氣顏色由子類別給；越低越濃 */
 export class World {
 	/** 岩壁材質 */
@@ -153,6 +165,9 @@ export class World {
 	/** 霧濃度：底部額外、全體 */
 	haze = [0.05, 0.017]
 
+	/** 玩家能轉的視角：正面朝哪、左右各幾度（弧度）、[最近, 最遠]、俯仰能加減多少。岩壁近的場地要窄 */
+	view = { yaw: 0, sweep: Math.PI / 6, zoom: [0.55, 1], tilt: [-0.03, 0.32] }
+
 	constructor({ scene, load }) {
 		this.scene = scene
 		this.load = load
@@ -160,6 +175,8 @@ export class World {
 		scene.add(this.root)
 		/** 右側靠鏡頭、特寫時要收起來的東西 */
 		this.sides = []
+		/** 靠鏡頭這一側的岩塊，看全場時會淡出：[{ object, mats }] */
+		this.near = []
 		/** 甩出去的鎖鏈；沒有的場景 mesh 是 null */
 		this.drag = { mesh: null, link: 1, size: 1 }
 	}
@@ -232,6 +249,8 @@ export class World {
 				if (!shade) c.traverse((o) => (o.castShadow = false))
 				this.root.add(c)
 				if (x > 0 && z > 0 && z < 8) this.sides.push(c)
+				// 懸在頭頂上的不算
+				if (z > -5 && y < 5) this.near.push({ object: c, mats: fadeable(c) })
 			}
 		})
 	}

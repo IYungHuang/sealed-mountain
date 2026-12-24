@@ -10,7 +10,7 @@ export class CameraDirector {
 		for (const layer of this.layers) {
 			layer.step(f)
 			const k = layer.share
-			if (k > 0) toward(this.view, layer.shot(f), k)
+			if (k > 0) toward(this.view, layer.shot(f, this.view), k)
 		}
 		return this.view
 	}
