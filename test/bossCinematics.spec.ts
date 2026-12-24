@@ -482,7 +482,7 @@ describe('hero move table', () => {
 	}
 	const FILES = [
 		'hero_knight_courier.glb',
-		'hero_mage.glb',
+		'hero_mage_timer.glb',
 		'hero_archer_warden.glb',
 		'hero_paladin.glb',
 	]

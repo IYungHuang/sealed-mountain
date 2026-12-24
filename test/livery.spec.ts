@@ -40,6 +40,7 @@ describe('衣服', () => {
 	})
 	it.each([
 		['hero_knight', 'hero_knight_courier'],
+		['hero_mage', 'hero_mage_timer'],
 		['hero_archer', 'hero_archer_warden'],
 	])('%s 改裝沒有動到骨架與動作', async (from, to) => {
 		const [before, after] = [await loadHero(from), await loadHero(to)]

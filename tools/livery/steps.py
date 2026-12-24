@@ -149,8 +149,7 @@ class Reseat(Step):
         self.low, self.high, self.uv = np.array(low), np.array(high), uv
 
     def apply(self, body):
-        uv, pos = body.uv[body.tris], body.pos[body.tris]
-        flat = (np.ptp(uv, axis=1) < 1e-5).all(1)
+        flat, pos = body.patches(), body.pos[body.tris]
         inside = ((pos > self.low) & (pos < self.high)).all((1, 2))
         body.uv[body.tris[flat & inside]] = self.uv
 
@@ -252,90 +251,6 @@ class Drip(Step):
         body.grow(pos, n, uv, tris, self.bone)
 
 
-def shell(rows, close=True):
-    """一排排的環接成皮；每排點數相同"""
-    n, tris = len(rows[0]), []
-    for r in range(len(rows) - 1):
-        for i in range(n if close else n - 1):
-            a, b = r * n + i, r * n + (i + 1) % n
-            tris += [(a, a + n, b + n), (a, b + n, b)]
-    return np.concatenate(rows), np.array(tris)
-
-
-def normals(pos, tris):
-    n = np.zeros_like(pos)
-    face = np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]])
-    for k in range(3):
-        np.add.at(n, tris[:, k], face)
-    return n / (np.linalg.norm(n, axis=1, keepdims=True) + 1e-9)
-
-
-class PiercedTag(Step):
-    """掛在身前的鉛牌，中間被箭射穿：洞邊往外翻。hang：繩子從哪幾點繞下來"""
-
-    def __init__(self, bone, at, size, hang, lead, cord):
-        self.bone, self.at, self.size, self.hang, self.lead, self.cord = bone, np.array(at, "f8"), size, hang, lead, cord
-
-    def apply(self, body):
-        front = np.array([0, 0, -1.0])
-        top = body.hit([self.at[0], self.at[1] + self.size[1], 1], front)
-        low = body.hit([self.at[0], self.at[1] - self.size[1], 1], front)
-        up = (top - low) / np.linalg.norm(top - low)
-        side = np.array([1.0, 0, 0])
-        out = np.cross(side, up)
-        mid = (top + low) / 2 + out * 0.012
-        a = np.linspace(0, np.pi * 2, 28, endpoint=False)
-        # 圓角方牌；洞歪一點，邊緣參差
-        edge = np.c_[np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.45, np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.45] * self.size
-        rag = 1 + 0.25 * np.sin(a * 5 + 1) + 0.15 * np.sin(a * 8)
-        hole = np.c_[np.cos(a), np.sin(a)] * (0.0085 * rag)[:, None] + [0.004, -0.006]
-        thick = 0.0035
-        ring = lambda flat, z: mid + flat[:, :1] * side + flat[:, 1:] * up + out * np.reshape(z, (-1, 1))
-        rows = [
-            ring(hole * 0.95, -thick),
-            ring(edge, -thick),
-            ring(edge, 0),
-            ring(edge * 0.94, thick),
-            ring(hole * 1.7, thick),
-            ring(hole * 1.25, thick + 0.006 * rag),
-            ring(hole, thick * 0.6),
-            ring(hole * 0.95, -thick),
-        ]
-        pos, tris = shell(rows)
-        tris = self.outward(pos, tris, mid)
-        uv = np.array(self.lead) + np.concatenate([np.c_[np.cos(a), np.sin(a)] * k * 0.012 for k in (0.2, 1, 1, 0.9, 0.4, 0.3, 0.1, 0.1)])
-        body.grow(pos, normals(pos, tris), uv, tris, self.bone)
-        for s in (-1, 1):
-            path = [mid + up * self.size[1] * 0.86 + side * s * 0.004 + out * 0.004]
-            for x, y in self.hang:
-                path.append(body.hit([self.at[0] + s * x, y, 1], front) + [0, 0, 0.003])
-            self.string(body, np.array(path))
-
-    def string(self, body, path, r=0.0028):
-        t = np.linspace(0, len(path) - 1, 14)
-        line = np.c_[[np.interp(t, np.arange(len(path)), path[:, k]) for k in range(3)]].T
-        rows = []
-        for i, p in enumerate(line):
-            d = line[min(i + 1, len(line) - 1)] - line[max(i - 1, 0)]
-            d /= np.linalg.norm(d)
-            u = np.cross(d, [0, 0, 1.0])
-            u /= np.linalg.norm(u)
-            v = np.cross(d, u)
-            a = np.linspace(0, np.pi * 2, 6, endpoint=False)[:, None]
-            rows.append(p + (np.cos(a) * u + np.sin(a) * v) * r)
-        pos, tris = shell(rows)
-        n = normals(pos, tris)
-        if ((pos - np.repeat(line, 6, 0)) * n).sum() < 0:
-            tris, n = tris[:, ::-1], -n
-        uv = np.array(self.cord) + np.tile(np.c_[np.cos(np.arange(6)), np.sin(np.arange(6))] * 0.004, (len(line), 1))
-        body.grow(pos, n, uv, tris, self.bone)
-
-    @staticmethod
-    def outward(pos, tris, mid):
-        n = normals(pos, tris)
-        return tris if ((pos - mid) * n).sum() > 0 else tris[:, ::-1]
-
-
 class Dye(Step):
     """用頂點色上色的零件。look(顏色) 回傳新顏色"""
 
@@ -351,3 +266,72 @@ class Dye(Step):
             new = old.copy()
             new[:, :3] = self.look(old[:, :3])
             prim["attributes"]["COLOR_0"] = g.add(new.astype(old.dtype), KIND[old.shape[1]])
+
+
+class Swatch(Step):
+    """在貼圖空白處找一格塗成單色，記下名字，零件用名字取色。flare：出招時會不會跟著徽記亮"""
+
+    CELL = 32
+
+    def __init__(self, name, color, rough=0.9, metal=0, flare=0):
+        self.name, self.color, self.rough, self.metal, self.flare = name, rgb(color), rough, metal, flare
+
+    def apply(self, body):
+        c = self.CELL
+        size = body.color.shape[0] // c
+        busy = ((body.bone >= 0) | body.kept)[: size * c, : size * c].reshape(size, c, size, c).any((1, 3))
+        free = np.argwhere(~busy)
+        if not len(free):
+            raise ValueError("貼圖沒有空位了")
+        y, x = free[0]
+        cell = np.s_[y * c : (y + 1) * c, x * c : (x + 1) * c]
+        body.color[cell], body.orm[cell][..., 1], body.orm[cell][..., 2] = self.color, self.rough, self.metal
+        body.flare[cell][..., 0] = self.flare
+        body.kept[cell] = True
+        body.swatch[self.name] = ((x + 0.5) * c / body.color.shape[1], (y + 0.5) * c / body.color.shape[0])
+
+
+class Drop(Step):
+    """整塊拿掉；where(pos) 回傳哪些點不要。讓出來的貼圖可以再用"""
+
+    def __init__(self, bones, where):
+        self.bones, self.where = bones, where
+
+    def apply(self, body):
+        gone = body.on(*self.bones) & self.where(body.pos)
+        body.tris = body.tris[~gone[body.tris].any(1)]
+        body.map()
+
+
+class Squeeze(Step):
+    """把某一區的點往中線收，藏到別的零件底下"""
+
+    def __init__(self, bone, low, high, middle, half):
+        self.bone, self.low, self.high, self.middle, self.half = bone, np.array(low), np.array(high), middle, half
+
+    def apply(self, body):
+        m = body.on(self.bone) & ((body.pos > self.low) & (body.pos < self.high)).all(1)
+        body.pos[m, 0] = np.clip(body.pos[m, 0], self.middle - self.half, self.middle + self.half)
+
+
+def solid(mask, used, reach=8, share=0.6):
+    """去掉零星的點：附近有用到的像素多數也是，才算"""
+    k = 2 * reach + 1
+
+    def around(m):
+        total = np.pad(m.astype("i4"), ((reach + 1, reach), (reach + 1, reach))).cumsum(0).cumsum(1)
+        return total[k:, k:] - total[:-k, k:] - total[k:, :-k] + total[:-k, :-k]
+
+    return used & (around(mask & used) > share * around(used))
+
+
+class Iron(Step):
+    """燙平：淡化凹凸貼圖。keep 是留下幾成"""
+
+    def __init__(self, where, keep):
+        self.where, self.keep = where, keep
+
+    def apply(self, body):
+        m = self.where(body)
+        flat = np.array([0.5, 0.5, 1])
+        body.bump[m] = flat + (body.bump[m] - flat) * self.keep

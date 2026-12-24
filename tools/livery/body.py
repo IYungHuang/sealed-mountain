@@ -68,10 +68,15 @@ class Body:
         pbr = self.material["pbrMetallicRoughness"]
         self.image = {k: g["textures"][pbr[slot]["index"]]["source"] for k, slot in SLOTS.items()}
         self.color, self.orm = (decode(self.glb.image(self.image[k])) for k in SLOTS)
+        self.image["bump"] = g["textures"][self.material["normalTexture"]["index"]]["source"]
+        self.bump = decode(self.glb.image(self.image["bump"]))
         # 出招才亮的部位：r 徽記的針腳，g 內裡
         self.flare = np.zeros_like(self.color)
         # 原本沒用到、後來拿來放新零件顏色的地方
         self.kept = np.zeros(self.color.shape[:2], bool)
+        # 還沒改過的顏色：判斷哪裡是什麼料子都看它，不受前面步驟影響
+        self.origin = self.color.copy()
+        self.swatch = {}
         self.map()
 
     def bone_of(self):
@@ -81,6 +86,10 @@ class Body:
         """主要跟著這些骨頭走的頂點；名字以 * 結尾是開頭相符"""
         hit = [i for i, b in enumerate(self.bones) if any(b.startswith(n[:-1]) if n[-1] == "*" else b == n for n in names)]
         return np.isin(self.bone_of(), hit)
+
+    def patches(self):
+        """模型原本的補面：整片三角形只取一個像素的顏色"""
+        return (np.ptp(self.uv[self.tris], axis=1) < 1e-5).all(1)
 
     def map(self):
         """把三角形攤到貼圖上，記下每個像素的位置、法線與骨頭"""
@@ -123,13 +132,20 @@ class Body:
         hit = [i for i, b in enumerate(self.bones) if any(b.startswith(n[:-1]) if n[-1] == "*" else b == n for n in names)]
         return np.isin(self.bone, hit)
 
-    def grow(self, pos, nrm, uv, tris, bone):
-        """接上新的一塊，整塊跟著一根骨頭"""
+    def skin_at(self, points):
+        """離這些點最近的表面跟著哪些骨頭走"""
+        near = [np.linalg.norm(self.pos - p, axis=1).argmin() for p in points]
+        return self.joints[near], self.weights[near]
+
+    def grow(self, pos, nrm, uv, tris, bone=None, skin=None):
+        """接上新的一塊。bone：整塊跟著一根骨頭；skin：每點自己的（骨頭, 權重）"""
         n = len(self.pos)
         j = np.zeros((len(pos), 4), self.joints.dtype)
-        j[:, 0] = self.bones.index(bone)
         w = np.zeros((len(pos), 4), "f4")
-        w[:, 0] = 1
+        if skin is None:
+            j[:, 0], w[:, 0] = self.bones.index(bone), 1
+        else:
+            j[:], w[:] = skin
         for key, add in (("pos", pos), ("nrm", nrm), ("uv", uv), ("joints", j), ("weights", w)):
             old = getattr(self, key)
             setattr(self, key, np.concatenate([old, np.asarray(add, old.dtype)]))
@@ -137,10 +153,10 @@ class Body:
             self.tint = np.concatenate([self.tint, np.ones((len(pos), self.tint.shape[1]), self.tint.dtype)])
         self.tris = np.concatenate([self.tris, np.asarray(tris) + n])
 
-    def hit(self, start, way):
-        """從 start 往 way 射一條線，碰到表面的那一點"""
+    def hit(self, start, way, only=slice(None)):
+        """從 start 往 way 射一條線，碰到表面的那一點。only：只看哪些面"""
         start, way = np.asarray(start, "f8"), np.asarray(way, "f8")
-        a, b, c = (self.pos[self.tris[:, k]].astype("f8") for k in range(3))
+        a, b, c = (self.pos[self.tris[only, k]].astype("f8") for k in range(3))
         e1, e2 = b - a, c - a
         h = np.cross(way, e2)
         det = (e1 * h).sum(1)
@@ -173,6 +189,7 @@ class Body:
         self.prim["indices"] = g.add(self.tris.astype("u4").reshape(-1, 1), "SCALAR")
         used = (self.bone >= 0) | self.kept
         g.set_image(self.image["color"], encode(pad(self.color, used)))
+        g.set_image(self.image["bump"], encode(pad(self.bump, used), 92))
         g.set_image(self.image["orm"], encode(pad(self.orm, used)))
         self.material["emissiveTexture"] = {"index": g.add_texture("flare", encode(self.flare))}
         g.save(path)

@@ -57,9 +57,11 @@ class Courier extends Livery {
 	paint = { flat: 0.3, sat: 1, gain: 1.7, brush: 7, rim: 1.6 }
 	flare = 0xdce8f5
 }
-class Mage extends Livery {
-	file = 'hero_mage.glb'
-	paint = { flat: 0.5, sat: 0.95, gain: 1.3, brush: 7, rim: 2 }
+/** 法師：當年替封坑隊算時間的學者。測桿上的覘板跟著徽記一起亮 */
+class Timekeeper extends Livery {
+	file = 'hero_mage_timer.glb'
+	paint = { flat: 0.4, sat: 1, gain: 1.35, brush: 7, rim: 1.6 }
+	flare = 0xb8b6ff
 }
 /** 弓手：當年守在風井口的城防弓兵 */
 class Warden extends Livery {
@@ -73,4 +75,4 @@ class Paladin extends Livery {
 	paint = { flat: 0.5, sat: 0.95, gain: 0.62, brush: 7, rim: 2 }
 }
 /** 順序同 rules/heroes.ts 的 HEROES */
-export const LIVERIES = [new Courier(), new Mage(), new Warden(), new Paladin()]
+export const LIVERIES = [new Courier(), new Timekeeper(), new Warden(), new Paladin()]

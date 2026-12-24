@@ -17,7 +17,7 @@ const HOMES = [
 let archer: any, mage: any
 beforeAll(async () => {
 	archer = await loadHero('hero_archer_warden')
-	mage = await loadHero('hero_mage')
+	mage = await loadHero('hero_mage_timer')
 })
 
 describe('反擊站位', () => {

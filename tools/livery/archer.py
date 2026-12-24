@@ -7,10 +7,11 @@ import numpy as np
 
 from body import Body
 from crest import bar, gate, larger
-from steps import Badge, Blank, Dye, Lining, Paint, PiercedTag, Reseat, noise, rgb, smooth
+from parts import PiercedTag
+from steps import Badge, Blank, Drop, Dye, Lining, Paint, Reseat, noise, rgb, smooth
 
 WOOL, HOSE, DUST = rgb("#8a7253"), rgb("#5f5243"), rgb("#64574a")
-HIDE, GREY, SKIN = rgb("#5e4634"), rgb("#a09a90"), rgb("#b08a74")
+HIDE, GREY, SKIN = rgb("#5e4634"), rgb("#a09a90"), rgb("#8f6b55")
 SPARE_BELT = ((0 + 0.5) / 32, (7 + 0.5) / 32)
 SPARE_LEAD, SPARE_CORD = ((20 + 0.5) / 32, (5 + 0.5) / 32), ((24 + 0.5) / 32, (26 + 0.5) / 32)
 
@@ -71,6 +72,15 @@ def weathered(at, facing, old):
     return color, 0.7, 0
 
 
+def hands(b):
+    c = b.origin
+    return b.texels("Hand*", "LeftLowerArm", "RightLowerArm") & (c[..., 0] > 0.42) & (c[..., 0] > c[..., 2] * 1.18) & (c[..., 2] > 0.25)
+
+
+def tanned(at, facing, old):
+    return old * [0.68, 0.64, 0.6], 0.75, 0
+
+
 def fletch(old):
     """箭羽不用紅色：灰雁毛"""
     red = ((old[:, 0] > 0.3) & (old[:, 0] > old[:, 1] * 2.5))[:, None]
@@ -90,8 +100,15 @@ def inward(b):
 
 CREST = [larger(f, 0.62) for f in (well, gate, bar)]
 SLEEVE = [larger(f, 0.42) for f in (well, gate, bar)]
+def gusset(p):
+    """胯下看不見的裡布：跨步時會往前刺穿袍子"""
+    return (np.abs(p[:, 0]) < 0.07) & (p[:, 1] > 0.74) & (p[:, 1] < 0.95) & (p[:, 2] > -0.08) & (p[:, 2] < 0.1)
+
+
 STEPS = [
+    Drop(("Cloth*", "Hips", "LeftUpperLeg", "RightUpperLeg"), gusset),
     Paint(flesh, weathered),
+    Paint(hands, tanned),
     Paint(garment, outfit),
     Blank(SPARE_LEAD, 0.0145, "#8d9196", 0.45, 0.6),
     Blank(SPARE_CORD, 0.0145, "#2e261f", 0.9, 0),
