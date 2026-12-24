@@ -7,6 +7,7 @@
 | `boss_lich.glb`     | Lich Undead Sorcerer（遊戲不載入，只給赫蘭借骨架） |
 | `boss_herlan.glb`   | 由 `tools/livery/herlan.py` 產生：骨架取自 `boss_lich.glb`，左臂取自 `boss_sentinel.glb`，右手取自 `hero_mage.glb`，頭取自「Elderly Man Bust」（[mint.gg](https://mint.gg)，CC0，原檔在 `tools/livery/heads/elderly-man-bust.glb`）；袍子、岩殼、門閂與動作是程式做的 |
 | `boss_sentinel.glb` | Stone Golem（骨架與動作由 `tools/rigging/rig_sentinel.py` 產生） |
+| `guard_stone.glb` | 由 `tools/livery/guard.py` 從 `boss_sentinel.glb` 產生；灰漿、裂紋與鐵扒釘是程式做的 |
 | `guard_fallen.glb` | 由 `tools/livery/fallen.py` 從 `boss_sentinel.glb` 產生；風化石皮、斷臂碎石與鐵扒釘是程式做的 |
 | `hero_knight.glb`   | Black Armored Knight      |
 | `hero_knight_courier.glb` | 同上，由 `tools/livery/knight.py` 改裝：切牛角、重新上色、加封蠟；雙手換成 `hero_paladin.glb` 的鐵手套；加手腕骨頭，動作不變 |
