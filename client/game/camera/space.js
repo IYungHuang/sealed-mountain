@@ -52,6 +52,8 @@ export class CameraSpace {
 	offLedge(_home) {
 		missing('offLedge')
 	}
+	/** 俯視走位的鏡頭：拉近幾倍、看著哪裡（沒寫就照預設） */
+	overhead = { near: 1, centre: {} }
 }
 
 /** 一般場地：界、高度圖、擠不擠都讀這一份數字。新場地＝子類別改數字 */
@@ -251,6 +253,7 @@ export class YardSpace extends ArenaSpace {
 /** 山門大廳：三面有牆的長方形。側牆擋到時會淡出，所以鏡頭可以退到牆外一點 */
 export class HallSpace extends YardSpace {
 	aimGiant = false
+	overhead = { near: 0.82, centre: { z: 0.9 } }
 	bounds = { box: { x0: -11, x1: 11, z0: -6.3, z1: 15 }, ceiling: 16 }
 	shadow = { left: -15, right: 15, top: 17, bottom: -15, near: 2, far: 60 }
 	constructor(opts = {}) {

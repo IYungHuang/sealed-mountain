@@ -86,7 +86,7 @@
 
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
-| `models/boss_brann.glb` | armored-skeleton-knight | 重新綁骨架、披風骨鏈與十三段動作，見 `tools/livery/brann.py` |
+| `models/boss_brann.glb` | armored-skeleton-knight | 重新綁骨架、披風骨鏈與十三段動作；加大肩甲與盾、鎧甲長出石頭，見 `tools/livery/brann.py` |
 | `models/gate_back.glb` | dungeon-wooden-door | 改尺寸、加上一道道抓痕，見 `tools/world/build_gate_back.py` |
 | `models/hook.glb` | fishing-hook | 減到 28 面、去貼圖，見 `tools/world/build_hook.py` |
 | `ui/item_salve.png` | granite-mortar-and-pestle | 染色後算圖，見 `tools/world/item_icons.py` |

@@ -7,7 +7,8 @@ import numpy as np
 from glb import Glb
 from riser import Chain, Drape, Joint, Riser, Solid, cut, rod
 from stance import Clip, Hold, Pose, Reach, Rig, Stand, perform
-from steps import smooth
+from steps import rgb, smooth
+from swell import Rind, Swell
 
 # 盾面：中心、朝向、半徑
 DISC, FACE, RIM = np.array([0.545, 1.086, 0.097]), np.array([0.866, 0.276, 0.418]), 0.352
@@ -100,6 +101,40 @@ def off_rod(p):
     return (np.linalg.norm(p - GRIP - t[:, None] * way, axis=1) < 0.075) & (t > 0.14)
 
 
+# ── 體型 ──  守了太久，門上的石頭長進鎧甲裡
+def pauldron(p):
+    """兩邊肩頭，不含披風與領口"""
+    return smooth(0.2, 0.3, abs(X(p) - 0.075)) * smooth(1.27, 1.4, Y(p)) * (1 - cape(p)) * (1 - disc(p)) * smooth(0.62, 0.5, abs(X(p) - 0.075))
+
+
+def torso(p):
+    return smooth(0.95, 1.15, Y(p)) * smooth(1.66, 1.5, Y(p)) * smooth(0.42, 0.25, abs(X(p) - 0.085)) * (1 - disc(p)) * (1 - sword(p))
+
+
+def edge(p):
+    """盾面：越靠外緣石頭越密，下半邊比上半邊多"""
+    d = p - DISC
+    r = np.linalg.norm(d - (d @ FACE)[:, None] * FACE, axis=1)
+    return disc(p) * (smooth(0.2, 0.34, r) * (0.72 + 0.35 * smooth(0.12, -0.25, d[:, 1])))
+
+
+def greave(p):
+    return smooth(0.62, 0.1, Y(p)) * 0.8 * (1 - cape(p)) * (Z(p) < 0.3)
+
+
+STONE = {"grain": 13, "stone": rgb("#4d5057"), "lime": rgb("#8a8478")}
+BENDS = [
+    Swell(torso, (0.085, 1.25, -0.11), (1.14, 1.0, 1.16)),
+    Swell(lambda p: pauldron(p) * (X(p) > 0.075), (0.28, 1.4, -0.14), 1.42),
+    Swell(lambda p: pauldron(p) * (X(p) < 0.075), (-0.14, 1.4, -0.15), 1.42),
+    Swell(cape, (0.085, 1.5, -0.3), (1.28, 1.0, 1.0)),
+    Swell(disc, DISC, 1.42),
+    Swell(lambda p: smooth(0.12, 0.2, (p - GRIP) @ BLADE) * sword(p), GRIP, 1.3, BLADE),
+    Rind(lambda p: pauldron(p) * (0.95 - 0.35 * (X(p) < 0)), 0.075, **STONE),
+    Rind(edge, 0.05, **STONE),
+    Rind(greave, 0.03, **STONE),
+]
+
 # ── 動作 ──  手的位置以盾心算比較好想：盾在身前、劍收在身側
 FEET = {"Left": Stand((0.36, 0.15, 0.1), (0.25, 0, 1), (0, 14, 0)), "Right": Stand((-0.2, 0.15, -0.34), (-0.35, 0, 1), (0, -28, 0))}
 
@@ -111,10 +146,10 @@ def pose(hips, spine, chest, head, shield, sword, left=None, right=None):
 
 OUT_L, OUT_R = (0.75, 1.1, 0.0), (-0.7, 1.15, -0.25)
 # 盾擋住胸口到大腿，眼睛從盾緣上看出來；劍尖朝前，藏在盾後
-WALL = ((0.28, 1.24, 0.3), OUT_L, (0.12, 0.05, 1))
+WALL = ((0.3, 1.14, 0.34), OUT_L, (0.12, 0.05, 1))
 LOW_BLADE = ((-0.4, 1.02, -0.02), OUT_R, (-0.18, -0.35, 0.92))
 GUARD = pose((0, -0.07, 0), (4, -6, 0), (4, -8, 0), (-6, 14, 0), WALL, LOW_BLADE)
-BREATH = pose((0, -0.085, 0), (5, -6, 0), (5, -8, 0), (-8, 14, 0), ((0.28, 1.21, 0.31), OUT_L, (0.12, 0.08, 1)), ((-0.41, 1.0, -0.03), OUT_R, (-0.18, -0.38, 0.9)))
+BREATH = pose((0, -0.085, 0), (5, -6, 0), (5, -8, 0), (-8, 14, 0), ((0.3, 1.11, 0.35), OUT_L, (0.12, 0.08, 1)), ((-0.41, 1.0, -0.03), OUT_R, (-0.18, -0.38, 0.9)))
 
 # 盾擊：收到肩後，整個人撞出去
 COCK = pose((0, -0.12, -0.1), (2, 16, 0), (0, 22, 0), (0, -34, 0), ((0.46, 1.22, 0.06), (0.8, 1.1, -0.3), (0.45, 0.1, 0.9)), ((-0.38, 1.05, 0.12), OUT_R, (-0.3, -0.4, 0.87)))
@@ -142,8 +177,8 @@ FLINCH = pose((0, -0.08, -0.16), (-8, 8, 4), (-10, 10, 4), (-6, -10, 4), ((0.44,
 # 倒下：劍尖撐地，單膝跪下，盾垂到地上
 KNEEL_L = Stand((0.36, 0.15, 0.22), (0.2, 0, 1), (0, 10, 0))
 KNEEL_R = Stand((-0.16, 0.2, -0.5), (-0.1, -0.6, 1), (70, -8, 0))
-SAG = pose((0, -0.34, -0.06), (12, 0, 0), (14, 2, 3), (14, 0, 4), ((0.48, 0.92, 0.16), OUT_L, (0.7, 0.2, 0.68)), ((-0.24, 0.92, 0.42), OUT_R, (0.02, -0.98, 0.18)), KNEEL_L, KNEEL_R)
-SPENT = pose((0, -0.44, -0.04), (20, 0, 0), (22, 4, 5), (30, 0, 6), ((0.5, 0.72, 0.2), OUT_L, (0.75, 0.35, 0.56)), ((-0.22, 0.86, 0.46), OUT_R, (0.02, -0.98, 0.2)), KNEEL_L, KNEEL_R)
+SAG = pose((0, -0.34, -0.06), (12, 0, 0), (14, 2, 3), (14, 0, 4), ((0.66, 0.9, 0.0), OUT_L, (0.95, 0.2, 0.22)), ((-0.24, 0.92, 0.42), OUT_R, (0.02, -0.98, 0.18)), KNEEL_L, KNEEL_R)
+SPENT = pose((0, -0.44, -0.04), (20, 0, 0), (22, 4, 5), (30, 0, 6), ((0.7, 0.62, -0.06), OUT_L, (0.93, 0.36, 0.05)), ((-0.22, 0.86, 0.46), OUT_R, (0.02, -0.98, 0.2)), KNEEL_L, KNEEL_R)
 
 
 def raising(name, top, *way):
@@ -173,7 +208,7 @@ CLIPS = [
 
 def main(src, out):
     glb = Glb(src)
-    riser = Riser(glb, JOINTS, REGIONS)
+    riser = Riser(glb, JOINTS, REGIONS, BENDS)
     caps, kept = cut(riser.pos, riser.tris, off_rod(riser.pos))
     riser.tris = np.concatenate([kept, caps])
     riser.rise("brann")

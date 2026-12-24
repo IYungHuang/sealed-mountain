@@ -351,7 +351,7 @@ export class Walker extends FoeActor {
 	}
 	/** 倒在哪裡、朝哪邊 */
 	mourned() {
-		return { x: this.at.x, z: this.at.z, facing: this.facing }
+		return { x: this.at.x, z: this.at.z, facing: this.facing, tall: this.look.height }
 	}
 	/** 躍起：離命中還有多久 → 走了多少 0～1 */
 	leapAt(lead) {

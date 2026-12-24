@@ -3718,7 +3718,13 @@ export const ready = (async () => {
 					aspect: camera.aspect,
 					lift: stageRig.position.y,
 					now: nowMs(),
-					fallen: won && lingerOf() ? actorOf(S.foes[0].id).mourned() : null,
+					fallen:
+						won && lingerOf()
+							? {
+									...actorOf(S.foes[0].id).mourned(),
+									blocks: [...villagers.map((v) => v.home), ...S.props.filter((c) => c.standing)],
+								}
+							: null,
 					menu: {
 						open: ring.open,
 						home: mv && mv.home,

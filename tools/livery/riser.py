@@ -108,8 +108,10 @@ def cut(pos, tris, gone):
 
 
 class Riser:
-    def __init__(self, glb, joints, regions):
-        self.glb, self.joints, self.regions = glb, joints, regions
+    """bends：改體型的步驟（見 swell.py），權重照原來的身體算完才套"""
+
+    def __init__(self, glb, joints, regions, bends=()):
+        self.glb, self.joints, self.regions, self.bends = glb, joints, regions, bends
         self.prim = glb.json["meshes"][0]["primitives"][0]
         at = self.prim["attributes"]
         self.pos, self.nrm = (glb.read(at[k]).astype("f8") for k in ("POSITION", "NORMAL"))
@@ -117,6 +119,29 @@ class Riser:
         lo, hi = self.pos.min(0), self.pos.max(0)
         mid = (lo + hi) / 2
         self.pos = (self.pos - [mid[0], lo[1], mid[2]]) * (2 / (hi[1] - lo[1]))
+
+    def origin(self, size):
+        """貼圖上每個有用到的像素落在身體哪裡 → (位置 N×3, 遮罩 size×size)。往外多抹兩像素，接縫才不會透出舊顏色"""
+        uv = self.glb.read(self.prim["attributes"]["TEXCOORD_0"]).astype("f8") * size - 0.5
+        at, used = np.zeros((size, size, 3)), np.zeros((size, size), bool)
+        for tri in self.tris:
+            a, b, c = uv[tri]
+            lo, hi = np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - 2, np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 3
+            lo, hi = lo.clip(0, size), hi.clip(0, size)
+            area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+            if abs(area) < 1e-9 or (hi <= lo).any():
+                continue
+            x, y = np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1]))
+            v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area
+            w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area
+            k = np.stack([1 - v - w, v, w], -1)
+            inside = (k > -1e-6).all(-1)
+            long = max(np.hypot(*(b - a)), np.hypot(*(c - a)), np.hypot(*(c - b)))
+            halo = (k > -2 * long / abs(area)).all(-1) & ~used[y, x]
+            for hit in (halo, inside):
+                at[y[hit], x[hit]] = k[hit] @ self.rest[tri]
+            used[y[inside | halo], x[inside | halo]] = True
+        return at[used], used
 
     def weights(self):
         names = list(self.joints)
@@ -134,6 +159,9 @@ class Riser:
     def rise(self, name):
         glb, g, at = self.glb, self.glb.json, self.prim["attributes"]
         lone, share = self.weights()
+        self.rest = self.pos.copy()
+        for bend in self.bends:
+            bend.apply(self)
         at.update(
             POSITION=glb.add(self.pos.astype("f4"), "VEC3", True),
             NORMAL=glb.add(self.nrm.astype("f4"), "VEC3"),

@@ -7,8 +7,8 @@ import { FrontShield } from '../guards.js'
 import { Leave, Rush, Splash, Stagger } from '../moves.js'
 
 /** 盾牌以內 */
-const CLOSE = 3.2
-const REACH = 5.6
+const CLOSE = 3.7
+const REACH = 6.1
 const CHARGE = 9
 /** 他正盯著的人與離他最遠的人；只有一個人時是同一個 */
 const facedAndFar = ({ boss, facing, heroes }: Scene) => {
@@ -25,7 +25,7 @@ const facedAndFar = ({ boss, facing, heroes }: Scene) => {
 const lane = (s: Scene, h?: { x: number; z: number }): Shape => ({
 	type: 'beam',
 	angle: h ? angleFrom(s.boss, h) : s.facing,
-	half: 1.3,
+	half: 1.6,
 	far: CHARGE,
 })
 
@@ -35,11 +35,11 @@ export const BRANN: FoeDef = {
 	hp: [320, 600, 870, 1130],
 	power: [1.42, 1.6, 2, 2.1],
 	turn: 1,
-	body: 0.95,
+	body: 1.25,
 	reel: 2600,
-	near: 3,
-	foot: 0.95,
-	reach: 3,
+	near: 3.4,
+	foot: 1.3,
+	reach: 3.4,
 	guard: new FrontShield(0.75, 0.7, 1.5),
 	resists: { fire: 0.1, ice: 0.3, water: -0.1, oil: 0 },
 	phases: [
@@ -65,9 +65,9 @@ export const BRANN: FoeDef = {
 			aim: (s) => {
 				const at = (angle: number): Shape => ({
 					type: 'disc',
-					x: s.boss.x + Math.sin(angle) * 1.9,
-					z: s.boss.z + Math.cos(angle) * 1.9,
-					r: 2.1,
+					x: s.boss.x + Math.sin(angle) * 2.3,
+					z: s.boss.z + Math.cos(angle) * 2.3,
+					r: 2.4,
 				})
 				return [[at(s.facing)], [at(s.facing + Math.PI)]]
 			},
@@ -111,7 +111,7 @@ export const BRANN: FoeDef = {
 					...(h ? { x: h.x, z: h.z } : s.marks.lock[0]),
 					r: 2.3,
 				})
-				return [[on(a)], [a === b ? { type: 'disc', ...s.boss, r: 3.4 } : on(b)]]
+				return [[on(a)], [a === b ? { type: 'disc', ...s.boss, r: 3.8 } : on(b)]]
 			},
 		},
 	],

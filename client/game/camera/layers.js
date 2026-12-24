@@ -1,5 +1,6 @@
 import { BossCine } from '../core.js'
 import { CameraLayer } from './layer.js'
+import { space } from './space.js'
 
 const near = (rate, dt) => 1 - Math.exp(-dt * rate)
 
@@ -81,6 +82,14 @@ export class FieldLayer extends OrbitLayer {
 			fov: 52,
 		})
 	}
+	shot(f) {
+		const at = this.orbit.pivot({ ...this.centre, ...space().overhead.centre }, f.hero)
+		return this.place(
+			this.orbit.eye(at, this.pitch, this.far * space().overhead.near),
+			at,
+			this.fov,
+		)
+	}
 	step(f) {
 		const to = f.field ? 1 : 0
 		if (f.field && (f.sway < 0.5 || f.reduced)) this.w = 1
@@ -111,31 +120,46 @@ export class ClimbLayer extends CameraLayer {
 
 /** 送別：人形的敵人倒下時靠近看他，門在他背後。直接切過去，停到結算收起來 */
 export class FarewellLayer extends CameraLayer {
-	/** 從多遠慢慢推到多近（公尺）、推多久（秒） */
-	static FAR = 4.4
-	static NEAR = 3.5
+	/** 從多遠慢慢推到多近（身高的幾倍）、推多久（秒） */
+	static FAR = 1.8
+	static NEAR = 1.43
 	static TIME = 5
+	/** 正面被人或柱子擋住時，往兩旁找 */
+	static TURNS = [-0.35, 0.35, -0.7, 0.7, -1.05, 1.05]
 	constructor() {
 		super('farewell')
 		this.t = 0
+		this.turn = null
 	}
 	step(f) {
 		this.w = f.fallen ? 1 : 0
 		this.t = f.fallen ? this.t + f.rdt : 0
+		if (!f.fallen) this.turn = null
+		else this.turn ??= this.pick(f.fallen)
+	}
+	/** 站在 a 這個方向、離 d 公尺 */
+	eye({ x, z, tall }, a, d) {
+		return { x: x + Math.sin(a) * d, y: tall * 0.51, z: z + Math.cos(a) * d }
+	}
+	/** 盡量從正面看；他背對著來路時停在側面，背景仍然是他守的東西 */
+	pick(fallen) {
+		const { facing, tall, blocks = [] } = fallen,
+			front = Math.max(-1, Math.min(1, Math.atan2(Math.sin(facing), Math.cos(facing)))),
+			at = { x: fallen.x, y: tall * 0.47, z: fallen.z }
+		const cost = (turn) => {
+			const p = this.eye(fallen, front + turn, FarewellLayer.FAR * tall)
+			let n = Math.abs(turn) * 0.5 + (space().free(p, 0.3) ? 0 : 6)
+			n += Math.min(3, space().relief ? space().relief.clear(p, [at]) - p.y : 0) * 2
+			for (const b of blocks) n += Math.max(0, 1.5 - BossCine.segDist(p, at, b)) * 4
+			return n
+		}
+		return front + FarewellLayer.TURNS.reduce((a, b) => (cost(b) < cost(a) ? b : a))
 	}
 	shot(f) {
-		const { x, z, facing } = f.fallen,
-			// 盡量從正面看；他背對著來路時停在側面，背景仍然是他守的東西
-			turn = Math.atan2(Math.sin(facing), Math.cos(facing)),
-			a = Math.max(-1, Math.min(1, turn)) + 0.35,
+		const { x, z, tall } = f.fallen,
 			k = f.reduced ? 1 : BossCine.smooth(0, FarewellLayer.TIME, this.t),
 			d = FarewellLayer.FAR + (FarewellLayer.NEAR - FarewellLayer.FAR) * k
-		return this.place(
-			{ x: x + Math.sin(a) * d, y: 1.25, z: z + Math.cos(a) * d },
-			{ x, y: 1.15, z },
-			44,
-			f.lift,
-		)
+		return this.place(this.eye(f.fallen, this.turn, d * tall), { x, y: tall * 0.47, z }, 44, f.lift)
 	}
 }
 
