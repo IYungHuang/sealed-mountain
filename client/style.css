@@ -1128,6 +1128,9 @@ body {
 	width: 132px;
 	grid-template-columns: auto 1fr auto;
 }
+.boss-tag.foe.minor {
+	width: 96px;
+}
 .boss-tag.foe span {
 	grid-column: 3;
 }

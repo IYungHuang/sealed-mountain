@@ -15,6 +15,7 @@ import { SLACK } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
 import { fusesOf, mostUrgent } from './fuses.js'
 import { CssFuse } from './fuseViews.js'
+import { spreadTags } from './tags.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
@@ -2743,20 +2744,14 @@ export const ready = (async () => {
 				t.el.classList.toggle('on', !!show)
 				if (!show) continue
 				t.el.classList.toggle('bare', view === 'shot')
-				if (foe) t.el.classList.toggle('slim', t.minor && view === 'field' && pointed !== actor.id)
-				const half = foe ? 70 : 34,
+				const half = !foe ? 34 : t.minor ? 50 : 70,
 					x = clamp(((tmpV.x + 1) / 2) * W, half + 14, W - half - 14),
 					y = clamp(((1 - tmpV.y) / 2) * H, foe ? 28 : 34, H - 70)
-				if (foe) pin(t, x, y)
-				else crowd.push({ t, x, y })
+				// 魔王的名牌釘在上緣，其他人讓牠
+				if (foe && !t.minor) pin(t, x, y)
+				else crowd.push({ t, x, y, w: foe ? 104 : 62, h: foe ? 32 : 26 })
 			}
-			// 站在一起時，後面的人往上讓，數字不互相蓋住
-			crowd.sort((a, b) => b.y - a.y)
-			crowd.forEach((a, i) => {
-				for (const o of crowd.slice(0, i))
-					if (Math.abs(o.x - a.x) < 62 && o.y - a.y < 26) a.y = o.y - 26
-				pin(a.t, a.x, a.y)
-			})
+			for (const a of spreadTags(crowd)) pin(a.t, a.x, a.y)
 		}
 
 		// ── 選招選單，見 ring.js ──

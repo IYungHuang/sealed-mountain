@@ -11,6 +11,8 @@ export class Mood {
 		/** 發光處燒成什麼顏色、多亮 */
 		this.glow = 0xffa02e
 		this.power = 1
+		/** 身體輪廓被自己的光照亮多少 */
+		this.halo = 0.09
 		/** 從 look.heart 往外燒到多遠（模型未縮放時的公尺）；0 是保持原來的顏色 */
 		this.reach = 0
 		/** 每秒閃幾下、閃多深 0～1 */
@@ -126,15 +128,26 @@ export class Smoulder extends Temper {
 		}),
 	]
 }
-/** 石像：紋路燒起來，石頭繃得掉屑。size：相對於人的大小 */
+/** 石像：紋路燒起來，石頭繃得掉屑。size：相對於人的大小；越小的紋路要越亮，遠看才看得到 */
 export class Kiln extends Temper {
 	constructor(size) {
 		super()
+		const bright = size < 1.5 ? 2.6 : 1,
+			halo = size < 1.5 ? 0.42 : 0.12
 		this.moods = [
 			new Mood(),
-			new Mood({ power: 1.4, reach: 0.5, stare: true, stir: 0.5, jolt: 0.2, raise: 0.05 }),
 			new Mood({
-				power: 2,
+				power: 1.4 * bright,
+				halo,
+				reach: 0.65,
+				stare: true,
+				stir: 0.5,
+				jolt: 0.2,
+				raise: 0.05,
+			}),
+			new Mood({
+				power: 2 * bright,
+				halo,
 				reach: 1.1,
 				glow: 0xff2a10,
 				flicker: [4, 0.4],
@@ -145,7 +158,8 @@ export class Kiln extends Temper {
 				lean: -0.12,
 			}),
 			new Mood({
-				power: 3.6,
+				power: 3.2 * bright,
+				halo: halo * 1.3,
 				reach: 3,
 				glow: 0xfff0d4,
 				stare: true,

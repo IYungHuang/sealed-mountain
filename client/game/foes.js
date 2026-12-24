@@ -158,7 +158,7 @@ export class FoeActor {
 			.multiplyScalar(this.lit < 0.01 ? 0 : f.red ? this.lit * 0.3 : this.lit)
 		// 身體的輪廓也被自己的光照到
 		if (feel.stage) {
-			const v = Math.min(feel.lit, 2) * 0.09
+			const v = Math.min(feel.lit, 2) * feel.mood.halo
 			this.hit.value.r += feel.color.r * v
 			this.hit.value.g += feel.color.g * v
 			this.hit.value.b += feel.color.b * v
