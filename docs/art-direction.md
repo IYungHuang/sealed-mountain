@@ -137,6 +137,7 @@
 - 姿勢：`stance.py` 用「手到哪、兵器指哪」描述 `Pose`，`Clip` 把關鍵姿勢連成動作；赫蘭的在 `herlan_moves.py`。`Windup` 每一刻都要像樣（等不及時會停在中間），`Strike` 在 0.267 秒碰到人。
 - 階段：`BossLook.sheds` 說哪些殼在第幾階段掉（`pose/shedding.ts`），`stances` 說各階段平常怎麼站，`arm()` 說每一招用哪組揮法。階段的血量只在規則裡。
 - 熱裂紋：模型的發光貼圖，紅是受熱才亮的裂紋，綠是眼睛（`gfx/ink.js`）。
+- 石衛與教學關的石像：`blender -b -P tools/livery/guard.py -- assets/models/boss_sentinel.glb assets/models/guard_stone.glb`。洗掉青苔與符文，石縫填石灰漿，鐵扒釘扣住；裂紋平常是暗線，發怒時才亮。做法放在 `tools/livery/stonework.py`，跟倒下的巨型石衛共用。頭上不架門楣石：試過，像戴帽子，也搶走臉。
 - 支撐物：火門離赫蘭約 16 公尺，中間由一尊倒下的巨型石衛撐著，`blender -b -P tools/livery/fallen.py -- assets/models/boss_sentinel.glb assets/models/guard_fallen.glb`。遊戲裡是 `client/game/buttress.js`：`ButtressLook` 寫模型、按點、滑動與剝落，`Buttress` 負責擺位；手由 `pose/press.ts` 的 `PressLayer` 釘上去。別的魔王要頂、靠、抓東西，寫一個 `ButtressLook` 子類別掛在 `BossLook.buttress`。揮擊時手離開，石頭往前滑；收招推回去。石衛的整張臉朝外、下巴壓在赫蘭左肩，原本蓋臉的門楣石拿掉了（蓋住就認不出是石衛）。第二階段頭頂的石皮剝落，最後階段輪到肩膀，手也一段壓得比一段低。
 - 崩落：`client/game/rubble.js`。`Weathering` 是資料（各階段多久掉一次、幾塊、多大），`Crumbler` 決定時機，`RubblePool` 是全場共用的石塊池。別的東西要掉碎石，在模型放 `Crumb` 開頭的骨頭、在 `ButtressLook.weathering` 填數字就好。特寫時石塊自動縮小，不擋人。
 - 歪頭與碎臉：`client/game/pose/sag.ts` 的 `SagLayer` 讓一根骨頭照損耗越垂越歪；`tools/livery/breakage.py` 的 `Break` 把模型表面切成一塊塊有厚度的碎片。何時掉哪塊、歪多少都寫在 `ButtressLook`，以 `wearOf`（階段＋這階段打掉幾成）為準。頭頂要往外倒：往赫蘭那側歪，眉骨會壓住眼睛，看不出是臉。

@@ -175,10 +175,10 @@ class Herlan extends BossLook {
 }
 
 class Sentinel extends BossLook {
-	model = 'boss_sentinel.glb'
+	model = 'guard_stone.glb'
 	height = 7.2
 	at = [0, -1.1, -6.3]
-	ink = { flat: 0.4, sat: 0.9, gain: 1.5, brush: 5, rim: 1.5, glow: 6, bump: false }
+	ink = { flat: 0.3, sat: 1, gain: 2.7, brush: 5, rim: 1.5, glow: 6, bump: false }
 	tagY = 6.9
 	sway = 0.05
 	waves = {
@@ -218,7 +218,7 @@ class Guard extends Sentinel {
 	jump = 1.7
 	rise = 1500
 	tagY = 2.7
-	ink = { flat: 0.4, sat: 0.7, gain: 1.35, brush: 7, rim: 1.6, glow: 6, bump: false }
+	ink = { flat: 0.3, sat: 1, gain: 3, brush: 7, rim: 1.6, glow: 6, bump: false }
 	waves = {}
 	anyWave = []
 	temper = new Kiln(0.9)

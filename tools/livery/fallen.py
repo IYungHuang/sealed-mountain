@@ -11,11 +11,12 @@ from body import Body
 from breakage import Break, Chunk
 from crust import Crust, Growth, Rays
 from herlan import Fresh, masonry, rock, veins, wrought
-from loft import Loft, area, weigh
+from loft import area, weigh
 from masonry import Masonry, egg, melt
 from petrified import Petrify
 from stance import turn
 from steps import Drop, Paint, Step, noise, smooth
+from stonework import Condense, Hollow, Region, Staple, quarried
 
 # 往前傾的是整座石像（遊戲裡轉），這裡只擺脖子與肩膀
 BEND = {"Chest": (-6, 0, 0), "Head": (-50, -16, -22), "LeftUpperArm": (-14, 0, -6), "LeftLowerArm": (-26, 0, 0), "LeftUpperLeg": (10, 0, 0), "RightUpperLeg": (22, 0, 0)}
@@ -83,78 +84,10 @@ class Neck(Step):
         body.weights[:, 0], body.weights[:, 1] = 1 - w, w
 
 
-class Condense(Step):
-    """原本的貼圖縮到左上角，右邊與下面空出來放新零件"""
-
-    def __init__(self, share):
-        self.share = share
-
-    def apply(self, body):
-        size = body.color.shape[0]
-        n = int(size * self.share) // 32 * 32
-        at = (np.arange(n) + 0.5) * size / n - 0.5
-        lo = np.clip(np.floor(at).astype(int), 0, size - 2)
-        k = (at - lo).clip(0, 1)
-        for name in ("color", "orm", "bump", "origin", "flare"):
-            px = getattr(body, name)
-            rows = px[lo] * (1 - k)[:, None, None] + px[lo + 1] * k[:, None, None]
-            out = np.zeros_like(px) + px.mean((0, 1))
-            out[:n, :n] = rows[:, lo] * (1 - k)[None, :, None] + rows[:, lo + 1] * k[None, :, None]
-            setattr(body, name, out)
-        body.uv *= n / size
-        body.kept[:] = False
-        body.map()
-
-
-class Staple(Loft):
-    """鐵扒釘：一根扁鐵橫過石縫，兩端彎進石頭裡"""
-
-    def __init__(self, name, a, b, out, bone, thick=0.011):
-        super().__init__(name, (96, 32), (12, 8))
-        self.bone = bone
-        self.a, self.b, self.out, self.thick = np.array(a), np.array(b), np.array(out) / np.linalg.norm(out), thick
-
-    def point(self, u, v):
-        way = self.b - self.a
-        way = way / np.linalg.norm(way)
-        side = np.cross(way, self.out)
-        lift = np.interp(v, [0, 0.12, 0.2, 0.8, 0.88, 1], [-0.05, 0.0, 0.014, 0.014, 0.0, -0.05])
-        mid = self.a + (self.b - self.a) * np.interp(v, [0, 0.12, 0.88, 1], [0, 0, 1, 1])[:, None]
-        t = u * 2 * np.pi
-        # 兩端收尖，封住開口
-        r = self.thick * np.interp(v, [0, 0.05, 0.95, 1], [0.05, 1, 1, 0.05])
-        flat = lambda x: np.sign(x) * np.abs(x) ** 0.5
-        return mid + self.out * (lift + flat(np.sin(t)) * r * 0.7)[:, None] + side * (flat(np.cos(t)) * r * 1.5)[:, None]
-
-    def skin(self, body, pos, v):
-        return {self.bone: np.ones(len(pos))}
-
-
-def quarried(at, facing, old):
-    """石像原來的明暗留著，青苔與符文洗掉，高處積石灰"""
-    base, rough, metal = rock(at * 0.5, facing)
-    red, green, blue = old.T
-    odd = np.maximum(smooth(0.03, 0.1, green - red), smooth(0.1, 0.25, blue - red))
-    shade = np.clip(old.mean(1) / 0.45, 0.4, 1.25)
-    return base * (1.35 * (shade + (0.85 - shade) * odd))[:, None], rough, metal
-
-
 def innards(at, facing, old):
     """石頭裡面沒曬過也沒積灰：暗，縫裡是熱的"""
     base, rough, metal = rock(at * 1.4, facing)
     return base * 0.3, rough, metal
-
-
-class Region(Step):
-    """石像現有的表面取個名字，風化層才知道要長在誰身上"""
-
-    def __init__(self, name):
-        self.name = name
-
-    def apply(self, body):
-        if not hasattr(body, "areas"):
-            body.areas = {}
-        body.areas[self.name] = body.bone >= 0
 
 
 class Rind(Growth):
@@ -181,20 +114,6 @@ class Rind(Growth):
 
     def bone(self, p):
         return self.on
-
-
-class Hollow(Step):
-    """眼睛熄了：只剩兩個黑洞。原本發青光的地方就是眼睛"""
-
-    def __init__(self, middle, reach):
-        self.middle, self.reach = np.array(middle), reach
-
-    def apply(self, body):
-        old = body.origin
-        m = (body.bone >= 0) & (np.linalg.norm(body.at - self.middle, axis=-1) < self.reach)
-        k = smooth(0.12, 0.35, old[..., 2] - old[..., 0]) * m
-        body.color[:] = body.color * (1 - 0.96 * k)[..., None]
-        body.flare[..., 0] = np.maximum(body.flare[..., 0] * (1 - k), 0)
 
 
 class Split(Step):
