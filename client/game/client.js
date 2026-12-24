@@ -17,6 +17,8 @@ import { inkModel, makeHitLight, stoneMaterial } from '../gfx/ink.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
 import { openWorld } from '../world/index.js'
+import { CameraDirector } from './camera/director.js'
+import { ClimbLayer, FieldLayer, MenuLayer, WatchLayer } from './camera/layers.js'
 import { flames } from '../world/world.js'
 import {
 	allowed,
@@ -2479,7 +2481,7 @@ export const ready = (async () => {
 			const on = !!S && S.status === 'playing',
 				W = cv.clientWidth,
 				H = cv.clientHeight,
-				view = cine.shot ? 'shot' : cine.guard ? 'guard' : menuW > 0.3 ? 'menu' : 'field',
+				view = cine.shot ? 'shot' : cine.guard ? 'guard' : menuCam.leads ? 'menu' : 'field',
 				now = nowMs(),
 				crowd = []
 			for (const id in tags) {
@@ -2519,11 +2521,12 @@ export const ready = (async () => {
 
 		// ── 選招選單，見 ring.js ──
 		let seenState = false,
-			menuShot = null,
-			menuW = 0,
-			fieldW = 0,
-			climbW = 0,
 			lastClose = ''
+		const watchCam = new WatchLayer(CAM_FOV),
+			fieldCam = new FieldLayer(),
+			climbCam = new ClimbLayer(),
+			menuCam = new MenuLayer(),
+			cams = new CameraDirector([watchCam, fieldCam, climbCam, menuCam, ...cine.layers])
 		let lastItems = []
 		const tmpV = new THREE.Vector3(),
 			ringAt = new THREE.Vector3(),
@@ -2633,7 +2636,7 @@ export const ready = (async () => {
 		stageEl.addEventListener('pointerenter', () => (inside = true))
 		/** 每幀：鏡頭到位後才算，畫面還在移動時不預覽 */
 		function stepAim() {
-			const on = inside && mode === 'field' && isMyTurnReady() && fieldW > 0.97 && !overBar
+			const on = inside && mode === 'field' && isMyTurnReady() && fieldCam.settled && !overBar
 			if (!on) {
 				const marked = hover && hover.pour
 				hover = null
@@ -2684,7 +2687,7 @@ export const ready = (async () => {
 				return
 			}
 			if (mode === 'field') {
-				if (e.button || !isMyTurnReady() || fieldW < 0.97) return
+				if (e.button || !isMyTurnReady() || !fieldCam.settled) return
 				if (pouring) {
 					pourAt(pickPour(ptrX, ptrY))
 					return
@@ -2751,8 +2754,6 @@ export const ready = (async () => {
 			{ passive: false },
 		)
 
-		const leanTo = { x: 0, y: 0 },
-			leanAt = { x: 0, y: 0 }
 		const spYaw = { pos: 0, vel: 0 },
 			spPitch = { pos: 0, vel: 0 },
 			spRoll = { pos: 0, vel: 0 },
@@ -2802,12 +2803,7 @@ export const ready = (async () => {
 			panelEl.style.transform = a.length > 1 ? 'translate(' + a[1] + 'px,' + a[2] + 'px)' : ''
 		}
 		let rafId = 0,
-			lastT = nowMs(),
-			baseCamZ = 8.4,
-			backZ = 5
-		const FIELD = { pos: [0, 13.8, 16], look: [0, 0, 0.5], fov: 52 }
-		/** 爬梯時靠過去看側影 */
-		const CLIMB = { pos: [-0.3, 2.7, 10.9], look: [-3.2, 2.05, 6.9], fov: 50 }
+			lastT = nowMs()
 		/** 正在出手的是誰、會躍到哪裡；同一次出手只算一次 */
 		let swing = null
 		function attacker() {
@@ -2865,11 +2861,6 @@ export const ready = (async () => {
 				!qteActive &&
 				!defSession
 			)
-		}
-		const baseCam = {
-			pos: new THREE.Vector3(),
-			look: new THREE.Vector3(0, 3.85, -6.2),
-			fov: CAM_FOV,
 		}
 		const chargeEl = $('boss-charge-fill')
 		const qteWrapEl = $('boss-qte-wrap'),
@@ -3110,18 +3101,18 @@ export const ready = (async () => {
 				restless: Math.max(0, ...(S ? S.foes.slice(1).map((x) => menace.of[x.id] || 0) : [])),
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
-				me: fighting && fieldW > 0.5 && !mine.walk ? mine.home : null,
+				me: fighting && fieldCam.leads && !mine.walk ? mine.home : null,
 				// 放下去之後就不必再指著那裡
 				goal:
 					fighting &&
-					fieldW > 0.5 &&
+					fieldCam.leads &&
 					S.phase === 'player_turn' &&
 					S.lesson &&
 					!(getMe() && getMe().casts)
 						? S.lesson.goal
 						: null,
 			})
-			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuW > 0.3))
+			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuCam.leads))
 			ground.preview((hover && hover.pour) || shoveAim(), BLAST_REACH)
 			for (const v of villagers) if (v.anim) v.anim.blend(rdt)
 			for (const a of foes) if (a.anim) a.anim.blend(rdt)
@@ -3147,105 +3138,54 @@ export const ready = (async () => {
 			stepSpring(spPitch, dt)
 			stepSpring(spRoll, dt)
 			stepSpring(spDolly, dt)
-			const sway = reduced ? 0 : cine.sway * (1 - menuW * 0.7) * (1 - fieldW)
+			const sway = reduced ? 0 : cine.sway * (1 - menuCam.w * 0.7) * (1 - fieldCam.w)
 			const oYaw = sway * (Math.sin(t * 0.78) * 0.04 + Math.sin(t * 0.34) * 0.02 + spYaw.pos)
 			const oPitch = sway * (Math.cos(t * 0.62) * 0.02 + spPitch.pos)
 			const oRoll = sway * (Math.sin(t * 0.49 + 0.7) * 0.009 + spRoll.pos)
 			stageRig.rotation.set(oPitch, oYaw, oRoll)
 			gate.root.position.set(-oYaw * 2.0, oPitch * 1.0, 0)
-			baseCamZ += (8.4 - spDolly.pos * 0.45 - baseCamZ) * Math.min(1, dt * 7)
-			if (fighting) {
-				// 觀戰：退到所有人身後，看得到整座戰場
-				let back = 5
-				for (const v of villagers) if (v.group.visible) back = Math.max(back, v.home.z)
-				backZ += (back - backZ) * (1 - Math.exp(-rdt * 2))
-				baseCam.pos.set(cine.camX * 0.35, 5.6, backZ + 5.4 + baseCamZ - 8.4)
-				baseCam.look.set(cine.camX * 0.1, 2.5, -4.6)
-			} else {
-				baseCam.pos.set(cine.camX * 0.42, 2.05, baseCamZ)
-				baseCam.look.set(cine.camX * 0.12, 3.85, -6.2)
-			}
-			baseCam.fov = CAM_FOV
-			// 滑鼠只讓鏡頭緩緩平移，視線仍鎖著赫蘭。兩段緩衝讓起步與停下都平順；選招時不跟，選項才不會在游標下移動
-			const ease = 1 - Math.exp(-rdt * 5),
-				lean = reduced ? 0 : cine.sway * (1 - menuW) * (1 - fieldW)
-			leanTo.x += (ptrX - leanTo.x) * ease
-			leanTo.y += (ptrY - leanTo.y) * ease
-			leanAt.x += (leanTo.x - leanAt.x) * ease
-			leanAt.y += (leanTo.y - leanAt.y) * ease
-			baseCam.pos.x += leanAt.x * 0.4 * lean
-			baseCam.pos.y += leanAt.y * 0.16 * lean
-			// 俯視走位：輪到自己時升上去，不跟滑鼠，地面才點得準
-			// 點數剛好用完也等人走到定位才落下
-			const walk = villagers[Math.max(0, seatOf(myUid))]?.walk
+			// 輪到自己時升上去俯視；點數剛好用完也等人走到定位才落下
+			const mv = villagers[Math.max(0, seatOf(myUid))],
+				walk = mv?.walk
 			const field =
-				(fighting && !defSession && ((isPlanning() && mode === 'field') || !!(walk && fieldW))) ||
+				(fighting &&
+					!defSession &&
+					((isPlanning() && mode === 'field') || !!(walk && fieldCam.w))) ||
 				// 致命的那一炸：留在俯視看完
-				(!!resultHold && fieldW > 0 && nowMs() < resultHold.until && director.settled())
-			fieldW =
-				(field && cine.sway < 0.5) || (reduced && field)
-					? 1
-					: fieldW + ((field ? 1 : 0) - fieldW) * (1 - Math.exp(-rdt * 5))
-			if (Math.abs(fieldW - (field ? 1 : 0)) < 0.004) fieldW = field ? 1 : 0
-			if (fieldW) {
-				const e = BossCine.smooth(0, 1, fieldW)
-				baseCam.pos.lerp(tmpV.set(0, FIELD.pos[1], FIELD.pos[2]), e)
-				baseCam.look.lerp(tmpV.set(0, FIELD.look[1], FIELD.look[2]), e)
-				baseCam.fov += (FIELD.fov - baseCam.fov) * e
-			}
-			const at = field && walk ? walk.segs.findIndex((s) => s.climb) : -1,
-				climbing =
-					at === 0 || (at === 1 && walk.segs[0].len * (1 - walk.segs[0].t / 1000) < 1.6) ? 1 : 0
-			climbW = reduced ? 0 : climbW + (climbing - climbW) * (1 - Math.exp(-rdt * 6))
-			if (climbW > 0.002) {
-				const e = BossCine.smooth(0, 1, climbW)
-				baseCam.pos.lerp(tmpV.set(CLIMB.pos[0], CLIMB.pos[1], CLIMB.pos[2]), e)
-				baseCam.look.lerp(tmpV.set(CLIMB.look[0], CLIMB.look[1], CLIMB.look[2]), e)
-				baseCam.fov += (CLIMB.fov - baseCam.fov) * e
-			}
-			// 選招鏡位：亮出選單時決定機位，選單開著就不換邊
-			const mv = villagers[Math.max(0, seatOf(myUid))]
-			if (
-				ring.open &&
-				mv &&
-				(!menuShot ||
-					menuShot.at !== mv.home.x + mv.home.z ||
-					menuShot.aspect !== camera.aspect ||
-					menuShot.foe !== targetFoe().id)
-			) {
-				const foe = targetFoe().id,
-					fr = actorOf(foe).frameFor(mv.home)
-				const shot = BossCine.menuCam(fr.into(mv.home), camera.aspect)
-				menuShot = fr.from([shot.pos]).camera(shot)
-				menuShot.dir *= fr.side || 1
-				menuShot.foe = foe
-				menuShot.at = mv.home.x + mv.home.z
-				menuShot.y = mv.home.y
-				menuShot.aspect = camera.aspect
-			}
-			if (!ring.open && menuW < 0.02) menuShot = null
-			menuW =
-				cine.cut && ring.open
-					? 1
-					: reduced
-						? ring.open
-							? 1
-							: 0
-						: cine.sway < 0.5
-							? 0
-							: menuW + ((ring.open ? 1 : 0) - menuW) * (1 - Math.exp(-rdt * 5.5))
-			if (menuShot) {
-				const m = menuShot,
-					ry = stageRig.position.y + m.y
-				baseCam.pos.lerp(tmpV.set(m.pos.x, m.pos.y + ry, m.pos.z), menuW)
-				baseCam.look.lerp(tmpV.set(m.look.x, m.look.y + ry, m.look.z), menuW)
-				baseCam.fov += (m.fov - baseCam.fov) * menuW
-			}
-			cine.camera(baseCam)
+				(!!resultHold && fieldCam.w > 0 && nowMs() < resultHold.until && director.settled())
+			const at = field && walk ? walk.segs.findIndex((s) => s.climb) : -1
+			let rear = 5
+			for (const v of villagers) if (v.group.visible) rear = Math.max(rear, v.home.z)
+			cine.camera(
+				cams.step({
+					dt,
+					rdt,
+					reduced,
+					fighting,
+					field,
+					climbing: at === 0 || (at === 1 && walk.segs[0].len * (1 - walk.segs[0].t / 1000) < 1.6),
+					rear,
+					camX: cine.camX,
+					push: spDolly.pos,
+					mouse: { x: ptrX, y: ptrY },
+					// 選招時不跟滑鼠，選項才不會在游標下移動
+					lean: reduced ? 0 : cine.sway * (1 - menuCam.w) * (1 - fieldCam.w),
+					sway: cine.sway,
+					cut: cine.cut,
+					aspect: camera.aspect,
+					lift: stageRig.position.y,
+					menu: {
+						open: ring.open,
+						home: mv && mv.home,
+						foe: ring.open ? targetFoe().id : null,
+						frameFor: (home) => actorOf(targetFoe().id).frameFor(home),
+					},
+				}),
+			)
 			stepAim()
 			placeTags()
 			// 特寫或選招時，擋在鏡頭與主角之間的隊友淡出；切鏡當下直接換，不留殘影
-			const close = cine.shot || (cine.guard ? 'guard' : menuW > 0.3 ? 'menu' : ''),
+			const close = cine.shot || (cine.guard ? 'guard' : menuCam.leads ? 'menu' : ''),
 				star = villagers[cine.shot ? cine.star : Math.max(0, seatOf(myUid))]
 			tmpV.copy(camera.position)
 			stageRig.worldToLocal(tmpV)
@@ -3353,7 +3293,7 @@ export const ready = (async () => {
 				reduced,
 				items: lastItems,
 				at: ringAt,
-				dir: menuShot ? menuShot.dir : 1,
+				dir: menuCam.dir,
 				kind: myKind(),
 				color: HEROES[myKind()].color,
 				cast: qteActive,
@@ -3402,7 +3342,7 @@ export const ready = (async () => {
 			}, // 進房或重新整理：選單直接就位
 			menuOpen: () => ring.open,
 			/** 俯視鏡頭拉好了，可以點地面 */
-			settled: () => fieldW > 0.97,
+			settled: () => fieldCam.settled,
 			ground,
 			resetAim: () => (aimKey = ''),
 			/** 倒地要等炸到才躺下 */
@@ -3422,18 +3362,8 @@ export const ready = (async () => {
 				fov: camera.fov,
 				rig: stageRig.quaternion.toArray(),
 				gate: gate.root.position.toArray(),
-				weights: [fieldW, climbW, menuW, cine.sway, cine.guard ? 1 : 0],
-				layer: cine.shot
-					? 'shot:' + cine.shot
-					: cine.guard
-						? 'guard'
-						: menuW > 0.3
-							? 'menu'
-							: climbW > 0.5
-								? 'climb'
-								: fieldW > 0.5
-									? 'field'
-									: 'watch',
+				weights: [fieldCam.w, climbCam.w, menuCam.w, cine.sway, cine.guard ? 1 : 0],
+				layer: cams.lead === 'shot' ? 'shot:' + cine.shot : cams.lead,
 			}),
 			/** 赫蘭頭部與自己在畫面上的位置（像素），量鏡頭晃動用 */
 			debugScreen() {

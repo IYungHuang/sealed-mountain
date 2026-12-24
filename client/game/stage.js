@@ -1,6 +1,7 @@
 // 特效池、殘影、鏡位混合、暗角與黑邊疊層
 import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/fx.js'
 import { BossCine } from './core.js'
+import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
 
 BossCine.createStage = (THREE, env) => {
@@ -2888,12 +2889,50 @@ BossCine.createStage = (THREE, env) => {
 		camX += (me.home.x - camX) * (1 - Math.exp(-dv * 0.004))
 		out.camX = camX
 	}
+	/** 防守：份量與面向在 update() 決定 */
+	class GuardCam extends CameraLayer {
+		constructor() {
+			super('guard')
+		}
+		step(f) {
+			this.w = f.reduced ? 0 : defW
+			out.guard = this.leads
+		}
+		shot(f) {
+			const me = heroes[env.mySeat()] || heroes[0],
+				fr = guard ? guard.frame : STRAIGHT,
+				g = fr.camera(
+					BossCine.guardCam(fr.into(me.home), f.aspect, me.kind, near * fr.push, fr.lens),
+				)
+			return this.place(g.pos, g.look, g.fov, f.lift + me.home.y)
+		}
+		get leads() {
+			return this.w > 0.3
+		}
+	}
+	/** 出招與反擊的分鏡 */
+	class ShotCam extends CameraLayer {
+		constructor() {
+			super('shot')
+		}
+		step(f) {
+			this.w = f.reduced ? 0 : cam.w
+		}
+		shot(f) {
+			return this.place(cam.pos, cam.look, cam.fov, f.lift, cam.roll)
+		}
+		get leads() {
+			return !!out.shot
+		}
+	}
 	const cam = { w: 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 62, roll: 0 }
 	const out = {
 		sway: 1,
 		camX: 0,
-		camera(base) {
-			return applyCamera(base)
+		/** 演出用的兩層鏡頭，疊在最上面 */
+		layers: [new GuardCam(), new ShotCam()],
+		camera(view) {
+			return applyCamera(view)
 		},
 	}
 	/**
@@ -3277,34 +3316,13 @@ BossCine.createStage = (THREE, env) => {
 	}
 	const basePos = new THREE.Vector3(),
 		baseLook = new THREE.Vector3()
-	/** base: { pos, look, fov }（世界座標）；反應期鏡位、演出鏡位、震動依序疊上去 */
-	function applyCamera(base) {
+	/** 各層疊好的機位，再加上震動與推拉 */
+	function applyCamera(view) {
 		const red = env.reduced(),
-			rigY = stageRig.position.y,
-			dw = red ? 0 : defW,
-			w = red ? 0 : cam.w
-		basePos.copy(base.pos)
-		baseLook.copy(base.look)
-		const me = heroes[env.mySeat()] || heroes[0],
-			fr = guard ? guard.frame : STRAIGHT,
-			g = fr.camera(
-				BossCine.guardCam(fr.into(me.home), camera.aspect, me.kind, near * fr.push, fr.lens),
-			)
-		const gy = rigY + me.home.y
-		v3a.set(g.pos.x, g.pos.y + gy, g.pos.z)
-		basePos.lerp(v3a, dw)
-		v3a.set(g.look.x, g.look.y + gy, g.look.z)
-		baseLook.lerp(v3a, dw)
-		let fov = lerp(base.fov, g.fov, dw)
-		v3a.copy(cam.pos)
-		v3a.y += rigY
-		basePos.lerp(v3a, w)
-		v3a.copy(cam.look)
-		v3a.y += rigY
-		baseLook.lerp(v3a, w)
-		fov = lerp(fov, cam.fov, w)
-		let roll = cam.roll * w
-		out.guard = dw > 0.3
+			rigY = stageRig.position.y
+		basePos.copy(view.pos)
+		baseLook.copy(view.look)
+		let { fov, roll } = view
 		if (!red) {
 			roll += tilt
 			const t = shakeT,
