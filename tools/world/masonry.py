@@ -71,6 +71,23 @@ def wall(name, x0, x1, high, tris, place, hole=None):
     return ob
 
 
+def blunt(ob, over=0.1):
+    """減面留下的尖刺：比四周都高、又細又陡的那一點壓回鄰居中間"""
+    near = [[] for _ in ob.data.vertices]
+    for e in ob.data.edges:
+        a, b = e.vertices
+        near[a].append(b)
+        near[b].append(a)
+    was = [v.co.copy() for v in ob.data.vertices]
+    for v, ring in zip(ob.data.vertices, near):
+        if not ring:
+            continue
+        rise = was[v.index].z - max(was[k].z for k in ring)
+        mid = sum((was[k] for k in ring), Vector()) / len(ring)
+        if rise > over and (was[v.index] - mid).xy.length < rise * 1.2:
+            v.co = mid
+
+
 def at(x, y, z, yaw=0):
     """遊戲座標的位置與轉向 → Blender 矩陣"""
     return Matrix.Translation((x, -z, y)) @ Matrix.Rotation(yaw, 4, "Z")

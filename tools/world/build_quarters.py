@@ -13,7 +13,7 @@ import bpy
 from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from masonry import at, courses, floor, heap, quad, run
+from masonry import at, blunt, courses, floor, heap, quad, run
 from stonework import TOP, paving, rock
 from timber import RUNG, WOOD, Timber
 
@@ -65,6 +65,7 @@ def raise_wall(name, stones, place, tris, voxel=0.07):
     ob.data.flip_normals()
     ob.data.transform(place)
     ob.location = (0, 0, 0)
+    blunt(ob)
     ob.data.update()
     return ob
 
