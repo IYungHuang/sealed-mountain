@@ -80,4 +80,20 @@
 | 四位角色的 `Throw`、法師的 `Invoke`（`tools/rigging/mocap/throw.json`、`magic1h.json`） | Adobe Mixamo「Throw Object」「Standing 1H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
 | 瓶罐 `models/flasks.glb` 與按鈕圖示 `ui/flask_*.png` | Quaternius「Fantasy Props MegaKit」（CC0），取自 OpenGameArt | 用其中的藥水瓶、陶罐與袋子改形、重新上色、切出碎片，見 `tools/world/build_flasks.py`；原始素材包不放進版控 |
 
+## 第 5 層山門
+
+都取自 mint.gg 的 CC0 素材（2026-12-25 下載），原始檔不放進版控。
+
+| 用在哪裡 | 原素材 | 改了什麼 |
+| --- | --- | --- |
+| `models/boss_brann.glb` | armored-skeleton-knight | 重新綁骨架、披風骨鏈與十三段動作，見 `tools/livery/brann.py` |
+| `models/gate_back.glb` | dungeon-wooden-door | 改尺寸、加上一道道抓痕，見 `tools/world/build_gate_back.py` |
+| `models/hook.glb` | fishing-hook | 減到 64 面、去貼圖，見 `tools/world/build_hook.py` |
+| `ui/item_salve.png` | granite-mortar-and-pestle | 染色後算圖，見 `tools/world/item_icons.py` |
+| `ui/item_warmth.png` | bottle-gourd | 同上 |
+| `ui/item_pitch.png` | burning-wooden-torch | 同上，未染色 |
+| `ui/item_frostSalt.png` | gold-coin-pouch | 同上 |
+
+`models/hall.glb`、`hall_column.glb`、`hall_block.glb` 由 `tools/world/build_hall.py` 產生，沒有外部來源。
+
 新增任何素材都要在這裡登記來源與授權。

@@ -1,5 +1,5 @@
 """擺姿勢：用「手要到哪、兵器指哪」來描述，手肘與手腕自動算。任何有這套骨架的角色都能用。"""
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -54,12 +54,23 @@ class Reach:
 
 
 @dataclass(frozen=True)
+class Stand:
+    """一條腿：foot 腳踝的位置；knee 膝蓋往哪邊頂；turn 腳掌的 (pitch, yaw, roll)"""
+
+    foot: tuple
+    knee: tuple
+    turn: tuple = (0, 0, 0)
+
+
+@dataclass(frozen=True)
 class Pose:
-    """trunk：骨頭名 → (pitch, yaw, roll)，沿著脊椎往上累加；hips：身體重心移多少；arms：Left／Right → Reach"""
+    """trunk：骨頭名 → (pitch, yaw, roll)，沿著脊椎往上累加；hips：身體重心移多少；arms：Left／Right → Reach；
+    legs：Left／Right → Stand，沒寫的腿跟著臀部走"""
 
     trunk: dict
     arms: dict
     hips: tuple = (0, 0, 0)
+    legs: dict = field(default_factory=dict)
 
 
 class Hold:
@@ -75,11 +86,13 @@ class Hold:
 
 @dataclass
 class Rig:
-    """glb：讀進來的模型；holds：Left／Right → Hold；bend：手腕最多彎幾度"""
+    """glb：讀進來的模型；holds：Left／Right → Hold；bend：手腕最多彎幾度；
+    ease：手可以離指定的位置多遠，去換一個彎得比較少的手腕"""
 
     glb: object
     holds: dict
     bend: float = 62
+    ease: float = 0
 
     SPINE = ("Hips", "Spine", "Chest", "Neck", "Head")
 
@@ -103,13 +116,49 @@ class Rig:
             spin[name] = base @ turn(*pose.trunk.get(name, (0, 0, 0)))
             where[name] = self.spot(name) + pose.hips if above is None else where[above] + base @ (self.spot(name) - self.spot(above))
         for side, reach in pose.arms.items():
-            self.limb(side, reach, spin, where, label)
+            self.limb(side, self.settle(side, reach, spin, where), spin, where, label)
+        for side, stand in pose.legs.items():
+            self.leg(side, stand, spin, where)
         out = {}
         for name, d in spin.items():
             above = self.up[name]
             world = lambda n: spin[n] @ self.rest[n][:3, :3] if n in spin else self.rest[n][:3, :3] if n in self.rest else np.eye(3)
             out[name] = quat(world(above).T @ world(name))
         return out, where["Hips"]
+
+    def settle(self, side, reach, spin, where):
+        """在 ease 的範圍內找手腕最順的位置；挪得越遠越不划算"""
+        if not self.ease:
+            return reach
+        grid = np.linspace(-1, 1, 5)
+        spots = [d for d in np.stack(np.meshgrid(grid, grid, grid), -1).reshape(-1, 3) if d @ d <= 1]
+
+        def cost(d):
+            at = replace(reach, hand=tuple(np.asarray(reach.hand) + d * self.ease))
+            try:
+                return self.limb(side, at, spin, where, None) + 14 * np.linalg.norm(d), at
+            except ValueError:  # 這個位置的手肘會折反
+                return np.inf, at
+
+        return min((cost(d) for d in spots), key=lambda c: c[0])[1]
+
+    def leg(self, side, stand, spin, where):
+        """兩節的腿：腳踩在指定的地方，膝蓋自己彎"""
+        upper, lower, foot = (f"{side}{n}" for n in ("UpperLeg", "LowerLeg", "Foot"))
+        hips = spin["Hips"]
+        a = where["Hips"] + hips @ (self.spot(upper) - self.spot("Hips"))
+        thigh, shin = self.spot(lower) - self.spot(upper), self.spot(foot) - self.spot(lower)
+        l1, l2 = np.linalg.norm(thigh), np.linalg.norm(shin)
+        d = np.asarray(stand.foot) - a
+        far = min(np.linalg.norm(d), (l1 + l2) * 0.999)
+        d = UNIT(d)
+        along = (l1 * l1 - l2 * l2 + far * far) / (2 * far)
+        e = np.asarray(stand.knee, "f8")
+        e = UNIT(e - d * (e @ d)) * np.sqrt(max(0, l1 * l1 - along * along)) + d * along
+        yaw = turn(0, stand.turn[1])
+        spin[upper] = between(yaw @ thigh, e) @ yaw
+        spin[lower] = between(spin[upper] @ shin, d * far - e) @ spin[upper]
+        spin[foot] = turn(*stand.turn)
 
     def limb(self, side, reach, spin, where, label):
         shoulder, upper, lower, hold = f"{side}Shoulder", f"{side}UpperArm", f"{side}LowerArm", self.holds[side]
@@ -134,13 +183,14 @@ class Rig:
         spin[lower] = matrix([*(way * np.sin(roll / 2)), np.cos(roll / 2)]) @ spin[lower]
         part = hand @ spin[lower].T
         bend = np.degrees(np.arccos(np.clip((np.trace(part) - 1) / 2, -1, 1)))
-        if bend > self.bend:
+        if bend > self.bend and label is not None:
             print(f"{label} {side}：手腕要彎 {bend:.0f} 度，只給 {self.bend} 度")
             # 手腕彎不過去：兵器少轉一點，寧可沒指準
             q, half = quat(part), np.radians(self.bend) / 2
             axis = UNIT(q[:3]) * np.sign(q[3] or 1)
             hand = matrix([*(axis * np.sin(half)), np.cos(half)]) @ spin[lower]
         spin[hold.bone] = hand
+        return bend
 
 
 class Clip:
