@@ -6,6 +6,7 @@ import numpy as np
 
 TYPE = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+KIND = {v: k for k, v in WIDTH.items()}
 CODE = {"uint8": 5121, "uint16": 5123, "uint32": 5125, "float32": 5126}
 
 

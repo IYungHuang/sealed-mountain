@@ -124,6 +124,8 @@
 - `tools/livery/`：`Glb` 讀寫檔案（骨架與動作的位元組不動）、`Body` 記下每個貼圖像素落在身體哪裡、`Step`（抽象類別）是一種改法。騎士用到 `CutAway`、`CalmHem`、`Paint`、`Badge`、`Lining`、`Drip`、`Blank`。換一位英雄只要另寫一份步驟清單。
 - `client/game/livery.js`：`Livery` 是一套衣服（模型、上色、哪裡會亮），`Worn` 是穿在一個人身上的那份。起手亮徽記，命中時內裡全亮，之後退掉；反擊也算。
 - 重做：`blender -b -P tools/livery/knight.py -- assets/models/hero_knight.glb assets/models/hero_knight_courier.glb`
+- 弓手同法：`tools/livery/archer.py`，輸出 `hero_archer_warden.glb`。多出 `PiercedTag`（射穿的鉛牌）、`Dye`（箭羽換色）、`Reseat`（補面取錯色的三角形）。城徽在 `crest.py`，每位英雄換底形。
+- 場景光偏藍，布色太黃會變橄欖綠、太淡會變白袍：調色要進遊戲看，不要只看模型。
 
 ## 定案後的第一步：兩張樣張
 

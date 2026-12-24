@@ -5,7 +5,7 @@ import tempfile
 import bpy
 import numpy as np
 
-from glb import Glb
+from glb import KIND, Glb
 
 SLOTS = {"color": "baseColorTexture", "orm": "metallicRoughnessTexture"}
 
@@ -40,6 +40,17 @@ def encode(px, quality=88):
     return data
 
 
+def pad(px, used):
+    """沒用到的地方填上鄰近的顏色，壓縮與縮圖時才不會滲進舊顏色"""
+    if min(used.shape) < 2:
+        return px
+    h, w = used.shape[0] // 2, used.shape[1] // 2
+    quad = lambda a: a.reshape(h, 2, w, 2, -1).sum((1, 3))
+    count = quad(used[..., None].astype("f4"))
+    small = pad(quad(px * used[..., None]) / np.maximum(count, 1), count[..., 0] > 0)
+    return np.where(used[..., None], px, small.repeat(2, 0).repeat(2, 1))
+
+
 class Body:
     def __init__(self, path):
         self.glb = Glb(path)
@@ -49,6 +60,8 @@ class Body:
         self.pos, self.nrm = self.glb.read(at["POSITION"]), self.glb.read(at["NORMAL"])
         self.uv = self.glb.read(at["TEXCOORD_0"])
         self.joints, self.weights = self.glb.read(at["JOINTS_0"]), self.glb.read(at["WEIGHTS_0"])
+        # 頂點色有的模型才有
+        self.tint = self.glb.read(at["COLOR_0"]) if "COLOR_0" in at else None
         self.tris = self.glb.read(self.prim["indices"]).reshape(-1, 3).astype("i8")
         self.bones = [g["nodes"][k]["name"] for k in g["skins"][0]["joints"]]
         self.material = g["materials"][self.prim["material"]]
@@ -57,6 +70,8 @@ class Body:
         self.color, self.orm = (decode(self.glb.image(self.image[k])) for k in SLOTS)
         # 出招才亮的部位：r 徽記的針腳，g 內裡
         self.flare = np.zeros_like(self.color)
+        # 原本沒用到、後來拿來放新零件顏色的地方
+        self.kept = np.zeros(self.color.shape[:2], bool)
         self.map()
 
     def bone_of(self):
@@ -73,7 +88,7 @@ class Body:
         self.at = np.zeros((size, size, 3), "f4")
         self.facing = np.zeros((size, size, 3), "f4")
         self.bone = np.full((size, size), -1, "i2")
-        bones = self.bone_of()
+        bones, dots = self.bone_of(), []
         for t in self.tris:
             p = self.uv[t] * size - 0.5
             lo = np.maximum(np.floor(p.min(0)).astype(int) - 1, 0)
@@ -81,7 +96,9 @@ class Body:
             x, y = np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1]))
             a, b, c = p
             area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
-            if abs(area) < 1e-9 or not x.size:
+            if abs(area) < 0.5 or not x.size:
+                # 補面常把整塊縮到一個像素上取色，那幾個像素也要算進來
+                dots.append((p, t))
                 continue
             v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area
             w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area
@@ -95,6 +112,12 @@ class Body:
             self.at[yy, xx] = self.pos[t[0]] * (1 - vv - ww) + self.pos[t[1]] * vv + self.pos[t[2]] * ww
             self.facing[yy, xx] = self.nrm[t[0]] * (1 - vv - ww) + self.nrm[t[1]] * vv + self.nrm[t[2]] * ww
             self.bone[yy, xx] = bones[t[0]]
+        for p, t in dots:
+            for corner, v in zip(p, t):
+                x, y = np.clip(np.floor(corner).astype(int), 1, size - 3)
+                near = np.s_[y - 1 : y + 3, x - 1 : x + 3]
+                free = self.bone[near] < 0
+                self.at[near][free], self.facing[near][free], self.bone[near][free] = self.pos[v], self.nrm[v], bones[v]
 
     def texels(self, *names):
         hit = [i for i, b in enumerate(self.bones) if any(b.startswith(n[:-1]) if n[-1] == "*" else b == n for n in names)]
@@ -110,7 +133,27 @@ class Body:
         for key, add in (("pos", pos), ("nrm", nrm), ("uv", uv), ("joints", j), ("weights", w)):
             old = getattr(self, key)
             setattr(self, key, np.concatenate([old, np.asarray(add, old.dtype)]))
+        if self.tint is not None:
+            self.tint = np.concatenate([self.tint, np.ones((len(pos), self.tint.shape[1]), self.tint.dtype)])
         self.tris = np.concatenate([self.tris, np.asarray(tris) + n])
+
+    def hit(self, start, way):
+        """從 start 往 way 射一條線，碰到表面的那一點"""
+        start, way = np.asarray(start, "f8"), np.asarray(way, "f8")
+        a, b, c = (self.pos[self.tris[:, k]].astype("f8") for k in range(3))
+        e1, e2 = b - a, c - a
+        h = np.cross(way, e2)
+        det = (e1 * h).sum(1)
+        with np.errstate(all="ignore"):
+            s = start - a
+            u = (s * h).sum(1) / det
+            q = np.cross(s, e1)
+            v = (way * q).sum(1) / det
+            t = (e2 * q).sum(1) / det
+        ok = (np.abs(det) > 1e-12) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
+        if not ok.any():
+            raise ValueError("沒有碰到身體")
+        return start + way * t[ok].min()
 
     def save(self, path):
         used, self.tris = np.unique(self.tris, return_inverse=True)
@@ -125,8 +168,11 @@ class Body:
             "JOINTS_0": g.add(self.joints.astype("u1"), "VEC4"),
             "WEIGHTS_0": g.add(self.weights.astype("f4"), "VEC4"),
         }
+        if self.tint is not None:
+            self.prim["attributes"]["COLOR_0"] = g.add(self.tint[used], KIND[self.tint.shape[1]])
         self.prim["indices"] = g.add(self.tris.astype("u4").reshape(-1, 1), "SCALAR")
-        g.set_image(self.image["color"], encode(self.color))
-        g.set_image(self.image["orm"], encode(self.orm))
+        used = (self.bone >= 0) | self.kept
+        g.set_image(self.image["color"], encode(pad(self.color, used)))
+        g.set_image(self.image["orm"], encode(pad(self.orm, used)))
         self.material["emissiveTexture"] = {"index": g.add_texture("flare", encode(self.flare))}
         g.save(path)

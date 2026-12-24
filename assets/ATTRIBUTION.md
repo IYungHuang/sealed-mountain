@@ -10,6 +10,7 @@
 | `hero_knight_courier.glb` | 同上，由 `tools/livery/knight.py` 改裝：切牛角、重新上色、加封蠟；骨架與動作不變 |
 | `hero_mage.glb`     | Elf Mage Character        |
 | `hero_archer.glb`   | Medieval Archer Character |
+| `hero_archer_warden.glb` | 同上，由 `tools/livery/archer.py` 改裝：重新上色、加鉛牌；骨架與動作不變 |
 | `hero_paladin.glb`  | Fantasy Paladin Character |
 | `pillar_basalt.glb` | Basalt Column Rock        |
 | `gate.glb`          | Dwarven Mountain Gate     |

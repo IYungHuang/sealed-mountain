@@ -7,7 +7,7 @@ import { loadHero } from './helpers.js'
 
 let archer: any
 beforeAll(async () => {
-	archer = await loadHero('hero_archer')
+	archer = await loadHero('hero_archer_warden')
 })
 /** 播到第 t 秒，回傳修正前後的幾何 */
 function at(clip: string, t: number) {

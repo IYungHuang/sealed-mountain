@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 
 from body import Body
+from crest import bar, gate, larger
 from steps import Badge, Blank, CalmHem, CutAway, Drip, Lining, Paint, noise, rgb, smooth
 
 IRON, WORN, SOOT = rgb("#2c2f34"), rgb("#8b9097"), rgb("#16171a")
@@ -52,22 +53,6 @@ def shield(x, y):
     return np.maximum(np.maximum(np.abs(x) - half, y - 0.12), -0.19 - y)
 
 
-def gate(x, y):
-    """城徽：一道拱門"""
-    arch = np.where(y > 0.01, np.hypot(x, y - 0.01) - 0.062, np.abs(x) - 0.062)
-    return np.maximum(arch, -0.085 - y)
-
-
-def bar(x, y):
-    """門上的橫閂"""
-    return np.maximum(np.abs(x) - 0.09, np.abs(y + 0.02) - 0.014)
-
-
-def larger(shape, k=1.25):
-    """俯視時要認得出來，整個放大"""
-    return lambda x, y: shape(x / k, y / k) * k
-
-
 def horn(p):
     x, y = np.abs(p[:, 0]), p[:, 1]
     dome = 0.098 * np.sqrt(np.clip(1 - ((y - 1.79) / 0.145) ** 2, 0, 1))
@@ -79,8 +64,8 @@ STEPS = [
     Blank(SPARE_WAX, 0.05, "#6a1822", 0.5, 0),
     Paint(lambda b: (b.bone >= 0) & ~cape(b), iron),
     Paint(cape, felt),
-    Lining("Cape*", "#3d434c"),
-    Badge(cape, (0, 1.24), [larger(f) for f in (shield, gate, bar)], "#121a30", "#c4bcab", dot=0.005),
+    Lining(lambda b: b.texels("Cape*") & (b.facing[..., 2] > 0.25), "#3d434c"),
+    Badge(cape, (0, 1.24, 0), [larger(f) for f in (shield, gate, bar)], "#121a30", "#c4bcab", dot=0.005),
     CutAway("Head", horn, (0, 1.78, 0.085), (0.1, 0.15, 0.115), SPARE_IRON),
     CalmHem("Cape*", 0.5, 0.55),
     Drip("Weapon", (0.05, 1.4, 0.7), (0.1, 0.25, 1), 0.03, SPARE_WAX),

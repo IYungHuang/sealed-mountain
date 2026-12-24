@@ -38,11 +38,12 @@ describe('衣服', () => {
 		const worn = new Livery().wear()
 		expect(() => worn.step(16, { t: 0, impactT: null })).not.toThrow()
 	})
-	it('改裝沒有動到骨架與動作', async () => {
-		const before = await loadHero('hero_knight'),
-			after = await loadHero('hero_knight_courier')
-		expect(after.animations.map((a: any) => [a.name, a.duration, a.tracks.length])).toEqual(
-			before.animations.map((a: any) => [a.name, a.duration, a.tracks.length]),
-		)
+	it.each([
+		['hero_knight', 'hero_knight_courier'],
+		['hero_archer', 'hero_archer_warden'],
+	])('%s 改裝沒有動到骨架與動作', async (from, to) => {
+		const [before, after] = [await loadHero(from), await loadHero(to)]
+		const clips = (m: any) => m.animations.map((a: any) => [a.name, a.duration, a.tracks.length])
+		expect(clips(after)).toEqual(clips(before))
 	})
 })

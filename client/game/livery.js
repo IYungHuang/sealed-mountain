@@ -61,9 +61,11 @@ class Mage extends Livery {
 	file = 'hero_mage.glb'
 	paint = { flat: 0.5, sat: 0.95, gain: 1.3, brush: 7, rim: 2 }
 }
-class Archer extends Livery {
-	file = 'hero_archer.glb'
-	paint = { flat: 0.5, sat: 0.95, gain: 1.5, brush: 7, rim: 1.2 }
+/** 弓手：當年守在風井口的城防弓兵 */
+class Warden extends Livery {
+	file = 'hero_archer_warden.glb'
+	paint = { flat: 0.4, sat: 1.05, gain: 1.05, brush: 7, rim: 1.2 }
+	flare = 0xe6efd2
 }
 /** 聖騎士幾乎全白，壓暗 */
 class Paladin extends Livery {
@@ -71,4 +73,4 @@ class Paladin extends Livery {
 	paint = { flat: 0.5, sat: 0.95, gain: 0.62, brush: 7, rim: 2 }
 }
 /** 順序同 rules/heroes.ts 的 HEROES */
-export const LIVERIES = [new Courier(), new Mage(), new Archer(), new Paladin()]
+export const LIVERIES = [new Courier(), new Mage(), new Warden(), new Paladin()]
