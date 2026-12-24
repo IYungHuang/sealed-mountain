@@ -3,6 +3,7 @@ import {
 	bossTick,
 	type BossRoomState,
 	burnAt,
+	foresee,
 	joinBossRoom,
 	kindOf,
 	leadFoe,
@@ -15,6 +16,7 @@ import {
 	TURN_AP,
 	WHIFF_MS,
 } from '../src/rules/battle.js'
+import { BLAST_HERO } from '../src/rules/reactions.js'
 import type { StatusId, StatusState } from '../src/rules/status.js'
 import type { Surface } from '../src/rules/surfaces.js'
 
@@ -180,6 +182,33 @@ describe('敵人出手之後', () => {
 		r.surfaces = [lay('fire', -0.8, 6), lay('fire', -0.6, 6.2, { fed: true })]
 		round(r)
 		expect(r.players.p0.hp).toBe(r.players.p0.maxHp)
+	})
+	it.each([
+		['先算著火的人', 'p0', 'p1'],
+		['先算旁邊的人', 'p1', 'p0'],
+	])('有人點著腳下的油：站在同一灘油裡的人只被炸一次（%s）', (_, lit, clean) => {
+		wear(r, lit, 'burning')
+		r.surfaces = [lay('oil', 0, 6, { r: 2 })]
+		const { hp } = r.players[clean]
+		round(r)
+		expect(hp - r.players[clean].hp).toBe(BLAST_HERO)
+		expect(ids(r, clean)).toEqual([])
+	})
+	it.each([
+		['burning', 'oil'],
+		['oiled', 'fire'],
+		['wet', 'fire'],
+		[null, 'fire'],
+	] as const)('身上 %s 停進 %s：游標旁的數字就是這回合真的會掉的血', (on, kind) => {
+		if (on) wear(r, 'p0', on)
+		put(r, 'p1', 0, -1)
+		r.surfaces = [lay(kind, -0.8, 3.5)]
+		const to = { x: -0.8, z: 3.4 }
+		const { hp } = r.players.p0
+		const told = foresee(r, 'p0', to, planMove(r, 'p0', to)!.path).hurt
+		walk(r, to.x, to.z)
+		round(r)
+		expect(hp - r.players.p0.hp).toBe(told)
 	})
 	it('倒下的人身上什麼都不留', () => {
 		wear(r, 'p0', 'burning')

@@ -37,7 +37,6 @@ import {
 	allowed,
 	BOSS_FEINT_LEAD_MS,
 	BOSS_GUARD_BONUS_MS,
-	burnAt,
 	canCast,
 	canKindle,
 	chargeOf,
@@ -47,6 +46,7 @@ import {
 	defOf,
 	facingOf,
 	foeById,
+	foresee,
 	fuseOf,
 	hitsAt,
 	leapOf,
@@ -63,7 +63,6 @@ import {
 	sourceFor,
 	reachOf,
 	planMove,
-	planTread,
 	planTopple,
 	threatened,
 	TOUCH,
@@ -1876,20 +1875,17 @@ export const ready = (async () => {
 		}
 		const now = damageFrom(S, myUid, 'steady'),
 			then = damageFrom(S, myUid, 'steady', to)
-		const me = getMe(),
-			step = planTread(S, myUid, plan.path),
-			tread = step && tallyOf(step),
-			coats = (step && step.heroes[myUid]) || me.statuses
+		const { hurt, tread } = foresee(S, myUid, to, plan.path)
 		hover = {
 			...to,
 			plan,
-			tread,
+			tread: tread && tallyOf(tread),
 			hot: livingFoes(S).some((f) => (f.candidates || []).some((c) => threatened(f, c, to, myUid))),
 			graze: livingFoes(S).some((f) =>
 				(f.candidates || []).some((c) => hitsAt(S, f, c, to, myUid).count > 0),
 			),
 			// 路上炸的，加上停在那裡等敵人出完手會燒掉的
-			burn: ((tread && tread.hurt[myUid]) || 0) + burnAt(S, { ...me, statuses: coats }, to),
+			burn: hurt,
 			gain: !then ? '✕' : !now ? '' : Math.round((then / now - 1) * 100),
 		}
 	}
@@ -2145,7 +2141,7 @@ export const ready = (async () => {
 		const spill = S.spill && S.spill.seq > lastSpillSeq ? S.spill : null
 		if (spill) {
 			lastSpillSeq = spill.seq
-			const x = { spill, surfaces: S.surfaces, props: S.props }
+			const x = { spill, surfaces: S.surfaces, props: S.props, fresh: S }
 			if (spill.by === myUid) castInFlight = false
 			if (!stage3d) airborne = []
 			else if (spill.via === 'shove' || spill.via === 'arrow') {
@@ -2233,7 +2229,8 @@ export const ready = (async () => {
 				if (stage3d && seenSteps[u] !== undefined && !dragged) {
 					// 走過去才踩到：先演走路
 					const last = todo[i].at(-1),
-						trod = last && last.spill && last.spill.via === 'tread'
+						// 這一步踩到的，不是前面排著還沒演的
+						trod = last && last.fresh === s && last.spill.via === 'tread'
 					todo[i].splice(trod ? -1 : todo[i].length, 0, { path: p.path })
 				}
 				if (u === myUid) castInFlight = false

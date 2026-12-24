@@ -1835,24 +1835,38 @@ function moveContext(
 	}
 }
 
-/** 魔王出手之後，還踩在元素裡的都沾上身，再一起結算身上與腳下的火；不分敵我 */
+/**
+ * 魔王出手之後，還踩在元素裡的都沾上身，再一起結算身上與腳下的火；不分敵我。
+ * 先讓會起反應的全部發生，其他人才沾：誰先算都一樣。只看這一刻之前就在地上的，剛燒起來的不算
+ */
 function burn(room: BossRoomState, rec: BossDefenseRecord, now: number): void {
 	const hosts: Host[] = [...activeSeats(room).map((u) => room.players[u]), ...livingFoes(room)]
-	/** 這次起過反應的人不再算火：爆燃已經傷過，或水替他擋掉了 */
+	const before = room.surfaces
+	const remain = () => before.filter((s) => room.surfaces.includes(s))
+	/** 這次起過反應或被波及的人不再算火：爆燃已經傷過，或水替他擋掉了 */
 	const reacted = new Set<Host>()
-	for (const host of hosts)
-		for (const s of underfoot(soakedOf(room, host), room.surfaces)) {
+	const step = (host: Host, reacts: boolean) => {
+		for (const s of underfoot(soakedOf(room, host), remain())) {
 			if (host.hp <= 0 || s.kind === 'steam' || !room.surfaces.includes(s)) continue
 			const plan = meet(room, host, s, true, '')
-			if (!plan) continue
-			if (plan.reactions.length) {
-				publish(room, { by: '', element: s.kind, at: host }, now, plan)
-				reacted.add(host)
-			} else apply(room, plan)
+			if (!plan || (reacts && !plan.reactions.length)) continue
+			if (!plan.reactions.length) {
+				apply(room, plan)
+				continue
+			}
+			publish(room, { by: '', element: s.kind, at: host }, now, plan)
+			reacted.add(host)
+			for (const e of plan.reactions) {
+				for (const u in e.hurt) reacted.add(room.players[u])
+				for (const id in e.foes) reacted.add(foeById(room, id)!)
+			}
 		}
+	}
+	for (const host of hosts) step(host, true)
+	for (const host of hosts) if (!reacted.has(host)) step(host, false)
 	for (const host of hosts) {
 		if (host.hp <= 0 || reacted.has(host)) continue
-		const hurt = searOf(soakedOf(room, host), room.surfaces)
+		const hurt = searOf(soakedOf(room, host), remain())
 		if (!hurt) continue
 		if (isHero(host)) {
 			rec.burned[host.uid] = Math.min(host.hp, hurt)
@@ -2031,6 +2045,18 @@ export function planTread(
 		}
 	}
 	return out
+}
+/** 沿著這條路走到 to，等敵人出完手：自己一共會掉多少血、路上引發了什麼。前端拿來預覽 */
+export function foresee(
+	room: BossRoomState,
+	uid: string,
+	to: Vec,
+	path: readonly Vec[],
+): { hurt: number; tread: TreadPlan | null } {
+	const tread = planTread(room, uid, path)
+	const after = tread ? applied(room, tread) : room
+	const blown = tread?.reactions.reduce((n, e) => n + (e.hurt[uid] ?? 0), 0) ?? 0
+	return { hurt: blown + burnAt(after, after.players[uid], to), tread }
 }
 /** 照推算換上新的地面與狀態 */
 function apply(room: BossRoomState, plan: PourPlan): void {
