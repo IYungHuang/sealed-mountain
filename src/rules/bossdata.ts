@@ -5,6 +5,7 @@ import type { Goal } from './goals.js'
 import type { Lesson } from './lessons.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
+import type { Resists } from './resist.js'
 
 /** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
 export type Marks = Readonly<Record<string, readonly Vec[]>>
@@ -98,6 +99,8 @@ export interface FoeDef {
 	foot: number
 	/** 近戰最遠打得到的距離 */
 	reach: number
+	/** 天生的抗性與弱點 */
+	resists?: Resists
 	moves: readonly BossMove[]
 	/** 由血多到血少；每個階段內的招式輪替，同一招不會連出 */
 	phases: readonly [BossPhase, ...BossPhase[]]

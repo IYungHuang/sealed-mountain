@@ -23,7 +23,7 @@ import {
 	type Vec,
 } from './arena.js'
 import type { ArenaContext } from './arenaChanges.js'
-import { coatsOf, douse } from './body.js'
+import { coatsOf } from './body.js'
 import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
 import { COURT } from './bosses/court.js'
 import { GATE_FIGHT } from './bosses/herlan.js'
@@ -46,6 +46,7 @@ import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
 import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf } from './reactions.js'
+import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
 import type { Delivery, ElementSource, Flasks } from './sources.js'
 import {
 	hasStatus,
@@ -54,7 +55,6 @@ import {
 	type StatusState,
 	strikesWith,
 	tickStatuses,
-	withStatus,
 } from './status.js'
 import {
 	BLAST_REACH,
@@ -589,12 +589,26 @@ export const burnAt = (room: BossRoomState, at: Vec): number => {
 	)
 }
 export const steamAt = (room: BossRoomState, at: Vec): boolean => inKind(room, 'steam', at)
+/** 敵人沾上元素時要看的那一面 */
+export const soakedFoe = (room: BossRoomState, foe: FoeState): Soaked => {
+	const { body, resists = {} } = kindOf(room, foe)
+	const { x, z, statuses } = foe
+	return {
+		x,
+		z,
+		build: 'boss',
+		high: false,
+		grounded: !!body,
+		statuses,
+		resists: [{ origin: 'nature', resists }],
+	}
+}
 /** 牠是不是真的踩在這塊地面裡。嵌在場景裡的魔王碰不到地 */
 export const treads = (
 	room: BossRoomState,
 	foe: FoeState,
 	s: Vec & { r: number; high: boolean },
-): boolean => !!kindOf(room, foe).body && !s.high && dist(foe, s) < s.r
+): boolean => standsIn(soakedFoe(room, foe), s)
 export const treadsOn = (room: BossRoomState, foe: FoeState, kind: Surface['kind']): boolean =>
 	room.surfaces.some((s) => s.kind === kind && treads(room, foe, s))
 /** 離牠的身體邊緣多遠 */
@@ -602,12 +616,7 @@ export const edgeGap = (room: BossRoomState, foe: FoeState, at: Vec): number =>
 	Math.max(0, dist(foe, at) - kindOf(room, foe).foot)
 /** 牠身上與腳下的火，這次出手後會燒掉多少；只算最痛的一處 */
 export const scorchOf = (room: BossRoomState, foe: FoeState): number =>
-	Math.max(
-		0,
-		...[...room.surfaces.filter((s) => treads(room, foe, s)), ...coatsOf(foe.statuses)].map((s) =>
-			GROUND[s.kind].boss(s),
-		),
-	)
+	searOf(soakedFoe(room, foe), room.surfaces)
 /** 身旁有沒有火可以沾：場景裡的、地上的、燒著的東西 */
 export function flameNear(room: BossRoomState, at: Vec): boolean {
 	const def = defOf(room)
@@ -1856,7 +1865,10 @@ function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 		const { status } = ruleOf(e.type)
 		if (!status) continue
 		for (const f of livingFoes(room).filter((f) => treads(room, f, e)))
-			statuses[f.id] = withStatus(statuses[f.id] ?? f.statuses, status)
+			statuses[f.id] = afflict(
+				{ ...soakedFoe(room, f), statuses: statuses[f.id] ?? f.statuses },
+				status,
+			)
 	}
 	return {
 		statuses,
@@ -1875,7 +1887,7 @@ function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 					? Object.fromEntries(
 							livingFoes(room)
 								.filter((f) => treads(room, f, area))
-								.map((f) => [f.id, boss]),
+								.map((f) => [f.id, reactionHurt(soakedFoe(room, f), e.type)]),
 						)
 					: {},
 			}
@@ -1892,7 +1904,7 @@ export function planDouse(
 	foe: FoeState,
 ): PourPlan {
 	const def = defOf(room)
-	const { statuses, reactions } = douse(foe.statuses, elements)
+	const { statuses, reactions } = soak(soakedFoe(room, foe), elements)
 	const near = (at: Vec) => edgeGap(room, foe, at) < BODY_BLAST
 	const mates = activeSeats(room).filter((u) => {
 		const p = room.players[u]
@@ -1912,7 +1924,9 @@ export function planDouse(
 				r: SURFACE_R,
 				high: false,
 				hurt: hero && by ? Object.fromEntries(mates.map((u) => [u, hero])) : {},
-				foes: boss ? Object.fromEntries(struck.map((f) => [f.id, boss])) : {},
+				foes: boss
+					? Object.fromEntries(struck.map((f) => [f.id, reactionHurt(soakedFoe(room, f), type)]))
+					: {},
 			}
 		}),
 	}

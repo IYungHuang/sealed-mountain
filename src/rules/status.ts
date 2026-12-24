@@ -26,6 +26,10 @@ export abstract class StatusEffect {
 	readonly turns: number | null = null
 	/** 身上沾著哪種元素；沒寫就不是沾上去的 */
 	readonly coat: Element | null = null
+	/** 受哪一種抗性影響；沾上去的看 coat */
+	readonly kin: Element | null = null
+	/** 抗性夠高的人不會染上，改成這一種 */
+	readonly milder: StatusId | null = null
 	/** 不佔位置，也不會被擠掉 */
 	readonly steady: boolean = false
 	/** 帶著它就出不了快刀 */
@@ -46,6 +50,8 @@ class Frozen extends StatusEffect {
 	readonly mark = '凍'
 	override readonly slows = true
 	override readonly then = 'thawed'
+	override readonly kin = 'ice'
+	override readonly milder = 'chilled'
 	override strikes(n: number): number {
 		return n > 1 ? n - 1 : n
 	}

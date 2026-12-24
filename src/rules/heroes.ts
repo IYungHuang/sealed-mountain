@@ -1,5 +1,6 @@
 // 英雄：血量、腳程、身上帶的元素、傷害的脾氣都在這裡。規則核心與畫面只問 heroOf，不認得任何一位英雄。
 import { STRIDE } from './arena.js'
+import type { Resists } from './resist.js'
 import { type ElementSource, Flask, type Flasks, Spell } from './sources.js'
 import type { Element } from './surfaces.js'
 
@@ -20,6 +21,8 @@ export abstract class Hero {
 	/** 能把箭尖探進火裡，下一箭帶火 */
 	readonly kindles: boolean = false
 	readonly maxHp: number = 100
+	/** 天生的抗性與弱點 */
+	readonly resists: Resists = {}
 	/** 一點行動點走幾公尺 */
 	readonly stride: number = STRIDE
 	/** 爬上高處不必多花點數 */
