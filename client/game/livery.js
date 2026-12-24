@@ -69,10 +69,11 @@ class Warden extends Livery {
 	paint = { flat: 0.4, sat: 1.05, gain: 1.05, brush: 7, rim: 1.2 }
 	flare = 0xe6efd2
 }
-/** 聖騎士幾乎全白，壓暗 */
-class Paladin extends Livery {
-	file = 'hero_paladin_grip.glb'
-	paint = { flat: 0.5, sat: 0.95, gain: 0.62, brush: 7, rim: 2 }
+/** 聖騎士：當年挨家告訴家屬「裡面沒有活人」的布告人 */
+class Crier extends Livery {
+	file = 'hero_paladin_crier.glb'
+	paint = { flat: 0.4, sat: 1, gain: 1.1, brush: 7, rim: 1.6 }
+	flare = 0xffd98a
 }
 /** 順序同 rules/heroes.ts 的 HEROES */
-export const LIVERIES = [new Courier(), new Timekeeper(), new Warden(), new Paladin()]
+export const LIVERIES = [new Courier(), new Timekeeper(), new Warden(), new Crier()]

@@ -11,7 +11,7 @@ import { PoseStack } from '../../client/game/pose/layer.js'
 import { elbowAt, HERO_WRISTS, WristLayer } from '../../client/game/pose/wrist.js'
 import { loadHero } from '../../test/helpers.js'
 
-const HEROES = ['hero_knight_courier', 'hero_mage_timer', 'hero_archer_warden', 'hero_paladin_grip']
+const HEROES = ['hero_knight_courier', 'hero_mage_timer', 'hero_archer_warden', 'hero_paladin_crier']
 const HZ = 60
 const RAD = Math.PI / 180
 const LOOPS = ['Idle', 'Run']

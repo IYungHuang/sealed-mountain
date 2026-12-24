@@ -8,7 +8,7 @@ import { Belt, BELTS, Dangle, hooksOn, Vessel, VESSELS } from '../client/game/ve
 import { HEROES, sourcesOf } from '../src/rules/heroes.js'
 import { loadHero } from './helpers.js'
 
-const NAMES = ['hero_knight_courier', 'hero_mage_timer', 'hero_archer_warden', 'hero_paladin_grip']
+const NAMES = ['hero_knight_courier', 'hero_mage_timer', 'hero_archer_warden', 'hero_paladin_crier']
 const heroes: any[] = []
 let flasks: any
 beforeAll(async () => {

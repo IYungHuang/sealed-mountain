@@ -484,7 +484,7 @@ describe('hero move table', () => {
 		'hero_knight_courier.glb',
 		'hero_mage_timer.glb',
 		'hero_archer_warden.glb',
-		'hero_paladin_grip.glb',
+		'hero_paladin_crier.glb',
 	]
 	const ACTS = ['steady', 'power', 'smash', 'guard', 'rally', 'topple', 'rescue', 'counter']
 

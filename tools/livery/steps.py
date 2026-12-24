@@ -42,7 +42,7 @@ class Step(ABC):
 
 
 class CutAway(Step):
-    """切掉長在圓頂上的東西，補起破洞。horn(pos) 回傳哪些點要切；dome：補面往外鼓的中心與半徑"""
+    """切掉長在圓頂上的東西，補起破洞。horn(pos) 回傳哪些點要切；補面往外鼓的中心與半徑"""
 
     def __init__(self, bone, horn, center, radii, patch):
         self.bone, self.horn, self.center, self.radii, self.patch = bone, horn, np.array(center), np.array(radii), patch
@@ -100,6 +100,25 @@ class CutAway(Step):
 
     def bulge(self, p, k):
         return p + (self.seat(p) - p) * smooth(0, 1, k)
+
+
+class Press(Step):
+    """把凸出來的東西壓平貼回圓頂上：不留破洞，貼圖也照舊。where(pos) 回傳哪些點；center、radii：圓頂"""
+
+    def __init__(self, bone, where, center, radii):
+        self.bone, self.where, self.center, self.radii = bone, where, np.array(center), np.array(radii)
+
+    def apply(self, body):
+        m = body.on(self.bone) & self.where(body.pos)
+        d = body.pos[m] - self.center
+        d /= np.linalg.norm(d / self.radii, axis=1, keepdims=True)
+        n = d / self.radii**2
+        n /= np.linalg.norm(n, axis=1, keepdims=True)
+        # 內外兩層疊在一起會閃：原本朝內的那層往裡收一點
+        inner = (body.nrm[m] * n).sum(1) < 0
+        body.pos[m] = self.center + d - n * inner[:, None] * 0.004
+        body.nrm[m] = n
+        body.map()
 
 
 class CalmHem(Step):
@@ -269,19 +288,21 @@ class Dye(Step):
 
 
 class Swatch(Step):
-    """在貼圖空白處找一格塗成單色，記下名字，零件用名字取色。flare：出招時會不會跟著徽記亮"""
+    """在貼圖空白處找一格塗成單色（大格沒有了就用小格），記下名字，零件用名字取色。flare：出招時會不會跟著徽記亮"""
 
-    CELL = 32
+    CELLS = (32, 16)
 
     def __init__(self, name, color, rough=0.9, metal=0, flare=0):
         self.name, self.color, self.rough, self.metal, self.flare = name, rgb(color), rough, metal, flare
 
     def apply(self, body):
-        c = self.CELL
-        size = body.color.shape[0] // c
-        busy = ((body.bone >= 0) | body.kept)[: size * c, : size * c].reshape(size, c, size, c).any((1, 3))
-        free = np.argwhere(~busy)
-        if not len(free):
+        for c in self.CELLS:
+            size = body.color.shape[0] // c
+            busy = ((body.bone >= 0) | body.kept)[: size * c, : size * c].reshape(size, c, size, c).any((1, 3))
+            free = np.argwhere(~busy)
+            if len(free):
+                break
+        else:
             raise ValueError("貼圖沒有空位了")
         y, x = free[0]
         cell = np.s_[y * c : (y + 1) * c, x * c : (x + 1) * c]

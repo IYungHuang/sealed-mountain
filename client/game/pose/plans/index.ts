@@ -5,7 +5,7 @@ const files: Record<string, () => Promise<{ default: unknown }>> = {
 	'hero_knight_courier.glb': () => import('./hero_knight_courier.json'),
 	'hero_mage_timer.glb': () => import('./hero_mage_timer.json'),
 	'hero_archer_warden.glb': () => import('./hero_archer_warden.json'),
-	'hero_paladin_grip.glb': () => import('./hero_paladin_grip.json'),
+	'hero_paladin_crier.glb': () => import('./hero_paladin_crier.json'),
 }
 const NONE: ArmPlan = { hz: 60, clips: {} }
 

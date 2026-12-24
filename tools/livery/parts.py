@@ -206,3 +206,54 @@ class Coif(Step):
         if ((pos - self.center) * n)[: turn * 8].sum() < 0:
             tris, n = tris[:, ::-1], -n
         body.grow(pos, n, np.tile(body.swatch[self.cloth], (len(pos), 1)), tris, self.bone)
+
+
+def lathe(spots, sides=24):
+    """繞直軸車出來的東西：spots 是一串（半徑, 高）"""
+    a = np.linspace(0, np.pi * 2, sides, endpoint=False)
+    pos, tris = shell([np.c_[np.cos(a) * r, a * 0 + y, np.sin(a) * r] for r, y in spots])
+    face = np.cross(pos[tris[:, 1]] - pos[tris[:, 0]], pos[tris[:, 2]] - pos[tris[:, 0]])
+    # 輪廓由下往上走時朝外
+    if (face.sum(0) ** 2).sum() >= 0 and (face * (pos[tris[:, 0]] * [1, 0, 1])).sum() < 0:
+        tris = tris[:, ::-1]
+    return pos, normals(pos, tris), tris
+
+
+class MutedBell(Step):
+    """手鈴：握把朝上掛在腰帶，舌頭用繩子纏死，搖不響。at：握把頂端的（x, 高）"""
+
+    def __init__(self, bone, at, size, iron, wood, cord):
+        self.bone, self.at, self.size, self.iron, self.wood, self.cord = bone, at, size, iron, wood, cord
+
+    def apply(self, body):
+        s = self.size
+        top = body.hit([self.at[0], self.at[1], 1], [0, 0, -1.0])
+        low = body.hit([self.at[0], self.at[1] - 0.13 * s, 1], [0, 0, -1.0])
+        # 整個往外靠，鈴口才不會陷進衣服
+        mid = np.array([self.at[0], self.at[1], max(top[2], low[2]) + 0.043 * s])
+
+        def put(pos, nrm, tris, name):
+            body.grow(mid + pos * s, nrm, np.tile(body.swatch[name], (len(pos), 1)), tris, self.bone)
+
+        # 鈴身：口外翻、有厚度、裡面是空的
+        put(*lathe([(0.03, -0.082), (0.036, -0.128), (0.041, -0.135), (0.043, -0.132), (0.038, -0.122), (0.031, -0.1), (0.028, -0.08), (0.024, -0.068), (0.012, -0.061), (0.001, -0.06)]), self.iron)
+        put(*lathe([(0.001, -0.064), (0.009, -0.063), (0.007, -0.056), (0.0085, -0.045), (0.0105, -0.028), (0.009, -0.01), (0.0115, -0.003), (0.008, 0.004), (0.001, 0.006)], 14), self.wood)
+        # 舌頭垂在鈴口外，纏了好幾圈
+        put(*lathe([(0.001, -0.162), (0.009, -0.159), (0.013, -0.15), (0.01, -0.141), (0.005, -0.134), (0.0045, -0.1), (0.001, -0.099)], 14), self.iron)
+        t = np.linspace(0, 1, 70)
+        turn = t * np.pi * 2 * 4.5
+        wind = np.c_[np.cos(turn) * (0.0065 + 0.0075 * np.sin(t * np.pi)), -0.158 + 0.026 * t, np.sin(turn) * (0.0065 + 0.0075 * np.sin(t * np.pi))]
+        lines = [wind]
+        # 兩股繩從舌頭翻過鈴口，在鈴肩繞一圈打死
+        for a in (0.5, 2.4, 4.3):
+            c, z = np.cos(a), np.sin(a)
+            lines.append(np.array([[c * r, y, z * r] for r, y in ((0.007, -0.136), (0.03, -0.14), (0.0455, -0.135), (0.0405, -0.12), (0.033, -0.098), (0.0305, -0.079))]))
+        ring = np.linspace(0, np.pi * 2, 26)
+        lines.append(np.c_[np.cos(ring) * 0.0305, ring * 0 - 0.079, np.sin(ring) * 0.0305])
+        for line in lines:
+            pos, nrm, tris, _ = tube(line, 0.0024, 6)
+            put(pos, nrm, tris, self.cord)
+        # 掛回腰帶的繩圈
+        loop = np.linspace(0, np.pi * 2, 16)
+        pos, nrm, tris, _ = tube(np.c_[np.sin(loop) * 0.009, 0.012 + 0.02 * np.cos(loop), -0.02 + 0.016 * -np.cos(loop)], 0.0028, 6)
+        put(pos, nrm, tris, self.cord)

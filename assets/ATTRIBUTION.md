@@ -13,7 +13,7 @@
 | `hero_archer.glb`   | Medieval Archer Character |
 | `hero_archer_warden.glb` | 同上，由 `tools/livery/archer.py` 改裝：重新上色、加鉛牌；雙手換成 `hero_mage.glb` 的握拳；加手腕骨頭，動作不變 |
 | `hero_paladin.glb`  | Fantasy Paladin Character |
-| `hero_paladin_grip.glb` | 同上，由 `tools/livery/paladin.py` 加手腕骨頭與握把皮條；外觀與動作不變 |
+| `hero_paladin_crier.glb` | 同上，由 `tools/livery/paladin.py` 改裝：盔翼壓平、重新上色、加手鈴與握把皮條；加手腕骨頭，動作不變 |
 | `pillar_basalt.glb` | Basalt Column Rock        |
 | `gate.glb`          | Dwarven Mountain Gate     |
 | `cliff.glb`         | Granite Cliff Rock        |

@@ -15,7 +15,7 @@ const HEROES = [
 	['騎士', 'hero_knight_courier', ['Weapon']],
 	['法師', 'hero_mage_timer', ['HandL', 'HandR']],
 	['弓手', 'hero_archer_warden', ['HandL', 'HandR']],
-	['聖騎士', 'hero_paladin_grip', ['HandL', 'HandR']],
+	['聖騎士', 'hero_paladin_crier', ['HandL', 'HandR']],
 ] as const
 
 /** 照遊戲的順序搭好姿勢層；solved 是 false 就只有動作檔加拉弓 */
