@@ -1,4 +1,5 @@
 // 垂下：一根骨頭隨著損耗一點一點歪過去，掉東西的時候再猛地一沉。撐不住的頭、鬆脫的肩甲、斷了的樑都能用。
+import { rampAt } from '../ramp.js'
 import { type BoneLike, bonesByName, type PoseContext, PoseLayer } from './layer.js'
 
 export interface SagSpec {
@@ -13,17 +14,6 @@ export interface SagSpec {
 const FOLLOW = 1.6
 const JOLT = 0.07
 const SETTLE = 4
-
-/** 損耗到 wear 時的角度 */
-export function sagAt(stops: SagSpec['stops'], wear: number): [number, number, number] {
-	const next = stops.findIndex((s) => s.at > wear)
-	if (next === 0) return [...stops[0].turn]
-	if (next < 0) return [...stops[stops.length - 1].turn]
-	const a = stops[next - 1]
-	const b = stops[next]
-	const k = (wear - a.at) / (b.at - a.at)
-	return [0, 1, 2].map((i) => a.turn[i] + (b.turn[i] - a.turn[i]) * k) as [number, number, number]
-}
 
 export class SagLayer extends PoseLayer {
 	/** 目前歪了多少；第一次直接擺好，之後慢慢垂下去 */
@@ -52,7 +42,7 @@ export class SagLayer extends PoseLayer {
 
 	protected solve({ dt }: PoseContext): void {
 		const { THREE, bone, spec } = this
-		const to = sagAt(spec.stops, this.wear)
+		const to = rampAt(spec.stops, 'turn', this.wear) as [number, number, number]
 		const k = this.turn ? 1 - Math.exp(-dt * FOLLOW) : 1
 		const from = this.turn ?? to
 		this.turn = from.map((v, i) => v + (to[i] - v) * k) as [number, number, number]

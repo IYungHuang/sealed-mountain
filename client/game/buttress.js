@@ -3,6 +3,7 @@ import { PoseStack } from './pose/layer.js'
 import { SagLayer } from './pose/sag.js'
 import { SheddingLayer } from './pose/shedding.js'
 import { Crumbler } from './rubble.js'
+import { Smolder } from './smolder.js'
 
 export class ButtressLook {
 	/** assets/models 下的檔名 */
@@ -28,6 +29,8 @@ export class ButtressLook {
 	sheds = []
 	/** 越來越歪的部分，見 pose/sag.ts；沒有是 null */
 	sag = null
+	/** 裡面的火怎麼隨著崩壞越燒越旺，見 smolder.ts；沒有是 null */
+	smolder = null
 	/** 平常怎麼掉碎石，見 rubble.js；沒有是 null。從模型裡 Crumb 開頭的骨頭掉 */
 	weathering = null
 	/** 碎石往哪邊崩（每秒公尺）：朝場地，才會落在看得到的地方 */
@@ -78,7 +81,8 @@ export class Buttress {
 				if (from) env.onCrumb(parentSpot(env, from), fall)
 			})
 	}
-	dress(model) {
+	/** glow：材質上的悶燒 uniform（gfx/ink.js 的 makeSmolder） */
+	dress(model, glow = null) {
 		const { THREE, parent, onLoose } = this.env,
 			{ look, group } = this
 		model.scale.setScalar(look.scale)
@@ -92,9 +96,11 @@ export class Buttress {
 		this.shell = SheddingLayer.create(THREE, model, look.sheds, {
 			onLoose: (at) => {
 				this.sag?.kick()
+				this.smolder?.kick()
 				onLoose(parent.worldToLocal(at.clone()))
 			},
 		})
+		this.smolder = look.smolder && glow && new Smolder(look.smolder, glow)
 		/** 先垂下去，再算碎塊從哪裡掉 */
 		this.pose = new PoseStack([this.sag, this.shell])
 		group.updateWorldMatrix(true, true)
@@ -152,6 +158,7 @@ export class Buttress {
 		group.visible = sink < 1
 		if (this.crumbler && group.visible) this.crumbler.step(dt, Math.floor(wear))
 		if (this.sag) this.sag.wear = wear
+		this.smolder?.step(dt, wear)
 		this.shell?.enter(wear)
 		this.pose.restore()
 		this.pose.step({ dt, floorY: 0 })

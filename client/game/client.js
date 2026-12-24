@@ -24,7 +24,7 @@ import { spreadTags } from './tags.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
-import { inkModel, makeEmber, makeHitLight } from '../gfx/ink.js'
+import { inkModel, makeEmber, makeSmolder, makeHitLight } from '../gfx/ink.js'
 import { matterOf } from '../gfx/matter/index.js'
 import { RubblePool } from './rubble.js'
 import { onFloor } from '../../src/rules/arena.ts'
@@ -2690,8 +2690,10 @@ export const ready = (async () => {
 					if (!res || !res.scene) return
 					// 跟魔王一起燒，熱從手掌按的地方傳過來
 					const heat = { ...ember, origin: makeEmber(buttress.look.heart).origin }
-					inkModel(res.scene, { ...buttress.look.ink, hit: makeHitLight(), ember: heat })
-					buttress.dress(res.scene)
+					const { look } = buttress
+					const smolder = look.smolder && makeSmolder(look.smolder.color, look.heart)
+					inkModel(res.scene, { ...look.ink, hit: makeHitLight(), ember: heat, smolder })
+					buttress.dress(res.scene, smolder)
 				})
 			return actor
 		})

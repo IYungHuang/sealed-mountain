@@ -213,8 +213,8 @@ class Split(Step):
         for wall in self.walls:
             m = area(wall.name)(body)
             if wall.name == "core":
-                # 內芯一直透著火光，不等赫蘭動怒
-                body.flare[m, 1] = np.maximum(body.flare[m, 1], 0.28 * smooth(0.007, 0.0015, wall.gap(body.at[m])))
+                # 內芯自己在燒，不等赫蘭動怒；亮多少由遊戲照崩壞程度給
+                body.flare[m, 2] = np.maximum(body.flare[m, 2], 0.12 + 0.88 * smooth(0.02, 0.004, wall.gap(body.at[m])))
             else:
                 body.flare[m, 0] = np.maximum(body.flare[m, 0], 0.6 * smooth(0.003, 0.0008, wall.gap(body.at[m])))
 

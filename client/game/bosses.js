@@ -111,6 +111,16 @@ class FallenGuard extends ButtressLook {
 		{ phase: 2.5, takes: plates(45, 46) },
 		{ phase: 2.75, takes: plates(44, 45) },
 	]
+	// 開場只有破口深處一點紅；崩到最後火光爬滿半張臉
+	smolder = {
+		color: '#ff5a12',
+		stops: [
+			{ at: 0, burn: [0.25, 0.1, 0.2] },
+			{ at: 1, burn: [0.6, 0.5, 0.35] },
+			{ at: 2, burn: [1.1, 1, 0.55] },
+			{ at: 3, burn: [2, 1.7, 0.75] },
+		],
+	}
 	spill = [-3, 0, 2.6]
 	weathering = new Weathering([
 		{ every: [1.8, 4], count: [1, 3], size: [0.1, 0.24] },

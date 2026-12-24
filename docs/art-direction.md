@@ -140,6 +140,7 @@
 - 支撐物：火門離赫蘭約 16 公尺，中間由一尊倒下的巨型石衛撐著，`blender -b -P tools/livery/fallen.py -- assets/models/boss_sentinel.glb assets/models/guard_fallen.glb`。遊戲裡是 `client/game/buttress.js`：`ButtressLook` 寫模型、按點、滑動與剝落，`Buttress` 負責擺位；手由 `pose/press.ts` 的 `PressLayer` 釘上去。別的魔王要頂、靠、抓東西，寫一個 `ButtressLook` 子類別掛在 `BossLook.buttress`。揮擊時手離開，石頭往前滑；收招推回去。石衛的整張臉朝外、下巴壓在赫蘭左肩，原本蓋臉的門楣石拿掉了（蓋住就認不出是石衛）。第二階段頭頂的石皮剝落，最後階段輪到肩膀，手也一段壓得比一段低。
 - 崩落：`client/game/rubble.js`。`Weathering` 是資料（各階段多久掉一次、幾塊、多大），`Crumbler` 決定時機，`RubblePool` 是全場共用的石塊池。別的東西要掉碎石，在模型放 `Crumb` 開頭的骨頭、在 `ButtressLook.weathering` 填數字就好。特寫時石塊自動縮小，不擋人。
 - 歪頭與碎臉：`client/game/pose/sag.ts` 的 `SagLayer` 讓一根骨頭照損耗越垂越歪；`tools/livery/breakage.py` 的 `Break` 把模型表面切成一塊塊有厚度的碎片。何時掉哪塊、歪多少都寫在 `ButtressLook`，以 `wearOf`（階段＋這階段打掉幾成）為準。頭頂要往外倒：往赫蘭那側歪，眉骨會壓住眼睛，看不出是臉。
+- 悶燒：`client/game/smolder.ts` 讓裂縫的火光隨損耗變亮、從破口往外蔓延，掉一塊就猛地一亮。發光貼圖的 b 是裡面、r 是表面裂縫，各階段的亮度寫在 `ButtressLook.smolder`。平常的戰鬥距離就要看得出來，最後階段要一眼看到。
 - 站姿：赫蘭三個階段各一段（`Idle`、`IdleWorn`、`IdleLast`），左手托住石衛下巴，門閂拄在橋上當拐杖。
 - 赫蘭的站姿：彎腰、重心往後坐、側身用左肩頂，頭抬著看人；血越少彎得越深。
 - 判斷哪裡是什麼料子一律看 `body.origin`（原始顏色），不看已經改過的。

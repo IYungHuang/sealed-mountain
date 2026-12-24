@@ -139,6 +139,15 @@ export const makeEmber = (origin = [0, 0, 0]) => ({
 	reach: uniform(0),
 })
 
+/** 悶燒：貼圖的 b 是裡面、r 是表面裂縫；亮多少由 game/smolder.ts 寫入 */
+export const makeSmolder = (color, origin) => ({
+	origin: uniform(new THREE.Vector3(...origin)),
+	color: uniform(new THREE.Color(color)),
+	core: uniform(0),
+	cracks: uniform(0),
+	reach: uniform(0),
+})
+
 export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 	static get type() {
 		return 'InkMaterial'
@@ -162,7 +171,7 @@ export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 
 /**
  * 把 glTF 材質換成風格化版本。
- * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色
+ * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色；smolder：makeSmolder() 的一組 uniform，要跟 ember 一起給
  */
 export function toInk(
 	src,
@@ -177,6 +186,7 @@ export function toInk(
 		flare = null,
 		bump = true,
 		metal = 0.6,
+		smolder = null,
 		...ink
 	} = {},
 ) {
@@ -218,6 +228,16 @@ export function toInk(
 				const hot = ember.color.mul(ember.power)
 				const eyes = mix(EMBERS, hot, ember.reach.smoothstep(0, 0.2)).mul(mask.g)
 				shine = eyes.add(hot.mul(mask.r).mul(lit).mul(0.5))
+				if (smolder) {
+					// 越靠近破口越亮，邊緣慢慢淡掉
+					const near = positionGeometry
+						.distance(smolder.origin)
+						.div(smolder.reach.max(0.001))
+						.smoothstep(0.35, 1)
+						.oneMinus()
+					const heat = mask.b.mul(smolder.core).add(mask.r.mul(near).mul(smolder.cracks))
+					shine = shine.add(smolder.color.mul(heat))
+				}
 			} else shine = mix(shine, ember.color.mul(luminance(sharp.rgb)).mul(ember.power), lit)
 		}
 		if (mask) m.emissiveMap = src.emissiveMap
