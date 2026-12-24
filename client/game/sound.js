@@ -13,6 +13,12 @@ export const RECIPES = {
 	cast: [L('charge', 2, 0.3)],
 	beam: [L('fire', 2, 0.45), L('charge', 2, 0.14, 0, 1.5)],
 	blast: [L('burst', 1, 0.38), L('rockbreak', 2, 0.22, 0.03), L('fire', 2, 0.16, 0, 0.7)],
+	// 毒氣點著：悶一下，再整條巷子轟過去
+	burst: [
+		L('burst', 1, 0.4, 0, 0.72),
+		L('fire', 2, 0.34, 0.05, 0.62),
+		L('rockbreak', 2, 0.14, 0.04),
+	],
 	arrow: [L('swing', 3, 0.3, 0, 1.6)],
 	// 揮擊的風聲：劍、鎚
 	swish: [L('swing', 3, 0.34, 0, 0.92)],

@@ -936,6 +936,12 @@ body {
 .boss-element.pitch {
 	--c: #ff8a4a;
 }
+.boss-element.antidote {
+	--c: #e8e2c4;
+}
+.boss-element.venom {
+	--c: #c3d048;
+}
 .boss-element.frostSalt {
 	--c: #c4f0ff;
 }
@@ -1119,6 +1125,18 @@ body {
 .boss-tag q.kindled,
 .boss-tag q.firebrand {
 	color: #ff8a4a;
+}
+.boss-tag q.poisoned,
+.boss-tag q.envenomed {
+	color: #c3d048;
+}
+.boss-tag q.proofed {
+	color: #e8e2c4;
+}
+.boss-tag q i {
+	font: 700 9px/9px var(--serif);
+	margin-left: 1px;
+	vertical-align: super;
 }
 .boss-tag q.warmed {
 	color: #f0c48a;

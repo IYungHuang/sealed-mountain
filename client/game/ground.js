@@ -3,6 +3,7 @@ import { fxMesh } from '../gfx/fx.js'
 import { spotAt, spotOf, SPOTS, toStage } from '../gfx/ground.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
+import { createMiasma } from './miasma.js'
 import { SURFACE_R } from '../../src/rules/surfaces.ts'
 
 const TOP = 0.35
@@ -10,7 +11,13 @@ const FLAMES = 18
 /** 普通的火只用前幾叢，油火才全開 */
 const PLAIN = 9
 const CHANNEL = { water: 'x', oil: 'y', ice: 'z', fire: 'w' }
-export const ELEMENT_COLOR = { fire: 0xff6a24, water: 0x3f9fe0, oil: 0xc9912e, ice: 0xa8ecff }
+export const ELEMENT_COLOR = {
+	fire: 0xff6a24,
+	water: 0x3f9fe0,
+	oil: 0xc9912e,
+	ice: 0xa8ecff,
+	poison: 0xb9c83e,
+}
 
 /** env：stageRig、lift、floor、flames（火焰面片工廠） */
 export function createGround(THREE, { stageRig, lift, floor, flames }) {
@@ -28,6 +35,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 	stageRig.add(fire)
 	const fireAt = fire.geometry.getAttribute('aAt'),
 		fireSize = fire.geometry.getAttribute('aSize')
+	const miasma = createMiasma({ count: SPOTS })
+	stageRig.add(miasma.mesh)
 	const quad = new THREE.PlaneGeometry(2, 2)
 	const puffs = Array.from({ length: 18 }, (_, i) => {
 		const m = fxMesh(quad, 'smoke', 21)
@@ -53,6 +62,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 				slot.goal = s.r
 				slot.left = s.left
 				slot.fed = s.fed
+				slot.thick = s.dose || 1
 				continue
 			}
 			slot = slots.find((q) => !q.key) || slots.find((q) => !q.live)
@@ -61,6 +71,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 				key,
 				goal: s.r,
 				fed: !!s.fed,
+				thick: s.dose || 1,
+				dense: s.dose || 1,
 				live: true,
 				grow: instant ? 1 : 0,
 				on: instant ? 1 : 0,
@@ -94,6 +106,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			spotOf[i].set(0, 0, 0, 0)
 			if (here && CHANNEL[q.kind]) spotOf[i][CHANNEL[q.kind]] = q.on
 			if (here && q.kind === 'steam') steam.push(q)
+			if (here) q.dense += ((q.thick || 1) - (q.dense || 1)) * (1 - Math.exp(-dv * 0.002))
+			miasma.set(i, here && q.kind === 'poison' ? q : null, r, close)
 			const burning = here && q.kind === 'fire'
 			for (let n = 0; n < FLAMES; n++) {
 				const k = i * FLAMES + n,
@@ -124,6 +138,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 				)
 			}
 		})
+		miasma.flush()
 		fireAt.needsUpdate = fireSize.needsUpdate = true
 		puffs.forEach((m, i) => {
 			const q = steam.length ? steam[i % steam.length] : null,

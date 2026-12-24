@@ -100,12 +100,41 @@ export class Frosted extends Coat {
 			smoke({ ...p, size: 0.4 + at.w * 0.2, color: 0xbfe4f2, vy: -0.25, life: 900 })
 	}
 }
+/** 中毒：身上飄出黃綠的濕氣，偶爾滴下來 */
+export class Festering extends Coat {
+	every = 150
+	tint = ELEMENT_COLOR.poison
+	pulse(time) {
+		return 0.05 + 0.03 * Math.sin(time * 2.6)
+	}
+	emit(at, { sparks, smoke }) {
+		const p = somewhere(at)
+		smoke({
+			...p,
+			size: 0.35 + at.w * 0.22,
+			color: ELEMENT_COLOR.poison,
+			vy: 0.45,
+			life: 900,
+		})
+		sparks({
+			...p,
+			count: 1,
+			speed: 0.2,
+			dy: -1.2,
+			color: ELEMENT_COLOR.poison,
+			life: 0.8,
+			size: 0.034,
+			spread: 0.1,
+		})
+	}
+}
 const COATS = {
 	burning: new Burning(),
 	oiled: new Dripping(ELEMENT_COLOR.oil, 110),
 	wet: new Dripping(ELEMENT_COLOR.water, 90),
 	chilled: new Frosted(170, 0.08),
 	frozen: new Frosted(80, 0.26),
+	poisoned: new Festering(),
 }
 
 /** 把咬得多緊拉開一點，兩成的差別才看得出來 */

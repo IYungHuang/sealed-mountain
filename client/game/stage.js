@@ -950,44 +950,74 @@ BossCine.createStage = (THREE, env) => {
 		})
 		if (element === 'ice' && !body) frost({ ...at, y: 0.4, size: 1.7, life: 900 })
 	}
+	/** 會炸的反應各自的顏色與力道，見 react */
+	const BLASTS = {
+		blast: {
+			flash: 7.5,
+			glow: 0xffa040,
+			core: 0xfff0c8,
+			wave: 0xff8a34,
+			rim: 0xffc070,
+			spark: 0xffa94a,
+			fire: [0xffb347, 0xff7a1c],
+			smoke: 0x4a3028,
+			shake: 1.2,
+		},
+		// 毒氣：先亮一下黃綠，火從底下翻上來
+		burst: {
+			flash: 6.2,
+			glow: 0xd8d850,
+			core: 0xfcffd0,
+			wave: 0xc9cc3c,
+			rim: 0xffc25a,
+			spark: 0xe6d24a,
+			fire: [0xd9c93a, 0xff8a2c],
+			smoke: 0x4c5230,
+			shake: 1,
+		},
+	}
+	function explode(look, { x, z, r }, up) {
+		const at = { x, y: 0.5 + up, z },
+			ground = !up
+		star({ x, y: 1.3 + up, z, size: look.flash, color: look.glow, life: 460 })
+		star({ x, y: 1.1 + up, z, size: 4, color: look.core, life: 240, rot: 0.8 })
+		ring({ ...at, size: r + 2.6, color: look.wave, ground, life: 640 })
+		ring({ x, y: 1 + up, z, size: r + 1.2, color: look.rim, life: 380 })
+		sparks({
+			...at,
+			count: 110,
+			speed: 9,
+			dy: 5.5,
+			color: look.spark,
+			life: 0.95,
+			size: 0.045,
+			spread: 1.4,
+		})
+		// 先是一團火，往上翻成黑煙
+		for (let i = 0; i < 8; i++) {
+			const a = i * 2.4 + x,
+				hot = i < 5,
+				d = hot ? 0.75 : 0.4
+			smoke({
+				x: x + Math.cos(a) * d,
+				y: up + (hot ? 0.7 + (i % 3) * 0.35 : 1.5),
+				z: z + Math.sin(a) * d,
+				size: hot ? 2.1 : 2.5,
+				color: hot ? look.fire[i % 2] : look.smoke,
+				vx: Math.cos(a) * 1.8,
+				vy: hot ? 1.8 : 2.8,
+				vz: Math.sin(a) * 1.8,
+				life: hot ? 620 : 1500,
+			})
+		}
+		shake = Math.max(shake, look.shake)
+	}
 	/** up：比地面高多少；炸在身上就在胸口 */
 	function react({ type, x, z, r }, up = 0) {
 		const at = { x, y: 0.5 + up, z },
 			ground = !up
-		if (type === 'blast') {
-			star({ x, y: 1.3 + up, z, size: 7.5, color: 0xffa040, life: 460 })
-			star({ x, y: 1.1 + up, z, size: 4, color: 0xfff0c8, life: 240, rot: 0.8 })
-			ring({ ...at, size: r + 2.6, color: 0xff8a34, ground, life: 640 })
-			ring({ x, y: 1 + up, z, size: r + 1.2, color: 0xffc070, life: 380 })
-			sparks({
-				...at,
-				count: 110,
-				speed: 9,
-				dy: 5.5,
-				color: 0xffa94a,
-				life: 0.95,
-				size: 0.045,
-				spread: 1.4,
-			})
-			// 先是一團火，往上翻成黑煙
-			for (let i = 0; i < 8; i++) {
-				const a = i * 2.4 + x,
-					hot = i < 5,
-					d = hot ? 0.75 : 0.4
-				smoke({
-					x: x + Math.cos(a) * d,
-					y: up + (hot ? 0.7 + (i % 3) * 0.35 : 1.5),
-					z: z + Math.sin(a) * d,
-					size: hot ? 2.1 : 2.5,
-					color: hot ? (i % 2 ? 0xff7a1c : 0xffb347) : 0x4a3028,
-					vx: Math.cos(a) * 1.8,
-					vy: hot ? 1.8 : 2.8,
-					vz: Math.sin(a) * 1.8,
-					life: hot ? 620 : 1500,
-				})
-			}
-			shake = Math.max(shake, 1.2)
-		} else if (type === 'flare') {
+		if (BLASTS[type]) explode(BLASTS[type], { x, z, r }, up)
+		else if (type === 'flare') {
 			// 油倒進火裡：火舌往上竄，沒有衝擊波
 			star({ x, y: 1.2 + up, z, size: 3.4, color: 0xffa040, life: 320 })
 			sparks({
