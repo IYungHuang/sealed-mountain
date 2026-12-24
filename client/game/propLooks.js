@@ -68,9 +68,13 @@ class BarrelLook extends TimberLook {
 	]
 	smoke = 150
 }
+class LoadLook extends BoulderLook {
+	size = [1.7, 1.15, 1.7]
+}
 export const PROP_LOOKS = {
 	pillar: new PillarLook(),
 	boulder: new BoulderLook(),
 	rack: new RackLook(),
 	barrel: new BarrelLook(),
+	load: new LoadLook(),
 }

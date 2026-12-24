@@ -1,5 +1,5 @@
-// 佈景物件：跟著某個魔王出現、不會動也不影響規則的東西（腳下的缺口、旁邊的遺物）。
-// 長什麼樣由 SetPiece 的子類別給，掛在 BossLook.setpieces；這裡只管載入與擺放。
+// 佈景物件：某一場遭遇戰才有、不會動也不影響規則的東西（魔王腳下的缺口、旁邊的遺物）。
+// 每一種是 SetPiece 的子類別，登記在 views.js 的 setpieces；座標照那個場地寫。
 export class SetPiece {
 	/** assets/models 下的檔名 */
 	model = ''
@@ -33,4 +33,19 @@ export async function place(env, piece) {
 	}
 	env.parent.add(o)
 	return o
+}
+
+/** 橋的最後一排石板被他壓穿，翹起的石板跟他長在一起 */
+export class Breach extends SetPiece {
+	model = 'breach.glb'
+	replaces = ['slab_0_0', 'slab_1_0', 'slab_2_0']
+}
+
+/** 他頂門之前自己摘下來的王冠，斜放在橋邊的石墩上 */
+export class LaidCrown extends SetPiece {
+	model = 'crown.glb'
+	at = [2.78, 1.0, -3.55]
+	turn = [0.2, 0.5, -0.16]
+	scale = 0.62
+	ink = { rim: 1.8, brush: 3, metal: 0.35 }
 }

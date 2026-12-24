@@ -40,6 +40,7 @@ function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 		kind: str(body.kind) ?? 'attack',
 		card: str(body.card),
 		element: str(body.element),
+		device: str(body.device),
 		qte: str(body.qte),
 		x: num(body.x),
 		z: num(body.z),

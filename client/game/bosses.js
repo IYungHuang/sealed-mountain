@@ -1,6 +1,5 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
 import { ButtressLook } from './buttress.js'
-import { SetPiece } from './setpieces.js'
 import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper } from './temper.js'
 
@@ -46,8 +45,6 @@ export class BossLook {
 	sheds = []
 	/** 頂著、靠著的大東西，見 buttress.js；沒有是 null */
 	buttress = null
-	/** 跟著牠出現的佈景，見 setpieces.js */
-	setpieces = []
 	win = ''
 	again = '再戰'
 	/** 打完接著去哪一關 { stage, text } */
@@ -95,21 +92,6 @@ class FallenGuard extends ButtressLook {
 	sheds = [{ phase: 2, takes: plates(0, 20) }]
 }
 
-/** 橋的最後一排石板被他壓穿，翹起的石板跟他長在一起 */
-class Breach extends SetPiece {
-	model = 'breach.glb'
-	replaces = ['slab_0_0', 'slab_1_0', 'slab_2_0']
-}
-
-/** 他頂門之前自己摘下來的王冠，斜放在橋邊的石墩上 */
-class LaidCrown extends SetPiece {
-	model = 'crown.glb'
-	at = [2.78, 1.0, -3.55]
-	turn = [0.2, 0.5, -0.16]
-	scale = 0.62
-	ink = { rim: 1.8, brush: 3, metal: 0.35 }
-}
-
 /** 用身體頂住火門的老國王：岩殼先裹住全身，打一段掉一段 */
 class Herlan extends BossLook {
 	model = 'boss_herlan.glb'
@@ -141,7 +123,6 @@ class Herlan extends BossLook {
 	heart = [0.42, 1.4, -0.05]
 	temper = new Smoulder()
 	buttress = new FallenGuard()
-	setpieces = [new Breach(), new LaidCrown()]
 	// 頂不住了：背抵著門，兩手都撐開
 	stances = [{ phase: 2, clip: 'IdleLast', length: 2.133 }]
 	win = '赫蘭倒下了'

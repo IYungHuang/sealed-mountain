@@ -3,6 +3,8 @@ import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/
 import { BossCine } from './core.js'
 import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
+import { space } from './camera/space.js'
+import { guardPicker, smashPicker } from './camera/shot.js'
 import { DELIVERIES, holdAt } from './delivery.js'
 import { Belt, FLY_SCALE, VESSELS } from './vessels.js'
 
@@ -12,6 +14,8 @@ BossCine.createStage = (THREE, env) => {
 	// foes：場上的敵人（FoeActor），第一個是主角
 	const { scene, camera, stageRig, heroes, foes } = env
 	const foeOf = (id) => foes.find((a) => a.id === id) || foes[0]
+	const GUARD_PICK = guardPicker()
+	const SMASH_PICK = smashPicker()
 	/** 正在畫的這一招用哪套對戰座標；不是在演招式時就是場景本身 */
 	let view = STRAIGHT,
 		mark = foes[0]
@@ -3063,10 +3067,23 @@ BossCine.createStage = (THREE, env) => {
 		}
 		shot(f) {
 			const me = heroes[env.mySeat()] || heroes[0],
-				fr = guard ? guard.frame : STRAIGHT,
-				g = fr.camera(
-					BossCine.guardCam(fr.into(me.home), f.aspect, me.kind, near * fr.push, fr.lens),
-				)
+				fr = guard ? guard.frame : STRAIGHT
+			if (space().aimGiant) {
+				const g = GUARD_PICK.pick({
+					use: 'guard',
+					kind: me.kind,
+					home: me.home,
+					frame: fr.duel ? fr : null,
+					aspect: f.aspect,
+					near: near * fr.push,
+					hero: { x: me.home.x, y: (me.home.y || 0) + 1.55, z: me.home.z },
+					foe: BossCine.HEAD,
+				})
+				return this.place(g.pos, g.look, g.fov, f.lift + me.home.y, g.roll)
+			}
+			const g = fr.camera(
+				BossCine.guardCam(fr.into(me.home), f.aspect, me.kind, near * fr.push, fr.lens),
+			)
 			return this.place(g.pos, g.look, g.fov, f.lift + me.home.y)
 		}
 		get leads() {
@@ -3430,6 +3447,22 @@ BossCine.createStage = (THREE, env) => {
 					c = fr.camera(
 						BossCine.attackCam(p, home, at, f.narrow, fr.duel ? null : p.camPillar, camera.aspect),
 					)
+					if (space().aimGiant && p.card === 'smash') {
+						const hero = heroes[p.hero].home
+						const picked = SMASH_PICK.pick({
+							use: 'smash',
+							kind: p.kind,
+							home: hero,
+							frame: fr.duel ? fr : null,
+							aspect: camera.aspect,
+							t: p.t,
+							impactT: p.impactT,
+							hero: { x: hero.x, y: (hero.y || 0) + 1.55, z: hero.z },
+							foe: BossCine.HEAD,
+							contact: fr.spot({ x: 0, y: 1.55, z: -2.75 }),
+						})
+						c = Object.assign({}, c, picked, { w: c.w, id: c.id, shot: picked.id || c.shot })
+					}
 				}
 		const cf = counter && frameOf(counterPerf(counter))
 		out.foe = counter ? foeOf(counter.foe).id : null

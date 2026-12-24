@@ -1,0 +1,98 @@
+// 哪一種零件對到哪一個類別。新零件＝新的子類別，加上這裡一筆
+import { BridgeCliff, BridgeLadder, BrokenWall, Causeway, HighDeck, Shoulder } from './bridge.js'
+import {
+	CrackEdge,
+	EarthSkin,
+	FlagstoneSkin,
+	GroundBlend,
+	LuggagePile,
+	TimberWalk,
+	YardLadders,
+	rebuildYard,
+} from './corner.js'
+import { laySet } from './lay.js'
+import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
+
+export const PIECES = {
+	causeway: Causeway,
+	shoulder: Shoulder,
+	high: HighDeck,
+	wall: BrokenWall,
+	cliff: BridgeCliff,
+	ladder: BridgeLadder,
+	grey: GreyFloor,
+	walk: TimberWalk,
+	dock: GreyDock,
+	rungs: GreyLadder,
+	hoist: GreyHoist,
+	flagstone: FlagstoneSkin,
+	earth: EarthSkin,
+	ladders: YardLadders,
+	crack: CrackEdge,
+	luggage: LuggagePile,
+	blend: GroundBlend,
+}
+
+export function pieceOf(type) {
+	const C = PIECES[type]
+	if (!C) throw new Error(`沒有叫「${type}」的零件`)
+	return new C()
+}
+
+/** 直橋的布景：只有資料 */
+export const BRIDGE_SET = {
+	pieces: [
+		{ type: 'causeway' },
+		{ type: 'shoulder' },
+		{ type: 'high' },
+		{ type: 'wall' },
+		{ type: 'cliff' },
+		{ type: 'ladder' },
+	],
+}
+
+/** 卸貨場：左前角完成件，卸貨台與絞盤暫留灰盒 */
+export const YARD_SET = {
+	pieces: [
+		{ type: 'flagstone' },
+		{ type: 'earth' },
+		{ type: 'walk' },
+		{ type: 'dock' },
+		{ type: 'ladders' },
+		{ type: 'hoist' },
+		{ type: 'crack' },
+		{ type: 'luggage' },
+		{ type: 'blend' },
+	],
+}
+
+/** 12×12 岔路場：同一批完成件，只換資料 */
+export const FIELD_SET = {
+	pieces: [{ type: 'flagstone' }, { type: 'walk' }, { type: 'ladders' }],
+}
+
+export { rebuildGrey, rebuildYard }
+
+export function rebuildSet(kit, set = YARD_SET) {
+	if (set === YARD_SET) rebuildYard(kit)
+	else if (set.pieces.some((p) => p.type === 'flagstone')) {
+		const drop = (root) => {
+			for (const o of [...root.children]) {
+				if (o.userData.yard || o.userData.crack) root.remove(o)
+				else drop(o)
+			}
+		}
+		drop(kit.stageRig)
+		for (const item of set.pieces) pieceOf(item.type).build(kit)
+	} else rebuildGrey(kit)
+}
+
+export function buildSet(kit, set = BRIDGE_SET) {
+	return laySet(
+		kit,
+		set.pieces.map((item) => pieceOf(item.type)),
+	)
+}
+
+export { SetKit } from './kit.js'
+export { DeckEdge, DeckSkin, Piece } from './piece.js'

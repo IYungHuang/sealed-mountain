@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
 import { lookOf } from '../client/game/bosses.js'
+import { viewOf } from '../client/game/views.js'
 import { place, SetPiece } from '../client/game/setpieces.js'
 import { loadHero } from './helpers.js'
 
@@ -40,9 +41,13 @@ describe('佈景物件', () => {
 		expect(env.old.visible).toBe(true)
 		expect(env.parent.children.length).toBe(1)
 	})
+	it('照直橋座標擺的東西不會出現在別的場地', () => {
+		expect(viewOf('herlan').setpieces.length).toBeGreaterThan(0)
+		for (const id of ['yard', 'field', 'sentinel']) expect(viewOf(id).setpieces, id).toEqual([])
+	})
 	it('赫蘭取代的石板真的在石橋裡，模型也都在', async () => {
 		const bridge = (await loadHero('causeway')).scene
-		for (const p of (lookOf('herlan') as any).setpieces) {
+		for (const p of viewOf('herlan').setpieces) {
 			expect((await loadHero(p.model.replace('.glb', ''))).scene).toBeTruthy()
 			for (const n of p.replaces) expect(bridge.getObjectByName(n), n).toBeTruthy()
 		}

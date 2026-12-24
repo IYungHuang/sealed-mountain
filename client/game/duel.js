@@ -1,6 +1,7 @@
 // 對戰座標：每一招的動作、特效與鏡頭都以「對手在正前方」設計。這裡決定那套座標怎麼落到場上。
 // 對上巨型魔王就是場景本身（STRAIGHT）；對上人形大小的敵人，把整套轉到牠的方向，打在身上的部分縮到牠的大小。
 import { BossCine } from './core.js'
+import { space } from './camera/space.js'
 
 const { clamp, lerp, smooth } = BossCine
 const FLOOR = 0.35
@@ -53,8 +54,6 @@ const ATTACK_SPOTS = [
 	{ x: 3.7, y: 1.2, z: -2.8 },
 	{ x: 3.5, y: 1.2, z: -1.2 },
 ]
-/** 橋面兩側都是岩壁，鏡頭不出去 */
-const EDGE = 4.4
 /** 為了越過岩塊，鏡頭最多抬高多少 */
 const RISE = 1.7
 
@@ -93,7 +92,7 @@ export class Duel extends Frame {
 		return this
 	}
 	inside(p) {
-		p.x = clamp(p.x, -EDGE, EDGE)
+		p.x = clamp(p.x, -space().duelEdge, space().duelEdge)
 		return p
 	}
 	into(p) {
@@ -160,5 +159,27 @@ export class Duel extends Frame {
 		const pos = this.inside(turn(c.pos))
 		pos.y = Math.min(pos.y + RISE, this.sight.clear(pos, this.marks))
 		return Object.assign({}, c, { pos, look: turn(c.look), roll: c.roll * s })
+	}
+}
+
+/** 巨型敵人：座標跟著英雄與目標轉，體型、焦段與距離都不改 */
+export class GiantFrame extends Duel {
+	constructor(home, foe, chest, sight) {
+		super(home, foe, chest, sight)
+		this.scale = 1
+	}
+	leap(y) {
+		return y
+	}
+	lens = null
+	push = 1
+	fx(o) {
+		const at = this.spot(o),
+			dx = o.dx || 0,
+			dz = o.dz || 0
+		return Object.assign({}, o, at, {
+			dx: dx * this.cos + dz * this.sin,
+			dz: dz * this.cos - dx * this.sin,
+		})
 	}
 }

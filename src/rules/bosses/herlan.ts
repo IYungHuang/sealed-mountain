@@ -1,7 +1,8 @@
 // 赫蘭第 1 階段：背靠山門，不會走，只會轉身
 import type { Shape } from '../arena.js'
-import { Collapse, Drop, Erupt } from '../arenaChanges.js'
+import { Collapse, Drop, Erupt, Reshape } from '../arenaChanges.js'
 import { AT_GATE, GATE } from '../arenas/gate.js'
+import { AT_YARD, YARD } from '../arenas/yard.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { Leave, Pull, Raise, RaiseShield, Stagger } from '../moves.js'
 
@@ -129,4 +130,28 @@ export const GATE_FIGHT: Encounter = {
 	name: '赫蘭',
 	...GATE,
 	foes: [{ id: 'herlan', foe: HERLAN, at: AT_GATE }],
+}
+
+/** 卸貨場的赫蘭：階段變化換地面，不掉直橋那些東西 */
+export const YARD_HERLAN: FoeDef = {
+	...HERLAN,
+	phases: [
+		HERLAN.phases[0],
+		{
+			...HERLAN.phases[1],
+			enter: [new Reshape('crack'), new Erupt('fire', 'crack')],
+		},
+		{
+			...HERLAN.phases[2],
+			enter: [new Reshape('fall'), new Collapse('dock'), new Erupt('fire', 'vents')],
+		},
+	],
+}
+
+/** 同一隻赫蘭，卸貨場。直橋那一場不動 */
+export const YARD_FIGHT: Encounter = {
+	id: 'yard',
+	name: '赫蘭',
+	...YARD,
+	foes: [{ id: 'herlan', foe: YARD_HERLAN, at: AT_YARD }],
 }

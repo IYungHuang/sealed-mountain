@@ -4,6 +4,7 @@ import { canStand, dist, findPath, nearestSpot, onFloor, type Vec } from '../src
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import type { Marks } from '../src/rules/bossdata.js'
 import { type Deck, lay, plain } from '../src/rules/decks.js'
+import { layoutsOf } from '../src/rules/layout.js'
 
 /** 問到場地沒有的名字就報錯 */
 const strict = (marks: Marks = {}): Marks =>
@@ -54,6 +55,18 @@ describe.each(Object.values(ENCOUNTERS))('$name（$id）的場地', (def) => {
 				for (const change of enter)
 					for (const name of change.marks)
 						for (const p of marks[name]) expect(onFloor(def.floor, p)).toBe(true)
+		}
+	})
+
+	it('每一個 Layout 的站位都踩得到地，換過去也走得到', () => {
+		for (const layout of layoutsOf(def)) {
+			const { floor } = lay(layout.decks)
+			for (const p of def.start) expect(onFloor(floor, p), `${layout.id}`).toBe(true)
+			for (const from of def.start)
+				for (const { foe, at } of def.foes) {
+					const front = nearestSpot(floor, bodies, [], { x: at.x, z: at.z + foe.foot + 1 })
+					expect(findPath(floor, bodies, from, front), `${layout.id}`).not.toBeNull()
+				}
 		}
 	})
 })

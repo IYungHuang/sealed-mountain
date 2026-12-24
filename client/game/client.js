@@ -24,7 +24,8 @@ import { spreadTags } from './tags.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
-import { inkModel, makeEmber, makeHitLight, stoneMaterial } from '../gfx/ink.js'
+import { inkModel, makeEmber, makeHitLight } from '../gfx/ink.js'
+import { matterOf } from '../gfx/matter/index.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { gripOf } from '../../src/rules/soak.ts'
 import { createPost } from '../gfx/post.js'
@@ -41,6 +42,11 @@ import {
 } from './camera/layers.js'
 import { NearWalls } from './camera/nearWalls.js'
 import { Orbit } from './camera/orbit.js'
+import { Clearance } from './camera/clearance.js'
+import { space, useSpace } from './camera/space.js'
+import { ChangeCue, CueLayer } from './camera/cue.js'
+import { devicesOf } from '../../src/rules/devices.ts'
+import { viewOf } from './views.js'
 import { flames } from '../world/world.js'
 import {
 	allowed,
@@ -1154,6 +1160,16 @@ export const ready = (async () => {
 		pouring = null
 		lockCast(600)
 		sendBossPayload({ kind: 'end' })
+	}
+	/** 點到操作點、自己也站得夠近，就用那個機關 */
+	function useDevice(at) {
+		if (!S || !isMyTurnReady()) return false
+		const spec = devicesOf(defOf(S)).find((d) => Math.hypot(at.x - d.at.x, at.z - d.at.z) <= 0.8)
+		if (!spec) return false
+		sfx.select()
+		lockCast(500)
+		sendBossPayload({ kind: 'device', device: spec.id })
+		return true
 	}
 	/** 走過去：伺服器同意後才開始跑 */
 	function moveTo(to) {
@@ -2424,56 +2440,38 @@ export const ready = (async () => {
 			return got
 		}
 
-		// 建模好的石橋是站位的地基，載不到就沒有戰場
-		const causeway = await loadGlb('causeway.glb')
-		if (!causeway) return null
 		const { attribute } = await import('three/tsl')
 		const def = defOf(S || (await stateReady))
-		const stonework = stoneMaterial(attribute('color'))
+		const view = viewOf(def.id)
+		// 建模好的石橋是直橋站位的地基；灰盒場地不靠它
+		const causeway = view.causeway ? await loadGlb('causeway.glb') : { scene: new THREE.Group() }
+		if (!causeway) return null
+		useSpace(new view.space({ zones: def.zones }))
+		const stonework = matterOf('flagstone').ground(attribute('color'))
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
+			set: view.set,
 			stone: stonework,
+			earth: matterOf('earth').ground(attribute('color')),
+			plank: matterOf('timber').ground(attribute('color')),
+			cloth: matterOf('cloth').mesh(),
 			def,
 			load: loadGlb,
 			flames,
 			props: {
 				// 可互動的石柱：比岩壁亮，一眼分得出來
 				rock(o) {
-					inkModel(o, {
-						flat: 0.5,
-						sat: 0.5,
-						tint: 0x9aa3bd,
-						tintBy: 0.45,
-						gain: 1.1,
-						rim: 1.4,
-					})
+					matterOf('pillar').paint(o)
 					const unit = new THREE.Group(),
 						inner = normalizeGlb(o, 6.2)
 					inner.scale.setScalar(1 / 6.2)
 					unit.add(inner)
 					return unit
 				},
-				wood: (o) =>
-					inkModel(o, { flat: 0.4, sat: 0.8, gain: 2, brush: 7, rim: 1.4, bump: false, metal: 0 }),
+				wood: (o) => matterOf('timber').paint(o),
 			},
-			ink: (o, wood) =>
-				inkModel(
-					o,
-					wood
-						? { flat: 0.4, sat: 0.7, gain: 1.7, brush: 9, rim: 0.8, bump: false, metal: 0 }
-						: {
-								flat: 0.5,
-								sat: 0.25,
-								tint: 0x7d8fb4,
-								tintBy: 0.8,
-								gain: 0.95,
-								brush: 3,
-								rim: 0.8,
-								bump: false,
-								metal: 0,
-							},
-				),
+			ink: (o, wood) => matterOf(wood ? 'ladder' : 'bridgeRock').paint(o),
 			hooks: {
 				sparks: (o) => cine.sparks(o),
 				smoke: (o) => cine.smoke(o),
@@ -2485,10 +2483,13 @@ export const ready = (async () => {
 			},
 		})
 		const ground = createGround(THREE, { stageRig, lift: terrain.lift, floor: def.floor, flames })
+		for (const piece of view.setpieces)
+			place({ parent: stageRig, load: loadGlb, stone: stonework, ink: inkModel }, piece)
 		// 爬梯的動作還只認得一把梯子
 		const [ladder] = def.floor.flatMap((q) => q.ladders || [])
 
 		const gate = openWorld(def.id, { scene, load: loadGlb })
+		const clearance = new Clearance({ terrain, gate })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
 
 		pending.push(
@@ -2541,7 +2542,7 @@ export const ready = (async () => {
 		const vessels = new VesselKit({
 			stageRig,
 			lift: terrain.lift,
-			onFloor: (p) => onFloor(def.floor, p),
+			onFloor: (p) => onFloor((S ? defOf(S) : def).floor, p),
 			fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
 		})
 		loadGlb('flasks.glb').then((res) => vessels.load(res && res.scene))
@@ -2662,8 +2663,6 @@ export const ready = (async () => {
 					})
 				actor.dress(m, attachAnimRig(res.scene, res.animations))
 			})
-			for (const piece of look.setpieces)
-				place({ parent: stageRig, load: loadGlb, stone: stonework, ink: inkModel }, piece)
 			const { buttress } = actor
 			if (buttress)
 				loadGlb(buttress.look.model).then((res) => {
@@ -2678,12 +2677,8 @@ export const ready = (async () => {
 		const actorOf = (id) => foes.find((a) => a.id === id) || foes[0]
 		/** 鏡頭放在這裡有多擠：岩壁、巨像、石柱與站著的人 */
 		function crowding(x, z) {
-			let n = Math.max(0, Math.abs(x) - 4) * 1.5 + Math.max(0, -3.4 - z)
+			let n = space().crowd({ x, z })
 			for (const q of terrain.standing()) if (Math.hypot(q.x - x, q.z - z) < 1.9) n += 0.7
-			// 高出橋面的台子與斷牆
-			for (const { at, y, cover } of def.zones)
-				if (y || cover)
-					if (x > at.x0 - 0.5 && x < at.x1 + 0.5 && z > at.z0 - 0.5 && z < at.z1 + 0.5) n += 1
 			for (const v of villagers)
 				if (v.group.visible && Math.hypot(v.home.x - x, v.home.z - z) < 1) n += 0.4
 			for (const a of foes)
@@ -2781,11 +2776,12 @@ export const ready = (async () => {
 		let seenState = false,
 			lastClose = ''
 		const watchCam = new WatchLayer(CAM_FOV),
-			orbit = new Orbit(gate.view),
+			orbit = new Orbit(space().orbit),
 			observeCam = new ObserveLayer(orbit),
 			fieldCam = new FieldLayer(orbit),
 			climbCam = new ClimbLayer(),
 			menuCam = new MenuLayer(),
+			cueCam = new CueLayer(),
 			cams = new CameraDirector([
 				watchCam,
 				observeCam,
@@ -2794,7 +2790,10 @@ export const ready = (async () => {
 				menuCam,
 				new LeadLayer(),
 				...cine.layers,
+				cueCam,
 			])
+		let seenLayout = '',
+			seenDevice = 0
 		let lastItems = [],
 			regain = false,
 			wasInside = false,
@@ -2905,7 +2904,7 @@ export const ready = (async () => {
 			for (const y of levels) {
 				const k = (0.35 + y - rayAt.y) / rayTo.y,
 					q = { x: rayAt.x + rayTo.x * k, z: rayAt.z + rayTo.z * k }
-				if (onFloor(def.floor, q) && terrain.lift(q.x, q.z) === y) return q
+				if (onFloor((S ? defOf(S) : def).floor, q) && terrain.lift(q.x, q.z) === y) return q
 			}
 			return pickGiant()
 		}
@@ -3001,7 +3000,9 @@ export const ready = (async () => {
 				}
 				const q = pick(ptrX, ptrY)
 				if (q && q.foe) openMenu(q.foe)
-				else if (q) {
+				else if (q && useDevice(q)) {
+					/* 點到機關就操作，不走路 */
+				} else if (q) {
 					aimAt(q)
 					if (hover && hover.plan) moveTo(hover)
 					else sfx.focus(false)
@@ -3559,6 +3560,7 @@ export const ready = (async () => {
 					cut: cine.cut,
 					aspect: camera.aspect,
 					lift: stageRig.position.y,
+					now: nowMs(),
 					menu: {
 						open: ring.open,
 						home: mv && mv.home,
@@ -3619,65 +3621,51 @@ export const ready = (async () => {
 				a.seen = cutNow ? to : a.seen + (to - a.seen) * (1 - Math.exp(-rdt * 12))
 				for (const m of a.mats) m.opacity = a.seen
 			}
-			// 石柱擋在鏡頭與主角、或鏡頭與霸王之間時變淡
-			terrain.clearView(tmpV, close && star ? star.group.position : null)
-			// 整段特寫都收起來，開場與結束都落在切鏡或鏡頭離開時，不會在鏡頭裡憑空消失
-			gate.clearAbove(camera.position.y)
+			// 石柱、斷牆、上空鎖鏈、右側岩塊：淡出只在 Clearance 決定
 			if (walls) {
 				// 看鏡頭真正在哪與正要去哪，不看現在算誰的：滑進選單、從特寫滑回來的途中也不能擋
 				const inside = [menuCam, ...cine.layers].some((x) => x.w === 1),
 					to = fieldCam.w ? fieldCam : observeCam
-				walls.step(
-					[camera.position, to.at.pos],
-					{ x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
-					fighting && !inside,
+				clearance.attachWalls(walls)
+				clearance.step({
+					cam: tmpV,
+					camY: camera.position.y,
+					close,
+					star,
+					cutNow,
+					dt: rdt,
+					eyes: [camera.position, to.at.pos],
+					hero: { x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
+					overview: fighting && !inside,
 					// 剛離開特寫時岩壁還在鏡頭背後，這時收掉看不出來
-					cutNow || (wasInside && !inside),
-					rdt,
-				)
+					cutWalls: cutNow || (wasInside && !inside),
+					side: { shot: cine.shot, path: cine.path, close, starX: star && star.home.x },
+					head,
+					foeWalks: foe.look.walks,
+					aim,
+					path: cine.path,
+					observe: cams.lead === 'observe',
+					mineY: mine.home.y,
+					mine: mine.group.position,
+				})
 				wasInside = inside
-			}
-			for (const m of gate.sides)
-				m.visible = !((cine.shot && !cine.path) || (close && star && star.home.x > 3))
-			if (walls)
-				for (const w of walls.list)
-					if (!w.seen) w.object.visible = false
-					else if (!gate.sides.includes(w.object)) w.object.visible = true
-			for (const post of terrain.standing()) {
-				const hide =
-						close &&
-						star &&
-						(BossCine.segDist(tmpV, star.group.position, post) < 1.15 ||
-							// 他的頭與兩肩都不能被擋
-							[-1.7, 0, 1.7].some(
-								(x) =>
-									BossCine.segDist(tmpV, foe.look.walks ? foe.at : { x, z: head.z }, post) < 0.95,
-							) ||
-							Math.hypot(tmpV.x - post.x, tmpV.z - post.z) < (close === 'guard' ? 2.9 : 1.9) ||
-							(close === 'guard' && BossCine.segDist(tmpV, aim, post) < 1.15) ||
-							!!(
-								cine.path &&
-								[0, 0.35, 0.7, 1].some(
-									(k) =>
-										BossCine.segDist(
-											tmpV,
-											{
-												x: BossCine.lerp(cine.path[0].x, cine.path[1].x, k),
-												z: BossCine.lerp(cine.path[0].z, cine.path[1].z, k),
-											},
-											post,
-										) < 1.15,
-								)
-							)),
-					// 觀戰的角度低，石柱會整個蓋住自己：變淡但留著，掩體的位置還是看得到
-					dim =
-						cams.lead === 'observe' &&
-						!mine.home.y &&
-						BossCine.segDist(tmpV, mine.group.position, post) < 0.75,
-					to = hide ? 0.06 : dim ? 0.35 : 1
-				post.seen = cutNow ? to : post.seen + (to - post.seen) * (1 - Math.exp(-rdt * 10))
-				terrain.seePillar(terrain.pillars.indexOf(post), post.seen)
-			}
+			} else
+				clearance.step({
+					cam: tmpV,
+					camY: camera.position.y,
+					close,
+					star,
+					cutNow,
+					dt: rdt,
+					side: { shot: cine.shot, path: cine.path, close, starX: star && star.home.x },
+					head,
+					foeWalks: foe.look.walks,
+					aim,
+					path: cine.path,
+					observe: cams.lead === 'observe',
+					mineY: mine.home.y,
+					mine: mine.group.position,
+				})
 			// 補光放在主角與鏡頭之間偏上、偏側
 			const sl = gate.lights.star
 			const lit = villagers[cine.shot || cine.guard ? cine.star : Math.max(0, seatOf(myUid))]
@@ -3758,6 +3746,33 @@ export const ready = (async () => {
 				syncHeroes(s)
 				cine.setHomes(goals(), instant)
 				if (instant) terrain.sync(s, true)
+				const def = defOf(s)
+				if (s.layout && s.layout !== seenLayout) {
+					if (seenLayout && terrain.reshape) terrain.reshape(def)
+					seenLayout = s.layout
+					if (space().aimGiant && seenLayout !== 'open') {
+						const at = seenLayout === 'fall' ? { x: -6.7, z: 5 } : { x: 0, z: 4.1 }
+						cueCam.play(
+							new ChangeCue({ at, r: 2.4, kind: 'reshape' }),
+							{ reduced: reducedMotion(), view: cams.view, operator: true },
+							nowMs(),
+						)
+					}
+				}
+				if (s.lastAction?.card === 'device' && s.lastAction.seq !== seenDevice) {
+					seenDevice = s.lastAction.seq
+					const spec = devicesOf(def)[0]
+					if (spec && space().aimGiant)
+						cueCam.play(
+							new ChangeCue({ at: spec.hit || spec.at, r: spec.hit?.r || 1.8, kind: 'device' }),
+							{
+								reduced: reducedMotion(),
+								view: cams.view,
+								operator: s.lastAction.uid === myUid,
+							},
+							nowMs(),
+						)
+				}
 				if (!seenState) {
 					seenState = true
 					ring.flow.skip()

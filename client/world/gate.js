@@ -14,7 +14,7 @@ import {
 } from 'three/tsl'
 import { fxTime } from '../gfx/fx.js'
 import { blaze } from '../gfx/fx.tsl.js'
-import { inkModel } from '../gfx/ink.js'
+import { matterOf } from '../gfx/matter/index.js'
 import { GATE as ARENA } from '../../src/rules/arenas/gate.ts'
 import { fadeable, additive, flames, motes, World } from './world.js'
 
@@ -98,17 +98,7 @@ export class GateWorld extends World {
 
 		const gate = this.load('gate.glb').then((res) => {
 			if (!res) return
-			inkModel(res.scene, {
-				flat: 0.45,
-				sat: 0.7,
-				tint: 0x7f8dab,
-				tintBy: 0.5,
-				gain: 0.85,
-				brush: 9,
-				bump: false,
-				metal: 0,
-				rim: 0.4,
-			})
+			matterOf('gate').paint(res.scene)
 			lightDoor(res.scene)
 			res.scene.position.set(GATE.x, GATE.y + 0.884 * GATE.scale, GATE.z)
 			res.scene.scale.setScalar(GATE.scale)

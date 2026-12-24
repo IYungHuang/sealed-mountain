@@ -1,8 +1,11 @@
 // 戰場地面：石橋、兩側岩台、高台與梯子、斷牆、可推倒的石柱、範圍預告與走位標記。形狀一律讀規則資料
 import { Relief } from './relief.js'
 import { fxMesh, fxTime as uTime } from '../gfx/fx.js'
+import { chunkHidden, wallHidden } from './camera/clearance.js'
+import { space } from './camera/space.js'
 import { BossCine } from './core.js'
 import { PROP_LOOKS } from './propLooks.js'
+import { buildSet, rebuildSet } from '../set/index.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
 export function shapeVec(s, heroes) {
@@ -17,12 +20,10 @@ export function shapeVec(s, heroes) {
 BossCine.createTerrain = (THREE, env) => {
 	'use strict'
 	const { lerp } = BossCine
-	const { stageRig, causeway, stone, hooks, def, load, ink, flames, props: tools } = env
-	const TOP = 0.35,
-		DECK_L = 14.2,
-		DECK_Z = 1.8,
-		SEGS = 6
-	const FLOOR = def.floor
+	const { stageRig, causeway, stone, hooks, load, ink, flames, props: tools } = env
+	let def = env.def
+	const TOP = 0.35
+	let FLOOR = def.floor
 	const onFloor = (p) =>
 		FLOOR.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1) ||
 		(Math.abs(p.x) < 3.7 && p.z > -4)
@@ -32,90 +33,23 @@ BossCine.createTerrain = (THREE, env) => {
 		return (q && q.y) || 0
 	}
 
-	// ── 石橋與岩台：岩台用同一批石板鋪，底下是同一種岩壁 ──
-	const segL = DECK_L / SEGS
-	const block = (name) => {
-		const m = causeway.getObjectByName(name)
-		if (!m) return null
-		m.material = stone
-		m.castShadow = m.receiveShadow = true
-		return m
+	// ── 石橋與岩台：鋪法在布景資料，這裡只交出工具 ──
+	const relief = space().relief || new Relief(-7, 7, -5, 11)
+	const kit = {
+		THREE,
+		stageRig,
+		causeway,
+		stone,
+		earth: env.earth,
+		plank: env.plank,
+		cloth: env.cloth,
+		def,
+		load,
+		ink,
+		relief,
 	}
-	const segZ = (s) => DECK_Z - DECK_L / 2 + segL * (s + 0.5)
-	stageRig.add(block('approach'))
-	const slabs = []
-	// 通往岩台的那幾段不立矮牆
-	const open = { 0: [1, 4, 5], 2: [1, 4, 5] }
-	for (let lane = 0; lane < 3; lane++)
-		for (let s = 0; s < SEGS; s++) {
-			const m = block(`slab_${lane}_${s}`)
-			m.position.set((lane - 1) * 2.4, -0.2, segZ(s))
-			stageRig.add(m)
-			slabs.push(m)
-			const c = lane !== 1 && block(`curb_${lane}_${s}`)
-			if (!c || open[lane].includes(s)) continue
-			c.position.set(lane === 0 ? -3.75 : 3.75, 0.42, segZ(s))
-			stageRig.add(c)
-		}
-	function pave(i, x, y, z, sx, sz, turn) {
-		const m = slabs[i].clone()
-		m.position.set(x, y - 0.2, z)
-		m.scale.set(sx, 1, sz)
-		m.rotation.y = turn ? Math.PI : 0
-		stageRig.add(m)
-	}
-	// 高度圖：載入一塊蓋一塊
-	const relief = new Relief(-7, 7, -5, 11)
-	const zone = (id) => def.zones.find((q) => q.id === id)
-	const HIGH = zone('high')
-	pave(1, -4.78, zone('left').y, -1.8, 1.04, 1.24, true)
-	pave(13, 4.78, zone('right').y, -1.8, 1.04, 1.24)
-	for (const [i, z] of [
-		[3, 6.0],
-		[8, 8.15],
-	])
-		pave(i, -4.7, HIGH.y, z, 1.18, 0.95, i > 5)
-	for (const [i, z] of [
-		[10, 6.0],
-		[16, 8.15],
-	])
-		pave(i, 4.8, 0, z, 1.04, 0.95, i > 12)
-
-	relief.stamp(THREE, stageRig, stageRig)
-	const wall = new THREE.Group()
-	stageRig.add(wall)
-	load('cliff.glb').then((res) => {
-		if (!res) return
-		ink(res.scene)
-		/** 岩石外框高 1.913、置中；w 是橫向縮放 */
-		const rock = (parent, x, top, z, h, w, ry, squash = 1) => {
-			const c = res.scene.clone(),
-				s = h / 1.913
-			c.scale.set(s * w, s, s * w * squash)
-			c.position.set(x, top - 0.952 * s, z)
-			c.rotation.y = ry
-			c.traverse((o) => (o.castShadow = o.receiveShadow = true))
-			parent.add(c)
-			relief.stamp(THREE, stageRig, c)
-		}
-		rock(stageRig, -4.9, 0.42, -1.8, 9, 0.62, 0.7)
-		rock(stageRig, 4.9, 0.42, -1.8, 9, 0.62, 2.6)
-		rock(stageRig, -4.95, 1.5, 7, 11, 0.62, 3.4)
-		rock(stageRig, 5, 0.02, 7.1, 10, 0.66, 1.2)
-		// 斷牆：立在站位前面，朝魔王那側
-		rock(wall, 4.0, 2.35, 4.8, 6, 0.5, 1.1, 0.6)
-		rock(wall, 5.35, 1.7, 4.7, 6, 0.52, 4.0, 0.6)
-	})
-	load('ladder.glb').then((res) => {
-		if (!res) return
-		const [g] = FLOOR.flatMap((r) => r.ladders || [])
-		ink(res.scene, true)
-		const l = res.scene
-		l.position.set(g.x + 0.14, TOP - 0.03, g.z)
-		l.rotation.y = Math.PI / 2
-		l.traverse((o) => (o.castShadow = o.receiveShadow = true))
-		stageRig.add(l)
-	})
+	buildSet(kit, env.set)
+	const wall = kit.wall
 
 	// ── 範圍預告：一張貼著地面的網，形狀由著色器依規則畫 ──
 	const geo = new THREE.BufferGeometry(),
@@ -595,23 +529,12 @@ BossCine.createTerrain = (THREE, env) => {
 		/** 特寫時藏起擋在鏡頭與主角之間的落地碎塊；star 為 null 表示全部顯示 */
 		clearView(cam, star) {
 			for (const m of wall.children) {
-				const on =
-					star &&
-					(Math.hypot(cam.x - m.position.x, cam.z - m.position.z) < 2.2 ||
-						BossCine.segDist(cam, star, m.position) < 1.3)
-						? 0
-						: 1
+				const on = wallHidden(cam, star, m.position) ? 0 : 1
 				m.traverse((o) => (o.layers.mask = on))
 			}
 			for (const { chunks } of pillars)
 				for (const c of chunks) {
-					const p = c.g.position
-					c.g.layers.mask =
-						star &&
-						!c.fling &&
-						(Math.hypot(cam.x - p.x, cam.z - p.z) < 1.5 || BossCine.segDist(cam, star, p) < 0.75)
-							? 0
-							: 1
+					c.g.layers.mask = chunkHidden(cam, star, c.g.position, c.fling) ? 0 : 1
 				}
 		},
 		/** 推倒第 i 根：碎塊飛向 to */
@@ -636,5 +559,14 @@ BossCine.createTerrain = (THREE, env) => {
 		pillars,
 		relief,
 		wall,
+		/** 換 Layout 之後重鋪灰盒，高度與能走的範圍跟著規則走 */
+		reshape(next) {
+			def = next
+			FLOOR = def.floor
+			kit.def = def
+			rebuildSet(kit, env.set)
+			space().zones = def.zones
+			space().version += 1
+		},
 	}
 }

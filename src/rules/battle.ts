@@ -23,10 +23,13 @@ import {
 	type Vec,
 } from './arena.js'
 import type { ArenaContext } from './arenaChanges.js'
+import { deviceOf, devicesOf } from './devices.js'
+import { groundOf, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
 import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
 import { COURT } from './bosses/court.js'
-import { GATE_FIGHT } from './bosses/herlan.js'
+import { FIELD_FIGHT } from './bosses/field.js'
+import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
 import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
 import { DEFEAT_ALL } from './goals.js'
@@ -74,7 +77,7 @@ import {
 import { type Target, targetOf } from './targets.js'
 
 export type BossCardId = 'steady' | 'power' | 'smash' | 'guard' | 'rally'
-export type BossActId = BossCardId | 'topple' | 'rescue'
+export type BossActId = BossCardId | 'topple' | 'rescue' | 'device'
 export type BossQteGrade = 'perfect' | 'good' | 'miss'
 export type Tempo = 'quick' | 'even' | 'late'
 export type HitResult = 'parry' | 'dodge' | 'hit'
@@ -82,6 +85,8 @@ export type HitResult = 'parry' | 'dodge' | 'hit'
 /** 開場前登記；測試會加入假的遭遇戰 */
 export const ENCOUNTERS: Record<string, Encounter> = {
 	[GATE_FIGHT.id]: GATE_FIGHT,
+	[YARD_FIGHT.id]: YARD_FIGHT,
+	[FIELD_FIGHT.id]: FIELD_FIGHT,
 	[OUTSIDE.id]: OUTSIDE,
 	[BLOCKED_WAY.id]: BLOCKED_WAY,
 	[COURT.id]: COURT,
@@ -98,6 +103,7 @@ export const COST: Record<BossActId, number> = {
 	rally: 2,
 	topple: 2,
 	rescue: 2,
+	device: 2,
 }
 export const BASE_DMG: Record<BossActId, number> = {
 	steady: 13,
@@ -107,6 +113,7 @@ export const BASE_DMG: Record<BossActId, number> = {
 	rally: 5,
 	topple: 40,
 	rescue: 0,
+	device: 60,
 }
 /** 演出用：每招幾段 */
 export const STRIKES: Record<BossActId, number> = {
@@ -117,6 +124,7 @@ export const STRIKES: Record<BossActId, number> = {
 	rally: 4,
 	topple: 0,
 	rescue: 0,
+	device: 1,
 }
 export const BOSS_QTE_MULT: Record<BossQteGrade, number> = { perfect: 1.3, good: 1, miss: 0.65 }
 /** 走不到這麼遠就算沒換位置 */
@@ -330,6 +338,8 @@ export interface BossSubmitInput {
 	/** 防守的是第幾次出手；晚到的不會算到下一個敵人頭上 */
 	strike?: number
 	element?: string
+	/** 用哪一個機關 */
+	device?: string
 	/** 此刻在做什麼，見 pace.ts */
 	pace?: string
 	/** 防守按鍵紀錄：相對於魔王出手起算的毫秒 */
@@ -401,10 +411,18 @@ export interface BossRoomState {
 	paces: Record<string, PaceState>
 	/** 每位 AI 下一步最早的時間 */
 	botAt?: Record<string, number>
+	/** 現在這一份 Layout 鋪出來的地面；沒有 Layout 的場地不寫 */
+	ground?: Pick<Encounter, 'floor' | 'zones' | 'flames' | 'marks'>
+	layout?: string
+	/** 每個機關用過幾次 */
+	spent?: Record<string, number>
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
-export const defOf = (room: BossRoomState): Encounter => ENCOUNTERS[room.bossId]
+export const defOf = (room: BossRoomState): Encounter => {
+	const base = ENCOUNTERS[room.bossId]
+	return room.ground ? { ...base, ...room.ground } : base
+}
 
 // ── 敵人 ──────────────────────────────────────────
 
@@ -881,7 +899,22 @@ const freshFoe = ({ id, foe, at, lag }: FoePlacement, slot: number, players: num
 })
 
 /** 每場都要歸零的欄位 */
+function openGround(room: BossRoomState): void {
+	const base = ENCOUNTERS[room.bossId]
+	const first = layoutsOf(base)[0]
+	if (!first) {
+		delete room.ground
+		delete room.layout
+		delete room.spent
+		return
+	}
+	room.layout = first.id
+	room.ground = groundOf(first)
+	room.spent = {}
+}
+
 function clearMatch(room: BossRoomState): void {
+	openGround(room)
 	const def = defOf(room)
 	room.winner = null
 	room.foes = def.foes.map((f, i) => freshFoe(f, i, room.seatOrder.length))
@@ -1693,6 +1726,7 @@ function changeArena(room: BossRoomState, now: number): boolean {
 		collapse: (zone) => (room.cover[zone] = 0),
 		leave: (element, at) => spill(room, '', element, at, now),
 		rouse: (kind, share) => rouse(room, kind, share),
+		reshape: (id) => reshape(room, id),
 	}
 	for (const foe of due)
 		while (foe.hp > 0 && foe.arenaStage < foe.stage) {
@@ -1706,6 +1740,35 @@ function changeArena(room: BossRoomState, now: number): boolean {
 	)
 	Object.assign(room, { surfaces, props })
 	return true
+}
+/** 測試與換階段共用：把到期的場地變化一次做完 */
+export const settleArena = (room: BossRoomState, now = Date.now()): boolean =>
+	changeArena(room, now)
+
+/** 換到另一個 Layout：人移到最近空位，懸空的火與東西清掉，掩護照新的區域重算 */
+function reshape(room: BossRoomState, id: string): void {
+	const layout = layoutOf(ENCOUNTERS[room.bossId], id)
+	if (!layout) return
+	room.layout = id
+	room.ground = groundOf(layout)
+	const { floor, zones } = defOf(room)
+	room.cover = Object.fromEntries(zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
+	const solids = solidsOf(room)
+	const taken: Vec[] = []
+	for (const uid of room.seatOrder) {
+		const p = room.players[uid]
+		if (!onFloor(floor, p) || !canStand(floor, solids, taken, p))
+			Object.assign(p, nearestSpot(floor, solids, taken, p))
+		taken.push(p)
+	}
+	for (const foe of room.foes) {
+		if (!kindOf(room, foe).body) continue
+		if (!onFloor(floor, foe)) Object.assign(foe, nearestSpot(floor, solids, taken, foe))
+	}
+	room.surfaces = room.surfaces.filter((s) => onFloor(floor, s))
+	room.props = room.props.map((c) =>
+		c.standing && !onFloor(floor, c) ? { ...c, standing: false } : c,
+	)
 }
 
 /** 倒下的這種敵人回到開場的位置站起來；有人佔著就挪到旁邊 */
@@ -2382,6 +2445,57 @@ function executeTopple(
 	return true
 }
 
+/** 操作場上的機關。誰能用、打到哪由 Device 決定 */
+function executeDevice(
+	room: BossRoomState,
+	uid: string,
+	input: BossSubmitInput,
+	now: number,
+): boolean {
+	const spec = devicesOf(defOf(room)).find((d) => d.id === input.device)
+	if (!spec) return false
+	const device = deviceOf(spec)
+	const p = room.players[uid]
+	const spent = room.spent?.[device.id] ?? 0
+	if (!device.canUse(p, spent)) return false
+	p.ap -= device.cost
+	room.spent = { ...room.spent, [device.id]: spent + 1 }
+	let damage = 0
+	let shieldBroken = false
+	let hitId: string | undefined
+	device.apply({
+		hurt(at, r, dmg, foot) {
+			for (const foe of livingFoes(room)) {
+				const reach = foot ? r + kindOf(room, foe).foot : r
+				if (dist(foe, at) >= reach) continue
+				if (foe.shieldActive) {
+					foe.shieldActive = false
+					shieldBroken = true
+				}
+				deal(room, foe, uid, dmg)
+				damage += dmg
+				hitId = foe.id
+			}
+			for (const u of room.seatOrder) {
+				const m = room.players[u]
+				if (m.downed || dist(m, at) >= r) continue
+				harm(room, m, dmg)
+			}
+		},
+		breakShield() {},
+		spill(element, at) {
+			spill(room, uid, element, at, now)
+		},
+		leave(kind, at) {
+			const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
+			if (slot >= 0) room.props[slot] = { kind, x: at.x, z: at.z, standing: true }
+			else room.props.push({ kind, x: at.x, z: at.z, standing: true })
+		},
+	})
+	record(room, uid, now, { card: 'device', damage, foe: hitId, shieldBroken })
+	return true
+}
+
 /** 救起身旁倒地的隊友；剛被救起的人這回合不行動 */
 function executeRescue(
 	room: BossRoomState,
@@ -2469,7 +2583,8 @@ export function submitBossBeat(
 		(input.kind === 'cast' && executeCast(room, uid, input, now)) ||
 		(input.kind === 'kindle' && executeKindle(room, uid)) ||
 		(input.kind === 'topple' && executeTopple(room, uid, input, now)) ||
-		(input.kind === 'rescue' && executeRescue(room, uid, input, now))
+		(input.kind === 'rescue' && executeRescue(room, uid, input, now)) ||
+		(input.kind === 'device' && executeDevice(room, uid, input, now))
 	if (!ok) return reply(false)
 	if ((input.kind === 'end' || room.players[uid].ap <= 0) && !room.actedUids.includes(uid))
 		room.actedUids.push(uid)
