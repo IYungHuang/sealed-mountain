@@ -349,6 +349,10 @@ export class Walker extends FoeActor {
 			k = 1.1 / (Math.hypot(x, z) || 1)
 		return { x: home.x + x * k, z: home.z + z * k }
 	}
+	/** 倒在哪裡、朝哪邊 */
+	mourned() {
+		return { x: this.at.x, z: this.at.z, facing: this.facing }
+	}
 	/** 躍起：離命中還有多久 → 走了多少 0～1 */
 	leapAt(lead) {
 		return smooth(520, 40, lead)

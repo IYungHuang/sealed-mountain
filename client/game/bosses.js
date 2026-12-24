@@ -67,6 +67,8 @@ export class BossLook {
 	stanceAt(phase) {
 		return this.stances.findLast((s) => phase >= s.phase) || null
 	}
+	/** 倒下後鏡頭靠近看他多久才結算（毫秒）；0 是不看 */
+	linger = 0
 	/** 倒下的進度 0～1 → 往下沉多少 0～1 */
 	sinkAt(k) {
 		return k * k
@@ -240,6 +242,7 @@ class Brann extends BossLook {
 	rooted = true
 	drapes = true
 	lunge = 2
+	linger = 2200
 	model = 'boss_brann.glb'
 	height = 2.45
 	chest = 1.45

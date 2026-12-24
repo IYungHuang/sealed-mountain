@@ -37,6 +37,7 @@ import { CameraDirector } from './camera/director.js'
 import { CutIn } from './camera/cutIn.js'
 import {
 	ClimbLayer,
+	FarewellLayer,
 	FieldLayer,
 	LeadLayer,
 	MenuLayer,
@@ -1022,6 +1023,13 @@ export const ready = (async () => {
 		startBossDefenseSession(S.strike)
 		renderHud()
 	}
+	/** 倒下後還要看他多久 */
+	const lingerOf = () => (S.winner === 'village' && lookOf(defOf(S).foes[0].foe.id).linger) || 0
+	let watched = 0
+	function lingered(ms) {
+		watched += ms
+		return watched >= lingerOf()
+	}
 	/** 勝負已定：等最後一段演出收尾才蓋上結算面板 */
 	function releaseResult() {
 		if (!resultHold) return
@@ -1272,11 +1280,15 @@ export const ready = (async () => {
 		dropAim()
 		renderTags()
 	}
-	/** 指著誰：腳邊最近的那一個 */
-	function giveAt(q) {
-		const near = (u) => Math.hypot(S.players[u].x - q.x, S.players[u].z - q.z)
-		const [u] = q ? patients(passing).sort((a, b) => near(a) - near(b)) : []
-		if (u && near(u) < 1) give(passing, u)
+	/** 指著誰：名牌底下的人都算點到，不必點準腳邊 */
+	function giveAt(x, y) {
+		const off = (u) => {
+			const r = tags[u] && tags[u].el.getBoundingClientRect()
+			if (!r || y < r.top - 24 || y > r.bottom + 130) return Infinity
+			return Math.abs(x - r.left - r.width / 2)
+		}
+		const [u] = patients(passing).sort((a, b) => off(a) - off(b))
+		if (u && off(u) < 56) give(passing, u)
 		else sfx.focus(false)
 	}
 	/** 按鈕裡面：瓶子剩幾個就畫幾個，用完只剩字；太多就改寫數字 */
@@ -2308,7 +2320,8 @@ export const ready = (async () => {
 			if (!resultHold) {
 				const least = director.enabled ? (spill || acting() ? 1900 : 700) : 0
 				resultHold = { until: nowMs() + least }
-				resultTimer = setTimeout(releaseResult, director.enabled ? 4600 : 0)
+				watched = 0
+				resultTimer = setTimeout(releaseResult, director.enabled ? 4600 + lingerOf() : 0)
 			}
 		} else if (
 			S.phase === 'boss_turn' &&
@@ -2916,6 +2929,7 @@ export const ready = (async () => {
 				menuCam,
 				new LeadLayer(),
 				...cine.layers,
+				new FarewellLayer(),
 				cueCam,
 			])
 		let seenLayout = '',
@@ -3130,7 +3144,7 @@ export const ready = (async () => {
 					return
 				}
 				if (passing) {
-					giveAt(pick(ptrX, ptrY))
+					giveAt(e.clientX, e.clientY)
 					return
 				}
 				const q = pick(ptrX, ptrY)
@@ -3375,7 +3389,7 @@ export const ready = (async () => {
 				now >= resultHold.until &&
 				!director.busy() &&
 				!moving() &&
-				(S.winner !== 'village' || cine.sunk())
+				(S.winner !== 'village' || (cine.sunk() && lingered(realDt)))
 			)
 				releaseResult()
 			// rdt：判定回饋與選招選單；dt／t：會被頓幀與慢動作影響的畫面時間
@@ -3701,6 +3715,7 @@ export const ready = (async () => {
 					aspect: camera.aspect,
 					lift: stageRig.position.y,
 					now: nowMs(),
+					fallen: won && lingerOf() ? actorOf(S.foes[0].id).mourned() : null,
 					menu: {
 						open: ring.open,
 						home: mv && mv.home,

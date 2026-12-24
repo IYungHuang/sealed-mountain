@@ -26,7 +26,7 @@ const airColor = Fn(([dir]) => {
 export class HallWorld extends World {
 	rock = { ...this.rock, tint: 0x6f7c8a, sat: 0.2, gain: 0.8, rim: 0.6 }
 	sky = [0xa9b6bf, 0x24272d, 1.15]
-	key = { color: 0xd2dce2, power: 6.5, at: [-8, 17, -13] }
+	key = { color: 0xd2dce2, power: 4.8, at: [-8, 17, -13] }
 	fill = { color: 0xb4bcc2, power: 2.8, at: [5, 9, 14] }
 	glow = { color: 0xa9cdec, power: 34, reach: 13, at: [0, 4.4, -5.4] }
 	haze = [0.01, 0.013]

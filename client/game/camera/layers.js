@@ -109,6 +109,36 @@ export class ClimbLayer extends CameraLayer {
 	}
 }
 
+/** 送別：人形的敵人倒下時靠近看他，門在他背後。直接切過去，停到結算收起來 */
+export class FarewellLayer extends CameraLayer {
+	/** 從多遠慢慢推到多近（公尺）、推多久（秒） */
+	static FAR = 4.4
+	static NEAR = 3.5
+	static TIME = 5
+	constructor() {
+		super('farewell')
+		this.t = 0
+	}
+	step(f) {
+		this.w = f.fallen ? 1 : 0
+		this.t = f.fallen ? this.t + f.rdt : 0
+	}
+	shot(f) {
+		const { x, z, facing } = f.fallen,
+			// 盡量從正面看；他背對著來路時停在側面，背景仍然是他守的東西
+			turn = Math.atan2(Math.sin(facing), Math.cos(facing)),
+			a = Math.max(-1, Math.min(1, turn)) + 0.35,
+			k = f.reduced ? 1 : BossCine.smooth(0, FarewellLayer.TIME, this.t),
+			d = FarewellLayer.FAR + (FarewellLayer.NEAR - FarewellLayer.FAR) * k
+		return this.place(
+			{ x: x + Math.sin(a) * d, y: 1.25, z: z + Math.cos(a) * d },
+			{ x, y: 1.15, z },
+			44,
+			f.lift,
+		)
+	}
+}
+
 /** 選招：亮出選單時決定機位，選單開著就不換邊 */
 export class MenuLayer extends CameraLayer {
 	constructor() {
