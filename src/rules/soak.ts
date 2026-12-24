@@ -66,11 +66,17 @@ export function soak(
 	return { statuses, reactions }
 }
 
+/** 沾在身上的火比站在火裡輕多少：人會拍掉，巨人不會 */
+const CLING = { hero: 0.5, boss: 1 }
+
 /** 腳下與身上的，敵人出手後一共會傷他多少；只算最痛的一處 */
 export const searOf = (who: Soaked, surfaces: readonly Surface[]): number =>
 	Math.max(
 		0,
-		...[...surfaces.filter((s) => standsIn(who, s)), ...coatsOf(who.statuses)].map((s) =>
-			hurtBy(who, s.kind, GROUND[s.kind][who.build](s)),
+		...surfaces
+			.filter((s) => standsIn(who, s))
+			.map((s) => hurtBy(who, s.kind, GROUND[s.kind][who.build](s))),
+		...coatsOf(who.statuses).map((s) =>
+			hurtBy(who, s.kind, GROUND[s.kind][who.build](s) * CLING[who.build]),
 		),
 	)

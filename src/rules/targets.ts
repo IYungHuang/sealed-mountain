@@ -2,6 +2,7 @@
 // 預覽、AI 與正式結算都用同一個物件，所以看到的就是會發生的。
 import { dist, onFloor, type Vec } from './arena.js'
 import {
+	type BossPlayerState,
 	type BossRoomState,
 	defOf,
 	edgeGap,
@@ -19,6 +20,8 @@ export abstract class Target {
 	/** 瞄的是誰；丟在地上就沒有 */
 	readonly foe: string | undefined = undefined
 	abstract valid(): boolean
+	/** 瞄的是哪個自己人 */
+	readonly mate: string | undefined = undefined
 	/** 離他多遠 */
 	abstract gap(from: Vec): number
 	abstract plan(by: string, element: Element): PourPlan
@@ -42,8 +45,31 @@ export class Body extends Target {
 	gap(from: Vec): number {
 		return edgeGap(this.room, this.who, from)
 	}
-	plan(by: string, element: Element): PourPlan {
-		return planDouse(this.room, by, [element], this.who)
+	plan(_by: string, element: Element): PourPlan {
+		return planDouse(this.room, [element], this.who)
+	}
+}
+
+/** 對著自己人，也包括自己：替他滅火，或丟錯了讓他一身油 */
+export class Comrade extends Target {
+	readonly at: Vec
+	override readonly mate: string
+	constructor(
+		private readonly room: BossRoomState,
+		private readonly who: BossPlayerState,
+	) {
+		super()
+		this.at = { x: who.x, z: who.z }
+		this.mate = who.uid
+	}
+	valid(): boolean {
+		return !this.who.downed
+	}
+	gap(from: Vec): number {
+		return dist(from, this.who)
+	}
+	plan(_by: string, element: Element): PourPlan {
+		return planDouse(this.room, [element], this.who)
 	}
 }
 
@@ -70,8 +96,12 @@ export class Floor extends Target {
 /** 送來的輸入指的是哪裡。指名了不存在的敵人是 null，不會改丟到地上 */
 export function targetOf(
 	room: BossRoomState,
-	input: { foe?: string; x?: number; z?: number },
+	input: { foe?: string; target?: string; x?: number; z?: number },
 ): Target | null {
+	if (input.target !== undefined) {
+		const mate = Object.hasOwn(room.players, input.target) && room.players[input.target]
+		return mate ? new Comrade(room, mate) : null
+	}
 	if (input.foe === undefined) return new Floor(room, { x: Number(input.x), z: Number(input.z) })
 	const foe = foeById(room, input.foe)
 	return foe ? new Body(room, foe) : null

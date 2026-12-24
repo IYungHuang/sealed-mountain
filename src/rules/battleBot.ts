@@ -10,6 +10,7 @@ import {
 	flameNear,
 	climbCost,
 	bossTick,
+	type BossPlayerState,
 	type BossRoomState,
 	type BossSubmitInput,
 	COST,
@@ -35,6 +36,9 @@ import {
 	planMove,
 	planDouse,
 	planTopple,
+	planTread,
+	applied,
+	strideOf,
 	type PourPlan,
 	rollBossSlot,
 	submitBossBeat,
@@ -46,10 +50,10 @@ import { coatsOf, hasCoat } from './body.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus } from './status.js'
+import { hasStatus, type StatusId } from './status.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { CAST_COST } from './sources.js'
-import { Body, Floor, type Target } from './targets.js'
+import { Body, Comrade, Floor, type Target } from './targets.js'
 import { type Element, type Surface } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
@@ -106,7 +110,7 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
 	if (melee && foes.every((f) => dist(f, at) > kindOf(room, f).reach)) sum -= 9
 	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
-	const burn = burnAt(room, at)
+	const burn = burnAt(room, p, at)
 	if (burn) sum -= scared(burn)
 	for (const foe of foes) sum = brace(room, foe, uid, at, t, sum)
 	return sum
@@ -189,6 +193,14 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 	})
 }
 
+/** 自己人身上沾著這些，之後會吃多少虧。這回合的火已經算在 hold 裡 */
+const BURDEN: Partial<Record<StatusId, number>> = { frozen: 9, chilled: 3, oiled: 3, wet: 1 }
+const burden = (p: BossPlayerState): number =>
+	p.statuses.reduce(
+		(n, s) => n + (s.id === 'burning' ? 5 * ((s.left ?? 1) - 1) : (BURDEN[s.id] ?? 0)),
+		0,
+	)
+
 /** 用掉一個不會補的瓶子算多少代價：夠好的時機才丟 */
 const THRIFT = 6
 
@@ -225,14 +237,13 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 					(hasStatus(foe, 'frozen') ? 9 * Math.min(2, seats.length) : 0)
 				)
 			},
-			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste), 0),
+			seats.reduce((n, u) => n + hold(r, u, r.players[u], taste) - burden(r.players[u]), 0),
 		)
 	}
 	const now = worth(room)
-	return ({ surfaces, props, reactions, statuses }) => {
-		const foes = room.foes.map((f) => ({ ...f, statuses: statuses[f.id] ?? f.statuses }))
-		let value = worth({ ...room, surfaces, props, foes }) - now
-		for (const e of reactions) {
+	return (plan) => {
+		let value = worth(applied(room, plan)) - now
+		for (const e of plan.reactions) {
 			for (const id in e.foes) value += e.foes[id]
 			for (const u in e.hurt)
 				value -= e.hurt[u] * taste.fear * (room.players[u].hp <= e.hurt[u] ? 6 : 1.2)
@@ -275,6 +286,11 @@ function bestCast(
 	]
 	const targets: Target[] = [
 		...livingFoes(room).map((f) => new Body(room, f)),
+		// 身上沾了東西的自己人才值得考慮
+		...activeSeats(room)
+			.map((u) => room.players[u])
+			.filter((m) => m.statuses.length)
+			.map((m) => new Comrade(room, m)),
 		...at.map(({ x, z }) => new Floor(room, { x, z })),
 	]
 	const value = valuer(room, taste)
@@ -295,7 +311,11 @@ function bestCast(
 			if (!best || v > best.value)
 				best = {
 					value: v,
-					act: { kind: 'cast', element, ...(to.foe ? { foe: to.foe } : to.at) },
+					act: {
+						kind: 'cast',
+						element,
+						...(to.foe ? { foe: to.foe } : to.mate ? { target: to.mate } : to.at),
+					},
 				}
 		}
 	return best
@@ -305,7 +325,7 @@ function bestCast(
 function burnArrow(room: BossRoomState, uid: string, taste: Taste): number {
 	if (!heroOf(room.players[uid]).kindles) return 0
 	const value = valuer(room, taste)
-	return Math.max(0, ...livingFoes(room).map((f) => value(planDouse(room, uid, ['fire'], f))))
+	return Math.max(0, ...livingFoes(room).map((f) => value(planDouse(room, ['fire'], f))))
 }
 
 /** 有人倒地先救人，真人優先 */
@@ -354,7 +374,7 @@ export function readBoard(
 		const ladders =
 			za === zb ? undefined : def.floor.find((r) => r.ladders && (r0(r, a) || r0(r, b)))?.ladders
 		const len = ladders ? Math.min(...ladders.map((l) => dist(a, l) + dist(l, b))) : dist(a, b)
-		return moveCost(len, spare, heroOf(p).stride) + climbCost(p, za, zb)
+		return moveCost(len, spare, strideOf(p)) + climbCost(p, za, zb)
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5
@@ -416,10 +436,16 @@ export function readBoard(
 		})
 		.filter((r) => r !== null && r.score > top.score)
 		.sort((a, b) => b!.score - a!.score)
+	/** 踩到東西時才需要，平常不算 */
+	let worthOf: ReturnType<typeof valuer> | undefined
 	for (const r of ranked.slice(0, 12)) {
 		const plan = planMove(room, uid, r!.at)
 		if (!plan || plan.cost > rough(p, r!.at, p.spare)) continue
-		consider(r!.score, { kind: 'move', ...r!.at })
+		// 估算時只看落腳處，路上會踩到什麼在這裡才算
+		const tread = planTread(room, uid, plan.path)
+		const score = r!.score + (tread ? (worthOf ??= valuer(room, taste))(tread) : 0)
+		if (score <= top.score + 0.01) continue
+		consider(score, { kind: 'move', ...r!.at })
 		break
 	}
 	return top.act

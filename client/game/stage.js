@@ -906,7 +906,9 @@ BossCine.createStage = (THREE, env) => {
 	}
 	/** 目標在哪（舞台座標）；會走的敵人每幀更新 */
 	function goalOf(o) {
-		return o.foe ? chestIn(o.foe) : new THREE.Vector3(o.x, 0.45 + lift(o.x, o.z), o.z)
+		return o.foe
+			? chestIn(o.foe)
+			: new THREE.Vector3(o.x, (o.body ? 1.1 : 0.45) + lift(o.x, o.z), o.z)
 	}
 	/** 打在身上：濺在胸口。y 低於 2 的特效會自己加上地面高度 */
 	function bodyAt(id) {
@@ -929,9 +931,9 @@ BossCine.createStage = (THREE, env) => {
 		})
 		foeOf(id).glow(0.45, color)
 	}
-	function splash({ x, z, element, color }) {
-		const at = { x, y: 0.42, z }
-		ring({ ...at, size: 1.7, color, ground: true, life: 480 })
+	function splash({ x, z, element, color, body }) {
+		const at = { x, y: body ? 1.1 : 0.42, z }
+		ring({ ...at, size: body ? 1 : 1.7, color, ground: !body, life: 480 })
 		sparks({
 			...at,
 			count: element === 'fire' ? 46 : 30,
@@ -942,7 +944,7 @@ BossCine.createStage = (THREE, env) => {
 			size: element === 'ice' ? 0.03 : 0.024,
 			spread: 1.1,
 		})
-		if (element === 'ice') frost({ ...at, y: 0.4, size: 1.7, life: 900 })
+		if (element === 'ice' && !body) frost({ ...at, y: 0.4, size: 1.7, life: 900 })
 	}
 	/** up：比地面高多少；炸在身上就在胸口 */
 	function react({ type, x, z, r }, up = 0) {
@@ -1059,7 +1061,7 @@ BossCine.createStage = (THREE, env) => {
 					}
 					body ? splashOn(o.foe, o.element, o.color) : splash(o)
 				} else if (body) react({ ...e, x: body.x, z: body.z }, Math.max(0.1, body.y - 0.9))
-				else react(e)
+				else react(e, o.body ? 0.5 : 0)
 				p.land(p.step++)
 			}
 			if (p.step > o.reactions.length) pours.splice(n, 1)

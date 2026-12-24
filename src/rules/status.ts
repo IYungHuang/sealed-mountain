@@ -34,6 +34,10 @@ export abstract class StatusEffect {
 	readonly steady: boolean = false
 	/** 帶著它就出不了快刀 */
 	readonly slows: boolean = false
+	/** 1 點走得到的距離變成幾成 */
+	readonly pace: number = 1
+	/** 輪到自己行動時少幾點，扣完就解除 */
+	readonly tax: number = 0
 	/** 帶著它的時候，不會再染上哪些狀態 */
 	readonly blocks: readonly StatusId[] = []
 	/** 下一次出手打幾段 */
@@ -50,6 +54,7 @@ class Frozen extends StatusEffect {
 	readonly mark = '凍'
 	override readonly slows = true
 	override readonly then = 'thawed'
+	override readonly tax = 2
 	override readonly kin = 'ice'
 	override readonly milder = 'chilled'
 	override strikes(n: number): number {
@@ -94,6 +99,7 @@ class Chilled extends StatusEffect {
 	override readonly turns = 2
 	override readonly coat = 'ice'
 	override readonly slows = true
+	override readonly pace = 0.75
 }
 
 export const STATUSES: Record<StatusId, StatusEffect> = {
@@ -136,6 +142,19 @@ export function endStatus(h: StatusHost, id: StatusId): void {
 }
 /** 帶著會變慢的狀態 */
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
+/** 1 點走得到的距離還剩幾成 */
+export const paceWith = (h: StatusHost): number =>
+	h.statuses.reduce((k, s) => k * STATUSES[s.id].pace, 1)
+/** 開始行動時被扣掉幾點；扣過的狀態就解除 */
+export function payTax(h: StatusHost): number {
+	let sum = 0
+	for (const { id } of [...h.statuses]) {
+		if (!STATUSES[id].tax) continue
+		sum += STATUSES[id].tax
+		endStatus(h, id)
+	}
+	return sum
+}
 /** 過一回合 */
 export function tickStatuses(h: StatusHost): void {
 	h.statuses = h.statuses.map((s) => (s.left === null ? s : { ...s, left: s.left - 1 }))

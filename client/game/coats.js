@@ -1,4 +1,4 @@
-// 敵人身上沾著的東西，持續看得到：著火竄火星，沾油滴油，濕身滴水，沾冰冒寒氣。
+// 身上沾著的東西，敵我同一套，持續看得到：著火竄火星，沾油滴油，濕身滴水，沾冰冒寒氣。
 // 每一種是一個 Coat；新的狀態補一個類別、登記進 COATS 就好，其他地方不用動。
 import { Color } from 'three/webgpu'
 import { ELEMENT_COLOR } from './ground.js'
@@ -108,7 +108,7 @@ const COATS = {
 	frozen: new Frosted(80, 0.26),
 }
 
-/** 一個敵人身上全部的 */
+/** 一個人身上全部的 */
 export class CoatLayer {
 	constructor(fx) {
 		this.fx = fx
