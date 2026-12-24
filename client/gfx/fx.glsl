@@ -236,6 +236,27 @@ vec4 stroke(vec2 vP, float vL, float uTime, float uKind, float uOn, float uShow,
   a*=draw*uFade;return vec4(c,a);
 }
 
+// 引信：一條細繩，燒過的剩灰，火頭往 -x 走
+vec4 wick(vec2 vP, float vL, float uTime, float uBurn, float uFade, vec3 uCol) {
+	float head = 1.0 - 2.0 * uBurn;
+	float px = (vP.x - head) * vL;
+	float wob = (vn(vec2(vP.x * vL * 0.12, 3.0)) - 0.5) * 1.6;
+	float rope = ln(vP.y - wob, 2.4) * (1.0 - smoothstep(0.99, 1.01, abs(vP.x)));
+	float left = 1.0 - smoothstep(-1.0, 1.0, px);
+	float flick = 0.75 + 0.25 * sin(uTime * 31.0) * sin(uTime * 17.0);
+	float d = px * px + vP.y * vP.y;
+	float core = exp(-d / 12.0);
+	float halo = exp(-d / 150.0) * flick;
+	float warm = left * exp(px / 26.0);
+	vec3 c = mix(vec3(0.3, 0.27, 0.26), uCol, left);
+	c = mix(c, vec3(1.0, 0.93, 0.76), clamp(core + warm * 0.6, 0.0, 1.0));
+	c = mix(c, uCol, halo * (1.0 - core) * 0.6);
+	float dark = exp(-vP.y * vP.y / 16.0) * (1.0 - smoothstep(0.95, 1.05, abs(vP.x))) * 0.45;
+	float ink = max(rope * mix(0.5, 1.0, left), max(core, halo * 0.75));
+	c = mix(vec3(0.02, 0.025, 0.06), c, clamp(ink * 1.6, 0.0, 1.0));
+	return vec4(c, max(ink, dark) * uFade);
+}
+
 // 火舌：往上捲的雜訊把輪廓推歪，下寬上碎；a 只壓暗一點點，後面的東西才不會透得太假
 vec4 flame(vec2 vUv, float uTime, float uSeed) {
   float t = uTime * 0.9 + uSeed;
@@ -276,7 +297,18 @@ float inside(vec4 s, vec2 p, vec2 boss) {
 	return s.x < 0.5 ? -99.0 : (s.x < 1.5 ? band : (s.x < 2.5 ? strip : disc));
 }
 
-vec4 zones(vec2 vP, vec2 uBoss, vec4 uA0, vec4 uA1, vec4 uB0, vec4 uB1, float uTime, float uOnA, float uOnB, float uHot) {
+// 從源頭往外燒到哪：x 是燒過的地方，y 是火線。源頭是圓心，或魔王腳下
+vec2 fuse(vec4 s, vec2 p, vec2 boss, float burn) {
+	vec2 d = p - boss;
+	float disc = length(p - vec2(s.y, s.z)) / max(s.w, 0.01);
+	float band = (length(d) - s.y) / max(min(s.z, 15.0) - s.y, 0.01);
+	float strip = (d.x * sin(s.y) + d.y * cos(s.y)) / 15.0;
+	float t = s.x < 1.5 ? band : (s.x < 2.5 ? strip : disc);
+	float on = smoothstep(0.0, 0.08, inside(s, p, boss)) * step(0.001, burn);
+	return vec2(1.0 - smoothstep(burn - 0.05, burn, t), exp(-sq((t - burn) / 0.028))) * on;
+}
+
+vec4 zones(vec2 vP, vec2 uBoss, vec4 uA0, vec4 uA1, vec4 uB0, vec4 uB1, float uTime, float uOnA, float uOnB, float uHot, vec4 uBurn) {
 	float n = fbm(vec2(vP.x * 1.6, vP.y * 1.6 - uTime * mix(0.4, 1.8, uHot)));
 	float w = (n - 0.5) * 0.24;
 	float a = max(inside(uA0, vP, uBoss), inside(uA1, vP, uBoss)) + w;
@@ -291,5 +323,11 @@ vec4 zones(vec2 vP, vec2 uBoss, vec4 uA0, vec4 uA1, vec4 uB0, vec4 uB1, float uT
 	float heat = body * (0.16 + 0.2 * smoothstep(0.4, 0.75, n) + 0.12 * hatch) * mix(1.0, 1.9, uHot) + both * 0.22;
 	float rim = max(ra, rb);
 	vec3 c = mix(vec3(0.86, 0.15, 0.06), vec3(1.0, 0.07, 0.04), uHot);
-	return vec4(c * (heat + rim * 0.9) + vec3(1.0, 0.6, 0.35) * pow(rim, 4.0) * 0.45, clamp(heat * 0.9 + rim * 0.5, 0.0, 0.8));
+	vec2 q = vP + vec2(w, w) * 0.5;
+	vec2 f0 = max(fuse(uA0, q, uBoss, uBurn.x), fuse(uA1, q, uBoss, uBurn.y)) * uOnA;
+	vec2 f1 = max(fuse(uB0, q, uBoss, uBurn.z), fuse(uB1, q, uBoss, uBurn.w)) * uOnB;
+	vec2 f = max(f0, f1);
+	float ember = f.x * (0.06 + 0.16 * smoothstep(0.4, 0.8, n));
+	vec3 lit = vec3(1.0, 0.22, 0.05) * ember + vec3(1.0, 0.62, 0.26) * f.y * 1.1;
+	return vec4(c * (heat + rim * 0.9) + vec3(1.0, 0.6, 0.35) * pow(rim, 4.0) * 0.45 + lit, clamp(heat * 0.9 + rim * 0.5 + ember * 0.5 + f.y * 0.5, 0.0, 0.9));
 }

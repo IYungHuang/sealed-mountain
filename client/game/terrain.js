@@ -477,7 +477,7 @@ BossCine.createTerrain = (THREE, env) => {
 		wall.visible = up
 	}
 
-	/** f: { close（特寫中）, dv, a, b（兩組範圍）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
+	/** f: { close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, othersBurn（others 每個範圍各自燒掉幾成）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
@@ -501,8 +501,13 @@ BossCine.createTerrain = (THREE, env) => {
 		u.uHot.value = shown.hot
 		ground.visible = shown.a > 0.01 || shown.b > 0.01
 		const rest = f.others || []
-		if (rest.length)
+		// 火線從源頭往外燒，燒到邊就是出手的時候
+		const burn = f.hot ? 0 : f.burn || 0
+		u.uBurn.value.set(burn, burn, burn, burn)
+		if (rest.length) {
 			OTHERS.forEach((n, i) => others.fx[n].value.fromArray(shapeVec(rest[i], f.heroes)))
+			others.fx.uBurn.value.fromArray(OTHERS.map((_, i) => f.othersBurn[i] || 0))
+		}
 		shownOthers += ((rest.length ? 0.85 * beatOther : 0) - shownOthers) * k
 		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
 		others.visible = shownOthers > 0.01

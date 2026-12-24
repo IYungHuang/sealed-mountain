@@ -1,5 +1,6 @@
 // 選招選單：英雄身旁兩排開放短弧，內排類別、外排招式
 import { dress } from '../gfx/fx.js'
+import { ArcFuse } from './fuseViews.js'
 import { BossCine } from './core.js'
 
 export const BossRing = (() => {
@@ -162,6 +163,11 @@ export const BossRing = (() => {
 			dial.add(m)
 			return m
 		}
+		const wick = dress(new THREE.Mesh(strokeGeo), 'wick', { uTime })
+		wick.frustumCulled = false
+		wick.renderOrder = 29
+		dial.add(wick)
+		const fuse = new ArcFuse(wick)
 		const labelGeo = new THREE.PlaneGeometry(1, 1)
 		function label() {
 			const m = new THREE.Mesh(
@@ -285,7 +291,7 @@ export const BossRing = (() => {
 				hover = null
 			},
 			/**
-			 * 每幀更新，要在相機定位之後。f：show、cast、items[{id, cat, name, sub, danger, ok}]、sel、dir、at（弧心，世界座標）、kind、color、reduced
+			 * 每幀更新，要在相機定位之後。f：show、cast、items[{id, cat, name, sub, danger, ok}]、sel、dir、at（弧心，世界座標）、kind、color、reduced、fuse（最急的那條引信）
 			 */
 			update(now, dt, f) {
 				const ev = flow.step(f.show && ready, now, !!f.cast)
@@ -441,6 +447,13 @@ export const BossRing = (() => {
 						show,
 						room: M.r2 * 0.2,
 					})
+				})
+				fuse.draw(f.fuse, {
+					r: M.r1 - (M.compact ? 9 : 15),
+					dir,
+					span: ((M.cat[0] + 7) * Math.PI) / 180,
+					half: M.compact ? 12 : 16,
+					fade: smooth(0.4, 1, open) * (1 - Math.min(1, c2 * 2)),
 				})
 				spots = this.open ? out : []
 				center = toScreen(0, 0)

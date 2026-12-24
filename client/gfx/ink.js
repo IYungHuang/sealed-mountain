@@ -127,6 +127,13 @@ class InkLighting extends THREE.LightingModel {
 // 命中時整圈輪廓亮起的顏色；stage.js 每幀寫入
 export const makeHitLight = () => uniform(new THREE.Color(0, 0, 0))
 export const hitLight = makeHitLight()
+/** 會隨情緒變色的自發光 */
+export const makeEmber = (origin = [0, 0, 0]) => ({
+	origin: uniform(new THREE.Vector3(...origin)),
+	color: uniform(new THREE.Color(1, 1, 1)),
+	power: uniform(1),
+	reach: uniform(0),
+})
 
 export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 	static get type() {
@@ -151,7 +158,7 @@ export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 
 /**
  * 把 glTF 材質換成風格化版本。
- * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光
+ * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色
  */
 export function toInk(
 	src,
@@ -162,6 +169,7 @@ export function toInk(
 		tintBy = 0,
 		gain = 1,
 		glow = 0,
+		ember = null,
 		bump = true,
 		metal = 0.6,
 		...ink
@@ -192,10 +200,16 @@ export function toInk(
 	m.colorNode = vec4(c.max(0).mul(gain), 1)
 	if (glow) {
 		const blue = sharp.b.sub(sharp.r).smoothstep(0.12, 0.42)
-		m.emissiveNode = sharp.rgb
-			.mul(vec3(0.5, 0.9, 1.25))
-			.mul(blue)
-			.mul(glow)
+		let shine = sharp.rgb.mul(vec3(0.5, 0.9, 1.25))
+		if (ember) {
+			// 貼圖只留明暗，顏色交給情緒；離源頭多遠用擺姿勢之前的位置算，動作不會讓它亂跑
+			const lit = positionGeometry
+				.distance(ember.origin)
+				.smoothstep(ember.reach.mul(0.8), ember.reach.add(0.001))
+				.oneMinus()
+			shine = mix(shine, ember.color.mul(luminance(sharp.rgb)).mul(ember.power), lit)
+		}
+		m.emissiveNode = shine.mul(blue).mul(glow)
 	}
 	return m
 }

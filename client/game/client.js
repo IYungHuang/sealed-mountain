@@ -13,10 +13,12 @@ import { Colossus, Walker } from './foes.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
+import { fusesOf, mostUrgent } from './fuses.js'
+import { CssFuse } from './fuseViews.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
-import { inkModel, makeHitLight, stoneMaterial } from '../gfx/ink.js'
+import { inkModel, makeEmber, makeHitLight, stoneMaterial } from '../gfx/ink.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { createPost } from '../gfx/post.js'
 import { openWorld } from '../world/index.js'
@@ -39,7 +41,6 @@ import {
 	BOSS_GUARD_BONUS_MS,
 	canCast,
 	canKindle,
-	chargeOf,
 	COST,
 	coverAt,
 	damageFrom,
@@ -47,7 +48,6 @@ import {
 	facingOf,
 	foeById,
 	foresee,
-	fuseOf,
 	hitsAt,
 	leapOf,
 	nearestFoe,
@@ -757,24 +757,32 @@ export const ready = (async () => {
 	const menace = new Menace([
 		new Heartbeat((mix) => {
 			sfx.heart(mix)
+			thump = 1
 			if (api.haptic) api.haptic(12, 0.25, 0.1)
 		}),
 		new Inhale(() => sfx.inhale()),
 	])
+	/** 這一幀每個敵人的引信，見 fuses.js */
+	let fuses = []
+	/** 剛跳的那一下心跳；最後一段四周變暗的程度 */
+	let thump = 0,
+		edge = 0
+	const barFuse = new CssFuse($('boss-turnbar'))
 	/** 每幀：每個敵人蓄到哪了 */
 	function stepMenace(dt) {
-		const on = S && S.status === 'playing' && !defSession && !director.counter()
-		if (!on) return menace.step(dt, [], true)
-		const now = serverNow()
-		menace.step(
-			dt,
-			livingFoes(S).map((x) => ({
-				id: x.id,
-				charge: chargeOf(S, x, now),
-				fuse: fuseOf(S, x, now),
-			})),
-			!!director.own(),
-		)
+		fuses = S && S.status === 'playing' ? fusesOf(S, serverNow()) : []
+		// 防守與反擊時不催人，但敵人身上的那一段留著
+		const on = !defSession && !director.counter()
+		menace.step(dt, on ? fuses : [], !on || !!director.own())
+		thump *= Math.exp(-dt * 0.005)
+		const urgent = on ? mostUrgent(fuses) : null
+		edge += ((urgent?.stage === 3 ? 0.6 : 0) - edge) * (1 - Math.exp(-dt * 0.005))
+		barFuse.draw(urgent)
+		for (const id in tags)
+			if (id.startsWith('foe-'))
+				(tags[id].fuse ||= new CssFuse(tags[id].el)).draw(
+					on ? fuses.find((q) => q.id === id.slice(4)) : null,
+				)
 	}
 	/** 推過去的東西、帶火的箭：那一下打出去之後才算。自己出的手，伺服器回覆時早就打到了 */
 	function playFollowing() {
@@ -2608,6 +2616,7 @@ export const ready = (async () => {
 		const foes = def.foes.map(({ id, foe, at }) => {
 			const look = lookOf(foe.id),
 				hit = makeHitLight(),
+				ember = makeEmber(look.heart),
 				actor = new (look.walks ? Walker : Colossus)({
 					THREE,
 					id,
@@ -2615,13 +2624,19 @@ export const ready = (async () => {
 					at,
 					parent: stageRig,
 					hit,
+					ember,
+					onStir(_id, stage) {
+						// 最後一段由吸氣聲負責
+						if (stage < 3 && !director.own())
+							sfx.stir({ gain: 0.6 + 0.4 * stage, rate: 0.9 + 0.15 * stage })
+					},
 					lift: terrain.lift,
 					fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
 					sight: { crowd: crowding, clear: (pos, to) => terrain.relief.clear(pos, to) },
 				})
 			loadGlb(look.model).then((res) => {
 				if (!res || !res.scene) return
-				inkModel(res.scene, { ...look.ink, hit })
+				inkModel(res.scene, { ...look.ink, hit, ember })
 				const m = normalizeGlb(res.scene, look.height)
 				if (look.walks)
 					// 會擋鏡頭的敵人要能淡出；載入時就開，之後不重編著色器
@@ -3111,7 +3126,8 @@ export const ready = (async () => {
 					o[x.id] = {
 						spot: { x: x.x, z: x.z },
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
-						menace: menace.of[x.id] || 0,
+						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
+						watch: watchedBy(x),
 						coats: S.status === 'playing' ? wornBy(x).map((s) => s.id) : [],
 						move: x.move,
 						// 最後一擊的特寫演完才一起倒；其他的打到當下就倒
@@ -3120,6 +3136,16 @@ export const ready = (async () => {
 							(x.hp <= 0 && (S.status === 'playing' ? seenHp(x) <= 0 : actorOf(x.id).sink > 0)),
 					}
 			return o
+		}
+		/** 這個敵人盯著誰：預告的範圍跟著哪個人就是他，不然是最近的；每個人的畫面都一樣 */
+		function watchedBy(x) {
+			const up = S.seatOrder.filter((u) => !S.players[u].downed),
+				named = (x.candidates || []).flat().find((s) => up.includes(s.uid)),
+				far = (u) => Math.hypot(S.players[u].x - x.x, S.players[u].z - x.z),
+				uid = named ? named.uid : up.reduce((a, b) => (a && far(a) <= far(b) ? a : b), null)
+			if (!uid) return null
+			const p = villagers[S.seatOrder.indexOf(uid)].group.position
+			return { x: p.x, y: p.y + 1.5, z: p.z }
 		}
 		/** uid → 目前畫面上的位置 */
 		function heroSpots() {
@@ -3368,6 +3394,7 @@ export const ready = (async () => {
 				narrow: camera.aspect < 1.05,
 				menuOpen: choosing(),
 				menace: menace.level,
+				edge: edge * (reducedMotion() ? 1 : 0.65 + 0.6 * thump),
 				postNear,
 				stance(i) {
 					if (!S || S.status !== 'playing') return null
@@ -3390,18 +3417,16 @@ export const ready = (async () => {
 					x.candidates &&
 					!S.swung.some((q) => q.foe === x.id) &&
 					!(S.strike && S.strike.foe === x.id),
-				others = fighting
-					? S.foes
-							.slice(1)
-							.filter(waiting)
-							.flatMap((x) => x.candidates[0])
-					: []
+				burntOf = (x) => fuses.find((q) => q.id === x.id)?.k || 0,
+				rest = fighting ? S.foes.slice(1).filter(waiting) : []
 			terrain.update({
 				dv: director.clock.dVis,
 				close: !!(cine.shot || cine.guard),
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
-				others,
+				burn: fighting ? burntOf(S.foes[0]) : 0,
+				others: rest.flatMap((x) => x.candidates[0]),
+				othersBurn: rest.flatMap((x) => x.candidates[0].map(() => burntOf(x))),
 				odds: told ? oddsOfFirst(S, S.foes[0]) : 0.5,
 				hot: !!defSession,
 				menace: menace.of[S?.foes[0].id] || 0,
@@ -3423,7 +3448,7 @@ export const ready = (async () => {
 				a.aimed = a.id === show ? ELEMENT_COLOR[spot ? spot.element : pouring] : null
 			for (const v of villagers) if (v.anim) v.anim.blend(rdt)
 			for (const a of foes) if (a.anim) a.anim.blend(rdt)
-			for (const v of villagers) if (v.pose) v.pose.restore()
+			for (const v of [...villagers, ...foes]) if (v.pose) v.pose.restore()
 			for (let mi = 0; mi < mixers.length; mi++) mixers[mi].update(dt)
 			for (const v of villagers)
 				if (v.pose && v.group.visible)
@@ -3433,6 +3458,8 @@ export const ready = (async () => {
 						aim: v.aim,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
+			for (const a of foes)
+				if (a.pose && a.group.visible) a.pose.step({ dt: director.clock.dVis / 1000, floorY: 0 })
 			villagers.forEach((v, i) => {
 				if (v.belt) v.belt.set(carriedBy(i, v.kind))
 			})
@@ -3669,6 +3696,7 @@ export const ready = (async () => {
 				cast: qteActive,
 				sel: ringSel(),
 				show: planning,
+				fuse: mostUrgent(fuses),
 			})
 			placePanel()
 

@@ -819,6 +819,42 @@ export const stroke = /*@__PURE__*/ Fn(
 	},
 )
 
+export const wick = /*@__PURE__*/ Fn(
+	([vP, vL, uTime, uBurn, uFade, uCol]) => {
+		const head = sub(1.0, mul(2.0, uBurn))
+		const px = vP.x.sub(head).mul(vL)
+		const wob = vn(vec2(vP.x.mul(vL).mul(0.12), 3.0))
+			.sub(0.5)
+			.mul(1.6)
+		const rope = ln(vP.y.sub(wob), 2.4).mul(sub(1.0, ss(0.99, 1.01, abs(vP.x))))
+		const left = sub(1.0, ss(-1.0, 1.0, px))
+		const flick = add(0.75, mul(0.25, sin(uTime.mul(31.0))).mul(sin(uTime.mul(17.0))))
+		const d = px.mul(px).add(vP.y.mul(vP.y))
+		const core = exp(d.negate().div(12.0))
+		const halo = exp(d.negate().div(150.0)).mul(flick)
+		const warm = left.mul(exp(px.div(26.0)))
+		const c = mix(vec3(0.3, 0.27, 0.26), uCol, left).toVar()
+		c.assign(mix(c, vec3(1.0, 0.93, 0.76), clamp(core.add(warm.mul(0.6)), 0.0, 1.0)))
+		c.assign(mix(c, uCol, halo.mul(sub(1.0, core)).mul(0.6)))
+		const dark = exp(vP.y.negate().mul(vP.y).div(16.0))
+			.mul(sub(1.0, ss(0.95, 1.05, abs(vP.x))))
+			.mul(0.45)
+		const ink = max(rope.mul(mix(0.5, 1.0, left)), max(core, halo.mul(0.75)))
+		c.assign(mix(vec3(0.02, 0.025, 0.06), c, clamp(ink.mul(1.6), 0.0, 1.0)))
+
+		return vec4(c, max(ink, dark).mul(uFade))
+	},
+	{
+		vP: 'vec2',
+		vL: 'float',
+		uTime: 'float',
+		uBurn: 'float',
+		uFade: 'float',
+		uCol: 'vec3',
+		return: 'vec4',
+	},
+)
+
 export const flame = /*@__PURE__*/ Fn(
 	([vUv, uTime, uSeed]) => {
 		const t = uTime.mul(0.9).add(uSeed)
@@ -877,8 +913,30 @@ export const inside = /*@__PURE__*/ Fn(
 	{ s: 'vec4', p: 'vec2', boss: 'vec2', return: 'float' },
 )
 
+export const fuse = /*@__PURE__*/ Fn(
+	([s, p, boss, burn]) => {
+		const d = p.sub(boss)
+		const disc = length(p.sub(vec2(s.y, s.z))).div(max(s.w, 0.01))
+		const band = length(d)
+			.sub(s.y)
+			.div(max(min(s.z, 15.0).sub(s.y), 0.01))
+		const strip = d.x
+			.mul(sin(s.y))
+			.add(d.y.mul(cos(s.y)))
+			.div(15.0)
+		const t = select(s.x.lessThan(1.5), band, select(s.x.lessThan(2.5), strip, disc))
+		const on = ss(0.0, 0.08, inside(s, p, boss)).mul(step(0.001, burn))
+
+		return vec2(
+			sub(1.0, ss(burn.sub(0.05), burn, t)),
+			exp(sq(t.sub(burn).div(0.028)).negate()),
+		).mul(on)
+	},
+	{ s: 'vec4', p: 'vec2', boss: 'vec2', burn: 'float', return: 'vec2' },
+)
+
 export const zones = /*@__PURE__*/ Fn(
-	([vP, uBoss, uA0, uA1, uB0, uB1, uTime, uOnA, uOnB, uHot]) => {
+	([vP, uBoss, uA0, uA1, uB0, uB1, uTime, uOnA, uOnB, uHot, uBurn]) => {
 		const n = fbm(vec2(vP.x.mul(1.6), vP.y.mul(1.6).sub(uTime.mul(mix(0.4, 1.8, uHot)))))
 		const w = n.sub(0.5).mul(0.24)
 		const a = max(inside(uA0, vP, uBoss), inside(uA1, vP, uBoss)).add(w)
@@ -905,10 +963,21 @@ export const zones = /*@__PURE__*/ Fn(
 			.add(both.mul(0.22))
 		const rim = max(ra, rb)
 		const c = mix(vec3(0.86, 0.15, 0.06), vec3(1.0, 0.07, 0.04), uHot)
+		const q = vP.add(vec2(w, w).mul(0.5))
+		const f0 = max(fuse(uA0, q, uBoss, uBurn.x), fuse(uA1, q, uBoss, uBurn.y)).mul(uOnA)
+		const f1 = max(fuse(uB0, q, uBoss, uBurn.z), fuse(uB1, q, uBoss, uBurn.w)).mul(uOnB)
+		const f = max(f0, f1)
+		const ember = f.x.mul(add(0.06, mul(0.16, ss(0.4, 0.8, n))))
+		const lit = vec3(1.0, 0.22, 0.05)
+			.mul(ember)
+			.add(vec3(1.0, 0.62, 0.26).mul(f.y).mul(1.1))
 
 		return vec4(
-			c.mul(heat.add(rim.mul(0.9))).add(vec3(1.0, 0.6, 0.35).mul(pow(rim, 4.0)).mul(0.45)),
-			clamp(heat.mul(0.9).add(rim.mul(0.5)), 0.0, 0.8),
+			c
+				.mul(heat.add(rim.mul(0.9)))
+				.add(vec3(1.0, 0.6, 0.35).mul(pow(rim, 4.0)).mul(0.45))
+				.add(lit),
+			clamp(heat.mul(0.9).add(rim.mul(0.5)).add(ember.mul(0.5)).add(f.y.mul(0.5)), 0.0, 0.9),
 		)
 	},
 	{
@@ -922,6 +991,7 @@ export const zones = /*@__PURE__*/ Fn(
 		uOnA: 'float',
 		uOnB: 'float',
 		uHot: 'float',
+		uBurn: 'vec4',
 		return: 'vec4',
 	},
 )

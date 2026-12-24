@@ -2,7 +2,11 @@
 import { describe, expect, it } from 'vitest'
 import { FELT, Heartbeat, Inhale, INHALE_MS, Menace } from '../client/game/menace.js'
 
-const foe = (charge: number, of = 20_000, id = 'boss') => ({ id, charge, fuse: of * (1 - charge) })
+const foe = (charge: number, of = 20_000, id = 'boss') => ({
+	id,
+	k: charge,
+	left: of * (1 - charge),
+})
 /** 用固定的蓄力跑一段時間，數響了幾下 */
 function beats(charge: number, ms = 10_000) {
 	let n = 0

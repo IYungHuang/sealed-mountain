@@ -3464,7 +3464,8 @@ BossCine.createStage = (THREE, env) => {
 		out.sway = 1 - Math.max(cam.w, defW * 0.55)
 		ovU.uBar.value = counter ? BossCine.counterBars(counter.t) : 0
 		ovU.uSpeed.value = c && c.speed && !red ? c.speed : 0
-		ovU.uVig.value = vig
+		// 有人要出手了：四周跟著心跳暗下來
+		ovU.uVig.value = Math.max(vig, f.edge || 0)
 		flash *= Math.exp(-dv * 0.011)
 		ovU.uFlash.value = red ? flash * 0.3 : flash
 		tilt *= Math.exp(-dv * 0.0085)

@@ -169,7 +169,7 @@ const KINDS = {
 	},
 	// 魔王兩個候選範圍：與規則共用同一份形狀，整片地面只畫一次
 	zones: {
-		init: { uA0: V4, uA1: V4, uB0: V4, uB1: V4, uOnA: 0, uOnB: 0, uHot: 0, uBoss: V },
+		init: { uA0: V4, uA1: V4, uB0: V4, uB1: V4, uOnA: 0, uOnB: 0, uHot: 0, uBoss: V, uBurn: V4 },
 		make: () => ({
 			fragment: glow(
 				shade.zones(
@@ -183,6 +183,7 @@ const KINDS = {
 					num('uOnA'),
 					num('uOnB'),
 					num('uHot'),
+					v4('uBurn'),
 				),
 				2.0,
 			),
@@ -222,6 +223,29 @@ const KINDS = {
 				num('uFade'),
 				num('uW'),
 				num('uFlash'),
+				col(),
+			)
+			return {
+				vertex: cameraProjectionMatrix.mul(modelViewMatrix).mul(at),
+				fragment: vec4(c.rgb.mul(c.a), c.a),
+				depthTest: false,
+			}
+		},
+	},
+	// 選招環的引信，跟筆觸同一種弧形面片
+	wick: {
+		init: { uTime: 0, uCol: C, uR: 100, uSpan: 0.6, uHalf: 16, uDir: 1, uBurn: 0, uFade: 1 },
+		make: () => {
+			const p = positionGeometry
+			const a = p.x.mul(num('uSpan')).mul(-1.1)
+			const r = num('uR').add(p.y.mul(num('uHalf')))
+			const at = vec4(a.cos().mul(r).mul(num('uDir')), a.sin().mul(r), 0, 1)
+			const c = shade.wick(
+				varying(vec2(p.x.mul(1.1), p.y.mul(num('uHalf')))),
+				varying(num('uSpan').mul(num('uR'))),
+				num('uTime'),
+				num('uBurn'),
+				num('uFade'),
 				col(),
 			)
 			return {

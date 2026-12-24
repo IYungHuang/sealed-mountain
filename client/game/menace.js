@@ -1,15 +1,16 @@
 // 敵人快要等不及時的壓迫感：心跳、吸氣，以及給畫面用的強度。沒有數字，也沒有計時條。
 import { BossCine } from './core.js'
+import { BRINK_MS } from './fuses.js'
 
 const { clamp, smooth } = BossCine
 /** 蓄到幾成才開始讓人察覺 */
 export const FELT = 0.4
 /** 剩多少毫秒時吸氣：這是最後的提醒 */
-export const INHALE_MS = 2000
+export const INHALE_MS = BRINK_MS
 
 /** 一種提醒。subclass 只管自己何時響，彼此不知道對方 */
 export class Cue {
-	/** f：{ dt（毫秒）, level（最急的那個敵人 0～1）, foes: [{ id, charge, fuse }] } */
+	/** f：{ dt（毫秒）, level（最急的那個敵人 0～1）, foes: [{ id, k（燒掉幾成）, left（剩幾毫秒）}] } */
 	step(_f) {}
 	reset() {}
 }
@@ -42,9 +43,9 @@ export class Inhale extends Cue {
 		this.drawn = new Set()
 	}
 	step({ foes }) {
-		for (const { id, charge, fuse } of foes) {
-			if (charge < 0.5) this.drawn.delete(id)
-			else if (fuse <= INHALE_MS && !this.drawn.has(id)) {
+		for (const { id, k, left } of foes) {
+			if (k < 0.5) this.drawn.delete(id)
+			else if (left <= INHALE_MS && !this.drawn.has(id)) {
 				this.drawn.add(id)
 				this.play(id)
 			}
@@ -62,13 +63,13 @@ export class Menace {
 		this.level = 0
 		this.of = {}
 	}
-	/** foes：[{ id, charge, fuse }]；quiet：正在演出，聲音先收起來 */
+	/** foes：fuses.js 的引信；quiet：正在演出，聲音先收起來 */
 	step(dt, foes, quiet) {
 		const k = 1 - Math.exp(-dt * 0.006)
 		let top = 0
 		const seen = {}
-		for (const { id, charge } of foes) {
-			const to = smooth(FELT, 1, charge)
+		for (const { id, k: burnt } of foes) {
+			const to = smooth(FELT, 1, burnt)
 			seen[id] = (this.of[id] || 0) + (to - (this.of[id] || 0)) * k
 			top = Math.max(top, to)
 		}

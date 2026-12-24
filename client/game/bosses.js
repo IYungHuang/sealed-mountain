@@ -1,4 +1,6 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
+import { Kiln, Smoulder, Temper } from './temper.js'
+
 const pair = (s) => [
 	{ rz: 2.5, s },
 	{ rz: -2.5, s },
@@ -29,6 +31,10 @@ export class BossLook {
 	anyWave = pair(2.7)
 	/** 呼吸時上下浮動多少 */
 	sway = 0.22
+	/** 怒火從哪裡燒起來（模型未縮放時的座標） */
+	heart = [0, 1.3, 0.1]
+	/** 等不及時怎麼變，見 temper.js */
+	temper = new Temper()
 	win = ''
 	again = '再戰'
 	/** 打完接著去哪一關 { stage, text } */
@@ -65,6 +71,8 @@ class Herlan extends BossLook {
 		rain: [],
 		drag: [],
 	}
+	heart = [0, 1.8, 0.08]
+	temper = new Smoulder()
 	win = '赫蘭倒下了'
 	again = '再戰赫蘭'
 }
@@ -81,6 +89,7 @@ class Sentinel extends BossLook {
 		crush: [{ rz: 0, s: 3.6, ground: 1 }],
 		combo: [...pair(2.7), { rz: 0, s: 3.6, ground: 1 }],
 	}
+	temper = new Kiln(2.6)
 	win = '守衛倒下了'
 	again = '再練一次'
 	next = { stage: 'warden', text: '繼續深入' }
@@ -115,6 +124,7 @@ class Guard extends Sentinel {
 	ink = { flat: 0.4, sat: 0.7, gain: 1.35, brush: 7, rim: 1.6, glow: 6, bump: false }
 	waves = {}
 	anyWave = []
+	temper = new Kiln(0.9)
 	win = ''
 	next = null
 	arm(move) {

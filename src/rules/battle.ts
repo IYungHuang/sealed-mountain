@@ -1407,6 +1407,15 @@ export function chargeOf(room: BossRoomState, foe: FoeState, now: number): numbe
 /** 離這個敵人出手還有幾毫秒 */
 export const fuseOf = (room: BossRoomState, foe: FoeState, now: number): number =>
 	(foe.patience ?? Infinity) * (1 - chargeOf(room, foe, now))
+/** 沒有人在催時，離逾時還有幾毫秒；null 是這一場沒有時限 */
+export const graceOf = (room: BossRoomState, now: number): number | null =>
+	room.status !== 'playing' ||
+	room.phase !== 'player_turn' ||
+	lessonOf(room) ||
+	pressed(room) ||
+	humanSeats(room).length <= 1
+		? null
+		: Math.max(0, PLAYER_TIMEOUT_MS - (now - room.phaseStartedAt))
 /** 把蓄力結算到現在：鐘的快慢要變之前都得先結 */
 function settle(room: BossRoomState, now: number): void {
 	const more = chargedSince(room, now)
@@ -2500,7 +2509,8 @@ export function bossTick(room: BossRoomState, now = Date.now()): boolean {
 	}
 	if (room.phase === 'player_turn') {
 		if (pressed(room)) return losePatience(room, now)
-		if (humanSeats(room).length <= 1 || waited < PLAYER_TIMEOUT_MS) return false
+		const left = graceOf(room, now)
+		if (left === null || left > 0) return false
 		room.actedUids = activeSeats(room)
 		return advanceIfReady(room, now)
 	}

@@ -809,6 +809,39 @@ body {
 	align-items: center;
 	gap: 18px;
 }
+/* 行動列上緣的引信，跟敵人同一個計時 */
+.boss-turnbar.fused::before,
+.boss-turnbar.fused::after {
+	content: '';
+	position: absolute;
+	top: -11px;
+	left: 0;
+	height: 2px;
+	pointer-events: none;
+}
+.boss-turnbar.fused::before {
+	right: 0;
+	background: linear-gradient(
+		90deg,
+		var(--fuse) calc((1 - var(--burn)) * 100%),
+		rgba(150, 140, 134, 0.28) calc((1 - var(--burn)) * 100%)
+	);
+	box-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
+}
+.boss-turnbar.fused::after {
+	left: calc((1 - var(--burn)) * 100% - 3px);
+	top: -13px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: #fff4dc;
+	box-shadow:
+		0 0 7px 2px var(--fuse),
+		0 0 16px 4px var(--fuse);
+}
+.boss-turnbar.brink::after {
+	animation: boss-lit 0.22s ease-in-out infinite alternate;
+}
 /* 選招時讓開中間，環狀選單的最後一類才不會被蓋住 */
 .boss-turnbar.aside {
 	left: auto;
@@ -1069,6 +1102,21 @@ body {
 }
 .boss-tag em span {
 	margin-right: 5px;
+}
+/* 招名就是引信：由右往左燒成灰 */
+.boss-tag.fused em span {
+	--at: calc((1 - var(--burn)) * 100%);
+	color: transparent;
+	background: linear-gradient(
+		90deg,
+		var(--fuse) calc(var(--at) - 14%),
+		#fff4dc var(--at),
+		#b9afa6 calc(var(--at) + 5%)
+	);
+	-webkit-background-clip: text;
+	background-clip: text;
+	text-shadow: none;
+	filter: drop-shadow(0 0 2px #000);
 }
 .boss-tag q.guard {
 	color: #aac4ff;

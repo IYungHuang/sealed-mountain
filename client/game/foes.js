@@ -1,14 +1,18 @@
 // 場上的敵人：各自的模型、受力、命中光、倒下與轉身。舞台只認得 FoeActor，不管牠是山一樣大還是跟人一樣高。
-import { Color } from 'three/webgpu'
+import { Color, Vector3 } from 'three/webgpu'
 import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
+import { Feeling } from './temper.js'
 import { Duel, STRAIGHT } from './duel.js'
+import { GazeLayer } from './pose/gaze.js'
+import { PoseStack } from './pose/layer.js'
 
 const { clamp, lerp, smooth } = BossCine
 const TINT = new Color()
+const AT = new Vector3()
 
 export class FoeActor {
-	/** env：{ THREE, id, look, at, parent, hit, lift, sight } */
+	/** env：{ THREE, id, look, at, parent, hit, ember, lift, sight, onStir（換到更急的一段時） } */
 	constructor(env) {
 		this.env = env
 		this.id = env.id
@@ -28,8 +32,12 @@ export class FoeActor {
 		this.sink = 0
 		this.facing = 0
 		this.rear = 0
-		/** 快要等不及了：0～1 */
-		this.menace = 0
+		/** 忍到第幾段了 */
+		this.feeling = new Feeling(this.look.temper)
+		/** 盯著誰（舞台座標）；null 是四處張望 */
+		this.watch = null
+		this.free = 1
+		this.pose = null
 		/** 正被瞄著：對方手上元素的顏色，null 是沒有 */
 		this.aimed = null
 		this.coats = new CoatLayer(env.fx)
@@ -43,6 +51,13 @@ export class FoeActor {
 	dress(model, anim) {
 		this.slot.add(model)
 		this.anim = anim
+		this.model = model
+		this.pose = new PoseStack([
+			GazeLayer.create(this.env.THREE, model, {
+				target: () => this.watch && this.env.parent.localToWorld(AT.copy(this.watch)),
+				weight: () => this.free,
+			}),
+		])
 	}
 	/** 一招用的座標：跟這個敵人對打時，畫面怎麼轉 */
 	frameFor(_home, _at) {
@@ -86,7 +101,7 @@ export class FoeActor {
 	/**
 	 * f：{ dv, time, shakeT, red, strike（正在出手才有）, el, since（最近一次挨打過了幾毫秒，-1 沒有）,
 	 *      reel（反擊後仰 0～1）, down, facing, spot,
-	 *      menace（快要等不及了 0～1）, move（預告的招式） }
+	 *      stage（忍到第幾段，見 temper.js）, watch（盯著誰，舞台座標）, move（預告的招式） }
 	 */
 	step(f) {
 		const D = f.strike,
@@ -107,17 +122,32 @@ export class FoeActor {
 			}
 		}
 		// 等不及：慢慢把兵器舉起來、身體後收，輪廓越來越燙
-		const tense = D ? 0 : f.menace || 0
-		this.menace += (tense - this.menace) * (1 - Math.exp(-f.dv * 0.008))
+		const feel = this.feeling
+		// 出手的當下眼睛還燒著，揮完才冷下來
+		if (feel.step(f.dv, D ? feel.stage : f.down ? 0 : f.stage || 0, f.time)) {
+			this.rock(feel.mood.jolt, 0, 60)
+			this.env.onStir?.(this.id, feel.stage)
+		}
+		const { ember } = this.env
+		ember.color.value.copy(feel.color)
+		ember.power.value = feel.lit
+		ember.reach.value = feel.reach
+		if (this.anim) this.anim.mixer.timeScale = D ? 1 : feel.stir
+		// 出手時頭慢慢還給動作檔
+		this.free = D || f.down ? 0 : 1
+		this.watch = feel.mood.stare ? f.watch || null : null
+		const shed = D || f.down ? null : feel.sheds(f.dv),
+			from = shed && this.model && this.model.getObjectByName(shed.bone)
+		if (from) shed.emit(this.env.parent.worldToLocal(from.getWorldPosition(AT)), this.env.fx)
 		const poised = D && !bp && f.el < D.hits[0] && this.raised > 0
 		if (poised) {
 			clip = 'Windup' + this.look.arm(D.id, 0)
 			t = this.raised
 			this.rear = this.raisedRear
-		} else if (!D && this.menace > 0.05) {
+		} else if (!D && feel.raise > 0.01) {
 			clip = 'Windup' + this.look.arm(f.move, 0)
-			t = 0.033 + this.menace * 0.34 + Math.sin(f.time * 9) * 0.012 * this.menace
-			this.rear = -0.3 * this.menace
+			t = 0.033 + feel.raise + Math.sin(f.time * 9) * 0.03 * feel.raise * feel.stir
+			this.rear = feel.lean
 			this.raised = t
 			this.raisedRear = this.rear
 		} else if (!D || (bp && bp.hit > 0)) this.raised = this.raisedRear = 0
@@ -126,11 +156,12 @@ export class FoeActor {
 		this.hit.value
 			.setHex(this.litCol)
 			.multiplyScalar(this.lit < 0.01 ? 0 : f.red ? this.lit * 0.3 : this.lit)
-		if (this.menace > 0.01) {
-			const v = this.menace * this.menace * (0.8 + 0.2 * Math.sin(f.time * (5 + 7 * this.menace)))
-			this.hit.value.r += v * 0.62
-			this.hit.value.g += v * 0.07
-			this.hit.value.b += v * 0.01
+		// 身體的輪廓也被自己的光照到
+		if (feel.stage) {
+			const v = Math.min(feel.lit, 2) * 0.09
+			this.hit.value.r += feel.color.r * v
+			this.hit.value.g += feel.color.g * v
+			this.hit.value.b += feel.color.b * v
 		}
 		if (this.aimed !== null && !D) {
 			TINT.set(this.aimed)
@@ -197,7 +228,10 @@ export class Colossus extends FoeActor {
 		const jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.09 * body.amp : 0
 		this.group.position.set(
 			jit + body.x * 0.55 + look.at[0],
-			look.at[1] + Math.sin(f.time * 1.55) * look.sway * (1 - sk) - sk * 11,
+			look.at[1] +
+				Math.sin(f.time * 1.55) * look.sway * this.feeling.stir * (1 - sk) -
+				this.feeling.crouch -
+				sk * 11,
 			look.at[2] + rear * 0.9 - body.z * 0.9 - cr * 0.95 - sk * 1.5,
 		)
 		this.group.rotation.set(
