@@ -7,7 +7,9 @@ import numpy as np
 
 from body import Body
 from crest import bar, gate, larger
-from steps import Badge, Blank, CalmHem, CutAway, Drip, Lining, Paint, noise, rgb, smooth
+from hands import Cuff, Grasp, Transplant, Wrap, Wrist
+from paladin import iron_glove, lend
+from steps import Badge, Blank, CalmHem, CutAway, Drip, Drop, Lining, Paint, Swatch, noise, rgb, smooth
 
 IRON, WORN, SOOT = rgb("#2c2f34"), rgb("#8b9097"), rgb("#16171a")
 FELT, DUST = rgb("#515157"), rgb("#857a6b")
@@ -59,6 +61,19 @@ def horn(p):
     return (y > 1.765) & (x > dome + 0.004)
 
 
+def mitts(p):
+    """原本兩拳黏成一塊，整個換掉；1.235 以下是劍"""
+    return p[:, 1] > 1.235
+
+
+def hold(side, x, y):
+    return Grasp(side, (0, y, 0.42), (0, 1, 0), (x, y + 0.01, 0.355))
+
+
+HOLDS = (hold("Left", 0.1, 1.29), hold("Right", -0.1, 1.41))
+GLOVE = lend(iron_glove)
+
+
 STEPS = [
     Blank(SPARE_IRON, 0.05, "#34373c", 0.6, 0.75),
     Blank(SPARE_WAX, 0.05, "#6a1822", 0.5, 0),
@@ -68,7 +83,16 @@ STEPS = [
     Badge(cape, (0, 1.24, 0), [larger(f) for f in (shield, gate, bar)], "#121a30", "#c4bcab", dot=0.005),
     CutAway("Head", horn, (0, 1.78, 0.085), (0.1, 0.15, 0.115), SPARE_IRON),
     CalmHem("Cape*", 0.5, 0.55),
-    Drip("Weapon", (0.05, 1.4, 0.7), (0.1, 0.25, 1), 0.03, SPARE_WAX),
+    Swatch("strap", "#2b2522", 0.85),
+    Swatch("plate", "#2c2f34", 0.55, 0.7),
+    Swatch("edge", "#565b62", 0.5, 0.8),
+    Drop(("Weapon",), mitts),
+    Wrist("Left", "Weapon", (0.1, 1.32, 0.355), mitts, (0, 1.29, 0.42), 0),
+    Wrist("Right", "Weapon", (-0.1, 1.38, 0.355), mitts, (0, 1.41, 0.42), 0),
+    *(Transplant(GLOVE, h, 0.92) for h in HOLDS),
+    Wrap("Weapon", ((0, 1.18, 0.42), (0, 1.5, 0.42)), 0.026, "strap", 14),
+    *(Cuff("Fist" + h.side[0], h.seat, [(-0.06, 0.068), (-0.03, 0.061), (0.004, 0.06), (0.026, 0.063)], "plate", "edge") for h in HOLDS),
+    Drip("FistL", (0.075, 1.3, 0.7), (0.3, 0.1, 1), 0.024, SPARE_WAX),
 ]
 
 if __name__ == "__main__":

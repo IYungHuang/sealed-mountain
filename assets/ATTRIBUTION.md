@@ -7,12 +7,13 @@
 | `boss_lich.glb`     | Lich Undead Sorcerer      |
 | `boss_sentinel.glb` | Stone Golem（骨架與動作由 `tools/rigging/rig_sentinel.py` 產生） |
 | `hero_knight.glb`   | Black Armored Knight      |
-| `hero_knight_courier.glb` | 同上，由 `tools/livery/knight.py` 改裝：切牛角、重新上色、加封蠟；骨架與動作不變 |
+| `hero_knight_courier.glb` | 同上，由 `tools/livery/knight.py` 改裝：切牛角、重新上色、加封蠟；雙手換成 `hero_paladin.glb` 的鐵手套；加手腕骨頭，動作不變 |
 | `hero_mage.glb`     | Elf Mage Character        |
-| `hero_mage_timer.glb` | 同上，由 `tools/livery/mage.py` 改裝：杖改測桿、加布帽與結繩、重新上色；骨架與動作不變 |
+| `hero_mage_timer.glb` | 同上，由 `tools/livery/mage.py` 改裝：杖改測桿、加布帽與結繩、重新上色；加手腕骨頭，動作不變 |
 | `hero_archer.glb`   | Medieval Archer Character |
-| `hero_archer_warden.glb` | 同上，由 `tools/livery/archer.py` 改裝：重新上色、加鉛牌；骨架與動作不變 |
+| `hero_archer_warden.glb` | 同上，由 `tools/livery/archer.py` 改裝：重新上色、加鉛牌；雙手換成 `hero_mage.glb` 的握拳；加手腕骨頭，動作不變 |
 | `hero_paladin.glb`  | Fantasy Paladin Character |
+| `hero_paladin_grip.glb` | 同上，由 `tools/livery/paladin.py` 加手腕骨頭與握把皮條；外觀與動作不變 |
 | `pillar_basalt.glb` | Basalt Column Rock        |
 | `gate.glb`          | Dwarven Mountain Gate     |
 | `cliff.glb`         | Granite Cliff Rock        |

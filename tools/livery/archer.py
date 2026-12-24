@@ -7,8 +7,10 @@ import numpy as np
 
 from body import Body
 from crest import bar, gate, larger
+from hands import Center, Cuff, Grasp, Transplant, Wrap, Wrist
+from mage import lend
 from parts import PiercedTag
-from steps import Badge, Blank, Drop, Dye, Lining, Paint, Reseat, noise, rgb, smooth
+from steps import Badge, Blank, Drop, Dye, Lining, Paint, Reseat, Swatch, noise, rgb, smooth
 
 WOOL, HOSE, DUST = rgb("#8a7253"), rgb("#5f5243"), rgb("#64574a")
 HIDE, GREY, SKIN = rgb("#5e4634"), rgb("#a09a90"), rgb("#8f6b55")
@@ -105,6 +107,32 @@ def gusset(p):
     return (np.abs(p[:, 0]) < 0.07) & (p[:, 1] > 0.74) & (p[:, 1] < 0.95) & (p[:, 2] > -0.08) & (p[:, 2] < 0.1)
 
 
+def fists(p):
+    """原本兩隻手是一團，還黏著舊弓的殘片，整個換掉"""
+    return p[:, 1] > 0
+
+
+def bare(color, orm):
+    """曬黑的手：和臉同一個膚色"""
+    return color * [0.66, 0.53, 0.45], orm
+
+
+def hold(side):
+    """弓的握把橫在手心；靜置時弓身朝身體內側，拇指也朝內"""
+    x = 1 if side == "Left" else -1
+    return Grasp(side, (0.275 * x, 0.9, 0.155), (-0.942 * x, -0.336, 0), (0.287 * x, 0.965, 0.098))
+
+
+def forearm(side):
+    """前臂末端：位置與方向"""
+    x = 1 if side == "Left" else -1
+    elbow, wrist = np.array([0.32 * x, 1.25, -0.03]), np.array([0.29 * x, 0.975, 0.09])
+    return lambda: (wrist, (wrist - elbow) / np.linalg.norm(wrist - elbow))
+
+
+HOLDS = (hold("Left"), hold("Right"))
+FIST = lend(bare, 0.7)
+
 STEPS = [
     Drop(("Cloth*", "Hips", "LeftUpperLeg", "RightUpperLeg"), gusset),
     Paint(flesh, weathered),
@@ -123,6 +151,16 @@ STEPS = [
     ),
     Dye("gear", fletch),
     PiercedTag("Chest", (0.0, 1.47), (0.021, 0.029), [(0.021, 1.55), (0.03, 1.6), (0.024, 1.66)], SPARE_LEAD, SPARE_CORD),
+    Drop(("HandL", "HandR"), fists),
+    Swatch("palm", "#6e4a39", 0.8),
+    Swatch("bracer", "#3a2b21", 0.85),
+    Swatch("seam", "#4d3a2c", 0.85),
+    *(Center(k, (0.32 * x, 1.25, -0.03), (0.29 * x, 0.975, 0.09)) for k, x in (("Left", 1), ("Right", -1))),
+    *(Wrist(k, "Hand" + k[0], (0.29 * x, 0.975, 0.09), fists, band=0) for k, x in (("Left", 1), ("Right", -1))),
+    *(Transplant(FIST, h, 0.95) for h in HOLDS),
+    # 右手常常空著：把原本握柄的洞補起來
+    Wrap("FistR", (HOLDS[1].pivot - HOLDS[1].axis * 0.022, HOLDS[1].pivot + HOLDS[1].axis * 0.024), 0.027, "palm", 1),
+    *(Cuff(f"Twist{h.side[0]}2", forearm(h.side), [(-0.07, 0.057), (-0.03, 0.054), (0.0, 0.047), (0.014, 0.036)], "bracer", "seam") for h in HOLDS),
 ]
 
 if __name__ == "__main__":

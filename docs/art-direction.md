@@ -126,6 +126,9 @@
 - 重做：`blender -b -P tools/livery/knight.py -- assets/models/hero_knight.glb assets/models/hero_knight_courier.glb`
 - 弓手同法：`tools/livery/archer.py`，輸出 `hero_archer_warden.glb`。多出 `PiercedTag`（射穿的鉛牌）、`Dye`（箭羽換色）、`Reseat`（補面取錯色的三角形）。城徽在 `crest.py`，每位英雄換底形。
 - 法師：`tools/livery/mage.py`，輸出 `hero_mage_timer.glb`。做出來的零件（測桿、布帽、結繩、鉛牌）都在 `parts.py`；零件取色用 `Swatch` 登記名字，貼圖空位自動找。
+- 手：`tools/livery/hands.py`。`Wrist` 把拳頭從武器上分出來（`Fist*`）並讓前臂分擔扭轉（`Twist*`）；`Transplant` 把別的模型的手借過來（騎士用聖騎士的鐵手套，弓手用法師的握拳），另加 `Palm*` 記手腕的位置與朝向；`Sever`、`Wrap`、`Cuff` 處理切口與接縫。
+- 手腕的角度在遊戲裡解：`client/game/pose/wrist.ts`（`WristLayer`），怎麼握由 `client/game/pose/grip.ts` 的 `Grip` 決定（`Shaft` 柄、`Open` 空手、`Fixed` 綁死）。新武器加一種握法或換參數即可。動作檔與武器位置都不動。
+- 聖騎士目前只接了手，衣服還沒改：`tools/livery/paladin.py`，輸出 `hero_paladin_grip.glb`。騎士與弓手的手取自 `hero_paladin.glb`、`hero_mage.glb`，換掉這兩個原檔要一起重做。
 - 判斷哪裡是什麼料子一律看 `body.origin`（原始顏色），不看已經改過的。
 - 膚色要比一般畫得暗，場景的暖光很強，照平常的亮度會變白面具。
 - 場景光偏藍，布色太黃會變橄欖綠、太淡會變白袍：調色要進遊戲看，不要只看模型。

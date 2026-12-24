@@ -71,7 +71,7 @@ class Warden extends Livery {
 }
 /** 聖騎士幾乎全白，壓暗 */
 class Paladin extends Livery {
-	file = 'hero_paladin.glb'
+	file = 'hero_paladin_grip.glb'
 	paint = { flat: 0.5, sat: 0.95, gain: 0.62, brush: 7, rim: 2 }
 }
 /** 順序同 rules/heroes.ts 的 HEROES */

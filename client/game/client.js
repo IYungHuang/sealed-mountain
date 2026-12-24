@@ -6,6 +6,7 @@ import { createCloth } from './cloth.js'
 import { Belt, VesselKit, VESSELS } from './vessels.js'
 import { AimLayer } from './pose/aim.js'
 import { BOW_AIM, BowLayer } from './pose/bow.js'
+import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
@@ -2585,8 +2586,9 @@ export const ready = (async () => {
 				vEntry.cloth = createCloth(THREE, res.scene)
 				const bow = BowLayer.create(THREE, res.scene),
 					aim = bow && AimLayer.create(THREE, res.scene, BOW_AIM, bow)
-				// 先轉上半身對準，再把弦黏到手上，最後才是披風
-				vEntry.pose = new PoseStack([aim, bow, vEntry.cloth])
+				const wrists = WristLayer.create(THREE, res.scene, HERO_WRISTS[kind], bow)
+				// 先轉上半身對準，再把弦黏到手上，手的位置定了才解手腕，最後是披風
+				vEntry.pose = new PoseStack([aim, bow, wrists, vEntry.cloth])
 				vEntry.belt = new Belt(vessels, kind, res.scene)
 				cine.addHero(i)
 			})

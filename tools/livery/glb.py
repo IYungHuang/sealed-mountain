@@ -1,4 +1,4 @@
-"""讀寫 GLB。只換掉動到的網格與貼圖，骨架和動作的位元組原封不動。"""
+"""讀寫 GLB。只換掉動到的網格與貼圖，動作的位元組原封不動；骨架只加不改。"""
 import json
 import struct
 
@@ -8,6 +8,13 @@ TYPE = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 KIND = {v: k for k, v in WIDTH.items()}
 CODE = {"uint8": 5121, "uint16": 5123, "uint32": 5125, "float32": 5126}
+
+
+def swing(way):
+    """把 +Y 轉到 way 的最小旋轉（四元數 x y z w）"""
+    x, y, z = np.asarray(way, "f8") / np.linalg.norm(way)
+    q = np.array([z, 0, -x, 1 + y]) if y > -0.9999 else np.array([1.0, 0, 0, 0])
+    return q / np.linalg.norm(q)
 
 
 class Glb:
@@ -57,6 +64,30 @@ class Glb:
         self.json["images"].append({"bufferView": self.view(data), "mimeType": "image/jpeg", "name": name})
         self.json["textures"].append({"sampler": 0, "source": len(self.json["images"]) - 1})
         return len(self.json["textures"]) - 1
+
+    def add_bone(self, name, parent, at=None, way=None):
+        """多一根骨頭，靜置時和父骨重合。at：改放在哪；way：讓骨頭的 +Y 朝哪。回傳它在蒙皮裡的編號"""
+        nodes, skin = self.json["nodes"], self.json["skins"][0]
+        up = next(i for i, n in enumerate(nodes) if n.get("name") == parent)
+        bind = self.read(skin["inverseBindMatrices"])
+        # 檔案裡的矩陣是一欄一欄排的
+        inverse = bind[skin["joints"].index(up)].reshape(4, 4).T.astype("f8")
+        node = {"name": name}
+        if at is not None:
+            local = (inverse @ [*at, 1])[:3]
+            node["translation"] = local.tolist()
+            inverse[:3, 3] -= local
+        if way is not None:
+            turn = swing(inverse[:3, :3] @ way)
+            node["rotation"] = turn.tolist()
+            x, y, z, w = turn
+            m = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+            inverse[:3] = m.T @ inverse[:3]
+        nodes.append(node)
+        nodes[up].setdefault("children", []).append(len(nodes) - 1)
+        skin["inverseBindMatrices"] = self.add(np.concatenate([bind, inverse.T.reshape(1, 16).astype("f4")]), "MAT4")
+        skin["joints"].append(len(nodes) - 1)
+        return len(skin["joints"]) - 1
 
     def save(self, path):
         used = {a["bufferView"] for a in self.json["accessors"]} | {i["bufferView"] for i in self.json["images"]}

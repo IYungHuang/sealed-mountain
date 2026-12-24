@@ -82,6 +82,15 @@ class Body:
     def bone_of(self):
         return self.joints[np.arange(len(self.joints)), self.weights.argmax(1)]
 
+    def add_bone(self, name, parent, at=None, way=None):
+        self.bones.append(name)
+        return self.glb.add_bone(name, parent, at, way)
+
+    def share(self, *names):
+        """每個頂點有多少跟著這些骨頭"""
+        hit = np.isin(self.joints, [self.bones.index(n) for n in names])
+        return (self.weights * hit).sum(1)
+
     def on(self, *names):
         """主要跟著這些骨頭走的頂點；名字以 * 結尾是開頭相符"""
         hit = [i for i, b in enumerate(self.bones) if any(b.startswith(n[:-1]) if n[-1] == "*" else b == n for n in names)]

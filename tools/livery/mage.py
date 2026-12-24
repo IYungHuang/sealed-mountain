@@ -7,6 +7,7 @@ import numpy as np
 
 from body import Body
 from crest import bar, gate, larger
+from hands import Donor, Grasp, Sever, Wrap, Wrist
 from parts import Coif, KnottedCord, SurveyRod
 from steps import Badge, Drop, Iron, Lining, Paint, Squeeze, Swatch, noise, rgb, smooth, solid
 
@@ -138,6 +139,28 @@ def brim(turn):
     return 38 - 74 * smooth(28, 88, turn)
 
 
+ROD = (-0.3235, 0.286)
+
+
+def grasp(p):
+    """握杖的拳頭：離杖有點距離的都算，加上被手指包住的那一截杖"""
+    away = np.hypot(p[:, 0] - ROD[0], p[:, 2] - ROD[1])
+    return (p[:, 1] > 1.2) & (p[:, 1] < 1.42) & (away > 0.029) | (p[:, 1] > 1.235) & (p[:, 1] < 1.375)
+
+
+def fist(body):
+    """借給別人的握拳：去掉杖和袖子"""
+    p = body.pos
+    away = np.hypot(p[:, 0] - ROD[0], p[:, 2] - ROD[1])
+    c = body.color[tuple(np.clip((body.uv[:, ::-1] * 2048).astype(int), 0, 2047).T)]
+    return (body.share("HandR") > 0.5) & grasp(p) & (away > 0.024) & (c[:, 0] > c[:, 1] * 1.1) & (c[:, 0] > 0.3)
+
+
+def lend(dye=None, fine=1.0):
+    held = Grasp("Right", (ROD[0], 1.29, ROD[1]), (0, 1, 0), (-0.322, 1.308, 0.212))
+    return Donor(os.path.join(os.path.dirname(__file__), "../../assets/models/hero_mage.glb"), fist, held, dye, fine)
+
+
 def crest(scale):
     return [larger(f, scale) for f in (slate, gate, bar)]
 
@@ -159,17 +182,24 @@ STEPS = [
         for k, x in (("Left", 1), ("Right", -1))
     ),
     Drop(("HandR",), lambda p: p[:, 1] > 1.42),
+    # 舊杖在拳頭上方斷成一圈木刺，新桿和皮條會蓋住
+    Drop(("HandR",), lambda p: (p[:, 1] > 1.372) & (np.hypot(p[:, 0] - ROD[0], p[:, 2] - ROD[1]) < 0.03) & (p[:, 1] < 1.41)),
     Squeeze("Head", (-1, 1.74, -0.12), (1, 1.88, 0.06), MIDDLE, 0.098),
     Swatch("wood", "#4f3f33"),
     Swatch("mark", "#a59f90"),
     Swatch("iron", "#5a5d61", 0.5, 0.7),
     Swatch("face", "#8e8a80", 0.7, 0, 1),
     Swatch("cap", "#3a3e47"),
+    Swatch("strap", "#3b2f28", 0.85),
     Swatch("cord", "#8a7d64"),
     Swatch("again", "#7d443a"),
-    SurveyRod("HandR", (-0.3235, 0.286), 1.415, 1.99, (1.83, 0.078), "wood", "mark", "iron", "face"),
+    SurveyRod("HandR", ROD, 1.39, 1.99, (1.83, 0.078), "wood", "mark", "iron", "face"),
     Coif("Head", (MIDDLE, 1.8, -0.015), brim, "cap"),
     KnottedCord(0.115, 1.24, 0.6, (1.13, 1.07, 1.01, 0.92, 0.86, 0.69), "cord", "again"),
+    Wrist("Left", "HandL", (0.36, 1.03, -0.02), lambda p: p[:, 1] > 0, loose=0.4),
+    Wrist("Right", "HandR", (-0.29, 1.315, 0.215), grasp, (ROD[0], 1.29, ROD[1]), loose=0.4),
+    Sever("FistR", "HandR", closed=False),
+    Wrap("HandR", ((ROD[0], 1.19, ROD[1]), (ROD[0], 1.42, ROD[1])), 0.0275, "strap"),
 ]
 
 if __name__ == "__main__":
