@@ -630,5 +630,6 @@ BossCine.createTerrain = (THREE, env) => {
 		standing: () => pillars.filter((p) => p.state === 'intact'),
 		pillars,
 		relief,
+		wall,
 	}
 }

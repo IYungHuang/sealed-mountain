@@ -3693,6 +3693,26 @@ export const ready = (async () => {
 				weights: [fieldCam.w, climbCam.w, menuCam.w, cine.sway, cine.guard ? 1 : 0],
 				layer: cams.lead === 'shot' ? 'shot:' + cine.shot : cams.lead,
 			}),
+			/** 會替鏡頭讓路的東西此刻多清楚（由小到大，與擺放順序無關），以及高度圖的指紋 */
+			debugClear() {
+				const { pillars, relief } = terrain,
+					seen = [
+						...pillars.map((p) => p.seen),
+						...pillars.flatMap((p) => p.chunks.map((c) => (c.g.layers.mask ? 1 : 0))),
+						...terrain.wall.children.map((m) => {
+							let on = 1
+							m.traverse((o) => (on = Math.min(on, o.layers.mask ? 1 : 0)))
+							return on
+						}),
+						...gate.sides.map((m) => (m.visible ? 1 : 0)),
+						...gate.above.map((o) => (o.object.visible ? o.mats[0].opacity : 0)),
+						...(walls ? walls.list.map((w) => w.seen) : []),
+					]
+				let print = 0
+				for (const h of relief.top)
+					print = (print * 31 + Math.round(Math.max(-99, h) * 1000)) % 1000003
+				return { seen: seen.sort((a, b) => a - b), print }
+			},
 			/** 赫蘭頭部與自己在畫面上的位置（像素），量鏡頭晃動用 */
 			debugScreen() {
 				const me = villagers[Math.max(0, seatOf(myUid))].group.position
@@ -4038,6 +4058,7 @@ export const ready = (async () => {
 	window.__BOSS_ON_STATE__ = (s) => applyState(s)
 	/** 鏡頭每一幀的最後結果與各層的份量；tools/camera/record.ts 用來比對重構前後 */
 	window.__BOSS_CAMERA__ = () => stage3d && stage3d.debugCamera()
+	window.__BOSS_CLEAR__ = () => stage3d && stage3d.debugClear()
 	window.__BOSS_DEBUG__ = () => ({
 		S,
 		myUid,

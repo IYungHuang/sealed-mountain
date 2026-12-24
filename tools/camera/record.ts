@@ -1,4 +1,4 @@
-// 錄下一場固定戰鬥每一幀的鏡頭：位置、旋轉（含滾轉）、視角、作主的是哪一層。
+// 錄下一場固定戰鬥每一幀的鏡頭：位置、旋轉（含滾轉）、視角、作主的是哪一層，以及替鏡頭讓路的東西淡到多少。
 // 規則與畫面共用同一個虛擬時鐘、逐格推進，亂數固定，所以同一份程式錄兩次必須完全相同。
 //   PLAYWRIGHT=<playwright 套件路徑> tsx tools/camera/record.ts <dist> <場次> <輸出.json>
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -20,6 +20,8 @@ interface Scene {
 	frail?: boolean
 	/** 系統設定「減少動態效果」 */
 	reduced?: boolean
+	/** 走位時一直轉視角、縮放、平移 */
+	look?: boolean
 	seconds: number
 }
 const SCENES: Record<string, Scene> = {
@@ -29,11 +31,26 @@ const SCENES: Record<string, Scene> = {
 	win: { stage: '', hero: 3, bots: 0, defend: 'parry', drain: 0.5, seconds: 45 },
 	fall: { stage: 'court', hero: 3, bots: 0, defend: 'none', drain: 0.05, frail: true, seconds: 45 },
 	still: { stage: '', hero: 0, bots: 1, defend: 'parry', drain: 0.3, reduced: true, seconds: 40 },
+	look: { stage: '', hero: 2, bots: 1, defend: 'mixed', drain: 0.2, look: true, seconds: 55 },
 }
 const [, , dist, name, out] = process.argv
 const scene = SCENES[name]
 if (!scene || !out) throw new Error(`場次：${Object.keys(SCENES).join('、')}`)
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT ?? 'playwright')
+
+/** 轉視角的一個動作：[事件, 畫面上的橫、直位置] */
+type Look = [string, number, number] | null
+/** 四秒一輪：右鍵拖曳、縮放、放手 */
+function lookAt(n: number): Look {
+	const k = n % 240
+	const side = Math.floor(n / 240) % 2 ? -1 : 1
+	if (k === 20) return ['pointerdown', 0.5, 0.5]
+	if (k > 20 && k < 80)
+		return ['pointermove', 0.5 + side * (k - 20) * 0.006, 0.5 + (k - 20) * 0.003]
+	if (k === 80) return ['pointerup', 0.5 + side * 0.36, 0.68]
+	if (k > 100 && k < 112) return ['wheel', 0.5, side > 0 ? 0.3 : 0.7]
+	return null
+}
 
 const FRAME = 1000 / 60
 const T0 = 1_800_000_000_000
@@ -58,6 +75,8 @@ function takeOver(t0: number) {
 	const raf = w.requestAnimationFrame.bind(w)
 	const [st, ct] = [w.setTimeout.bind(w), w.clearTimeout.bind(w)]
 	Date.now = () => t0 + at
+	// 假的指標沒有真的裝置可以抓
+	Element.prototype.setPointerCapture = () => {}
 	performance.now = () => 1000 + at
 	let seed = 1
 	Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
@@ -114,6 +133,7 @@ function takeOver(t0: number) {
 			keys: [string, string][],
 			parry: string,
 			mouse: [number, number] | null,
+			look: Look,
 		) {
 			at += ms
 			for (const data of msgs) sock?.onmessage?.({ data })
@@ -127,6 +147,22 @@ function takeOver(t0: number) {
 						clientY: r.top + r.height * mouse[1],
 						bubbles: true,
 					}),
+				)
+			}
+			if (look) {
+				const cv = document.querySelector('canvas')!
+				const r = cv.getBoundingClientRect()
+				const [type, x, y] = look
+				const at = {
+					clientX: r.left + r.width * x,
+					clientY: r.top + r.height * y,
+					bubbles: true,
+					cancelable: true,
+				}
+				cv.dispatchEvent(
+					type === 'wheel'
+						? new WheelEvent('wheel', { ...at, deltaY: y < 0.5 ? -120 : 120 })
+						: new PointerEvent(type, { ...at, button: 2, pointerId: 9 }),
 				)
 			}
 			// 防守：刀到了才按
@@ -149,6 +185,7 @@ function takeOver(t0: number) {
 				cam: w.__BOSS_CAMERA__
 					? { ...w.__BOSS_CAMERA__(), swing: w.__BOSS_CINE__.info().def ? 1 : 0 }
 					: null,
+				clear: w.__BOSS_CLEAR__?.() ?? null,
 				ui: d && {
 					mode: d.mode,
 					qte: d.qteActive,
@@ -198,12 +235,13 @@ const frame = (
 	keys: [string, string][] = [],
 	parry = '',
 	mouse: [number, number] | null = null,
+	look: Look = null,
 ) => {
 	const msgs = inbox
 	inbox = []
 	return page.evaluate(
-		([a, b, c, d, e]: any) => (window as any).__vt.step(a, b, c, d, e),
-		[ms, msgs, keys, parry, mouse],
+		([a, b, c, d, e, f]: any) => (window as any).__vt.step(a, b, c, d, e, f),
+		[ms, msgs, keys, parry, mouse, look],
 	)
 }
 const take = (sent: string[]) => {
@@ -228,6 +266,7 @@ await page.evaluate(() => (window as any).__vt.go())
 const random = globalThis.crypto.getRandomValues
 const rows: unknown[] = []
 const layers: Record<string, number> = {}
+let lowest = 1
 let plan: { at: number; type: string; code: string }[] = []
 let rest = 0
 let turn = 0
@@ -292,7 +331,7 @@ for (let n = 0; n < total; n++) {
 		boss.phase === 'player_turn' &&
 		!me.downed &&
 		!boss.actedUids.includes(ME)
-	if (!free) rest = Math.max(rest, at + 700)
+	if (!free) rest = Math.max(rest, at + (scene.look ? 2600 : 700))
 	else if (at >= rest && !plan.length) {
 		const { kind, ...body } = botAction(boss, ME)
 		if (kind === 'attack') rest = at + strike(body.card!)
@@ -304,6 +343,8 @@ for (let n = 0; n < total; n++) {
 			rest = at + 1000
 		}
 	}
+	if (scene.look && n % 240 === 130) press(0, n % 480 < 240 ? 'ArrowLeft' : 'ArrowUp', 400)
+	if (scene.look && n % 960 === 700) press(0, 'KeyR')
 	const keys = plan.filter((k) => k.at <= at).sort((a, b) => a.at - b.at)
 	plan = plan.filter((k) => k.at > at)
 	const parry =
@@ -317,22 +358,31 @@ for (let n = 0; n < total; n++) {
 		keys.map((k) => [k.type, k.code]),
 		parry,
 		// 滑鼠每半秒換一個位置，鏡頭跟隨才錄得到
-		n % 30 ? null : [0.5 + 0.42 * Math.sin(n / 47), 0.45 + 0.3 * Math.cos(n / 71)],
+		scene.look || n % 30 ? null : [0.5 + 0.42 * Math.sin(n / 47), 0.45 + 0.3 * Math.cos(n / 71)],
+		scene.look ? lookAt(n) : null,
 	)
 	take(last.sent)
 	const { layer, ...cam } = last.cam
 	layers[layer] = (layers[layer] ?? 0) + 1
+	const { seen, print } = last.clear
+	lowest = Math.min(lowest, ...seen)
 	rows.push([
 		layer,
-		...Object.values(cam)
-			.flat()
-			.map((v: any) => Math.round(v * 1e6) / 1e6),
+		...[...Object.values(cam), seen, print].flat().map((v: any) => Math.round(v * 1e6) / 1e6),
 	])
 }
 writeFileSync(out, JSON.stringify(rows))
 console.log(
 	name,
-	JSON.stringify({ turn, status: boss.status, winner: boss.winner, layers, errors }),
+	JSON.stringify({
+		frames: rows.length,
+		lowest,
+		turn,
+		status: boss.status,
+		winner: boss.winner,
+		layers,
+		errors,
+	}),
 )
 await browser.close()
 process.exit(errors.length ? 1 : 0)
