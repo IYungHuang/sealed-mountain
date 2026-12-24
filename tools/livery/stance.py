@@ -53,6 +53,12 @@ class Reach:
     way: tuple
 
 
+def haft(right, elbow_r, way, span, elbow_l):
+    """雙手握一根柄：說右手在哪、柄頭指哪、左手往柄尾退多少 → 兩隻手的 Reach"""
+    way = UNIT(way)
+    return {"Right": Reach(tuple(right), elbow_r, tuple(way)), "Left": Reach(tuple(np.asarray(right) - way * span), elbow_l, tuple(way))}
+
+
 @dataclass(frozen=True)
 class Stand:
     """一條腿：foot 腳踝的位置；knee 膝蓋往哪邊頂；turn 腳掌的 (pitch, yaw, roll)"""
@@ -94,6 +100,7 @@ class Rig:
     bend: float = 62
     ease: float = 0
 
+    #: 由身體往外累加的骨頭；身體長得不一樣的子類別換掉這一串
     SPINE = ("Hips", "Spine", "Chest", "Neck", "Head")
 
     def __post_init__(self):
@@ -145,8 +152,8 @@ class Rig:
     def leg(self, side, stand, spin, where):
         """兩節的腿：腳踩在指定的地方，膝蓋自己彎"""
         upper, lower, foot = (f"{side}{n}" for n in ("UpperLeg", "LowerLeg", "Foot"))
-        hips = spin["Hips"]
-        a = where["Hips"] + hips @ (self.spot(upper) - self.spot("Hips"))
+        root = self.up[upper]
+        a = where[root] + spin[root] @ (self.spot(upper) - self.spot(root))
         thigh, shin = self.spot(lower) - self.spot(upper), self.spot(foot) - self.spot(lower)
         l1, l2 = np.linalg.norm(thigh), np.linalg.norm(shin)
         d = np.asarray(stand.foot) - a

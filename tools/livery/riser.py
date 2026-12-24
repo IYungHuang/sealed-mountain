@@ -112,6 +112,8 @@ class Riser:
 
     def __init__(self, glb, joints, regions, bends=()):
         self.glb, self.joints, self.regions, self.bends = glb, joints, regions, bends
+        #: 貼圖大小 → 每個像素在身體哪裡；照靜置的形狀算，改幾次體型都一樣
+        self.origins = {}
         self.prim = glb.json["meshes"][0]["primitives"][0]
         at = self.prim["attributes"]
         self.pos, self.nrm = (glb.read(at[k]).astype("f8") for k in ("POSITION", "NORMAL"))
@@ -122,6 +124,8 @@ class Riser:
 
     def origin(self, size):
         """貼圖上每個有用到的像素落在身體哪裡 → (位置 N×3, 遮罩 size×size)。往外多抹兩像素，接縫才不會透出舊顏色"""
+        if size in self.origins:
+            return self.origins[size]
         uv = self.glb.read(self.prim["attributes"]["TEXCOORD_0"]).astype("f8") * size - 0.5
         at, used = np.zeros((size, size, 3)), np.zeros((size, size), bool)
         for tri in self.tris:
@@ -141,7 +145,8 @@ class Riser:
             for hit in (halo, inside):
                 at[y[hit], x[hit]] = k[hit] @ self.rest[tri]
             used[y[inside | halo], x[inside | halo]] = True
-        return at[used], used
+        self.origins[size] = at[used], used
+        return self.origins[size]
 
     def weights(self):
         names = list(self.joints)
