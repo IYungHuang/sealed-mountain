@@ -65,7 +65,7 @@ BossCine.createStage = (THREE, env) => {
 	const fxRoot = new THREE.Group()
 	stageRig.add(fxRoot)
 	// 四人的代表色：餘燼紅、奧術青、葉綠、聖金；STAR_AT 是霸王身上的三個命中點
-	const KIND_COL = [0xff7a3c, 0x5fd0ff, 0x9be86a, 0xffc23d],
+	const KIND_COL = [0xc9dcf0, 0xaaa6f7, 0xbcd98f, 0xffcf70],
 		STAR_AT = [
 			[-0.45, 3.2, -3.9],
 			[0.4, 3.9, -4.0],

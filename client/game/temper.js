@@ -4,7 +4,7 @@
 import { Color } from 'three/webgpu'
 
 /** 介面的引信與敵人身上的光用同一組顏色 */
-export const STAGE_COLOR = ['#8fb4c8', '#ffb04a', '#ff4a26', '#fff1d8']
+export const STAGE_COLOR = ['#a89f8c', '#ffb04a', '#ff4a26', '#fff1d8']
 
 export class Mood {
 	constructor(look) {

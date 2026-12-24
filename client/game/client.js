@@ -113,7 +113,7 @@ export const ready = (async () => {
 	const HEROES = [
 		{
 			name: '騎士',
-			color: '#ff8a5c',
+			color: '#c9dcf0',
 			basic: '疾風連斬',
 			// 專屬招式：look＝判定圈外觀
 			acts: {
@@ -131,7 +131,7 @@ export const ready = (async () => {
 		},
 		{
 			name: '法師',
-			color: '#6fd6ff',
+			color: '#aaa6f7',
 			basic: '星火',
 			acts: {
 				power: {
@@ -145,7 +145,7 @@ export const ready = (async () => {
 		},
 		{
 			name: '弓手',
-			color: '#9be86a',
+			color: '#bcd98f',
 			basic: '三連矢',
 			acts: {
 				power: {
@@ -159,7 +159,7 @@ export const ready = (async () => {
 		},
 		{
 			name: '聖騎士',
-			color: '#ffc850',
+			color: '#ffcf70',
 			basic: '掃盾',
 			acts: {
 				power: {

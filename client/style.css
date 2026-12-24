@@ -842,6 +842,13 @@ body {
 .boss-turnbar.brink::after {
 	animation: boss-lit 0.22s ease-in-out infinite alternate;
 }
+/* 視窗窄的時候，中間這兩排會疊到左下角的按鈕：整排往上讓 */
+@media (max-width: 1240px) {
+	.boss-defend-bar,
+	.boss-turnbar:not(.aside) {
+		bottom: 62px;
+	}
+}
 /* 選招時讓開中間，環狀選單的最後一類才不會被蓋住 */
 .boss-turnbar.aside {
 	left: auto;
