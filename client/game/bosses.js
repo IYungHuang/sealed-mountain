@@ -74,14 +74,14 @@ const plates = (from, to) => (bone) =>
 /** 倒在火門上的巨型石衛：腰抵著門，臉被赫蘭撐著 */
 class FallenGuard extends ButtressLook {
 	model = 'guard_fallen.glb'
-	scale = 13
-	turn = [0.85, -0.12, 0]
+	scale = 12
+	turn = [0.5, -0.12, 0]
 	palm = [4.6, 6.2, -8.6]
 	gap = [0, 0.9, -0.55]
 	grips = [
 		{ phase: 0, bone: 'Press' },
 		// 頂不住了：石頭壓到肩上，連身體一起頂
-		{ phase: 2, bone: 'PressBare', palm: [3.7, 6.4, -7.8] },
+		{ phase: 2, bone: 'PressBare', palm: [3.7, 6.4, -7.8], turn: [0.7, -0.12, 0] },
 	]
 	limb = { upper: 'LeftUpperArm', lower: 'LeftLowerArm', hand: 'HandL', lowerLength: 0.329 }
 	heart = [-0.13, 1.8, 0.4]

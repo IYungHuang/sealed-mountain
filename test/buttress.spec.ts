@@ -20,16 +20,25 @@ beforeAll(async () => {
 	guard = await loadHero('guard_fallen')
 })
 
-let stage: any, stone: any, caught: number
+let stage: any, stone: any, caught: number, freed: number
 beforeEach(() => {
 	stage = new THREE.Group()
-	caught = 0
-	stone = new Buttress({ THREE, parent: stage, onLoose: () => {}, onCatch: () => caught++ }, look)
+	caught = freed = 0
+	stone = new Buttress(
+		{ THREE, parent: stage, onLoose: () => {}, onCatch: () => caught++, onRelease: () => freed++ },
+		look,
+	)
 	stone.dress(guard.scene)
 })
 const run = (s: number, f: any = {}) => {
 	for (let t = 0; t < s; t += 1 / 60)
 		stone.step({ dv: 1000 / 60, hold: true, phase: 0, sink: 0, ...f })
+}
+
+/** 石頭被按的那一點現在在哪 */
+const face = (phase = 0) => {
+	stage.updateMatrixWorld(true)
+	return guard.scene.getObjectByName(look.gripAt(phase).bone).getWorldPosition(new THREE.Vector3())
 }
 
 describe('倒在門上的石衛', () => {
@@ -44,28 +53,52 @@ describe('倒在門上的石衛', () => {
 	it('按點貼著手掌，換階段後也是', () => {
 		for (const phase of [0, last]) {
 			run(4, { phase })
-			stage.updateMatrixWorld(true)
-			const at = guard.scene
-				.getObjectByName(look.gripAt(phase).bone)
-				.getWorldPosition(new THREE.Vector3())
 			const palm = stone.wrist().add(new THREE.Vector3(...look.gap))
-			expect(at.distanceTo(palm)).toBeLessThan(0.05)
+			expect(face(phase).distanceTo(palm)).toBeLessThan(0.05)
 		}
 	})
 	it('放手才滑出來，推回去時接住一次', () => {
 		run(1)
-		const z = stone.group.position.z
+		const { z } = face()
 		run(0.6, { hold: false })
-		expect(stone.group.position.z - z).toBeGreaterThan(look.slip[2] * 0.7)
-		run(1.5)
-		expect(stone.group.position.z).toBeCloseTo(z, 2)
+		expect(face().z - z).toBeGreaterThan(look.slip[2] * 0.7)
+		run(2)
+		expect(face().z).toBeCloseTo(z, 2)
 		expect(caught).toBe(1)
+		expect(freed).toBe(1)
+	})
+	it('腰抵著火門：碰得到，也不穿過去', () => {
+		// 門面在 z = -22，見 client/world/gate.js
+		for (const phase of [0, last]) {
+			run(4, { phase })
+			stage.updateMatrixWorld(true)
+			const v = new THREE.Vector3()
+			let back = 0
+			guard.scene.traverse((o: any) => {
+				if (!o.isMesh) return
+				for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+					o.localToWorld(o.getVertexPosition(i, v))
+					if (v.x < 6.5 && v.y > -8) back = Math.min(back, v.z)
+				}
+			})
+			expect(back).toBeLessThan(-21.7)
+			expect(back).toBeGreaterThan(-23)
+		}
+	})
+	it('推回去的時候手跟著石面走', () => {
+		run(1, { hold: false })
+		const out = stone.wrist().z
+		run(0.12)
+		expect(stone.wrist().z).toBeCloseTo(out, 1)
+		run(2)
+		expect(out - stone.wrist().z).toBeGreaterThan(look.slip[2] * 0.8)
 	})
 	it('魔王倒下就跟著掉下去', () => {
 		run(0.5)
 		const y = stone.group.position.y
 		run(0.1, { sink: 1 })
 		expect(y - stone.group.position.y).toBeGreaterThan(10)
+		expect(stone.group.visible).toBe(false)
 	})
 })
 

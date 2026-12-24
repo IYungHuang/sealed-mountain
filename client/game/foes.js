@@ -57,6 +57,7 @@ export class FoeActor {
 					THREE: env.THREE,
 					parent: env.parent,
 					onLoose: (at) => this.crumble(at),
+					onRelease: (at) => this.crumble(at),
 					onCatch: (at) => {
 						this.crumble(at)
 						this.rock(0.12, 0, 40)
