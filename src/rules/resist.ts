@@ -46,8 +46,17 @@ export function resistOf(sources: readonly ResistSource[], kind: ResistKind): nu
 		)
 	return Math.max(RESIST_MIN, Math.min(RESIST_MAX, sum))
 }
+/** 一件事同時牽涉好幾種元素時，各占一份 */
+export const resistAll = (
+	sources: readonly ResistSource[],
+	kinds: readonly ResistKind[],
+): number => (kinds.length ? kinds.reduce((n, k) => n + resistOf(sources, k), 0) / kinds.length : 0)
+
+// 沒有門檻：抗性差 1%，傷害與回合就差 1%。血量留到小數一位，回合留到小數兩位，畫面自己取整數
+export const roundHp = (n: number): number => Math.round(n * 10) / 10
+const roundTurns = (n: number): number => Math.round(n * 100) / 100
 /** 抗性過後的傷害 */
-export const eased = (dmg: number, resist: number): number => Math.round(dmg * (1 - resist))
-/** 抗性過後狀態留幾回合：扛得住的早一回合退，怕的多一回合；0 是根本沾不住 */
-export const lasting = (turns: number, resist: number): number =>
-	Math.max(0, turns - (resist >= 0.5 ? 1 : 0) + (resist <= -0.25 ? 1 : 0))
+export const eased = (dmg: number, resist: number): number =>
+	roundHp(Math.round(dmg) * (1 - resist))
+/** 抗性過後狀態留幾回合。零頭是最後一回合的份量，見 status.ts 的 heftOf */
+export const lasting = (turns: number, resist: number): number => roundTurns(turns * (1 - resist))

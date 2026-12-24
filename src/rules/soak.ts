@@ -4,8 +4,8 @@ import { dist, type Vec } from './arena.js'
 import { coatsOf, douse } from './body.js'
 import { GROUND } from './ground.js'
 import { ruleOf } from './reactions.js'
-import { eased, lasting, resistOf, type ResistKind, type ResistSource } from './resist.js'
-import { STATUSES, type StatusId, type StatusState, withStatus } from './status.js'
+import { eased, lasting, resistAll, type ResistKind, type ResistSource, roundHp } from './resist.js'
+import { heftOf, STATUSES, type StatusId, type StatusState, withStatus } from './status.js'
 import { type Element, type ReactionType, type Surface } from './surfaces.js'
 
 export interface Soaked extends Vec {
@@ -23,21 +23,23 @@ export interface Soaked extends Vec {
 export const standsIn = (who: Soaked, s: Vec & Pick<Surface, 'r' | 'high'>): boolean =>
 	who.grounded && s.high === who.high && dist(s, who) < s.r
 
+const hurtBy = (who: Soaked, kinds: readonly ResistKind[], dmg: number): number =>
+	eased(dmg, resistAll(who.resists, kinds))
 /** 蒸汽只遮視線，不歸任何抗性管 */
-const hurtBy = (who: Soaked, kind: ResistKind | 'steam', dmg: number): number =>
-	kind === 'steam' ? dmg : eased(dmg, resistOf(who.resists, kind))
+const kindsOf = (s: Surface): readonly ResistKind[] => (s.kind === 'steam' ? [] : [s.kind])
 
 /** 這種反應傷他多少 */
 export function reactionHurt(who: Soaked, type: ReactionType): number {
 	const rule = ruleOf(type)
-	return hurtBy(who, rule.kin, rule[who.build])
+	return hurtBy(who, rule.kins, rule[who.build])
 }
 
-/** 加上一種狀態；扛得住就換成比較輕的那一種 */
+/** 加上一種狀態；份量照抗性增減，太輕就換成比較輕的那一種 */
 export function afflict(who: Soaked, id: StatusId): StatusState[] {
-	const { kin, milder } = STATUSES[id]
-	if (milder && kin && lasting(1, resistOf(who.resists, kin)) < 1) return afflict(who, milder)
-	return withStatus(who.statuses, id)
+	const { kins, milder } = STATUSES[id]
+	const power = lasting(1, resistAll(who.resists, kins))
+	if (milder && power <= 0.5) return afflict(who, milder)
+	return withStatus(who.statuses, id, power === 1 ? {} : { power })
 }
 
 /** 依序沾上這幾樣之後，身上變成什麼、發生哪些反應。只推算，不改傳入的資料 */
@@ -58,8 +60,8 @@ export function soak(
 			const { coat, milder } = STATUSES[s.id]
 			if (milder) statuses = afflict({ ...who, statuses: statuses.filter((o) => o !== s) }, s.id)
 			else if (coat && s.left !== null) {
-				const left = lasting(s.left, resistOf(who.resists, coat))
-				statuses = statuses.flatMap((o) => (o !== s ? [o] : left > 0 ? [{ ...s, left }] : []))
+				const left = lasting(s.left, resistAll(who.resists, [coat]))
+				statuses = statuses.map((o) => (o === s ? { ...s, left } : o))
 			}
 		}
 	}
@@ -75,8 +77,12 @@ export const searOf = (who: Soaked, surfaces: readonly Surface[]): number =>
 		0,
 		...surfaces
 			.filter((s) => standsIn(who, s))
-			.map((s) => hurtBy(who, s.kind, GROUND[s.kind][who.build](s))),
-		...coatsOf(who.statuses).map((s) =>
-			hurtBy(who, s.kind, GROUND[s.kind][who.build](s) * CLING[who.build]),
+			.map((s) => hurtBy(who, kindsOf(s), GROUND[s.kind][who.build](s))),
+		...who.statuses.flatMap((worn) =>
+			coatsOf([worn]).map((s) =>
+				roundHp(
+					hurtBy(who, kindsOf(s), GROUND[s.kind][who.build](s) * CLING[who.build]) * heftOf(worn),
+				),
+			),
 		),
 	)

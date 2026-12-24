@@ -27,7 +27,9 @@ export function contact(who: Soaked, s: Surface, stay: boolean): Contact | null 
 	const next = soak(who, [kind])
 	const statuses = next.statuses.map((o) => {
 		if (STATUSES[o.id].coat !== kind || o.left === null || o.fed) return o
-		const left = stay ? o.left : Math.min(o.left, PASSING)
+		const { turns } = STATUSES[o.id]
+		// 抗性已經算在 o.left 裡，走過去的照同一個比例
+		const left = stay || !turns ? o.left : (o.left * PASSING) / turns
 		// 已經沾著的不會因為再踩一次而變短
 		return { ...o, left: Math.max(left, old?.left ?? 0) }
 	})

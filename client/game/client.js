@@ -647,7 +647,7 @@ export const ready = (async () => {
 						(b.candidates && b.candidates[0].length ? moveOf(S, b).name : '') +
 						'</span>' +
 						marksOf(b, aim && aim.statuses[b.id]) +
-						(aim && aim.foes[b.id] ? '<q class="burn">−' + aim.foes[b.id] + '</q>' : '')
+						(aim && aim.foes[b.id] ? '<q class="burn">−' + Math.round(aim.foes[b.id]) + '</q>' : '')
 					: ''
 		}
 		for (const id in tags)
@@ -667,7 +667,7 @@ export const ready = (async () => {
 				(p.guarded ? '<q class="guard">守</q>' : '') +
 				(p.buff > 0 ? '<q class="rage">吼</q>' : '') +
 				(p.kindled ? '<q class="burning">火</q>' : '') +
-				(aim && aim.hurt[uid] ? '<q class="burn">−' + aim.hurt[uid] + '</q>' : '')
+				(aim && aim.hurt[uid] ? '<q class="burn">−' + Math.round(aim.hurt[uid]) + '</q>' : '')
 		}
 	}
 	/** 身上的狀態一種一個字。next：預覽中會變成的樣子，淡淡地顯示 */
@@ -1920,7 +1920,7 @@ export const ready = (async () => {
 				: g
 					? '<b class="' + (g > 0 ? 'up' : 'down') + '">' + (g > 0 ? '+' : '') + g + '%</b>'
 					: '') +
-			(hover.burn ? '<b class="burn">−' + hover.burn + '</b>' : '')
+			(hover.burn ? '<b class="burn">−' + Math.round(hover.burn) + '</b>' : '')
 	}
 	function renderHud() {
 		if (!S) return

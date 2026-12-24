@@ -5,12 +5,20 @@ import {
 	lasting,
 	RESIST_MAX,
 	RESIST_MIN,
+	resistAll,
 	resistOf,
 	type Resists,
 	type ResistSource,
 } from '../src/rules/resist.js'
 import { afflict, reactionHurt, searOf, type Soaked, soak } from '../src/rules/soak.js'
-import { STATUSES, type StatusId, type StatusState } from '../src/rules/status.js'
+import {
+	payTax,
+	paceWith,
+	STATUSES,
+	tickStatuses,
+	type StatusId,
+	type StatusState,
+} from '../src/rules/status.js'
 import type { Element, Surface } from '../src/rules/surfaces.js'
 
 const nature = (resists: Resists): ResistSource[] => [{ origin: 'nature', resists }]
@@ -60,8 +68,17 @@ describe('抗性加總', () => {
 	it('只管自己那一種', () => {
 		expect(resistOf([from('nature', 0.5)], 'ice')).toBe(0)
 	})
-	it('扛得住的早一回合退，怕的多一回合', () => {
-		expect([0.5, 0.49, 0, -0.24, -0.25].map((r) => lasting(2, r))).toEqual([1, 2, 2, 2, 3])
+	it('沒有門檻：抗性每差 1%，傷害與回合都跟著變', () => {
+		for (let r = RESIST_MIN; r < RESIST_MAX; r += 0.01) {
+			expect(lasting(2, r + 0.01)).toBeLessThan(lasting(2, r))
+			expect(eased(30, r + 0.01)).toBeLessThan(eased(30, r))
+			expect(lasting(2, r) - lasting(2, r + 0.01)).toBeLessThan(0.04)
+		}
+		expect(lasting(2, 0)).toBe(2)
+	})
+	it('牽涉兩種元素時各占一半', () => {
+		expect(resistAll([from('nature', 0.4)], ['fire', 'oil'])).toBeCloseTo(0.2)
+		expect(resistAll([from('nature', 0.4)], [])).toBe(0)
 	})
 })
 
@@ -84,14 +101,43 @@ describe('沾上元素', () => {
 		expect(statuses).toEqual([worn('oiled', 2), worn('wet', 1)])
 	})
 	it('怕冰的人寒得比較久', () => {
-		expect(soak(who([], { ice: -0.25 }), ['ice']).statuses).toEqual([worn('chilled', 3)])
+		expect(soak(who([], { ice: -0.25 }), ['ice']).statuses).toEqual([worn('chilled', 2.5)])
 	})
 	it('耐冰夠高就凍不住，只是變慢', () => {
-		const { statuses, reactions } = soak(who([worn('wet')], { ice: 0.5 }), ['ice'])
+		const { statuses, reactions } = soak(who([worn('wet')], { ice: 0.5, water: 0.5 }), ['ice'])
 		expect(reactions).toEqual(['freeze'])
 		expect(statuses.map((s) => s.id)).toEqual(['chilled'])
-		expect(afflict(who([], { ice: 0.5 }), 'frozen').map((s) => s.id)).toEqual(['chilled'])
-		expect(afflict(who([], { ice: 0.49 }), 'frozen').map((s) => s.id)).toEqual(['frozen'])
+		expect(afflict(who([], { ice: 0.5 }), 'frozen')).toEqual([
+			{ id: 'frozen', left: null, power: 0.75 },
+		])
+	})
+	it('凍結扣的點數照份量算，扣不成整數的變成慢一點', () => {
+		/** 4 點行動點實際走得了多少 */
+		const reach = (r: number) => {
+			const h = { statuses: afflict(who([], { ice: r, water: r }), 'frozen') }
+			const ap = 4 - payTax(h)
+			tickStatuses(h)
+			return ap * paceWith(h)
+		}
+		expect(reach(0)).toBe(2)
+		expect([-0.4, -0.2, 0, 0.2, 0.4].map(reach)).toEqual(
+			[-0.4, -0.2, 0, 0.2, 0.4].map(reach).sort((a, b) => a - b),
+		)
+		expect(reach(0.2)).toBeGreaterThan(2)
+		expect(reach(-0.2)).toBeLessThan(2)
+	})
+	it('最後一回合的零頭只燒零頭的份量，全程加起來剛好照比例', () => {
+		const total = (r: number) => {
+			const h = { statuses: soak(who([], { fire: r }), ['fire']).statuses }
+			let sum = 0
+			while (h.statuses.length) {
+				sum += searOf(who(h.statuses), [])
+				tickStatuses(h)
+			}
+			return sum
+		}
+		expect(total(0.18)).toBeCloseTo(total(0) * 0.82, 0)
+		expect(total(-0.2)).toBeCloseTo(total(0) * 1.2, 0)
 	})
 	it('抗性不影響發生什麼反應', () => {
 		for (const a of ELEMENTS)
@@ -121,8 +167,9 @@ describe('掉多少血', () => {
 		expect(at({ fire: -0.5 })).toBeGreaterThan(at({}))
 		expect(at({ ice: 0.5 })).toBe(at({}))
 	})
-	it('爆燃看火的抗性，體型不同傷害不同', () => {
-		expect(reactionHurt(who([], { fire: 0.5 }), 'blast')).toBe(15)
+	it('爆燃看火與油的抗性，體型不同傷害不同', () => {
+		expect(reactionHurt(who([], { fire: 0.5 }), 'blast')).toBe(22.5)
+		expect(reactionHurt(who([], { fire: 0.5, oil: 0.5 }), 'blast')).toBe(15)
 		expect(reactionHurt(who(), 'blast')).toBe(30)
 		expect(reactionHurt({ ...who(), build: 'hero' }, 'blast')).toBe(16)
 	})

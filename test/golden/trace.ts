@@ -12,7 +12,7 @@ const view = (r: BossRoomState) =>
 	[
 		r.turnNo,
 		r.phase,
-		r.foes[0].hp,
+		r2(r.foes[0].hp),
 		r.foes[0].facing,
 		r.foes[0].move,
 		r.winner,
@@ -20,7 +20,7 @@ const view = (r: BossRoomState) =>
 		r.surfaces.map((s) => `${s.kind}${r2(s.x)},${r2(s.z)},${s.left}`).join('/'),
 		...r.seatOrder.map((u) => {
 			const p = r.players[u]
-			return [p.hp, p.ap, r2(p.x), r2(p.z), r.pendingHits[u]?.hits.length ?? 0].join()
+			return [r2(p.hp), p.ap, r2(p.x), r2(p.z), r.pendingHits[u]?.hits.length ?? 0].join()
 		}),
 	].join('|')
 

@@ -50,7 +50,7 @@ import { coatsOf, hasCoat } from './body.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus, type StatusId } from './status.js'
+import { hasStatus, heftOf, type StatusId } from './status.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { CAST_COST } from './sources.js'
 import { Body, Comrade, Floor, type Target } from './targets.js'
@@ -197,7 +197,9 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 const BURDEN: Partial<Record<StatusId, number>> = { frozen: 9, chilled: 3, oiled: 3, wet: 1 }
 const burden = (p: BossPlayerState): number =>
 	p.statuses.reduce(
-		(n, s) => n + (s.id === 'burning' ? 5 * ((s.left ?? 1) - 1) : (BURDEN[s.id] ?? 0)),
+		(n, s) =>
+			n +
+			(s.id === 'burning' ? 5 * Math.max(0, (s.left ?? 1) - 1) : (BURDEN[s.id] ?? 0) * heftOf(s)),
 		0,
 	)
 

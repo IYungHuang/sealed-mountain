@@ -8,10 +8,12 @@ export const MAX_STATUSES = 2
 /** 存在房間裡、會送到前端的部分 */
 export interface StatusState {
 	id: StatusId
-	/** 還剩幾回合；null 是用掉才消失 */
+	/** 還剩幾回合，可以有零頭；null 是用掉才消失 */
 	left: number | null
 	/** 被油助燃：燒得更旺 */
 	fed?: boolean
+	/** 用掉才消失的狀態有多重；沒寫是 1 */
+	power?: number
 }
 /** 能帶狀態的人或魔王 */
 export interface StatusHost {
@@ -26,9 +28,9 @@ export abstract class StatusEffect {
 	readonly turns: number | null = null
 	/** 身上沾著哪種元素；沒寫就不是沾上去的 */
 	readonly coat: Element | null = null
-	/** 受哪一種抗性影響；沾上去的看 coat */
-	readonly kin: Element | null = null
-	/** 抗性夠高的人不會染上，改成這一種 */
+	/** 份量受哪些抗性影響，各占一份；沾上去的看 coat */
+	readonly kins: readonly Element[] = []
+	/** 份量不到一半時改成這一種；提早退掉的零頭也變成這一種 */
 	readonly milder: StatusId | null = null
 	/** 不佔位置，也不會被擠掉 */
 	readonly steady: boolean = false
@@ -55,7 +57,7 @@ class Frozen extends StatusEffect {
 	override readonly slows = true
 	override readonly then = 'thawed'
 	override readonly tax = 2
-	override readonly kin = 'ice'
+	override readonly kins = ['ice', 'water'] as const
 	override readonly milder = 'chilled'
 	override strikes(n: number): number {
 		return n > 1 ? n - 1 : n
@@ -113,6 +115,9 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
 	h.statuses.some((s) => s.id === id)
+/** 這一回合有多重：滿一回合是 1，最後的零頭只算零頭 */
+export const heftOf = (s: StatusState): number =>
+	s.left === null ? (s.power ?? 1) : Math.min(1, s.left)
 /** 加上狀態後的清單；被擋下就原樣回傳。不改動傳入的資料，推算與正式結算共用 */
 export function withStatus(
 	list: readonly StatusState[],
@@ -144,20 +149,35 @@ export function endStatus(h: StatusHost, id: StatusId): void {
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 1 點走得到的距離還剩幾成 */
 export const paceWith = (h: StatusHost): number =>
-	h.statuses.reduce((k, s) => k * STATUSES[s.id].pace, 1)
+	h.statuses.reduce((k, s) => k * (1 - (1 - STATUSES[s.id].pace) * heftOf(s)), 1)
+/** 扣不成整數的零頭：下一回合帶著比較輕的那一種 */
+function linger(h: StatusHost, id: StatusId, rest: number): void {
+	const { milder } = STATUSES[id]
+	if (!milder || rest < 0.01) return
+	const left = Math.round((1 + rest) * 100) / 100
+	const old = h.statuses.find((s) => s.id === milder)
+	// 已經有更久的就留著
+	if (!old || (old.left !== null && old.left < left))
+		h.statuses = withStatus(h.statuses, milder, { left })
+}
 /** 開始行動時被扣掉幾點；扣過的狀態就解除 */
 export function payTax(h: StatusHost): number {
 	let sum = 0
-	for (const { id } of [...h.statuses]) {
-		if (!STATUSES[id].tax) continue
-		sum += STATUSES[id].tax
-		endStatus(h, id)
+	for (const s of [...h.statuses]) {
+		if (!STATUSES[s.id].tax) continue
+		const all = STATUSES[s.id].tax * heftOf(s)
+		const whole = Math.floor(all + 1e-6)
+		sum += whole
+		endStatus(h, s.id)
+		linger(h, s.id, all - whole)
 	}
 	return sum
 }
 /** 過一回合 */
 export function tickStatuses(h: StatusHost): void {
-	h.statuses = h.statuses.map((s) => (s.left === null ? s : { ...s, left: s.left - 1 }))
+	h.statuses = h.statuses.map((s) =>
+		s.left === null ? s : { ...s, left: Math.round((s.left - 1) * 100) / 100 },
+	)
 	for (const s of h.statuses.filter((s) => s.left !== null && s.left <= 0)) endStatus(h, s.id)
 }
 /** 出手段數經過所有狀態後還剩幾段 */
@@ -165,5 +185,9 @@ export const strikesWith = (h: StatusHost, n: number): number =>
 	h.statuses.reduce((k, s) => STATUSES[s.id].strikes(k), n)
 /** 這次出手用掉了哪些狀態 */
 export function spendStrikes(h: StatusHost, n: number): void {
-	for (const { id } of [...h.statuses]) if (STATUSES[id].strikes(n) < n) endStatus(h, id)
+	for (const s of [...h.statuses]) {
+		if (STATUSES[s.id].strikes(n) >= n) continue
+		endStatus(h, s.id)
+		linger(h, s.id, heftOf(s) - 1)
+	}
 }

@@ -27,7 +27,7 @@ export abstract class ReactionRule {
 	readonly hero: number = 0
 	readonly boss: number = 0
 	/** 傷害受哪一種抗性影響 */
-	readonly kin: Element = 'fire'
+	readonly kins: readonly Element[] = ['fire', 'oil']
 	/** 發生在魔王腳邊時，替他加上的狀態 */
 	readonly status: StatusId | null = null
 	/** 剛放下 now。回傳 true 代表它已經用掉，不會留在地上；可以直接改 now.kind */

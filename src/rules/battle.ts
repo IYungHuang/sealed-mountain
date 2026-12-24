@@ -46,6 +46,7 @@ import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
 import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf } from './reactions.js'
+import { roundHp } from './resist.js'
 import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
 import { contact, endure, trail, underfoot } from './contact.js'
 import type { Delivery, ElementSource, Flasks } from './sources.js'
@@ -1888,7 +1889,7 @@ function burn(room: BossRoomState, rec: BossDefenseRecord, now: number): void {
 }
 /** 教學不會死，最多剩一口氣 */
 function harm(room: BossRoomState, p: BossPlayerState, dmg: number): void {
-	p.hp = Math.max(room.lesson ? 1 : 0, p.hp - dmg)
+	p.hp = Math.max(room.lesson ? 1 : 0, roundHp(p.hp - dmg))
 	p.downed = p.hp <= 0
 	if (p.downed) p.statuses = []
 }
@@ -2161,7 +2162,7 @@ function publish(
 }
 
 function hurtFoe(room: BossRoomState, b: FoeState, dmg: number): void {
-	b.hp = Math.max(0, b.hp - dmg)
+	b.hp = Math.max(0, roundHp(b.hp - dmg))
 	const { phases } = kindOf(room, b)
 	while (b.stage < phases.length - 1 && b.hp <= b.maxHp * phases[b.stage + 1].below) b.stage += 1
 	b.raged = phases.length > 1 && b.stage === phases.length - 1
