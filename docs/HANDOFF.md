@@ -1,6 +1,6 @@
 # 接手：場地
 
-2026-12-24 寫。進度以 git 為準。先讀這份，先看 [art-direction.md](art-direction.md) 的定調是否已定案，再讀 [backlog.md](backlog.md)、[arena-kit.md](arena-kit.md)、[arena.md](arena.md)、[maps-and-camera.md](maps-and-camera.md)。
+2026-12-24 寫。進度以 git 為準。先讀這份與 [story.md](story.md)，看 [art-direction.md](art-direction.md) 是否已定案，再讀 [backlog.md](backlog.md)、[arena-kit.md](arena-kit.md)、[arena.md](arena.md)、[maps-and-camera.md](maps-and-camera.md)。
 
 ## 現況
 
