@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
 	type BossRoomState,
 	bossTick,
-	footHas,
 	joinBossRoom,
 	newBossRoom,
 	planMove,
@@ -13,11 +12,10 @@ import {
 	WHIFF_MS,
 	leadFoe,
 } from '../src/rules/battle.js'
-import { BLAST_BOSS, BLAST_HERO, pour } from '../src/rules/reactions.js'
+import { BLAST_HERO, pour } from '../src/rules/reactions.js'
 import { ageGround, OIL_FIRE_TURNS, SPREAD_MAX } from '../src/rules/ground.js'
 import { addStatus, hasStatus } from '../src/rules/status.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
-import { HEROES } from '../src/rules/heroes.js'
 import { type Element, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
 
 const at = (kind: Element, x = 0, z = 0, high = false) => ({
@@ -49,7 +47,6 @@ function room(n = 1, hero = 0): BossRoomState {
 	return r
 }
 const BURN_HERO = 10
-const BURN_BOSS = 7
 const FOOT = { x: 0, z: -1 }
 const cast = (r: BossRoomState, element: Element, to = FOOT, uid = 'p0') =>
 	submitBossBeat(r, uid, { kind: 'cast', element, ...to }, 1000).accepted
@@ -93,16 +90,10 @@ describe('元素反應', () => {
 		const many = Array.from({ length: 20 }, (_, i) => at('oil', i * 5))
 		expect(pourAll(...many).list).toHaveLength(MAX_SURFACES)
 	})
-	it('每位英雄自己的兩種就能反應', () => {
-		for (const {
-			elements: [a, b],
-		} of HEROES)
-			expect(pourAll(at(a), at(b)).types).toHaveLength(1)
-	})
 })
 
 describe('施放', () => {
-	it('一回合一次、花一點，不佔出招；別人的元素、太遠、懸空、壞座標都不行', () => {
+	it('一瓶花一點，不佔出招；沒帶的元素、太遠、懸空、壞座標都不行', () => {
 		const r = room()
 		Object.assign(r.players.p0, { x: 0, z: 2 })
 		expect(cast(r, 'ice')).toBe(false)
@@ -111,17 +102,16 @@ describe('施放', () => {
 		expect(cast(r, 'oil', { x: NaN, z: 0 })).toBe(false)
 		expect(cast(r, 'oil')).toBe(true)
 		expect(r.players.p0.ap).toBe(3)
-		expect(cast(r, 'fire')).toBe(false)
 		expect(submitBossBeat(r, 'p0', { kind: 'attack', card: 'steady' }, 1000).accepted).toBe(true)
 	})
-	it('單人兩回合接出爆燃：炸到魔王，也炸到站太近的人', () => {
+	it('地上的爆燃炸到站太近的人，炸不到不踩在地上的魔王', () => {
 		const r = room()
 		Object.assign(r.players.p0, { x: 0, z: 0.4 })
 		cast(r, 'oil')
 		pass(r)
 		const { hp } = leadFoe(r)
 		expect(cast(r, 'fire')).toBe(true)
-		expect(hp - leadFoe(r).hp).toBe(BLAST_BOSS)
+		expect(leadFoe(r).hp).toBe(hp)
 		expect(r.players.p0.hp).toBe(r.players.p0.maxHp - BLAST_HERO)
 		expect(r.spill!.reactions[0]).toMatchObject({ type: 'blast', hurt: { p0: BLAST_HERO } })
 	})
@@ -174,18 +164,15 @@ it('隊友剛放完，AI 會等演出，不會同一刻蓋掉', () => {
 })
 
 describe('地面的作用', () => {
-	it('火燒站在上面的人與腳邊的魔王，兩回合後熄滅', () => {
+	it('火只燒站在上面的人，兩回合後熄滅', () => {
 		const r = room()
 		Object.assign(r.players.p0, { x: 0, z: 0 })
 		cast(r, 'fire')
 		const { hp } = leadFoe(r)
 		pass(r)
 		expect(r.players.p0.hp).toBe(r.players.p0.maxHp - BURN_HERO)
-		expect(hp - leadFoe(r).hp).toBe(BURN_BOSS)
-		expect(r.lastDefense).toMatchObject({
-			burned: { p0: BURN_HERO },
-			burnedFoes: { herlan: BURN_BOSS },
-		})
+		expect(leadFoe(r).hp).toBe(hp)
+		expect(r.lastDefense).toMatchObject({ burned: { p0: BURN_HERO }, burnedFoes: {} })
 		pass(r)
 		expect(r.surfaces).toEqual([])
 	})
@@ -204,13 +191,12 @@ describe('地面的作用', () => {
 		r.surfaces = [{ ...at('ice', 0, 4), id: 1 }]
 		expect(planMove(r, 'p0', to)!.cost).toBe(dry - 1)
 	})
-	it('腳邊凍住：多段招少一段，單段招留到下一次', () => {
+	it('身上凍住：多段招少一段，單段招留到下一次', () => {
 		const r = room(1, 1)
-		cast(r, 'water')
-		pass(r)
-		cast(r, 'ice')
+		const foe = leadFoe(r).id
+		for (const element of ['water', 'ice'])
+			submitBossBeat(r, 'p0', { kind: 'cast', element, foe }, 1000)
 		expect(hasStatus(leadFoe(r), 'frozen')).toBe(true)
-		expect(footHas(r, leadFoe(r), 'ice')).toBe(true)
 		leadFoe(r).move = 'drag'
 		expect(strikesOf(r, leadFoe(r))).toBe(1)
 		pass(r)
@@ -347,9 +333,7 @@ describe('油助燃與蔓延', () => {
 		const r = room()
 		Object.assign(r.players.p0, { x: 0, z: 0 })
 		r.surfaces = [{ ...at('fire', 0, -1), id: 1, left: 3, fed: true }]
-		const { hp } = leadFoe(r)
 		pass(r)
 		expect(r.players.p0.hp).toBe(r.players.p0.maxHp - 14)
-		expect(hp - leadFoe(r).hp).toBe(10)
 	})
 })

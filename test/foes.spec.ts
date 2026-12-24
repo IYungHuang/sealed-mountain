@@ -240,10 +240,14 @@ describe('好幾個敵人', () => {
 		expect(r.surfaces.length).toBeGreaterThan(0)
 	})
 	it('一次爆燃可以同時傷到靠在一起的兩隻，凍結也各算各的', () => {
-		const r = match([0])
+		// 會走路的才踩得到地上的東西
+		const walkers = TWINS.foes.map((f) => ({ ...f, foe: { ...GRUNT, body: 0.9 } }))
+		ENCOUNTERS.walkers = { ...TWINS, id: 'walkers', foes: walkers as unknown as Encounter['foes'] }
+		const r = match([0], 'walkers')
 		foe(r, 'left').x = -1
 		foe(r, 'right').x = 1
-		const at = { x: 0, z: 0.4 }
+		const at = { x: 0, z: 0.05 }
+		r.players.p0.flasks = { oil: 1, fire: 1 }
 		r.surfaces = planPour(r, 'p0', 'oil', at).surfaces
 		const { foes } = planPour(r, 'p0', 'fire', at).reactions[0]
 		expect(Object.keys(foes).sort()).toEqual(['left', 'right'])

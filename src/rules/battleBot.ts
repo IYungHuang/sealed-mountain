@@ -2,14 +2,13 @@
 import { dist, moveCost, onFloor, type Rect, type Vec } from './arena.js'
 import {
 	activeSeats,
-	atFoot,
 	type BossActId,
 	botSeats,
 	burnAt,
 	canCast,
-	castsLeft,
+	canKindle,
+	flameNear,
 	climbCost,
-	CAST_COST,
 	bossTick,
 	type BossRoomState,
 	type BossSubmitInput,
@@ -31,9 +30,10 @@ import {
 	moveOf,
 	oddsOfFirst,
 	powerOf,
+	treads,
 	propNear,
 	planMove,
-	planPour,
+	planDouse,
 	planTopple,
 	type PourPlan,
 	rollBossSlot,
@@ -42,12 +42,14 @@ import {
 	TURN_AP,
 	zoneAt,
 } from './battle.js'
+import { coatsOf, hasCoat } from './body.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { ruleOf } from './reactions.js'
-import { hasStatus, withStatus } from './status.js'
-import { heroOf } from './heroes.js'
+import { hasStatus } from './status.js'
+import { heroOf, sourcesOf } from './heroes.js'
+import { CAST_COST } from './sources.js'
+import { Body, Floor, type Target } from './targets.js'
 import { type Element, type Surface } from './surfaces.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
@@ -187,20 +189,36 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 	})
 }
 
+/** 用掉一個不會補的瓶子算多少代價：夠好的時機才丟 */
+const THRIFT = 6
+
 /** 場地變成 plan 之後划不划算：傷到誰、之後會燒到誰、替誰遮住都換成分數 */
 function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 	const seats = activeSeats(room)
-	/** 之後的局勢：每個人站在原地等的分數，加上魔王腳邊的狀態 */
+	/** 之後的局勢：每個人站在原地等的分數，加上敵人身上的狀態 */
 	const worth = (r: BossRoomState) => {
-		// 腳邊的油與水要有人能接下去才值得；冰只是讓他慢一點
-		const next = (e: Element) => seats.some((u) => heroOf(r.players[u]).elements.includes(e))
+		// 油與水要有人能接下去才值得；冰只是讓他慢一點
+		const next = (e: Element) =>
+			seats.some((u) => {
+				const p = r.players[u]
+				return (
+					sourcesOf(p).some((s) => s.element === e && s.left({ ...p, casts: 0 }) > 0) ||
+					(e === 'fire' && heroOf(p).kindles)
+				)
+			})
 		return livingFoes(r).reduce(
 			(sum, foe) => {
-				const under = r.surfaces.filter((s) => atFoot(r, foe, s))
-				const has = (kind: string) => under.some((s) => s.kind === kind)
+				const under = r.surfaces.filter((s) => treads(r, foe, s))
+				const coats = coatsOf(foe.statuses)
+				const has = (kind: string) => [...coats, ...under].some((s) => s.kind === kind)
+				// 沾在身上的跟著他走，地上的他走開就沒了
+				const burns = [
+					...coats.map((s) => Math.min(s.left, 3) * GROUND[s.kind].boss(s)),
+					...under.map((s) => GROUND[s.kind].boss(s)),
+				]
 				return (
 					sum +
-					Math.max(0, ...under.map((s) => s.left * GROUND[s.kind].boss(s))) +
+					Math.max(0, ...burns) +
 					(has('oil') && next('fire') ? 12 : 0) +
 					(has('water') && next('ice') ? 5 : 0) +
 					(has('ice') ? 3 : 0) +
@@ -211,15 +229,8 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 		)
 	}
 	const now = worth(room)
-	return ({ surfaces, props, reactions }) => {
-		const foes = room.foes.map((foe) => {
-			let { statuses } = foe
-			for (const e of reactions) {
-				const { status } = ruleOf(e.type)
-				if (status && atFoot(room, foe, e)) statuses = withStatus(statuses, status)
-			}
-			return { ...foe, statuses }
-		})
+	return ({ surfaces, props, reactions, statuses }) => {
+		const foes = room.foes.map((f) => ({ ...f, statuses: statuses[f.id] ?? f.statuses }))
 		let value = worth({ ...room, surfaces, props, foes }) - now
 		for (const e of reactions) {
 			for (const id in e.foes) value += e.foes[id]
@@ -247,41 +258,54 @@ function toppler(room: BossRoomState, uid: string, taste: Taste): (at: Vec) => n
 	}
 }
 
-/** 往地上放一塊元素划不划算 */
+/** 用一次元素划不划算：對著每個敵人的身體，或丟在有東西可接的地上 */
 function bestCast(
 	room: BossRoomState,
 	uid: string,
 	taste: Taste,
 ): { value: number; act: BossSubmitInput } | null {
 	const p = room.players[uid]
-	if (castsLeft(p) <= 0 || p.ap < CAST_COST) return null
+	const own = sourcesOf(p).filter((s) => s.ready(p))
+	if (!own.length) return null
 	const at: Vec[] = [
-		...livingFoes(room).flatMap((f) => {
-			const foot = kindOf(room, f).foot + 1
-			return [-0.4, -0.2, 0, 0.2, 0.4].map((a) => ({
-				x: f.x + Math.sin(a) * foot,
-				z: f.z + Math.cos(a) * foot,
-			}))
-		}),
+		...livingFoes(room).filter((f) => kindOf(room, f).body),
 		...room.surfaces.map(({ x, z }) => ({ x, z })),
 		...room.props.filter((c) => c.standing).map(({ x, z }) => ({ x, z })),
 		{ x: p.x, z: p.z },
 	]
+	const targets: Target[] = [
+		...livingFoes(room).map((f) => new Body(room, f)),
+		...at.map(({ x, z }) => new Floor(room, { x, z })),
+	]
 	const value = valuer(room, taste)
 	let best: { value: number; act: BossSubmitInput } | null = null
-	for (const element of heroOf(p).elements)
-		for (const to of at) {
+	for (const { element, scarce } of own)
+		for (const to of targets) {
 			if (!canCast(room, uid, element, to)) continue
-			const { surfaces, props, reactions } = planPour(room, uid, element, to)
+			const plan = to.plan(uid, element)
+			const { surfaces, props } = plan
 			if (taste.keepFire && element === 'water') {
+				// 身上的火澆熄了也換不到掩護，一律留著
+				const lit = to.foe && foeById(room, to.foe)
+				if (lit && hasCoat(lit.statuses, 'fire')) continue
 				const lost = room.surfaces.some((s) => ourFire(s) && !surfaces.some((o) => o.id === s.id))
 				if (lost && !saves(room, { ...room, surfaces, props })) continue
 			}
-			const v = value({ surfaces, props, reactions })
+			const v = value(plan) - (scarce ? THRIFT : 0)
 			if (!best || v > best.value)
-				best = { value: v, act: { kind: 'cast', element, x: to.x, z: to.z } }
+				best = {
+					value: v,
+					act: { kind: 'cast', element, ...(to.foe ? { foe: to.foe } : to.at) },
+				}
 		}
 	return best
+}
+
+/** 帶火的箭射在他身上，比普通一箭多值多少 */
+function burnArrow(room: BossRoomState, uid: string, taste: Taste): number {
+	if (!heroOf(room.players[uid]).kindles) return 0
+	const value = valuer(room, taste)
+	return Math.max(0, ...livingFoes(room).map((f) => value(planDouse(room, uid, ['fire'], f))))
 }
 
 /** 有人倒地先救人，真人優先 */
@@ -355,6 +379,9 @@ export function readBoard(
 		if (score > top.score + 0.01) top = { score, act }
 	}
 	const push = toppler(room, uid, taste)
+	const ember = p.attacked || p.kindled ? 0 : burnArrow(room, uid, taste)
+	// 沾火不花點，還有一箭可射就先沾
+	if (ember > 0 && p.ap >= COST.steady && canKindle(room, uid)) return { kind: 'kindle' }
 	if (p.ap >= COST.topple && propNear(room, p) >= 0)
 		consider(push(p) + after(p, p.ap - COST.topple, p.spare), {
 			kind: 'topple',
@@ -379,7 +406,8 @@ export function readBoard(
 			if (ap < 0) return null
 			const s = p.attacked ? null : bestStrike(room, uid, at, ap)
 			const wait = holds[i + 1] + keep(ap)
-			const strike = s ? s.value + after(at, ap - COST[s.card], 0) : -Infinity
+			const lit = s && ember && flameNear(room, at) ? ember : 0
+			const strike = s ? s.value + lit + after(at, ap - COST[s.card], 0) : -Infinity
 			const shove =
 				ap >= COST.topple && propNear(room, at) >= 0
 					? push(at) + after(at, ap - COST.topple, 0)

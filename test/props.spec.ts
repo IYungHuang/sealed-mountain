@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { Body } from '../src/rules/targets.js'
 import { findPath, nearestSpot } from '../src/rules/arena.js'
 import {
 	type BossRoomState,
 	bossTick,
 	coverAt,
-	atFoot,
 	defOf,
 	kindOf,
 	joinBossRoom,
@@ -33,7 +33,7 @@ const fire = (x: number, z: number, r = 1.5): Surface => ({
 const rack = (x: number, z: number): PropState => ({ kind: 'rack', x, z, standing: true })
 const barrel = (x: number, z: number): PropState => ({ kind: 'barrel', x, z, standing: true })
 
-/** 開好一場，把場上換成指定的東西；a 是騎士（油、火） */
+/** 開好一場，把場上換成指定的東西；a 是騎士（油罐、火瓶） */
 function match(props: PropState[], at = { x: 0, z: 4 }): BossRoomState {
 	const room = newBossRoom()
 	joinBossRoom(room, { uid: 'a', name: 'a' })
@@ -104,17 +104,18 @@ describe('火與立著的東西', () => {
 })
 
 describe('推倒', () => {
-	it('推油桶：魔王腳邊多一片油；再點火就炸到他', () => {
+	it('推油桶：油潑在魔王身上；再點火就炸到他', () => {
 		const room = match([barrel(0.6, 3.2)])
 		const plan = planTopple(room, 'a')!
 		expect(plan.element).toBe('oil')
 		submitBossBeat(room, 'a', { kind: 'topple', qte: 'good' }, 1)
-		expect(room.surfaces.map((s) => s.kind)).toEqual(['oil'])
-		expect(atFoot(room, leadFoe(room), room.surfaces[0])).toBe(true)
-		expect(room.spill).toMatchObject({ element: 'oil', prop: 0 })
-		expect(planPour(room, 'a', 'fire', plan.at).reactions[0].foes).toEqual({ herlan: 30 })
+		expect(room.surfaces).toEqual([])
+		expect(leadFoe(room).statuses).toEqual([{ id: 'oiled', left: 2 }])
+		expect(room.spill).toMatchObject({ element: 'oil', prop: 0, foe: 'herlan', via: 'shove' })
+		const { reactions } = new Body(room, leadFoe(room)).plan('a', 'fire')
+		expect(reactions[0].foes).toEqual({ herlan: 30 })
 	})
-	it('推燒著的木架：火落在魔王腳邊；沒著火的只是砸過去', () => {
+	it('推燒著的木架：火燒到魔王身上；沒著火的只是砸過去', () => {
 		const room = match([{ ...rack(0.6, 3.2), burn: 1 }])
 		expect(planTopple(room, 'a')).toMatchObject({ element: 'fire' })
 		room.props = [rack(0.6, 3.2)]

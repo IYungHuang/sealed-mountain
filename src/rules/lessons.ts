@@ -2,6 +2,8 @@
 // 房間只記「第幾課、是不是示範」，課程本身沒有狀態。新的一課＝新的子類別或新的一筆，規則核心不用改。
 import type { Vec } from './arena.js'
 import type { PropState } from './props.js'
+import type { Flasks } from './sources.js'
+import type { StatusId } from './status.js'
 import type { Element, Surface } from './surfaces.js'
 
 export type DefenseMode = 'parry' | 'dodge'
@@ -11,15 +13,20 @@ export interface LessonState {
 	guided: boolean
 	/** 示範時地上亮起來的落點 */
 	goal?: Vec
+	/** 該拿起哪一種元素丟過去；用完了就是 end */
+	cue?: Element | 'end'
 }
 /** 出題時看得到的局勢 */
 export interface LessonView {
-	me: Vec & { uid: string; elements: readonly Element[] }
+	me: Vec & { uid: string; spells: readonly Element[] }
 	boss: Vec
 	/** 腳邊的半徑 */
 	foot: number
 	mate?: Vec
-	surfaces: readonly Surface[]
+	/** 魔王身上沾著什麼 */
+	coats: readonly Surface['kind'][]
+	/** 魔王正凍著 */
+	iced: boolean
 	/** 走得到的地方，附花費，由近到遠 */
 	spots(): readonly (Vec & { cost: number })[]
 	/** 站在這裡，兩個預告範圍裡會不會被打到；有沒有東西替他擋 */
@@ -33,6 +40,8 @@ export interface LessonScene {
 	props?: PropState[]
 	surfaces?: { kind: Element; x: number; z: number }[]
 	facing?: -1 | 0 | 1
+	/** 魔王身上先沾著什麼；null 是擦乾淨 */
+	coat?: StatusId | null
 	/** 隊友倒在哪裡 */
 	fallen?: Vec
 }
@@ -63,12 +72,12 @@ export interface LessonFacts {
 	/** 有東西替他擋下 */
 	covered: boolean
 	rescued: boolean
-	/** 油火燒到魔王腳邊 */
+	/** 魔王身上燒著油火 */
 	scorched: boolean
 	/** 魔王因為凍住少打一段 */
 	frozen: boolean
-	/** 地上還有沒有元素 */
-	ground: boolean
+	/** 魔王身上還沾著東西 */
+	coated: boolean
 }
 
 export abstract class Lesson {
@@ -96,6 +105,16 @@ export abstract class Lesson {
 	/** 出題前擺場 */
 	scene(_v: LessonView, _guided: boolean): LessonScene {
 		return {}
+	}
+	/** 每做一步就重新指路；其他課的落點整回合不變 */
+	readonly live: boolean = false
+	/** 這一課發的瓶子；null 是照自己帶的 */
+	kit(_v: LessonView): Flasks | null {
+		return null
+	}
+	/** 現在該丟哪一種元素 */
+	cue(_v: LessonView, _guided: boolean): Element | undefined {
+		return undefined
 	}
 	/** 擺好、預告也出來之後，示範時要亮的落點 */
 	goal(_v: LessonView, _guided: boolean): Vec | undefined {

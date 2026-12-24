@@ -1,11 +1,17 @@
 // 身上的狀態。房間裡只存 { id, left }，行為寫在這裡的登錄表；新增一種狀態就是多一個子類別。
-export type StatusId = 'frozen' | 'thawed'
+import type { Element } from './surfaces.js'
+
+export type StatusId = 'frozen' | 'thawed' | 'burning' | 'oiled' | 'wet' | 'chilled'
+/** 身上最多幾種，新的擠掉最舊的；抗性不算 */
+export const MAX_STATUSES = 2
 
 /** 存在房間裡、會送到前端的部分 */
 export interface StatusState {
 	id: StatusId
 	/** 還剩幾回合；null 是用掉才消失 */
 	left: number | null
+	/** 被油助燃：燒得更旺 */
+	fed?: boolean
 }
 /** 能帶狀態的人或魔王 */
 export interface StatusHost {
@@ -18,6 +24,12 @@ export abstract class StatusEffect {
 	abstract readonly mark: string
 	/** 持續幾回合；null 是用掉才消失 */
 	readonly turns: number | null = null
+	/** 身上沾著哪種元素；沒寫就不是沾上去的 */
+	readonly coat: Element | null = null
+	/** 不佔位置，也不會被擠掉 */
+	readonly steady: boolean = false
+	/** 帶著它就出不了快刀 */
+	readonly slows: boolean = false
 	/** 帶著它的時候，不會再染上哪些狀態 */
 	readonly blocks: readonly StatusId[] = []
 	/** 下一次出手打幾段 */
@@ -32,6 +44,7 @@ export abstract class StatusEffect {
 class Frozen extends StatusEffect {
 	readonly id = 'frozen'
 	readonly mark = '凍'
+	override readonly slows = true
 	override readonly then = 'thawed'
 	override strikes(n: number): number {
 		return n > 1 ? n - 1 : n
@@ -43,33 +56,83 @@ class Thawed extends StatusEffect {
 	readonly mark = '抗'
 	// 出手時加上，隨即進入我方回合先扣 1
 	override readonly turns = 2
+	override readonly steady = true
 	override readonly blocks = ['frozen'] as const
+}
+
+/** 著火：每次出手後掉血 */
+class Burning extends StatusEffect {
+	readonly id = 'burning'
+	readonly mark = '燒'
+	override readonly turns = 2
+	override readonly coat = 'fire'
+}
+/** 沾油：碰到火就爆燃 */
+class Oiled extends StatusEffect {
+	readonly id = 'oiled'
+	readonly mark = '油'
+	override readonly turns = 2
+	override readonly coat = 'oil'
+}
+/** 濕身：滅了身上的火，等著結冰 */
+class Wet extends StatusEffect {
+	readonly id = 'wet'
+	readonly mark = '濕'
+	override readonly turns = 2
+	override readonly coat = 'water'
+}
+/** 沾冰：還沒凍住，只是變慢 */
+class Chilled extends StatusEffect {
+	readonly id = 'chilled'
+	readonly mark = '寒'
+	override readonly turns = 2
+	override readonly coat = 'ice'
+	override readonly slows = true
 }
 
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
+	burning: new Burning(),
+	oiled: new Oiled(),
+	wet: new Wet(),
+	chilled: new Chilled(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
 	h.statuses.some((s) => s.id === id)
 /** 加上狀態後的清單；被擋下就原樣回傳。不改動傳入的資料，推算與正式結算共用 */
-export function withStatus(list: readonly StatusState[], id: StatusId): StatusState[] {
+export function withStatus(
+	list: readonly StatusState[],
+	id: StatusId,
+	more: Partial<Omit<StatusState, 'id'>> = {},
+): StatusState[] {
 	if (list.some((s) => STATUSES[s.id].blocks.includes(id))) return [...list]
-	return [...list.filter((s) => s.id !== id), { id, left: STATUSES[id].turns }]
+	let out = [...list.filter((s) => s.id !== id), { id, left: STATUSES[id].turns, ...more }]
+	while (!STATUSES[id].steady) {
+		const held = out.filter((s) => !STATUSES[s.id].steady)
+		if (held.length <= MAX_STATUSES) break
+		out = without(out, held[0].id)
+	}
+	return out
+}
+/** 拿掉一種；它結束後會接著變成別的 */
+export function without(list: readonly StatusState[], id: StatusId): StatusState[] {
+	const out = list.filter((s) => s.id !== id)
+	const next = STATUSES[id].then
+	return next && out.length < list.length ? withStatus(out, next) : out
 }
 export function addStatus(h: StatusHost, id: StatusId): void {
 	h.statuses = withStatus(h.statuses, id)
 }
 export function endStatus(h: StatusHost, id: StatusId): void {
-	if (!hasStatus(h, id)) return
-	h.statuses = h.statuses.filter((s) => s.id !== id)
-	const next = STATUSES[id].then
-	if (next) addStatus(h, next)
+	h.statuses = without(h.statuses, id)
 }
+/** 帶著會變慢的狀態 */
+export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 過一回合 */
 export function tickStatuses(h: StatusHost): void {
-	for (const s of h.statuses) if (s.left !== null) s.left -= 1
+	h.statuses = h.statuses.map((s) => (s.left === null ? s : { ...s, left: s.left - 1 }))
 	for (const s of h.statuses.filter((s) => s.left !== null && s.left <= 0)) endStatus(h, s.id)
 }
 /** 出手段數經過所有狀態後還剩幾段 */

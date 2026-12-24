@@ -3,7 +3,6 @@ import { angleFrom, dist, inAny, type Vec } from '../src/rules/arena.js'
 import {
 	activeSeats,
 	canCast,
-	CAST_COST,
 	type BossRoomState,
 	type BossSubmitInput,
 	COST,
@@ -20,9 +19,10 @@ import {
 	zoneAt,
 	leadFoe,
 	livingFoes,
-	kindOf,
 } from '../src/rules/battle.js'
-import { heroOf } from '../src/rules/heroes.js'
+import { sourcesOf } from '../src/rules/heroes.js'
+import { CAST_COST } from '../src/rules/sources.js'
+import { Body } from '../src/rules/targets.js'
 import {
 	botAction,
 	botDefense,
@@ -102,16 +102,17 @@ export const POLICIES: Record<string, Policy> = {
 			(at) => (safe(at) ? 50 : 0) - dist(at, p) * 0.3 + canHit(room, uid, at),
 		)
 	},
-	/** 不管局勢，每回合都往魔王腳邊丟元素再打 */
+	/** 不管局勢，每回合都拿手邊的元素往魔王身上丟，再打 */
 	alwaysCast: (room, uid) => {
 		const p = room.players[uid]
 		const foe = leadFoe(room)
-		const at = { x: foe.x, z: foe.z + kindOf(room, foe).foot + 0.6 }
-		const element = heroOf(p).elements[room.turnNo % 2]
-		if (canCast(room, uid, element, at) && p.ap > CAST_COST) return { kind: 'cast', element, ...at }
+		const own = sourcesOf(p).filter((s) => s.ready(p))
+		const element = own[room.turnNo % own.length]?.element
+		if (canCast(room, uid, element, new Body(room, foe)) && p.ap > CAST_COST)
+			return { kind: 'cast', element, foe: foe.id }
 		return strike(room, uid)
 	},
-	/** 走位照躲，但每回合都不看反應就往腳邊丟 */
+	/** 走位照躲，但每回合都不看反應就丟 */
 	dodgeCast: (room, uid, skill) => {
 		const first = POLICIES.alwaysCast(room, uid, skill)
 		return first.kind === 'cast' ? first : POLICIES.alwaysDodge(room, uid, skill)

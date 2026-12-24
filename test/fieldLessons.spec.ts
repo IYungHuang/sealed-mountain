@@ -16,7 +16,6 @@ import {
 	leadFoe,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
-import { heroOf } from '../src/rules/heroes.js'
 
 const ME = 'p0'
 let now = 0
@@ -85,25 +84,16 @@ function solve(r: BossRoomState) {
 		follow(r)
 		return expect(act(r, { kind: 'rescue', target: 'bot:1' })).toBe(true)
 	}
-	const [a, b] = heroOf(p).elements
-	const last = [a, b].includes('fire') ? 'fire' : 'ice'
-	const first = [a, b].includes('fire') ? 'oil' : 'water'
-	const spot = r.lesson!.goal ?? { x: 0, z: -1.4 }
-	const cast = (element: string, to = spot) => {
-		if (Math.hypot(p.x - to.x, p.z - to.z) > heroOf(p).castRange - 0.1)
-			expect(act(r, { kind: 'move', x: 0, z: 4 })).toBe(true)
-		expect(act(r, { kind: 'cast', element, ...to }), at(r) + element).toBe(true)
-		act(r, { kind: 'end' })
-		swing(r, true)
-	}
-	const step = r.lesson!.step
-	if (!guided && !r.surfaces.length) cast(first)
-	cast(last)
-	for (let i = 0; i < 4 && r.status === 'playing' && at(r) === (guided ? id + '?' : id); i++) {
-		act(r, { kind: 'end' })
-		swing(r, true)
-	}
-	expect(step).toBe(5)
+	// 亮出來的先丟；自己鋪的那一遍，引發要自己想到
+	const [fuel, spark] = p.hero === 1 ? ['water', 'ice'] : ['oil', 'fire']
+	const cast = (element: string) =>
+		expect(act(r, { kind: 'cast', element, foe: 'warden' }), at(r) + element).toBe(true)
+	expect(r.lesson!.cue).toBe(guided ? spark : fuel)
+	if (r.lesson!.goal) follow(r)
+	if (!guided) cast(fuel)
+	cast(spark)
+	act(r, { kind: 'end' })
+	swing(r, true)
 }
 function upTo(id: string, guided = true, hero = 0) {
 	const r = start(hero)
@@ -130,7 +120,7 @@ describe('第二關教學', () => {
 		expect(r.players['bot:1'].downed).toBe(false)
 	})
 	it('示範都有落點，而且走得到', () => {
-		for (const id of ['walk', 'evade', 'flank', 'cover', 'rescue', 'element'])
+		for (const id of ['walk', 'evade', 'flank', 'cover', 'rescue'])
 			expect(upTo(id).lesson?.goal, id).toBeDefined()
 		for (const id of ['evade', 'flank', 'cover'])
 			expect(allowed(upTo(id), 'rescue'), id).toBe(false)
@@ -176,24 +166,33 @@ describe('第二關教學', () => {
 		act(r, { kind: 'end' })
 		swing(r, true)
 		expect(at(r)).toBe('element?')
-		expect(r.surfaces.map((s) => s.kind)).toEqual(['oil', 'oil'])
+		expect(leadFoe(r).statuses).toEqual([{ id: 'oiled', left: null }])
 	})
-	it.each([
-		[0, true],
-		[1, true],
-		[2, true],
-		[3, false],
-	])('角色 %i 實做時提示先鋪哪裡：%s，鋪好就不再提示', (hero, own) => {
+	it.each([0, 1, 2, 3])('角色 %i 分兩回合接也過關，鋪好就不再提示', (hero) => {
 		const r = upTo('element', false, hero)
-		expect(!!r.lesson!.goal).toBe(own)
-		if (!own) return
-		Object.assign(r.players[ME], { x: 0, z: 4 })
-		const element = hero === 1 ? 'water' : 'oil'
-		expect(act(r, { kind: 'cast', element, ...r.lesson!.goal! })).toBe(true)
+		const [fuel, spark] = hero === 1 ? ['water', 'ice'] : ['oil', 'fire']
+		expect(r.lesson!.cue).toBe(fuel)
+		if (r.lesson!.goal) follow(r)
+		expect(act(r, { kind: 'cast', element: fuel, foe: 'warden' })).toBe(true)
 		act(r, { kind: 'end' })
 		swing(r, true)
 		expect(at(r)).toBe('element')
-		expect(r.lesson!.goal).toBeUndefined()
+		expect(r.lesson!.cue).toBeUndefined()
+		expect(act(r, { kind: 'cast', element: spark, foe: 'warden' })).toBe(true)
+		act(r, { kind: 'end' })
+		swing(r, true)
+		expect(r.winner).toBe('village')
+	})
+	it('示範時丟偏到地上，下一回合會再給瓶子，不會卡住', () => {
+		const r = upTo('element')
+		Object.assign(r.players[ME], { x: 0, z: 3 })
+		expect(act(r, { kind: 'cast', element: 'fire', x: 0, z: 0 })).toBe(true)
+		expect(r.lesson!.cue).toBe('end')
+		act(r, { kind: 'end' })
+		swing(r, true)
+		expect(at(r)).toBe('element?')
+		solve(r)
+		expect(at(r)).toBe('element')
 	})
 	it('打完之後別人進不來', () => {
 		const r = upTo('element')
@@ -201,24 +200,12 @@ describe('第二關教學', () => {
 		expect(joinBossRoom(r, { uid: 'p1', name: 'B' })).toBe(false)
 		expect(r.seatOrder).toEqual([ME, 'bot:1'])
 	})
-	it('火要自己燒過去，不是點著就過關', () => {
-		const r = upTo('element')
-		const { x, z } = r.lesson!.goal!
-		act(r, { kind: 'cast', element: 'fire', x, z })
-		act(r, { kind: 'end' })
-		swing(r, true)
-		expect(r.lastDefense?.spread).toBe(1)
-		expect(at(r)).toBe('element?')
-		act(r, { kind: 'end' })
-		swing(r, true)
-		expect(at(r)).toBe('element')
-	})
 	it('守衛的血只看進度，課程中途不會被打死', () => {
 		const r = upTo('element', false)
 		const left = leadFoe(r).hp
 		expect(left).toBe(Math.round((300 * 1) / 11))
-		Object.assign(r.players[ME], { x: 0, z: 4 })
-		expect(act(r, { kind: 'cast', element: 'fire', x: 0, z: -1.4 })).toBe(true)
+		if (r.lesson!.goal) follow(r)
+		expect(act(r, { kind: 'cast', element: 'fire', foe: 'warden' })).toBe(true)
 		act(r, { kind: 'end' })
 		swing(r, true)
 		expect(r.status).toBe('playing')

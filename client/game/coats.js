@@ -1,0 +1,139 @@
+// 敵人身上沾著的東西，持續看得到：著火竄火星，沾油滴油，濕身滴水，沾冰冒寒氣。
+// 每一種是一個 Coat；新的狀態補一個類別、登記進 COATS 就好，其他地方不用動。
+import { Color } from 'three/webgpu'
+import { ELEMENT_COLOR } from './ground.js'
+
+const TINT = new Color()
+
+/** at：{ x, y, z, w, h }，身體中央與寬高。fx：舞台的 { sparks, smoke } */
+export class Coat {
+	/** 多少毫秒冒一次 */
+	every = 120
+	/** 整個人染上的顏色與多濃；null 是不染 */
+	tint = null
+	/** 這一刻有多濃，0～1 */
+	pulse(_time) {
+		return 0.2
+	}
+	emit(_at, _fx) {
+		throw new Error('Coat.emit 要由子類別實作')
+	}
+}
+const somewhere = ({ x, y, z, w, h }) => ({
+	x: x + (Math.random() - 0.5) * w,
+	y: y + (Math.random() - 0.5) * h,
+	z: z + Math.random() * 0.4,
+})
+export class Burning extends Coat {
+	every = 45
+	tint = ELEMENT_COLOR.fire
+	/** 火光會晃 */
+	pulse(time) {
+		return 0.2 + 0.07 * Math.sin(time * 11) + 0.05 * Math.sin(time * 17.3)
+	}
+	emit(at, { sparks, smoke }) {
+		const p = somewhere(at)
+		sparks({
+			...p,
+			count: 4,
+			speed: 0.7,
+			dy: 2.4,
+			color: Math.random() < 0.3 ? 0xffc070 : ELEMENT_COLOR.fire,
+			life: 0.7,
+			size: 0.034,
+			spread: at.w * 0.2,
+		})
+		if (Math.random() < 0.6)
+			smoke({
+				...p,
+				size: 0.4 + at.w * 0.34,
+				color: Math.random() < 0.5 ? 0xff7a1c : 0xffb347,
+				vy: 1.9,
+				life: 420,
+			})
+	}
+}
+/** 往下滴的：油與水只差顏色與快慢 */
+export class Dripping extends Coat {
+	constructor(color, every) {
+		super()
+		this.color = color
+		this.every = every
+	}
+	emit(at, { sparks }) {
+		sparks({
+			...somewhere(at),
+			count: 2,
+			speed: 0.25,
+			dy: -1.8,
+			color: this.color,
+			life: 0.75,
+			size: 0.036,
+			spread: 0.12,
+		})
+	}
+}
+export class Frosted extends Coat {
+	tint = ELEMENT_COLOR.ice
+	/** deep：染得多濃 */
+	constructor(every, deep) {
+		super()
+		this.every = every
+		this.deep = deep
+	}
+	pulse() {
+		return this.deep
+	}
+	emit(at, { sparks, smoke }) {
+		const p = somewhere(at)
+		sparks({
+			...p,
+			count: 2,
+			speed: 0.3,
+			dy: -0.35,
+			color: ELEMENT_COLOR.ice,
+			life: 1.1,
+			size: 0.028,
+			spread: 0.3,
+		})
+		if (Math.random() < 0.2)
+			smoke({ ...p, size: 0.4 + at.w * 0.2, color: 0xbfe4f2, vy: -0.25, life: 900 })
+	}
+}
+const COATS = {
+	burning: new Burning(),
+	oiled: new Dripping(ELEMENT_COLOR.oil, 110),
+	wet: new Dripping(ELEMENT_COLOR.water, 90),
+	chilled: new Frosted(170, 0.08),
+	frozen: new Frosted(80, 0.26),
+}
+
+/** 一個敵人身上全部的 */
+export class CoatLayer {
+	constructor(fx) {
+		this.fx = fx
+		this.wait = {}
+	}
+	/** 把身上的顏色加進 light（受擊光，每幀重設） */
+	light(light, ids, time) {
+		for (const id of ids) {
+			const coat = COATS[id]
+			if (!coat || coat.tint === null) continue
+			const v = coat.pulse(time)
+			TINT.set(coat.tint)
+			light.r += TINT.r * v
+			light.g += TINT.g * v
+			light.b += TINT.b * v
+		}
+	}
+	step(dt, ids, at) {
+		for (const id of ids) {
+			const coat = COATS[id]
+			if (!coat) continue
+			this.wait[id] = (this.wait[id] || 0) - dt
+			if (this.wait[id] > 0) continue
+			this.wait[id] = coat.every
+			coat.emit(at, this.fx)
+		}
+	}
+}

@@ -89,7 +89,7 @@ export interface FoeDef {
 	reel?: number
 	/** 近身：近戰全額、遠程打折、反擊加倍 */
 	near: number
-	/** 腳邊：地上的元素碰到這個半徑，就算碰到牠 */
+	/** 身體邊緣離中心多遠：丟得到牠的距離與身上爆開的波及都從這裡量起 */
 	foot: number
 	/** 近戰最遠打得到的距離 */
 	reach: number
@@ -106,6 +106,8 @@ export interface ArenaDef {
 	start: readonly Vec[]
 	/** 場上立著的東西，每種一組 */
 	props: readonly PropSet[]
+	/** 場景裡一直燒著的火，走到旁邊就能沾；畫面也照這份擺 */
+	flames?: readonly Vec[]
 }
 
 /** 場上的一個敵人：同一種可以放好幾個，id 不可重複 */

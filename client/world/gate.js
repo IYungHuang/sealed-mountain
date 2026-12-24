@@ -15,6 +15,7 @@ import {
 import { fxTime } from '../gfx/fx.js'
 import { blaze } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
+import { GATE as ARENA } from '../../src/rules/bosses/herlan.ts'
 import { fadeable, additive, flames, motes, World } from './world.js'
 
 const GATE = { x: 0, y: -10, z: -21, scale: 23 }
@@ -84,10 +85,13 @@ export class GateWorld extends World {
 			[4.4, -15, 3.4, 9],
 			[-7.4, -8.4, 3, 7],
 			[7.6, -7.6, 3, 6.6],
-			[-6.6, -4.4, 2.4, 5.8],
-			[6.8, -3.8, 2.4, 6],
-			[-6.2, -0.8, 1.9, 4.8],
-			[6.3, -0.4, 1.9, 4.6],
+			// 這四叢弓手沾得到，位置跟著規則走
+			...[
+				[2.4, 5.8],
+				[2.4, 6],
+				[1.9, 4.8],
+				[1.9, 4.6],
+			].map(([w, h], i) => [ARENA.flames[i].x, ARENA.flames[i].z, w, h]),
 		])
 			fires.push({ x, y, z, w, h, gain })
 		root.add(flames(fires), motes(260))

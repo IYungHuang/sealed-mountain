@@ -1,54 +1,58 @@
 import { describe, expect, it } from 'vitest'
-import { activeSeats, type BossRoomState, moveOf, powerOf, leadFoe } from '../src/rules/battle.js'
-import { MAX_HOPS } from '../src/rules/battleBot.js'
-import type { Surface } from '../src/rules/surfaces.js'
+import {
+	type BossRoomState,
+	joinBossRoom,
+	newBossRoom,
+	planPour,
+	startBossMatch,
+	submitBossBeat,
+} from '../src/rules/battle.js'
+import { MAX_HOPS, readBoard } from '../src/rules/battleBot.js'
 import { POLICIES, simulate } from './battleBalance.js'
 
-const ours = (s: Surface) => s.kind === 'fire' && !!s.by
-
-/** 打 n 場，數 AI 放水滅掉幾次自己人的火；idle 是當時沒有人快倒的次數 */
-function quenched(n: number) {
-	const sum = { all: 0, idle: 0, casts: 0 }
-	let seq = 0
-	let turn = 0
-	let frail = false
-	let fires: number[] = []
-	const watch = (r: BossRoomState) => {
-		const { spill } = r
-		if (spill && spill.seq !== seq && spill.by.startsWith('bot')) {
-			sum.casts++
-			const left = r.surfaces.map((s) => s.id)
-			// 過回合燒完的不算
-			if (
-				spill.element === 'water' &&
-				turn === r.turnNo &&
-				fires.some((id) => !left.includes(id))
-			) {
-				sum.all++
-				if (!frail) sum.idle++
-			}
+/** 騎士站在自己人的火裡，聖騎士拿著水袋；frail：再挨一下就倒。回傳聖騎士澆熄了幾次 */
+function quenched(frail: boolean): number {
+	let n = 0
+	for (let seed = 1; seed <= 40; seed++) {
+		const r = newBossRoom()
+		for (const [i, hero] of [3, 0].entries()) {
+			joinBossRoom(r, { uid: `p${i}`, name: `p${i}` })
+			r.players[`p${i}`].hero = hero
 		}
-		seq = spill?.seq ?? 0
-		turn = r.turnNo
-		frail = activeSeats(r).some(
-			(u) => r.players[u].hp <= moveOf(r, leadFoe(r)).dmg * powerOf(r, leadFoe(r)),
-		)
-		fires = r.surfaces.filter(ours).map((s) => s.id)
+		startBossMatch(r, { uid: 'p0', name: 'p0' }, 0)
+		r.seed = seed
+		const at = { x: 0, z: 1 }
+		Object.assign(r.players.p1, at)
+		if (frail) r.players.p1.hp = 6
+		r.surfaces = planPour(r, 'p1', 'fire', at).surfaces
+		const fire = r.surfaces[0].id
+		for (let i = 0; i < 6; i++) {
+			const input = readBoard(r, 'p0', { parry: 0.4, fear: 1.5, keepFire: true })
+			if (input.kind === 'end' || !submitBossBeat(r, 'p0', input, 1000).accepted) break
+			if (r.surfaces.some((s) => s.id === fire)) continue
+			n++
+			break
+		}
 	}
-	simulate(POLICIES.alwaysCast, 0.6, { players: 1, bots: 3, n, watch })
-	return sum
+	return n
 }
 
 describe('AI 與隊友的火', () => {
-	const r = quenched(8)
 	it('沒有人快倒時，不澆熄自己人的火', () => {
-		expect(r.idle).toBe(0)
+		expect(quenched(false)).toBe(0)
 	})
 	it('有人再挨一下就倒，才犧牲火換蒸汽掩護', () => {
-		expect(r.all).toBeGreaterThan(0)
+		expect(quenched(true)).toBeGreaterThan(0)
 	})
 	it('仍然會放元素', () => {
-		expect(r.casts).toBeGreaterThan(8 * 5)
+		let casts = 0
+		let seq = 0
+		const watch = ({ spill }: BossRoomState) => {
+			if (spill && spill.seq !== seq && spill.by.startsWith('bot')) casts++
+			seq = spill?.seq ?? 0
+		}
+		simulate(POLICIES.alwaysCast, 0.6, { players: 1, bots: 3, n: 8, watch })
+		expect(casts).toBeGreaterThan(8 * 3)
 	})
 })
 

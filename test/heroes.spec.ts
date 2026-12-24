@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
 	activeSeats,
 	type BossRoomState,
-	canCast,
-	castsLeft,
 	chooseBossHero,
 	counterFrom,
 	joinBossRoom,
@@ -65,20 +63,6 @@ describe('英雄的差異', () => {
 		}
 		expect(cost(ARCHER)).toBe(1)
 		expect(cost(MAGE)).toBe(2)
-	})
-	it('法師一回合放兩次元素，其他人一次', () => {
-		for (const h of [KNIGHT, MAGE, ARCHER, PALADIN]) {
-			const r = party(h)
-			const at = { x: 0, z: 1 }
-			const element = heroOf(r.players.p0).elements[0]
-			let n = 0
-			while (canCast(r, 'p0', element, at)) {
-				expect(submitBossBeat(r, 'p0', { kind: 'cast', element, ...at }, 1000).accepted).toBe(true)
-				n++
-			}
-			expect(n).toBe(h === MAGE ? 2 : 1)
-			expect(castsLeft(r.players.p0)).toBe(0)
-		}
 	})
 	it('騎士的反擊最痛', () => {
 		const at = { x: 0, z: -1.5 }

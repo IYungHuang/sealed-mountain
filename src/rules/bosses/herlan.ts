@@ -70,6 +70,13 @@ export const GATE: ArenaDef = {
 		{ kind: 'rack', count: 3, opening: 1, spots: [RACKS[0], RACKS[1]] },
 		{ kind: 'barrel', count: 2, opening: 1, spots: BARRELS },
 	],
+	// 從橋下竄上來的火，貼著兩側岩肩
+	flames: [
+		{ x: -6.6, z: -4.4 },
+		{ x: 6.8, z: -3.8 },
+		{ x: -6.2, z: -0.8 },
+		{ x: 6.3, z: -0.4 },
+	],
 }
 /** 背靠山門站的位置 */
 export const AT_GATE = { x: 0, z: -5.6 }
@@ -78,7 +85,7 @@ export const HERLAN: FoeDef = {
 	id: 'herlan',
 	name: '赫蘭',
 	hp: [410, 880, 1360, 1840],
-	power: [0.9, 1.1, 1.36, 1.75],
+	power: [0.9, 1.1, 1.25, 1.5],
 	turn: TURN,
 	near: NEAR,
 	foot: 3.6,

@@ -839,6 +839,16 @@ body {
 	font: 800 19px/1 var(--serif);
 	cursor: pointer;
 }
+.boss-element {
+	position: relative;
+}
+.boss-element small {
+	position: absolute;
+	right: 3px;
+	bottom: 2px;
+	font: 700 11px/1 var(--serif);
+	font-variant-numeric: tabular-nums;
+}
 .boss-element.fire {
 	--c: #ff8a4a;
 }
@@ -1012,6 +1022,16 @@ body {
 .boss-cursor b.burn {
 	color: #ff7a3c;
 }
+.boss-tag q.burning {
+	color: #ff8a4a;
+}
+.boss-tag q.oiled {
+	color: #d9ac54;
+}
+.boss-tag q.wet {
+	color: #6db9f2;
+}
+.boss-tag q.chilled,
 .boss-tag q.frozen {
 	color: #c4f0ff;
 }
@@ -1045,6 +1065,7 @@ body {
 	background: var(--bone);
 }
 .boss-tag.foe em {
+	white-space: nowrap;
 	grid-column: 2;
 	grid-row: 1;
 	min-height: 0;

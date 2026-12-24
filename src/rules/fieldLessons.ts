@@ -1,5 +1,6 @@
 // 第二關教的事：站哪裡、什麼時候走、怎麼用場上的東西。每一課都從玩家當下站的地方出題，不把人搬來搬去。
 import { dist, type Vec } from './arena.js'
+import type { Flasks } from './sources.js'
 import type { Element } from './surfaces.js'
 import {
 	type DefenseMode,
@@ -142,52 +143,44 @@ export class RescueLesson extends FieldLesson {
 	}
 }
 
-/** 用來引發反應的那一種：會用火的點火，法師結冰 */
-export const sparkOf = (elements: readonly Element[]): Element =>
-	elements.includes('fire') ? 'fire' : 'ice'
-/** 引發之前要先鋪的那一種 */
-export const fuelOf = (elements: readonly Element[]): Element =>
-	elements.includes('fire') ? 'oil' : 'water'
+/** 瓶子丟得到的距離，留一點餘裕 */
+const REACH = 6.4
+/** 靠施法的人自己就會的兩種；其餘的人發油和火 */
+const casts = (v: LessonView): boolean => v.me.spells.includes('ice')
 
 /**
- * 元素接起來用。示範時地上已經有一灘，補上另一種；實做時兩種都帶的人要自己鋪。
- * 會用火的人把油點著、等火燒到魔王腳邊；法師把水凍住，讓他少打一段。
+ * 元素接起來用，對著身體丟。示範時牠身上已經沾好一種，補上另一種；實做時兩樣都自己來。
+ * 油碰到火就爆燃；水碰到冰就凍住，少打一段。
  */
 export class ElementLesson extends SwungLesson {
 	override readonly finish = 'cast'
+	override readonly live = true
 	protected override readonly opens = ['cast']
-	override scene(v: LessonView, guided: boolean): LessonScene {
-		const { elements } = v.me
-		const fire = sparkOf(elements) === 'fire'
-		const own = elements.includes(fuelOf(elements))
-		const edge = { x: v.boss.x, z: v.boss.z + v.foot + 0.6 }
-		if (!guided && own) return { props: [], surfaces: [] }
-		if (!fire) return { props: [], surfaces: [{ kind: 'water', ...edge }] }
-		// 兩灘油隔一小段：火要自己燒過去
-		return {
-			props: [],
-			surfaces: [
-				{ kind: 'oil', ...edge },
-				{ kind: 'oil', x: edge.x, z: edge.z + 3.3 },
-			],
-		}
+	/** 不管平常帶什麼，這一課都發得夠用 */
+	override kit(v: LessonView): Flasks {
+		return casts(v) ? {} : { oil: 1, fire: 1 }
 	}
-	/** 示範亮出該引發的那一灘；自己鋪的那一遍只提示先鋪在哪，引發留給玩家 */
-	override goal(v: LessonView, guided: boolean): Vec | undefined {
-		if (!guided) {
-			const bare = !v.surfaces.length && v.me.elements.includes(fuelOf(v.me.elements))
-			return bare ? { x: v.boss.x, z: v.boss.z + v.foot + 0.6 } : undefined
-		}
-		if (v.surfaces.some((s) => s.kind === 'fire' || s.kind === 'ice')) return undefined
-		const near = [...v.surfaces].sort((a, b) => dist(a, v.me) - dist(b, v.me))[0]
-		return near && { x: near.x, z: near.z }
+	override scene(v: LessonView, guided: boolean): LessonScene {
+		const coat = !guided ? null : casts(v) ? 'wet' : 'oiled'
+		return { props: [], surfaces: [], coat }
+	}
+	/** 站得太遠丟不到，先亮出該走到哪裡 */
+	override goal(v: LessonView): Vec | undefined {
+		const near = (at: Vec) => dist(at, v.boss) - v.foot < REACH
+		return near(v.me) ? undefined : safest(v, near)
+	}
+	/** 身上還沒沾東西就先鋪，沾好了就引發；反應過後不再提示 */
+	override cue(v: LessonView, guided: boolean): Element | undefined {
+		const [fuel, spark]: readonly Element[] = casts(v) ? ['water', 'ice'] : ['oil', 'fire']
+		if (v.coats.includes(fuel)) return guided ? spark : undefined
+		return v.coats.length || v.iced ? undefined : fuel
 	}
 	learned(f: LessonFacts): boolean {
 		return f.scorched || f.frozen
 	}
 	override verdict(f: LessonFacts): boolean | null {
 		if (f.beat !== 'swing') return null
-		// 地上還有東西就再等一回合；什麼都不剩才算沒接起來
-		return this.learned(f) || (f.ground ? null : false)
+		// 牠身上還有東西就再等一回合；什麼都不剩才算沒接起來
+		return this.learned(f) || (f.coated ? null : false)
 	}
 }

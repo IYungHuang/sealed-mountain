@@ -1,8 +1,11 @@
 // 場上的敵人：各自的模型、受力、命中光、倒下與轉身。舞台只認得 FoeActor，不管牠是山一樣大還是跟人一樣高。
+import { Color } from 'three/webgpu'
 import { BossCine } from './core.js'
+import { CoatLayer } from './coats.js'
 import { Duel, STRAIGHT } from './duel.js'
 
 const { clamp, lerp, smooth } = BossCine
+const TINT = new Color()
 
 export class FoeActor {
 	/** env：{ THREE, id, look, at, parent, hit, lift, sight } */
@@ -27,6 +30,9 @@ export class FoeActor {
 		this.rear = 0
 		/** 快要等不及了：0～1 */
 		this.menace = 0
+		/** 正被瞄著：對方手上元素的顏色，null 是沒有 */
+		this.aimed = null
+		this.coats = new CoatLayer(env.fx)
 		/** 蓄力時兵器舉到哪（動作時間）與後收多少，揮擊從這裡接 */
 		this.raised = this.raisedRear = 0
 		/** 擋住鏡頭時淡出 */
@@ -126,6 +132,18 @@ export class FoeActor {
 			this.hit.value.g += v * 0.07
 			this.hit.value.b += v * 0.01
 		}
+		if (this.aimed !== null && !D) {
+			TINT.set(this.aimed)
+			const v = 0.2 + 0.08 * Math.sin(f.time * 6)
+			this.hit.value.r += TINT.r * v
+			this.hit.value.g += TINT.g * v
+			this.hit.value.b += TINT.b * v
+		}
+		if (this.sink < 0.15) {
+			const worn = f.coats || []
+			this.coats.light(this.hit.value, worn, f.time)
+			this.coats.step(f.dv, worn, this.coatAt())
+		}
 		if (!clip && f.since >= 0 && f.since < 480) {
 			clip = 'Hit'
 			t = clamp(0.12 + f.since / 1000, 0, 0.6)
@@ -148,6 +166,10 @@ export class FoeActor {
 	/** 血條釘在哪 */
 	tagAt() {
 		return { x: 0, y: this.look.tagY, z: BossCine.HEAD.z }
+	}
+	/** 身上沾的東西冒在哪 */
+	coatAt() {
+		return { x: 0, y: 3, z: -3.9, w: 2.6, h: 3 }
 	}
 	/** 揮擊前閃光的位置 */
 	gleamAt(i) {
@@ -255,6 +277,10 @@ export class Walker extends FoeActor {
 	tagAt() {
 		const p = this.group.position
 		return { x: p.x, y: p.y + this.look.height + 0.25, z: p.z }
+	}
+	coatAt() {
+		const { height } = this.look
+		return { ...this.at, y: 0.35 + this.up + height * 0.55, w: height * 0.4, h: height * 0.7 }
 	}
 	gleamAt() {
 		const p = this.group.position

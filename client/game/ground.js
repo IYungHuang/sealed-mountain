@@ -162,7 +162,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 		goal.visible = false
 		for (const m of booms) m.visible = false
 		if (!aim) return
-		lay(goal, aim, aim.r, ELEMENT_COLOR[aim.element], 0)
+		// 潑在身上的，地上不留東西，只畫會波及多遠
+		if (!aim.foe) lay(goal, aim, aim.r, ELEMENT_COLOR[aim.element], 0)
 		aim.reactions
 			.filter((e) => e.type === 'blast')
 			.slice(0, booms.length)

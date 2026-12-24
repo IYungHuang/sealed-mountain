@@ -1,14 +1,14 @@
 {
-	"mixed 1+0": "9031ff4f2e1e6d95 win 0.85 turns 9.25",
-	"mixed 2+0": "254c26a49847a5e3 win 0.95 turns 10.95",
-	"mixed 4+0": "b566a08f4d61e7ca win 1 turns 14.6",
-	"mixed 1+3": "bb4c57b123bc47d9 win 0.55 turns 17.25",
-	"alwaysCast 1+0": "240453d8a4cd5e66 win 0.05 turns 7.55",
-	"alwaysCast 2+0": "d99cea61eb12e749 win 0 turns 9.1",
-	"alwaysCast 4+0": "2a50fc10df8153fa win 0 turns 7.7",
-	"alwaysCast 1+3": "df5ca961c87e1e51 win 0.65 turns 21.5",
-	"dodgeCast 1+0": "66fab7cb7669c249 win 0.15 turns 9.9",
-	"dodgeCast 2+0": "df87623f2899c5c5 win 0.05 turns 10.25",
-	"dodgeCast 4+0": "6e1ac2c930c4e7c0 win 0 turns 12.25",
-	"dodgeCast 1+3": "2573209e857b349e win 0.55 turns 18.75"
+	"mixed 1+0": "3152c2a6682641ec win 0.75 turns 10.1",
+	"mixed 2+0": "ae02bf95269e2324 win 0.9 turns 10.9",
+	"mixed 4+0": "23aadb5df732e797 win 1 turns 13",
+	"mixed 1+3": "395ae19d21b10496 win 0.75 turns 15.7",
+	"alwaysCast 1+0": "3902209bd40101b3 win 0 turns 8.15",
+	"alwaysCast 2+0": "6733207e319b34fb win 0 turns 9.1",
+	"alwaysCast 4+0": "f5e97f3a6a99e52b win 0 turns 9.15",
+	"alwaysCast 1+3": "c40cd5c50131044b win 0.55 turns 19.8",
+	"dodgeCast 1+0": "c704c0556a231409 win 0.15 turns 11.1",
+	"dodgeCast 2+0": "ecab75f646785a43 win 0 turns 11.3",
+	"dodgeCast 4+0": "eaa9a403eaa5e9f8 win 0 turns 12.4",
+	"dodgeCast 1+3": "61a68f3201e85237 win 0.6 turns 16.65"
 }

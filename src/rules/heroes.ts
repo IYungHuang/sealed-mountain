@@ -1,5 +1,6 @@
-// 英雄：血量、腳程、元素、傷害的脾氣都在這裡。規則核心與畫面只問 heroOf，不認得任何一位英雄。
+// 英雄：血量、腳程、身上帶的元素、傷害的脾氣都在這裡。規則核心與畫面只問 heroOf，不認得任何一位英雄。
 import { STRIDE } from './arena.js'
+import { type ElementSource, Flask, type Flasks, Spell } from './sources.js'
 import type { Element } from './surfaces.js'
 
 /** 近戰離開近身、遠程踏進近身都打八折 */
@@ -12,17 +13,17 @@ export abstract class Hero {
 	abstract readonly name: string
 	/** 近戰只打得到近處，近身全額；遠程相反 */
 	abstract readonly melee: boolean
-	/** 帶的兩種元素，自己的兩種就能互相反應 */
-	abstract readonly elements: readonly [Element, Element]
+	/** 開場腰上帶的瓶子 */
+	abstract readonly flasks: Flasks
+	/** 不靠瓶子就會的 */
+	readonly spells: readonly ElementSource[] = []
+	/** 能把箭尖探進火裡，下一箭帶火 */
+	readonly kindles: boolean = false
 	readonly maxHp: number = 100
 	/** 一點行動點走幾公尺 */
 	readonly stride: number = STRIDE
 	/** 爬上高處不必多花點數 */
 	readonly nimble: boolean = false
-	/** 一回合能放幾次元素 */
-	readonly casts: number = 1
-	/** 元素能放多遠 */
-	readonly castRange: number = 7
 	/** 出招傷害倍率 */
 	readonly might: number = 1
 	/** 全段格擋後反擊的倍率 */
@@ -50,20 +51,19 @@ class Knight extends Hero {
 	readonly id = 'knight'
 	readonly name = '騎士'
 	readonly melee = true
-	readonly elements = ['oil', 'fire'] as const
+	readonly flasks = { oil: 2, fire: 1 }
 	override readonly maxHp = 110
 	override readonly riposte = 1.3
 	protected override readonly offRange = 0.7
 }
-/** 遠處布局：元素放得遠、放得多，被貼身就施展不開 */
+/** 遠處布局：冰與水靠施法，放得遠、放得多，被貼身就施展不開 */
 class Mage extends Hero {
 	readonly id = 'mage'
 	readonly name = '法師'
 	readonly melee = false
-	readonly elements = ['ice', 'water'] as const
+	readonly flasks = { fire: 1 }
+	override readonly spells = [new Spell('ice', 10, 2), new Spell('water', 10, 2)]
 	override readonly maxHp = 75
-	override readonly casts = 2
-	override readonly castRange = 10
 	protected override readonly offRange = 0.6
 }
 /** 遊走：跑得快，換過位置那一箭更痛，站著不動很快就沒用 */
@@ -71,7 +71,8 @@ class Archer extends Hero {
 	readonly id = 'archer'
 	readonly name = '弓手'
 	readonly melee = false
-	readonly elements = ['fire', 'oil'] as const
+	readonly flasks = { oil: 1 }
+	override readonly kindles = true
 	override readonly maxHp = 85
 	override readonly stride = 3
 	override readonly nimble = true
@@ -83,7 +84,7 @@ class Paladin extends Hero {
 	readonly id = 'paladin'
 	readonly name = '聖騎士'
 	readonly melee = true
-	readonly elements = ['water', 'fire'] as const
+	readonly flasks = { water: 2 }
 	override readonly maxHp = 120
 	override readonly stride = 2
 	override readonly might = 0.8
@@ -93,3 +94,11 @@ class Paladin extends Hero {
 /** 順序就是房間裡 hero 的編號，只能往後加 */
 export const HEROES: readonly Hero[] = [new Knight(), new Mage(), new Archer(), new Paladin()]
 export const heroOf = (p: { hero: number }): Hero => HEROES[p.hero]
+
+const ORDER: readonly Element[] = ['oil', 'fire', 'water', 'ice']
+const FLASKS = new Map(ORDER.map((e) => [e, new Flask(e)]))
+/** 這個人身上全部的元素來源，用完的也在；順序就是按鈕的順序 */
+export const sourcesOf = (p: { hero: number; flasks: Flasks }): readonly ElementSource[] => [
+	...heroOf(p).spells,
+	...ORDER.filter((e) => p.flasks[e] !== undefined).map((e) => FLASKS.get(e)!),
+]
