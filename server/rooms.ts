@@ -120,7 +120,7 @@ export function act(
 		case 'calm':
 			return done(setBossCalm(boss, client.uid, body.on, now), '只有房主能改節奏')
 		case 'start':
-			return done(startBossMatch(boss, client), '戰鬥進行中，或人數不足')
+			return done(startBossMatch(boss, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':
 			leaveBossRoom(boss, client.uid)
 			return done(true, '')

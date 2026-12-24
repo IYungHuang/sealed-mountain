@@ -3416,6 +3416,25 @@ export const ready = (async () => {
 				const at = villagers[Math.max(0, seatOf(myUid))].home
 				cine.onDodge(i, postNear(at))
 			},
+			debugCamera: () => ({
+				pos: camera.position.toArray(),
+				quat: camera.quaternion.toArray(),
+				fov: camera.fov,
+				rig: stageRig.quaternion.toArray(),
+				gate: gate.root.position.toArray(),
+				weights: [fieldW, climbW, menuW, cine.sway, cine.guard ? 1 : 0],
+				layer: cine.shot
+					? 'shot:' + cine.shot
+					: cine.guard
+						? 'guard'
+						: menuW > 0.3
+							? 'menu'
+							: climbW > 0.5
+								? 'climb'
+								: fieldW > 0.5
+									? 'field'
+									: 'watch',
+			}),
 			/** 赫蘭頭部與自己在畫面上的位置（像素），量鏡頭晃動用 */
 			debugScreen() {
 				const me = villagers[Math.max(0, seatOf(myUid))].group.position
@@ -3734,6 +3753,8 @@ export const ready = (async () => {
 		})
 
 	window.__BOSS_ON_STATE__ = (s) => applyState(s)
+	/** 鏡頭每一幀的最後結果與各層的份量；tools/camera/record.ts 用來比對重構前後 */
+	window.__BOSS_CAMERA__ = () => stage3d && stage3d.debugCamera()
 	window.__BOSS_DEBUG__ = () => ({
 		S,
 		myUid,
