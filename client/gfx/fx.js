@@ -67,6 +67,9 @@ const C = () => new THREE.Color()
 const V = () => new THREE.Vector3()
 const V4 = () => new THREE.Vector4()
 
+/** 貼在地上的圖樣只有朝上那一面：鏡頭低到地面以下時才不會隔著地看到整片顏色 */
+const FLAT = { side: THREE.FrontSide }
+
 /** init：各參數的初值；make：回傳要套在材質上的節點與旗標 */
 const KINDS = {
 	slash: {
@@ -165,7 +168,7 @@ const KINDS = {
 	plan: decal('plan', {}, 1.6),
 	pour: {
 		init: { uHot: 0, uCol: C },
-		make: () => ({ fragment: glow(shade.pour(uv(), fxTime, num('uHot'), col()), 1.8) }),
+		make: () => ({ fragment: glow(shade.pour(uv(), fxTime, num('uHot'), col()), 1.8), ...FLAT }),
 	},
 	// 魔王兩個候選範圍：與規則共用同一份形狀，整片地面只畫一次
 	zones: {
@@ -187,6 +190,7 @@ const KINDS = {
 				),
 				2.0,
 			),
+			...FLAT,
 		}),
 	},
 	// 選招選單的筆觸：畫在介面層，不經色調映射，顏色照原值輸出
@@ -264,6 +268,7 @@ function decal(name, init, gain) {
 			const rest = Object.keys(init).map(num)
 			return {
 				fragment: glow(shade[name](uv(), v3('uSize').xy, fxTime, num('uOn'), ...rest), gain),
+				...FLAT,
 			}
 		},
 	}
