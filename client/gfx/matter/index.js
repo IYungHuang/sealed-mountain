@@ -83,5 +83,5 @@ export function matterOf(id) {
 
 export { Cloth, Earth, Flagstone, Gravel, Iron, Matter, Rock, Timber } from './matter.js'
 export { Blend } from './blend.js'
-export { GATE_LIGHT, LightRig, lightRig, useLight } from './light.js'
+export { DaylightRig, GATE_LIGHT, LightRig, lightRig, LIT, useLight } from './light.js'
 export { MatterSource, Painted, Trim } from './source.js'

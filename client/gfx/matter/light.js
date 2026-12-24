@@ -1,18 +1,37 @@
+import * as THREE from 'three/webgpu'
+import { uniform } from 'three/tsl'
+
 /** 輪廓光、倒影與金屬反射的方向和顏色。換場地只換這一份 */
 export class LightRig {
+	/** 主光從哪來、給輪廓什麼顏色 */
 	fireDir = [0, 0.45, -0.9]
 	fireRim = [1.0, 0.36, 0.09]
 	coldDir = [-0.5, 0.8, 0.35]
 	coldRim = [0.16, 0.3, 0.62]
 	gateDir = [0, 0.2, -0.98]
+	/** 空氣裡的光束 */
+	ray = [1.0, 0.36, 0.1]
 }
 
 /** 山門：火從門縫來 */
 export const GATE_LIGHT = new LightRig()
 
+/** 門裡面：天光從高處落下，沒有火 */
+export class DaylightRig extends LightRig {
+	fireDir = [-0.4, 0.28, -0.87]
+	fireRim = [0.36, 0.48, 0.6]
+	coldRim = [0.14, 0.22, 0.34]
+	ray = [0.42, 0.58, 0.74]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
+/** 材質讀的是這裡：換場地只改數值，不重編著色器 */
+export const LIT = Object.fromEntries(
+	Object.entries(GATE_LIGHT).map(([k, v]) => [k, uniform(new THREE.Vector3(...v))]),
+)
 export function useLight(next) {
 	current = next
+	for (const k in LIT) LIT[k].value.fromArray(next[k])
 	return current
 }

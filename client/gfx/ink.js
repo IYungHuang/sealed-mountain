@@ -1,7 +1,7 @@
 // 風格化材質：分階明暗、筆觸狀的明暗交界、壓平雜訊的底色、乾淨的高光與輪廓光。角色、魔王、場景全部用它
 import * as THREE from 'three/webgpu'
 import { soakStone } from './ground.js'
-import { lightRig } from './matter/light.js'
+import { LIT } from './matter/light.js'
 import {
 	BRDF_GGX,
 	BRDF_Lambert,
@@ -28,10 +28,9 @@ import {
 } from 'three/tsl'
 
 /** 輪廓光從門縫的方向來 */
-const LIGHT = lightRig()
-const TO_FIRE = vec3(...LIGHT.fireDir)
-const FIRE_RIM = vec3(...LIGHT.fireRim)
-const COLD_RIM = vec3(...LIGHT.coldRim)
+const TO_FIRE = LIT.fireDir
+const FIRE_RIM = LIT.fireRim
+const COLD_RIM = LIT.coldRim
 /** 還沉得住氣時的眼睛：石灰灰裡的一點餘溫 */
 const EMBERS = vec3(0.42, 0.34, 0.24)
 
@@ -87,7 +86,7 @@ class InkLighting extends THREE.LightingModel {
 		const edge = normalView.dot(positionViewDirection).clamp().oneMinus()
 		const band = smoothstep(0.6, 0.8, edge.add(this.stroke.mul(0.12)))
 		const fire = normalWorld.dot(TO_FIRE).smoothstep(-0.3, 0.45)
-		const cold = normalWorld.dot(vec3(...LIGHT.coldDir)).smoothstep(0.2, 0.9)
+		const cold = normalWorld.dot(LIT.coldDir).smoothstep(0.2, 0.9)
 		const rim = FIRE_RIM.mul(fire.mul(2.2)).add(COLD_RIM.mul(cold.mul(0.5)))
 		reflectedLight.indirectSpecular.addAssign(
 			rim
@@ -113,7 +112,7 @@ class InkLighting extends THREE.LightingModel {
 		// 水、油、冰：倒映門縫的火與上方的冷光，越斜著看越亮
 		if (this.ink.mirror) {
 			const gate = reflectVector
-				.dot(vec3(...LIGHT.gateDir))
+				.dot(LIT.gateDir)
 				.smoothstep(0.86, 0.99)
 				.mul(reflectVector.x.abs().sub(0.13).abs().smoothstep(0.02, 0.11).oneMinus().add(0.12))
 			const sky = mix(vec3(0.012, 0.022, 0.05), vec3(0.016, 0.045, 0.1), up.smoothstep(0.1, 0.95))

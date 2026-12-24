@@ -1,4 +1,5 @@
 // 後期：環境光遮蔽、體積光、泛光、調色、暗角與電影黑邊。介面層另外畫，不受調色影響
+import { LIT } from './matter/light.js'
 import * as THREE from 'three/webgpu'
 import {
 	acesFilmicToneMapping,
@@ -59,12 +60,7 @@ export function createPost(renderer, { scene, camera, uiScene, sun }) {
 		// 發光體不被遮蔽壓暗
 		const dark = mix(shade.getTextureNode().r, 1, smoothstep(0.7, 2, luminance(c)))
 		c.mulAssign(dark)
-		c.addAssign(
-			rays
-				.getTextureNode()
-				.r.mul(u.rays)
-				.mul(vec3(1.0, 0.36, 0.1)),
-		)
+		c.addAssign(rays.getTextureNode().r.mul(u.rays).mul(LIT.ray))
 		return vec4(c, 1)
 	})()
 	const halo = bloom(lit, 0.42, 0.55, 1.0)
