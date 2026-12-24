@@ -103,8 +103,7 @@ describe('崩落', () => {
 			(lookOf('herlan') as any).buttress,
 		)
 		stone.dress(guard.scene)
-		for (let t = 0; t < 20; t += 1 / 60)
-			stone.step({ dv: 1000 / 60, hold: true, phase: 2, sink: 0 })
+		for (let t = 0; t < 20; t += 1 / 60) stone.step({ dv: 1000 / 60, hold: true, wear: 2, sink: 0 })
 		expect(from.length).toBeGreaterThan(8)
 		for (const at of from) expect(at.y).toBeGreaterThan(3)
 	})

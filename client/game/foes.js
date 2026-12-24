@@ -263,7 +263,7 @@ export class FoeActor {
 		this.buttress?.step({
 			dv: f.dv,
 			hold: !(bp && bp.clip === 'Strike'),
-			phase: f.phase || 0,
+			wear: f.wear || 0,
 			sink: this.sink,
 		})
 		this.place(f)

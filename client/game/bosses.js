@@ -86,14 +86,30 @@ class FallenGuard extends ButtressLook {
 		{ phase: 2, bone: 'Press', palm: [3.39, 4.6, -4.4], turn: [1.02, -0.16, 0.06] },
 	]
 	limb = { upper: 'LeftUpperArm', lower: 'LeftLowerArm', hand: 'HandL', lowerLength: 0.329 }
-	heart = [-0.1, 1.55, 0.4]
+	heart = [0.12, 1.91, 0.19]
 	slip = [-0.1, -0.25, 0.75]
 	tip = 0.05
 	ink = { flat: 0.42, sat: 0.9, gain: 2.6, brush: 4, rim: 1.5, glow: 2.4, bump: false }
-	// 頭頂與外側臉頰先崩，再來是肩膀與斷臂
+	// 頭越垂越歪，臉照血量一塊塊崩；靠赫蘭那一側的眼睛撐到最後
+	sag = {
+		bone: 'Skull',
+		stops: [
+			{ at: 0, turn: [0, 0, 0] },
+			{ at: 1, turn: [0.05, 0.03, -0.1] },
+			{ at: 2, turn: [0.12, 0.05, -0.22] },
+			{ at: 3, turn: [0.2, 0.08, -0.36] },
+		],
+		tremble: [0.004, 0.7],
+	}
 	sheds = [
+		{ phase: 0.6, takes: plates(40, 41) },
 		{ phase: 1, takes: plates(0, 10) },
+		{ phase: 1.35, takes: plates(41, 42) },
+		{ phase: 1.7, takes: plates(42, 43) },
 		{ phase: 2, takes: plates(10, 40) },
+		{ phase: 2.25, takes: plates(43, 44) },
+		{ phase: 2.5, takes: plates(45, 46) },
+		{ phase: 2.75, takes: plates(44, 45) },
 	]
 	spill = [-3, 0, 2.6]
 	weathering = new Weathering([

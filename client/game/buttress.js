@@ -1,4 +1,6 @@
 // 支撐物：魔王頂著、靠著或抓著的大東西。長什麼樣、按哪裡由 ButtressLook 給；手怎麼貼上去見 pose/press.ts。
+import { PoseStack } from './pose/layer.js'
+import { SagLayer } from './pose/sag.js'
 import { SheddingLayer } from './pose/shedding.js'
 import { Crumbler } from './rubble.js'
 
@@ -22,8 +24,10 @@ export class ButtressLook {
 	ink = {}
 	/** 熱從哪裡傳進來（模型未縮放時的座標） */
 	heart = [0, 0, 0]
-	/** 會剝落的部分，見 pose/shedding.ts */
+	/** 會剝落的部分，見 pose/shedding.ts；phase 可以是小數：1.5 是第二階段打到一半 */
 	sheds = []
+	/** 越來越歪的部分，見 pose/sag.ts；沒有是 null */
+	sag = null
 	/** 平常怎麼掉碎石，見 rubble.js；沒有是 null。從模型裡 Crumb 開頭的骨頭掉 */
 	weathering = null
 	/** 碎石往哪邊崩（每秒公尺）：朝場地，才會落在看得到的地方 */
@@ -84,9 +88,15 @@ export class Buttress {
 			o.frustumCulled = false
 		})
 		group.add(model)
+		this.sag = SagLayer.create(THREE, model, look.sag)
 		this.shell = SheddingLayer.create(THREE, model, look.sheds, {
-			onLoose: (at) => onLoose(parent.worldToLocal(at.clone())),
+			onLoose: (at) => {
+				this.sag?.kick()
+				onLoose(parent.worldToLocal(at.clone()))
+			},
 		})
+		/** 先垂下去，再算碎塊從哪裡掉 */
+		this.pose = new PoseStack([this.sag, this.shell])
 		group.updateWorldMatrix(true, true)
 		const vec = (v) => new THREE.Vector3(...v)
 		this.poses = new Map(
@@ -113,14 +123,14 @@ export class Buttress {
 	wrist() {
 		return this.now && this.env.parent.localToWorld(this.palmAt())
 	}
-	/** f：{ dv, hold（要不要撐著）, phase, sink（魔王倒下多少） } */
-	step({ dv, hold, phase, sink }) {
+	/** f：{ dv, hold（要不要撐著）, wear（損耗：階段＋這階段打掉幾成）, sink（魔王倒下多少） } */
+	step({ dv, hold, wear, sink }) {
 		const dt = dv / 1000,
 			{ look, group, env } = this,
 			was = this.held >= FIRM
 		this.held += ((hold ? 1 : 0) - this.held) * ease(dt, hold ? REACH : LET_GO)
 		if (!this.poses) return
-		const to = this.poses.get(look.gripAt(phase)),
+		const to = this.poses.get(look.gripAt(wear)),
 			firm = this.held >= FIRM
 		// 換階段時慢慢挪過去；第一次直接擺好
 		this.now ||= { spot: to.spot.clone(), palm: to.palm.clone(), turn: to.turn.clone() }
@@ -140,11 +150,10 @@ export class Buttress {
 			root.z + look.gap[2] + sink * 1.5,
 		)
 		group.visible = sink < 1
-		if (this.crumbler && group.visible) this.crumbler.step(dt, phase)
-		if (this.shell) {
-			this.shell.enter(phase)
-			this.shell.restore()
-			this.shell.step({ dt, floorY: 0 })
-		}
+		if (this.crumbler && group.visible) this.crumbler.step(dt, Math.floor(wear))
+		if (this.sag) this.sag.wear = wear
+		this.shell?.enter(wear)
+		this.pose.restore()
+		this.pose.step({ dt, floorY: 0 })
 	}
 }
