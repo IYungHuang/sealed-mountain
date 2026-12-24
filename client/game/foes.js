@@ -382,6 +382,14 @@ export class Walker extends FoeActor {
 		}
 		return far
 	}
+	/** 身子長的從人旁邊擦過去，不從人身上穿過。side：偏開多少公尺 */
+	brush(side, { land }) {
+		const x = land.x - this.home.x,
+			z = land.z - this.home.z,
+			all = Math.hypot(x, z) || 1
+		this.at.x -= (z / all) * side
+		this.at.z += (x / all) * side
+	}
 	/** 衝過去時腳下揚起的灰 */
 	scuff(dv) {
 		this.dust = (this.dust || 0) - dv
@@ -402,6 +410,8 @@ export class Walker extends FoeActor {
 				k = flat ? this.dashAt(lead, D) : this.leapAt(lead)
 			this.at.x = lerp(this.home.x, D.land.x, k)
 			this.at.z = lerp(this.home.z, D.land.z, k)
+			if (flat && look.veer)
+				this.brush(look.veer * smooth(0, 0.35, k) * (1 - smooth(0.75, 1, k)), D)
 			this.up = flat ? 0 : Math.sin(k * Math.PI) * look.jump
 			if (flat && k > 0 && k < 1) this.scuff(f.dv)
 			this.landed = { ...D.land, from: { ...f.spot }, left: 2500 }

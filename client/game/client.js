@@ -387,6 +387,11 @@ export const ready = (async () => {
 			tone(320, 0.12, 0.08, 'sine', 620, 0.06)
 			tone(260, 0.12, 0.06, 'sine', 540, 0.16)
 		},
+		pour_poison() {
+			hiss(0.9, 0.3, 'bandpass', 520, 1300, 0.8)
+			tone(120, 0.3, 0.07, 'sine', 190, 0.05)
+			tone(150, 0.2, 0.05, 'sine', 230, 0.24)
+		},
 		pour_oil() {
 			hiss(0.42, 0.34, 'lowpass', 620, 190, 1.2)
 			tone(170, 0.16, 0.1, 'sine', 300, 0.05)
@@ -700,7 +705,10 @@ export const ready = (async () => {
 	/** 身上的狀態一種一個字。next：預覽中會變成的樣子，淡淡地顯示 */
 	const marksOf = (x, next) =>
 		(next || wornBy(x))
-			.map((s) => `<q class="${s.id}${next ? ' next' : ''}">${STATUSES[s.id].mark}</q>`)
+			.map(
+				(s) =>
+					`<q class="${s.id}${next ? ' next' : ''}">${STATUSES[s.id].mark}${s.stack > 1 ? `<i>${s.stack}</i>` : ''}</q>`,
+			)
 			.join('')
 	function reducedMotion() {
 		return prefersReducedMotion() || !!(api.reducedMotion && api.reducedMotion())
@@ -2557,8 +2565,9 @@ export const ready = (async () => {
 		if (!causeway) return null
 		useSpace(new view.space({ zones: def.zones }))
 		useLight(view.light || GATE_LIGHT)
-		const stonework = matterOf('flagstone').ground(attribute('color')),
-			masonry = matterOf('masonry').ground(attribute('color'))
+		const stonework = matterOf(view.stone?.floor || 'flagstone').ground(attribute('color')),
+			masonry = matterOf(view.stone?.wall || 'masonry').ground(attribute('color'))
+		const plank = matterOf('timber').ground(attribute('color'))
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
@@ -2567,7 +2576,7 @@ export const ready = (async () => {
 			stone: stonework,
 			masonry,
 			earth: matterOf('earth').ground(attribute('color')),
-			plank: matterOf('timber').ground(attribute('color')),
+			plank,
 			cloth: matterOf('cloth').mesh(),
 			def,
 			load: loadGlb,
@@ -2609,7 +2618,7 @@ export const ready = (async () => {
 		// 爬梯的動作還只認得一把梯子
 		const [ladder] = def.floor.flatMap((q) => q.ladders || [])
 
-		const gate = openWorld(def.id, { scene, load: loadGlb, masonry, above: terrain.above })
+		const gate = openWorld(def.id, { scene, load: loadGlb, masonry, plank, above: terrain.above })
 		const clearance = new Clearance({ terrain, gate })
 		const post = createPost(renderer, { scene, camera, uiScene, sun: gate.lights.fire })
 
@@ -3791,6 +3800,7 @@ export const ready = (async () => {
 				// 看鏡頭真正在哪與正要去哪，不看現在算誰的：滑進選單、從特寫滑回來的途中也不能擋
 				const inside = [menuCam, ...cine.layers].some((x) => x.w === 1),
 					to = fieldCam.w ? fieldCam : observeCam
+				const chest = (q) => ({ x: q.x, y: stageRig.position.y + q.y + 1.3, z: q.z })
 				clearance.attachWalls(walls)
 				clearance.step({
 					cam: tmpV,
@@ -3799,8 +3809,15 @@ export const ready = (async () => {
 					star,
 					cutNow,
 					dt: rdt,
-					eyes: [camera.position, to.at.pos],
-					hero: { x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
+					eyes: close ? [camera.position] : [camera.position, to.at.pos],
+					hero:
+						close && star
+							? chest(star.group.position)
+							: { x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
+					// 特寫只管正在出手的那一個；選單裡只管自己
+					foes: (close ? [foe] : inside ? [] : foes)
+						.filter((a) => a.look.walks)
+						.map((a) => chest(a.group.position)),
 					overview: fighting && !inside,
 					// 剛離開特寫時岩壁還在鏡頭背後，這時收掉看不出來
 					cutWalls: cutNow || (wasInside && !inside),
@@ -3890,7 +3907,7 @@ export const ready = (async () => {
 			for (let z = -5; z <= 11; z += 1.5)
 				if (onFloor(def.floor, { x, z }))
 					samples.push({ x, y: stageRig.position.y + 0.4 + terrain.lift(x, z), z })
-		walls = new NearWalls(THREE, scene, gate.near, samples)
+		walls = new NearWalls(THREE, scene, [...gate.near, ...terrain.near], samples)
 		step(performance.now())
 		cine.warm([stageRig, uiRig], () => {
 			draw()

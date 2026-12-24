@@ -1,14 +1,15 @@
 // 哪一場遭遇戰用哪個鏡頭空間與布景。新場地＝這裡一筆，加上資料
-import { BridgeSpace, HallSpace, YardSpace } from './camera/space.js'
-import { DaylightRig } from '../gfx/matter/index.js'
+import { BridgeSpace, HallSpace, QuartersSpace, YardSpace } from './camera/space.js'
+import { DampRig, DaylightRig } from '../gfx/matter/index.js'
 import { BlockLook, ColumnLook } from './propLooks.js'
 import { Breach, LaidCrown } from './setpieces.js'
-import { BRIDGE_SET, FIELD_SET, HALL_SET, YARD_SET } from '../set/index.js'
+import { BRIDGE_SET, FIELD_SET, HALL_SET, QUARTERS_SET, YARD_SET } from '../set/index.js'
 
 const BRIDGE = { space: BridgeSpace, set: BRIDGE_SET, causeway: true, setpieces: [] }
 /** 赫蘭站的直橋：他腳下的缺口與放在一旁的王冠 */
 const HERLAN_BRIDGE = { ...BRIDGE, setpieces: [new Breach(), new LaidCrown()] }
 
+/** stone：地板與牆用哪一種石頭；沒寫就是山門那一種 */
 const VIEWS = {
 	herlan: HERLAN_BRIDGE,
 	court: HERLAN_BRIDGE,
@@ -28,6 +29,15 @@ const VIEWS = {
 		looks: { pillar: new ColumnLook(), boulder: new BlockLook() },
 		light: new DaylightRig(),
 		cues: { fallen: { at: { x: 6, y: 1.9, z: -0.6 }, from: { x: -2.6, y: 2.7, z: 5.2 } } },
+	},
+	quarters: {
+		space: QuartersSpace,
+		set: QUARTERS_SET,
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'mossFlag', wall: 'mossWall' },
+		light: new DampRig(),
+		cues: { risen: { at: { x: 0, y: 0.6, z: 1.4 }, from: { x: 1.4, y: 3.4, z: 7.4 } } },
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

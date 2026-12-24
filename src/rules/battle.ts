@@ -28,6 +28,7 @@ import { groundOf, type Laid, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
 import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
 import { GATE_HALL } from './bosses/brann.js'
+import { MINERS } from './bosses/miners.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
@@ -107,6 +108,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[BLOCKED_WAY.id]: BLOCKED_WAY,
 	[COURT.id]: COURT,
 	[GATE_HALL.id]: GATE_HALL,
+	[MINERS.id]: MINERS,
 }
 
 // ── 數值 ──

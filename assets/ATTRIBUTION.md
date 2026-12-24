@@ -96,4 +96,19 @@
 
 `models/hall.glb`、`hall_column.glb`、`hall_block.glb` 由 `tools/world/build_hall.py` 產生，沒有外部來源。
 
+## 第 6～10 層礦工住處
+
+mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作者自製」是專案擁有者自己生成的模型。
+
+| 用在哪裡 | 原素材 | 改了什麼 |
+| --- | --- | --- |
+| `models/foe_miner.glb` | 人：作者自製；鎬：mint.gg pickaxe | 重新綁骨架與動作、換掉工程帽、加口罩布，見 `tools/livery/miner.py` |
+| `models/boss_gaffer.glb` | 人與大錘：作者自製 | 重新綁骨架與動作、錘頭放大、加繩腰帶、重新上色，見 `tools/livery/gaffer.py` |
+| `models/foe_horse.glb` | mint.gg percheron-horse | 四足骨架與動作、眼罩、頸圈，見 `tools/livery/horse.py` |
+| `models/trinkets.glb` | mint.gg mine-cart、iron-lantern、medieval-wooden-bucket | 減面、縮貼圖，見 `tools/world/trinkets.py` |
+| `ui/item_antidote.png` | mint.gg garlic-bulb | 染色後算圖，見 `tools/world/item_icons.py` |
+| `ui/item_venom.png` | mint.gg medieval-war-horn | 同上 |
+
+`models/quarters.glb` 由 `tools/world/build_quarters.py` 產生，沒有外部來源。
+
 新增任何素材都要在這裡登記來源與授權。

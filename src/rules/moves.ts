@@ -73,11 +73,18 @@ export class Pounce extends MoveEffect {
 		ctx.land()
 	}
 }
-/** 持盾直衝：站到底。撞上柱子就把它撞斷，自己也門戶大開，等下一個我方回合過完才舉得起盾 */
-export class Rush extends MoveEffect {
+/** 直衝到底；撞上柱子就把它撞斷 */
+export class Bolt extends MoveEffect {
 	override readonly travel = new Dash()
 	override onSwung(ctx: MoveContext): void {
-		if (ctx.land()) ctx.suffer('opened')
+		this.crashed(ctx, ctx.land())
+	}
+	protected crashed(_ctx: MoveContext, _hit: boolean): void {}
+}
+/** 持盾直衝：撞斷柱子自己也門戶大開，等下一個我方回合過完才舉得起盾 */
+export class Rush extends Bolt {
+	protected override crashed(ctx: MoveContext, hit: boolean): void {
+		if (hit) ctx.suffer('opened')
 	}
 }
 export class Leave extends MoveEffect {

@@ -12,6 +12,7 @@ import {
 } from './corner.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
+import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
 export const PIECES = {
@@ -35,6 +36,10 @@ export const PIECES = {
 	hallfloor: HallFloor,
 	fallen: FallenAisle,
 	beams: HallBeams,
+	street: StreetFloor,
+	housing: Housing,
+	vents: VentCracks,
+	trinkets: Trinkets,
 }
 
 export function pieceOf(type) {
@@ -79,6 +84,18 @@ export const FIELD_SET = {
 export const HALL_SET = {
 	live: true,
 	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }, { type: 'beams' }],
+}
+
+/** 礦工住處 */
+export const QUARTERS_SET = {
+	live: true,
+	pieces: [
+		{ type: 'street' },
+		{ type: 'housing' },
+		{ type: 'ladders' },
+		{ type: 'vents' },
+		{ type: 'trinkets' },
+	],
 }
 
 export { rebuildGrey, rebuildYard }

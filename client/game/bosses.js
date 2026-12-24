@@ -21,6 +21,8 @@ export class BossLook {
 	/** 站著揮的招往前踏多遠（公尺）；踏到離人 gap 公尺就停 */
 	lunge = 0
 	gap = 1.5
+	/** 直衝時從人旁邊偏開多少公尺 */
+	veer = 0
 	/** 倒下後重新站起來要多久（毫秒） */
 	rise = 300
 	/** 腳底的位置與前傾 */
@@ -266,10 +268,76 @@ class Brann extends BossLook {
 	}
 }
 
+/** 礦工住處的人：死了還排著隊，倒下時就地躺平，不沉進地裡 */
+class Digger extends BossLook {
+	walks = true
+	rooted = true
+	rise = 1500
+	anyWave = []
+	/** 每一招用哪一套手臂動作；沒寫的用預設那一套 */
+	arms = {}
+	arm(move) {
+		return this.arms[move] || ''
+	}
+	sinkAt() {
+		return 0
+	}
+}
+class Miner extends Digger {
+	model = 'foe_miner.glb'
+	height = 2.1
+	chest = 1.35
+	jump = 0.5
+	lunge = 0.7
+	gap = 1.4
+	tagY = 2.35
+	heart = [0, 1.3, 0.1]
+	ink = { flat: 0.25, sat: 0.7, gain: 1.3, brush: 7, rim: 1.4, glow: 5 }
+	temper = new Vigil()
+	arms = { hurl: 'Hurl', cough: 'Cough' }
+}
+/** 坑馬：頭低著拉車拉到死，韁繩還在 */
+class PitHorse extends Digger {
+	model = 'foe_horse.glb'
+	height = 2.5
+	chest = 1.5
+	lunge = 0.5
+	gap = 2
+	tagY = 2.75
+	heart = [0, 1.25, 0.3]
+	ink = { flat: 0.25, sat: 0.7, gain: 1.35, brush: 7, rim: 1.4, glow: 5 }
+	temper = new Vigil()
+	veer = 0.95
+	arms = { gallop: 'Charge', kick: 'Kick' }
+}
+/** 領班：雨衣、繩腰帶、一把大鎚；點名時舉手叫人 */
+class Gaffer extends Digger {
+	model = 'boss_gaffer.glb'
+	height = 3.1
+	chest = 1.9
+	lunge = 1.6
+	gap = 2.4
+	linger = 2200
+	tagY = 3.4
+	heart = [0, 1.3, 0.1]
+	gaze = { ...GAZE, yaw: 0.5, down: 0.3, wander: 0.2 }
+	ink = { flat: 0.25, sat: 0.75, gain: 1.7, brush: 7, rim: 1, glow: 5 }
+	temper = new Vigil()
+	arms = { drag: 'Drag', roll: 'Call' }
+	win = '領班點完了名'
+	again = '再進住處'
+	arm(move, i) {
+		return move === 'swing' ? (i % 2 ? 'Back' : 'Sweep') : super.arm(move)
+	}
+}
+
 const LOOKS = {
 	brann: new Brann(),
+	gaffer: new Gaffer(),
 	guard: new Guard(),
 	herlan: new Herlan(),
+	horse: new PitHorse(),
+	miner: new Miner(),
 	sentinel: new Sentinel(),
 	warden: new Warden(),
 }
