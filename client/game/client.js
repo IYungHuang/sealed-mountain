@@ -52,7 +52,6 @@ import { flames } from '../world/world.js'
 import {
 	allowed,
 	BOSS_FEINT_LEAD_MS,
-	BOSS_GUARD_BONUS_MS,
 	canCast,
 	canKindle,
 	COST,
@@ -87,7 +86,7 @@ import {
 import { HEROES as HERO_RULES, heroOf, sourcesOf } from '../../src/rules/heroes.ts'
 import { propOf } from '../../src/rules/props.ts'
 import { CAST_COST } from '../../src/rules/sources.ts'
-import { STATUSES } from '../../src/rules/status.ts'
+import { hasStatus, slackWith, soiled, STATUSES } from '../../src/rules/status.ts'
 import { BLAST_REACH, SURFACE_R } from '../../src/rules/surfaces.ts'
 import { targetOf } from '../../src/rules/targets.ts'
 
@@ -682,8 +681,6 @@ export const ready = (async () => {
 			t.el.classList.toggle('down', !!p.downed && !unseen(uid))
 			t.marks.innerHTML =
 				(S.status === 'playing' ? marksOf(p, aim && aim.heroes[uid]) : '') +
-				(p.guarded ? '<q class="guard">守</q>' : '') +
-				(p.buff > 0 ? '<q class="rage">吼</q>' : '') +
 				(p.kindled ? '<q class="burning">火</q>' : '') +
 				(aim && aim.hurt[uid] ? '<q class="burn">−' + Math.round(aim.hurt[uid]) + '</q>' : '')
 		}
@@ -1257,7 +1254,7 @@ export const ready = (async () => {
 		// 指著腳邊：身上沾了東西的自己人，就是丟在他身上
 		const mate = S.seatOrder.find((u) => {
 			const p = S.players[u]
-			return !p.downed && p.statuses.length && Math.hypot(p.x - q.x, p.z - q.z) < 0.6
+			return !p.downed && soiled(p) && Math.hypot(p.x - q.x, p.z - q.z) < 0.6
 		})
 		if (mate) {
 			const to = targetOf(S, { target: mate })
@@ -1702,7 +1699,7 @@ export const ready = (async () => {
 			covers,
 			to: strikeAt(pat),
 			land: leapOf(S),
-			bonus: getMe() && getMe().guarded ? BOSS_GUARD_BONUS_MS : 0,
+			bonus: getMe() ? slackWith(getMe()) : 0,
 			startedAt: nowMs(),
 			inputs: [],
 			lastInputAt: -9999,
@@ -3379,7 +3376,7 @@ export const ready = (async () => {
 			const seatCount = S ? Math.max(1, S.seatOrder.length) : 2
 			for (let i = 0; i < villagers.length; i++) villagers[i].group.visible = i < seatCount
 			const mine = villagers[Math.max(0, seatOf(myUid))],
-				guardActive = !!(S && S.status === 'playing' && getMe() && getMe().guarded)
+				guardActive = !!(S && S.status === 'playing' && getMe() && hasStatus(getMe(), 'guarded'))
 			guardDome.visible = guardActive || guardFlash > 0.04
 			guardDome.position.set(mine.group.position.x, 0.35 + mine.home.y, mine.group.position.z)
 			guardDomeMat.opacity = guardActive

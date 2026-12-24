@@ -54,13 +54,19 @@ import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './so
 import { contact, endure, trail, underfoot } from './contact.js'
 import type { Delivery, ElementSource, Flasks } from './sources.js'
 import {
+	addStatus,
+	dealtWith,
 	hasStatus,
 	paceWith,
 	payTax,
+	slackWith,
 	slowed,
+	soiled,
 	spendStrikes,
+	STATUSES,
 	type StatusState,
 	strikesWith,
+	takenWith,
 	tickStatuses,
 } from './status.js'
 import {
@@ -132,11 +138,9 @@ export const SETTLED = 1.5
 export const FLANK_ANGLE = 0.6
 export const FLANK_MULT = 1.25
 export const SHIELD_RESIST = 0.35
-export const RALLY_MULT = 1.35
 export const RALLY_HEAL = 15
 /** 守護與戰吼影響多遠的隊友 */
 export const AURA = 4
-export const GUARD_SCALE = 0.5
 export const TOUCH = 1.9
 export const COUNTER_DMG = 26
 export const COUNTER_NEAR = 1.5
@@ -194,13 +198,9 @@ export interface BossPlayerState extends Vec {
 	steps: number
 	/** 這回合自己走了幾步 */
 	hops: number
-	/** 這回合受守護 */
-	guarded: boolean
 	/** 這回合替人擋過幾次 */
 	wards: number
-	/** 增傷還剩幾回合 */
-	buff: number
-	/** 身上沾著的東西，和敵人同一套 */
+	/** 身上沾著的東西、增益與減益，和敵人同一套 */
 	statuses: StatusState[]
 	/** 下回合少幾點 */
 	stagger: number
@@ -507,7 +507,6 @@ export const BOSS_DODGE_MS = 245
 export const BOSS_LATE_MS = 165
 export const BOSS_EARLY_FAIL_MS = 380
 export const BOSS_INPUT_COOLDOWN_MS = 260
-export const BOSS_GUARD_BONUS_MS = 45
 
 /** 假動作抬手的聲音比 feintAt 早多久；從這時起出手就算被騙 */
 export const BOSS_FEINT_LEAD_MS = 220
@@ -607,7 +606,7 @@ const inKind = (room: BossRoomState, kind: Surface['kind'], at: Vec): boolean =>
 	standingIn(room.surfaces, kind, at, isHigh(defOf(room), at))
 /** 這個人站在這裡，魔王出手後會被身上與腳下的元素傷掉多少 */
 export const burnAt = (room: BossRoomState, p: BossPlayerState, at: Vec): number =>
-	room.surfaces.length || p.statuses.length
+	room.surfaces.length || soiled(p)
 		? endure({ ...soakedHero(room, p), ...pick(at), high: isHigh(defOf(room), at) }, room.surfaces)
 				.hurt
 		: 0
@@ -749,7 +748,7 @@ export function damageFrom(
 		(isFlank(room, at, foe) ? FLANK_MULT : 1) *
 		(melee ? 1 : (zone?.ranged ?? 1)) *
 		(zone?.out ?? 1) *
-		(p.buff > 0 ? RALLY_MULT : 1) *
+		dealtWith(p) *
 		stayMult(p, at) *
 		shield
 	)
@@ -863,9 +862,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		path: [],
 		steps: 0,
 		hops: 0,
-		guarded: false,
 		wards: 0,
-		buff: 0,
 		statuses: [],
 		stagger: 0,
 		rally: 0,
@@ -1246,9 +1243,7 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 		p.kindled = false
 		p.lit = false
 		p.hops = 0
-		p.guarded = false
 		p.wards = 0
-		if (p.buff > 0) p.buff -= 1
 		p.stay = dist(p, p.from) < SETTLED ? p.stay + 1 : 0
 		p.from = { x: p.x, z: p.z }
 	}
@@ -1544,7 +1539,7 @@ const defenseOf = (room: BossRoomState, uid: string): Submission =>
 		fullParry: false,
 	}
 const blowOn = (p: BossPlayerState, dmg: number, power: number): number =>
-	Math.round(dmg * (p.guarded ? GUARD_SCALE : 1) * power)
+	Math.round(dmg * takenWith(p) * power)
 
 /** 誰替誰擋下沒防住的一段：血最少的先，每人最多擋一次、被擋一次，擋了自己會倒就不擋 */
 function planWards(room: BossRoomState, power: number): BossDefenseRecord['warded'] {
@@ -1954,7 +1949,8 @@ function burn(room: BossRoomState, rec: BossDefenseRecord, now: number): void {
 function harm(room: BossRoomState, p: BossPlayerState, dmg: number): void {
 	p.hp = Math.max(room.lesson ? 1 : 0, roundHp(p.hp - dmg))
 	p.downed = p.hp <= 0
-	if (p.downed) p.statuses = []
+	// 沾上的東西跟著倒下消失，增益還在：救起來接著用
+	if (p.downed) p.statuses = p.statuses.filter((s) => STATUSES[s.id].shelf !== 'coat')
 }
 export interface PourPlan {
 	surfaces: Surface[]
@@ -2320,7 +2316,8 @@ function aimedAt(room: BossRoomState, input: BossSubmitInput, from: Vec): FoeSta
 /** 守護不會疊：身邊至少要有一個人還沒被護著 */
 export const guardHelps = (room: BossRoomState, uid: string): boolean =>
 	activeSeats(room).some(
-		(u) => !room.players[u].guarded && dist(room.players[u], room.players[uid]) <= AURA,
+		(u) =>
+			!hasStatus(room.players[u], 'guarded') && dist(room.players[u], room.players[uid]) <= AURA,
 	)
 
 function executeAttack(
@@ -2349,11 +2346,10 @@ function executeAttack(
 	if (shieldBroken) foe.shieldActive = false
 	for (const u of reached) {
 		const m = room.players[u]
-		if (card === 'guard') m.guarded = true
+		if (card === 'guard') addStatus(m, 'guarded')
 		else {
 			m.hp = Math.min(m.maxHp, m.hp + RALLY_HEAL)
-			// 回合開始會先扣 1，所以是這回合剩下的時間加之後兩回合
-			m.buff = 3
+			addStatus(m, 'rallied')
 		}
 	}
 	deal(room, foe, uid, damage)
@@ -2547,7 +2543,7 @@ function executeDefense(
 	const inputs = (tooEarly ? [] : cleanInputs(input.inputs, lastHit)).filter(
 		(x) => !modes || modes.includes(x.mode),
 	)
-	const bonus = p.guarded ? BOSS_GUARD_BONUS_MS : 0
+	const bonus = slackWith(p)
 	const feintAt = room.strike?.feintAt ?? null
 	const { results, fooled } = judgeDefense(pend.hits, inputs, bonus, Infinity, pend.heavy, feintAt)
 	const parries = results.filter((x) => x === 'parry').length

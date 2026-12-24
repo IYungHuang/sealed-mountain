@@ -50,7 +50,7 @@ import { coatsOf, hasCoat } from './body.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus, heftOf, type StatusId } from './status.js'
+import { hasStatus, heftOf, soiled, type StatusId, takenWith } from './status.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { CAST_COST } from './sources.js'
 import { Body, Comrade, Floor, type Target } from './targets.js'
@@ -131,7 +131,7 @@ function brace(
 		const { count: n, inside, cover } = hitsAt(room, foe, shapes, at, uid)
 		// 掩護只能用一次，用掉也算一點代價
 		const spent = cover && !('steam' in cover) ? 2 : 0
-		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1) * powerOf(room, foe)
+		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * takenWith(p) * powerOf(room, foe)
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
@@ -170,7 +170,10 @@ function bestStrike(room: BossRoomState, uid: string, at: Vec, ap: number): Blow
 		.filter((m) => dist(m, at) <= 4 || m === p)
 	offer(
 		'rally',
-		hurt.reduce((n, m) => n + Math.min(15, m.maxHp - m.hp) * 0.9 + (m.buff > 0 ? 0 : 9), 0),
+		hurt.reduce(
+			(n, m) => n + Math.min(15, m.maxHp - m.hp) * 0.9 + (hasStatus(m, 'rallied') ? 0 : 9),
+			0,
+		),
 	)
 	return best
 }
@@ -186,7 +189,7 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 			const p = room.players[u]
 			return (foe.candidates ?? []).some((c) => {
 				const now = hitsAt(room, foe, c, p, u)
-				const one = dmg * (now.inside ? 1 : REACH_SCALE) * (p.guarded ? 0.5 : 1)
+				const one = dmg * (now.inside ? 1 : REACH_SCALE) * takenWith(p)
 				return now.count > 0 && one >= p.hp && hitsAt(next, foe, c, p, u).count < now.count
 			})
 		})
@@ -291,7 +294,7 @@ function bestCast(
 		// 身上沾了東西的自己人才值得考慮
 		...activeSeats(room)
 			.map((u) => room.players[u])
-			.filter((m) => m.statuses.length)
+			.filter(soiled)
 			.map((m) => new Comrade(room, m)),
 		...at.map(({ x, z }) => new Floor(room, { x, z })),
 	]

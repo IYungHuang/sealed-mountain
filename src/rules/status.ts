@@ -1,9 +1,13 @@
 // 身上的狀態。房間裡只存 { id, left }，行為寫在這裡的登錄表；新增一種狀態就是多一個子類別。
 import type { Element } from './surfaces.js'
 
-export type StatusId = 'frozen' | 'thawed' | 'burning' | 'oiled' | 'wet' | 'chilled'
-/** 身上最多幾種，新的擠掉最舊的；抗性不算 */
+export type StatusId =
+	'frozen' | 'thawed' | 'burning' | 'oiled' | 'wet' | 'chilled' | 'guarded' | 'rallied'
+/** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
+/** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
+export type Shelf = 'coat' | 'boon' | 'bane'
+const ROOM: Record<Shelf, number> = { coat: MAX_STATUSES, boon: 2, bane: 2 }
 
 /** 存在房間裡、會送到前端的部分 */
 export interface StatusState {
@@ -24,6 +28,8 @@ export abstract class StatusEffect {
 	abstract readonly id: StatusId
 	/** 血條旁的一個字 */
 	abstract readonly mark: string
+	/** 佔哪一種格子 */
+	readonly shelf: Shelf = 'coat'
 	/** 持續幾回合；null 是用掉才消失 */
 	readonly turns: number | null = null
 	/** 身上沾著哪種元素；沒寫就不是沾上去的 */
@@ -42,6 +48,12 @@ export abstract class StatusEffect {
 	readonly tax: number = 0
 	/** 帶著它的時候，不會再染上哪些狀態 */
 	readonly blocks: readonly StatusId[] = []
+	/** 打出去的傷害倍率 */
+	readonly dealt: number = 1
+	/** 挨到的傷害倍率 */
+	readonly taken: number = 1
+	/** 格擋的時機寬多少毫秒 */
+	readonly slack: number = 0
 	/** 下一次出手打幾段 */
 	strikes(n: number): number {
 		return n
@@ -104,6 +116,24 @@ class Chilled extends StatusEffect {
 	override readonly pace = 0.75
 }
 
+/** 守護：撐到下一次輪到自己 */
+class Guarded extends StatusEffect {
+	readonly id = 'guarded'
+	readonly mark = '守'
+	override readonly shelf = 'boon'
+	override readonly turns = 1
+	override readonly taken = 0.5
+	override readonly slack = 45
+}
+/** 戰吼：這回合剩下的時間，加上之後兩回合 */
+class Rallied extends StatusEffect {
+	readonly id = 'rallied'
+	readonly mark = '吼'
+	override readonly shelf = 'boon'
+	override readonly turns = 3
+	override readonly dealt = 1.35
+}
+
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
@@ -111,6 +141,8 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	oiled: new Oiled(),
 	wet: new Wet(),
 	chilled: new Chilled(),
+	guarded: new Guarded(),
+	rallied: new Rallied(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
@@ -127,8 +159,9 @@ export function withStatus(
 	if (list.some((s) => STATUSES[s.id].blocks.includes(id))) return [...list]
 	let out = [...list.filter((s) => s.id !== id), { id, left: STATUSES[id].turns, ...more }]
 	while (!STATUSES[id].steady) {
-		const held = out.filter((s) => !STATUSES[s.id].steady)
-		if (held.length <= MAX_STATUSES) break
+		const { shelf } = STATUSES[id]
+		const held = out.filter((s) => STATUSES[s.id].shelf === shelf && !STATUSES[s.id].steady)
+		if (held.length <= ROOM[shelf]) break
 		out = without(out, held[0].id)
 	}
 	return out
@@ -145,6 +178,16 @@ export function addStatus(h: StatusHost, id: StatusId): void {
 export function endStatus(h: StatusHost, id: StatusId): void {
 	h.statuses = without(h.statuses, id)
 }
+/** 身上沾著什麼，不算增益與減益 */
+export const soiled = (h: StatusHost): boolean =>
+	h.statuses.some((s) => STATUSES[s.id].shelf === 'coat')
+/** 全部狀態乘起來的倍率 */
+export const dealtWith = (h: StatusHost): number =>
+	h.statuses.reduce((k, s) => k * STATUSES[s.id].dealt, 1)
+export const takenWith = (h: StatusHost): number =>
+	h.statuses.reduce((k, s) => k * STATUSES[s.id].taken, 1)
+export const slackWith = (h: StatusHost): number =>
+	h.statuses.reduce((n, s) => n + STATUSES[s.id].slack, 0)
 /** 帶著會變慢的狀態 */
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 1 點走得到的距離還剩幾成 */

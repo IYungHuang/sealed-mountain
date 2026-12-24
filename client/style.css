@@ -1125,7 +1125,7 @@ body {
 	text-shadow: none;
 	filter: drop-shadow(0 0 2px #000);
 }
-.boss-tag q.guard {
+.boss-tag q.guarded {
 	color: #aac4ff;
 }
 .boss-tag.down {
