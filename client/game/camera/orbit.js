@@ -28,9 +28,15 @@ export class Orbit {
 	zoom(k) {
 		this.want.zoom = clamp(this.want.zoom * k, ...this.zooms)
 	}
-	/** 一鍵回正。繞近的那邊回去 */
+	/** 一鍵回正 */
 	reset() {
 		Object.assign(this.want, { yaw: this.home, tilt: 0, zoom: 1, x: 0, z: 0 })
+	}
+	/** 平移收回來一點；自己的角色出框時每幀叫一次 */
+	regain(dt) {
+		const k = Math.exp(-dt * 6)
+		this.want.x *= k
+		this.want.z *= k
 	}
 	/** 超出範圍的部分越拉越重 */
 	soft(yaw) {

@@ -9,14 +9,15 @@ export class CutIn {
 		this.clear()
 	}
 	clear() {
-		this.at = null
+		this.at = this.key = null
 		this.cutAt = this.goAt = Infinity
 	}
 	get on() {
 		return this.at !== null
 	}
-	/** soft：從看全場的鏡頭切過來，要先引導；已經在特寫裡就直接切 */
-	begin(now, soft) {
+	/** key：這是第幾次出手，換了一次就要重來。soft：從看全場的鏡頭切過來，要先引導；已經在特寫裡就直接切 */
+	begin(key, now, soft) {
+		this.key = key
 		this.at = now
 		this.cutAt = now + (soft ? CutIn.LEAD : 0)
 		this.goAt = this.cutAt + CutIn.READ

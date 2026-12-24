@@ -146,7 +146,9 @@ function takeOver(t0: number) {
 			const d = w.__BOSS_DEBUG__?.()
 			return {
 				sent: outbox.splice(0),
-				cam: w.__BOSS_CAMERA__?.() ?? null,
+				cam: w.__BOSS_CAMERA__
+					? { ...w.__BOSS_CAMERA__(), swing: w.__BOSS_CINE__.info().def ? 1 : 0 }
+					: null,
 				ui: d && {
 					mode: d.mode,
 					qte: d.qteActive,

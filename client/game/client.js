@@ -887,6 +887,8 @@ export const ready = (async () => {
 		!!myPending() && S.phase === 'boss_turn' && director.gateKey() === swingKey()
 	function pollDefenseGate() {
 		const key = director.gateKey()
+		// 打到一半重置、結束或換了下一刀：引導到一半的切鏡作廢
+		if (cutIn.on && cutIn.key !== key) cutIn.clear()
 		if (key === null) return
 		const valid =
 			S &&
@@ -917,7 +919,7 @@ export const ready = (async () => {
 				if (!director.gateReady(now, moving(), CutIn.TOTAL)) return
 				if (director.busy()) director.fastForward()
 				flushTodo()
-				cutIn.begin(now, stage3d.wide())
+				cutIn.begin(key, now, stage3d.wide())
 				if (!cutIn.cut(now)) stage3d.cine.onLead(S.strike.foe)
 				// 視窗藏起來時沒有畫面更新，靠計時器接手
 				clearTimeout(gateTimer)
@@ -2045,6 +2047,7 @@ export const ready = (async () => {
 		ensureJoin()
 		if (S.status === 'playing' && prevStatus !== 'playing') {
 			cancelCinematics()
+			if (stage3d) stage3d.orbit.reset()
 			selected = 'steady'
 			seenSteps = {}
 			for (const u of S.seatOrder) seenSteps[u] = S.players[u].steps
@@ -2576,6 +2579,8 @@ export const ready = (async () => {
 				...cine.layers,
 			])
 		let lastItems = [],
+			regain = false,
+			wasInside = false,
 			walls = null
 		const tmpV = new THREE.Vector3(),
 			ringAt = new THREE.Vector3(),
@@ -3260,7 +3265,7 @@ export const ready = (async () => {
 				(!!resultHold && fieldCam.w > 0 && nowMs() < resultHold.until && director.settled())
 			const at = field && walk ? walk.segs.findIndex((s) => s.climb) : -1
 			orbit.step(rdt, reduced)
-			const swinger = cutIn.on && S.strike && foeById(S, S.strike.foe)
+			const swinger = cutIn.on && S && S.strike && foeById(S, S.strike.foe)
 			cine.camera(
 				cams.step({
 					dt,
@@ -3270,7 +3275,7 @@ export const ready = (async () => {
 					field,
 					climbing: at === 0 || (at === 1 && walk.segs[0].len * (1 - walk.segs[0].t / 1000) < 1.6),
 					hero: mv ? mv.home : { x: 0, z: 0 },
-					lead: cutIn.lead(nowMs()),
+					lead: swinger ? cutIn.lead(nowMs()) : 0,
 					leadTo: swinger ? { x: swinger.x, y: 2, z: swinger.z } : null,
 					camX: cine.camX,
 					push: spDolly.pos,
@@ -3342,14 +3347,20 @@ export const ready = (async () => {
 			// 石柱擋在鏡頭與主角、或鏡頭與霸王之間時變淡
 			terrain.clearView(tmpV, close && star ? star.group.position : null)
 			// 整段特寫都收起來，開場與結束都落在切鏡或鏡頭離開時，不會在鏡頭裡憑空消失
-			if (walls)
+			if (walls) {
+				// 看鏡頭真正在哪與正要去哪，不看現在算誰的：滑進選單、從特寫滑回來的途中也不能擋
+				const inside = [menuCam, ...cine.layers].some((x) => x.w === 1),
+					to = fieldCam.w ? fieldCam : observeCam
 				walls.step(
-					camera.position,
+					[camera.position, to.at.pos],
 					{ x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
-					fighting && !close,
-					close !== lastClose,
+					fighting && !inside,
+					// 剛離開特寫時岩壁還在鏡頭背後，這時收掉看不出來
+					cutNow || (wasInside && !inside),
 					rdt,
 				)
+				wasInside = inside
+			}
 			for (const m of gate.sides)
 				m.visible = !((cine.shot && !cine.path) || (close && star && star.home.x > 3))
 			if (walls)
@@ -3404,6 +3415,14 @@ export const ready = (async () => {
 			sl.position.copy(starAt).add(tmpV).add(starSide)
 			sl.position.y += 1.1
 			sl.intensity += ((close ? 12 : 4) - sl.intensity) * (1 - Math.exp(-rdt * 9))
+			// 演出完回到全場：自己的角色出框才把平移收回來，不轉向。玩家一動手就交還給他
+			if (cine.shot || cine.guard) regain = true
+			else if (turning || panKeys.size) regain = false
+			else if (regain && fighting && !close) {
+				tmpV.set(mine.home.x, stageRig.position.y + mine.home.y + 1, mine.home.z).project(camera)
+				if (Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y)) > 0.85) orbit.regain(rdt)
+				else if (cams.of('guard').w < 0.02) regain = false
+			}
 			lastClose = close
 			const planning = mode === 'menu' && isMyTurnReady(),
 				items = planning ? ringItems() : lastItems
@@ -3676,7 +3695,8 @@ export const ready = (async () => {
 	document.addEventListener('keydown', (e) => {
 		if (api.getCurrentTab && api.getCurrentTab() !== 'boss') return
 		if (e.repeat) {
-			if (e.code === 'Space' && S && S.status === 'playing') e.preventDefault()
+			if ((e.code === 'Space' || PAN_KEYS[e.code]) && S && S.status === 'playing')
+				e.preventDefault()
 			return
 		}
 		if (defSession && !defSession.sent) {

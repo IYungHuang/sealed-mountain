@@ -42,6 +42,16 @@ describe('玩家轉視角', () => {
 		for (let i = 0; i < 600; i++) o.step(DT, false)
 		expect(Math.hypot(o.now.x, o.now.z)).toBeLessThanOrEqual(Orbit.REACH + 1e-6)
 	})
+	it('平移到看不見自己時，慢慢收回平移，不轉向也不縮放', () => {
+		const o = orbit()
+		o.turn(0.3, 0)
+		o.zoom(0.8)
+		o.want.x = 6
+		settle(o)
+		for (let i = 0; i < 120; i++) o.regain(DT)
+		expect(o.want.x).toBeLessThan(0.1)
+		expect(o.want).toMatchObject({ yaw: 0.3, zoom: 0.8 })
+	})
 	it('拉到最近時以自己的角色為中心，一鍵全部還原', () => {
 		const o = orbit()
 		o.zoom(0.1)
@@ -105,7 +115,7 @@ describe('鏡頭分層', () => {
 describe('切進格擋', () => {
 	it('從全景：先引導 180 毫秒再切，切完 110 毫秒才揮', () => {
 		const c = new CutIn()
-		c.begin(1000, true)
+		c.begin(1, 1000, true)
 		expect([c.cut(1179), c.cut(1180), c.done(1289), c.done(1290)]).toEqual([
 			false,
 			true,
@@ -117,9 +127,9 @@ describe('切進格擋', () => {
 	})
 	it('從特寫：直接切', () => {
 		const c = new CutIn()
-		c.begin(1000, false)
+		c.begin(1, 1000, false)
 		expect([c.cut(1000), c.lead(1000), c.done(1110)]).toEqual([true, 0, true])
 		c.clear()
-		expect([c.on, c.cut(9999), c.done(9999)]).toEqual([false, false, false])
+		expect([c.on, c.key, c.cut(9999), c.done(9999)]).toEqual([false, null, false, false])
 	})
 })

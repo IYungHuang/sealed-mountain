@@ -28,24 +28,24 @@ export class NearWalls {
 		}
 		return false
 	}
-	/** hero：自己站哪，被擋到一點都不行。on：現在是看全場的鏡頭；cut：直接切過去，不慢慢變 */
-	step(eye, hero, on, cut, dt) {
+	/** 從 eye 看出去，這一塊擋不擋路 */
+	inWay(w, eye, hero) {
+		const inside =
+			eye.x > w.min.x &&
+			eye.x < w.max.x &&
+			eye.z > w.min.z &&
+			eye.z < w.max.z &&
+			w.top.at(eye.x, eye.z) + 0.6 > eye.y
+		if (inside || NearWalls.blocks(w, eye, hero)) return true
+		let n = 0
+		for (const p of this.ground)
+			if (NearWalls.blocks(w, eye, p) && ++n >= NearWalls.ENOUGH) return true
+		return false
+	}
+	/** eyes：鏡頭現在在哪、正要去哪。hero：自己站哪，被擋到一點都不行。on：現在是看全場的鏡頭；cut：直接切過去，不慢慢變 */
+	step(eyes, hero, on, cut, dt) {
 		for (const w of this.list) {
-			let to = 1
-			if (on) {
-				const inside =
-					eye.x > w.min.x &&
-					eye.x < w.max.x &&
-					eye.z > w.min.z &&
-					eye.z < w.max.z &&
-					w.top.at(eye.x, eye.z) + 0.6 > eye.y
-				let n = inside || NearWalls.blocks(w, eye, hero) ? NearWalls.ENOUGH : 0
-				for (const p of this.ground) {
-					if (n >= NearWalls.ENOUGH) break
-					if (NearWalls.blocks(w, eye, p)) n++
-				}
-				if (n >= NearWalls.ENOUGH) to = 0
-			}
+			const to = on && eyes.some((eye) => this.inWay(w, eye, hero)) ? 0 : 1
 			w.seen = cut ? to : w.seen + (to - w.seen) * (1 - Math.exp(-dt * 11))
 			if (Math.abs(w.seen - to) < 0.02) w.seen = to
 			for (const m of w.mats) m.opacity = w.seen
