@@ -158,7 +158,7 @@ export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 
 /**
  * 把 glTF 材質換成風格化版本。
- * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色
+ * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色
  */
 export function toInk(
 	src,
@@ -170,6 +170,7 @@ export function toInk(
 		gain = 1,
 		glow = 0,
 		ember = null,
+		flare = null,
 		bump = true,
 		metal = 0.6,
 		...ink
@@ -210,6 +211,11 @@ export function toInk(
 			shine = mix(shine, ember.color.mul(luminance(sharp.rgb)).mul(ember.power), lit)
 		}
 		m.emissiveNode = shine.mul(blue).mul(glow)
+	}
+	if (flare && src.emissiveMap) {
+		const mask = texture(src.emissiveMap, uv())
+		m.emissiveMap = src.emissiveMap
+		m.emissiveNode = flare.color.mul(mask.r.mul(flare.crest).add(mask.g.mul(flare.lining)))
 	}
 	return m
 }

@@ -3574,6 +3574,12 @@ BossCine.createStage = (THREE, env) => {
 		update,
 		cancel,
 		warm,
+		/** 第 i 個位子這一刻在演哪一招、演到哪；沒有在演是 null */
+		beatOf(i, perfs) {
+			const c = env.counter()
+			if (c) return counterPerf(c).hero === i ? { t: c.t, impactT: T.COUNTER_IMPACT } : null
+			return perfs.find((p) => p.hero === i && !p.abort) || null
+		},
 		addHero,
 		dropHero,
 		onImpact,

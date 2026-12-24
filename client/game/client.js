@@ -9,6 +9,7 @@ import { BOW_AIM, BowLayer } from './pose/bow.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
+import { LIVERIES } from './livery.js'
 import { Colossus, Walker } from './foes.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
@@ -2502,9 +2503,6 @@ export const ready = (async () => {
 		const shadowGeo = new THREE.PlaneGeometry(1.55, 1.55)
 
 		// 4 位真實雕塑 CC0 GLB 英雄（已於 Blender 物理移除騎士圓盤並綁定骨架動畫）
-		const HERO_FILES = ['hero_knight.glb', 'hero_mage.glb', 'hero_archer.glb', 'hero_paladin.glb']
-		// 騎士的甲冑幾乎全黑、聖騎士幾乎全白，各自調到同一個明度範圍
-		const HERO_GAIN = [2.6, 1.3, 1.5, 0.62]
 		const villagers = []
 		for (let i = 0; i < 4; i++) {
 			const g = new THREE.Group()
@@ -2547,7 +2545,8 @@ export const ready = (async () => {
 			const vEntry = villagers[i],
 				ticket = ++vEntry.load
 			vEntry.kind = kind
-			loadGlb(HERO_FILES[kind]).then((res) => {
+			const livery = LIVERIES[kind]
+			loadGlb(livery.file).then((res) => {
 				// 還沒載完又換了人：舊的作廢
 				if (!res || !res.scene || ticket !== vEntry.load) return
 				if (vEntry.body) {
@@ -2560,20 +2559,15 @@ export const ready = (async () => {
 						o.geometry.dispose()
 						if (o.skeleton) o.skeleton.dispose()
 						for (const m of [].concat(o.material)) {
-							for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap'])
+							for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'])
 								if (m[k]) m[k].dispose()
 							m.dispose()
 						}
 					})
 				}
 				vEntry.mats = []
-				inkModel(res.scene, {
-					flat: 0.5,
-					sat: kind === 0 ? 0.35 : 0.95,
-					gain: HERO_GAIN[kind],
-					brush: 7,
-					rim: kind === 2 ? 1.2 : 2,
-				})
+				vEntry.worn = livery.wear()
+				inkModel(res.scene, vEntry.worn.paint)
 				// 英雄模型的原點就在腳下正中；用外框置中的話，弓手單手持弓會把人推偏
 				const heroWrap = normalizeGlb(res.scene, 2.05, kind === 2)
 				// 載入時就開啟點狀透明，之後只改 opacity：隊友擋住特寫時淡出，不重編著色器
@@ -3468,6 +3462,9 @@ export const ready = (async () => {
 				if (v.belt) v.belt.set(carriedBy(i, v.kind))
 			})
 			cine.carry(director.clock.dVis)
+			villagers.forEach(
+				(v, i) => v.worn && v.worn.step(director.clock.dVis, cine.beatOf(i, director.perfs())),
+			)
 			openWaitingMenu()
 			if (S)
 				S.seatOrder.forEach((u, i) => {

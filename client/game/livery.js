@@ -1,0 +1,74 @@
+// 衣服：一位英雄穿哪一份模型、上色參數，以及出招時哪裡亮起來。
+// 平時是拆了徽記的舊制服，出招才還原當年的光彩。新的一套只加一個子類別、登記進 LIVERIES。
+import { uniform } from 'three/tsl'
+import { Color } from 'three/webgpu'
+
+/** 命中之後亮多久才退 */
+const HOLD_MS = 600
+
+export class Livery {
+	file = ''
+	/** 給 inkModel 的上色參數 */
+	paint = {}
+	/** 出招亮起的顏色；null 是這套衣服沒有會亮的部位 */
+	flare = null
+	/** 徽記與內裡各多亮 */
+	crest = 3
+	lining = 1.8
+
+	/** 一個人身上的一份：同一套衣服可以有好幾個人穿，各亮各的 */
+	wear() {
+		return new Worn(this)
+	}
+}
+
+export class Worn {
+	/** 0 是舊制服，1 是全亮 */
+	level = 0
+	constructor(livery) {
+		this.livery = livery
+		this.flare =
+			livery.flare === null
+				? null
+				: { color: uniform(new Color(livery.flare)), crest: uniform(0), lining: uniform(0) }
+	}
+	get paint() {
+		return this.flare ? { ...this.livery.paint, flare: this.flare } : this.livery.paint
+	}
+	/** beat：{ t, impactT } 這一招演到哪；沒有在演是 null */
+	step(dt, beat) {
+		if (!this.flare) return
+		const to = goal(beat)
+		this.level += (to - this.level) * (1 - Math.exp(-dt / (to > this.level ? 90 : 380)))
+		// 起手只有針腳亮，出手那一刻內裡才整片亮
+		this.flare.crest.value = this.livery.crest * this.level
+		this.flare.lining.value = this.livery.lining * Math.max(0, this.level - 0.45) ** 1.5 * 2.4
+	}
+}
+function goal(beat) {
+	if (!beat) return 0
+	if (beat.impactT === null || beat.t < beat.impactT) return 0.5 * Math.min(1, beat.t / 500)
+	return beat.t - beat.impactT < HOLD_MS ? 1 : 0
+}
+
+/** 騎士：當年送封山令的信使。甲冑原本幾乎全黑，調亮 */
+class Courier extends Livery {
+	file = 'hero_knight_courier.glb'
+	paint = { flat: 0.3, sat: 1, gain: 1.7, brush: 7, rim: 1.6 }
+	flare = 0xdce8f5
+}
+class Mage extends Livery {
+	file = 'hero_mage.glb'
+	paint = { flat: 0.5, sat: 0.95, gain: 1.3, brush: 7, rim: 2 }
+}
+class Archer extends Livery {
+	file = 'hero_archer.glb'
+	paint = { flat: 0.5, sat: 0.95, gain: 1.5, brush: 7, rim: 1.2 }
+}
+/** 聖騎士幾乎全白，壓暗 */
+class Paladin extends Livery {
+	file = 'hero_paladin.glb'
+	paint = { flat: 0.5, sat: 0.95, gain: 0.62, brush: 7, rim: 2 }
+}
+/** 順序同 rules/heroes.ts 的 HEROES */
+export const LIVERIES = [new Courier(), new Mage(), new Archer(), new Paladin()]

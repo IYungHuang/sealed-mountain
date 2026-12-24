@@ -119,6 +119,12 @@
 3. 四段提示的起點從冰藍改成石灰灰。
 4. 設定集裡的替換：紅沙與青紫星海改用上面的四域；活體武器的眼珠，建議只留一顆、平時閉著。
 
+## 改裝工具
+
+- `tools/livery/`：`Glb` 讀寫檔案（骨架與動作的位元組不動）、`Body` 記下每個貼圖像素落在身體哪裡、`Step`（抽象類別）是一種改法。騎士用到 `CutAway`、`CalmHem`、`Paint`、`Badge`、`Lining`、`Drip`、`Blank`。換一位英雄只要另寫一份步驟清單。
+- `client/game/livery.js`：`Livery` 是一套衣服（模型、上色、哪裡會亮），`Worn` 是穿在一個人身上的那份。起手亮徽記，命中時內裡全亮，之後退掉；反擊也算。
+- 重做：`blender -b -P tools/livery/knight.py -- assets/models/hero_knight.glb assets/models/hero_knight_courier.glb`
+
 ## 定案後的第一步：兩張樣張
 
 - **場景**：左前角（x −8～−2，z 0～7）。棧道、梯、石柱、裂口左緣、一根受力的斜撐、一戶行李、石灰刻線、熄燈。交俯視、近景、第二階段、疊上元素與預告四張。

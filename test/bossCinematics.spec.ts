@@ -480,7 +480,7 @@ describe('hero move table', () => {
 			]),
 		)
 	}
-	const FILES = ['hero_knight.glb', 'hero_mage.glb', 'hero_archer.glb', 'hero_paladin.glb']
+	const FILES = ['hero_knight_courier.glb', 'hero_mage.glb', 'hero_archer.glb', 'hero_paladin.glb']
 	const ACTS = ['steady', 'power', 'smash', 'guard', 'rally', 'topple', 'rescue', 'counter']
 
 	it.each(FILES.map((f, i) => [f, i] as const))(
