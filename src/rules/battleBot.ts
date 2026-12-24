@@ -51,7 +51,7 @@ import { coatsOf, hasCoat } from './body.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus, heftOf, soiled, type StatusId, takenWith } from './status.js'
+import { hasStatus, heftOf, soiled, type StatusId, type StatusState, takenWith } from './status.js'
 import { itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { CAST_COST } from './sources.js'
@@ -200,13 +200,16 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 
 /** 自己人身上沾著這些，之後會吃多少虧。這回合的火已經算在 hold 裡 */
 const BURDEN: Partial<Record<StatusId, number>> = { frozen: 9, chilled: 3, oiled: 3, wet: 1 }
+/** 每回合都會咬人的，一回合多少 */
+const GNAW: Partial<Record<StatusId, (s: StatusState) => number>> = {
+	burning: () => 5,
+	poisoned: (s) => 3 * (s.stack ?? 1),
+}
 const burden = (p: BossPlayerState): number =>
-	p.statuses.reduce(
-		(n, s) =>
-			n +
-			(s.id === 'burning' ? 5 * Math.max(0, (s.left ?? 1) - 1) : (BURDEN[s.id] ?? 0) * heftOf(s)),
-		0,
-	)
+	p.statuses.reduce((n, s) => {
+		const bite = GNAW[s.id]?.(s)
+		return n + (bite ? bite * Math.max(0, (s.left ?? 1) - 1) : (BURDEN[s.id] ?? 0) * heftOf(s))
+	}, 0)
 
 /** 用掉一個不會補的瓶子算多少代價：夠好的時機才丟 */
 const THRIFT = 6
@@ -229,16 +232,18 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 			(sum, foe) => {
 				const under = r.surfaces.filter((s) => treads(r, foe, s))
 				const coats = coatsOf(foe.statuses)
+				const dose = Math.max(0, ...[...coats, ...under].map((s) => s.dose ?? 0))
 				const has = (kind: string) => [...coats, ...under].some((s) => s.kind === kind)
 				// 沾在身上的跟著他走，地上的他走開就沒了
 				const burns = [
-					...coats.map((s) => Math.min(s.left, 3) * GROUND[s.kind].boss(s)),
+					...coats.map((s) => Math.min(s.left, 3) * GROUND[s.kind].worn('boss', s)),
 					...under.map((s) => GROUND[s.kind].boss(s)),
 				]
 				return (
 					sum +
 					Math.max(0, ...burns) +
 					(has('oil') && next('fire') ? 12 : 0) +
+					(dose && next('fire') ? 5 * dose : 0) +
 					(has('water') && next('ice') ? 5 : 0) +
 					(has('ice') ? 3 : 0) +
 					(hasStatus(foe, 'frozen') ? 9 * Math.min(2, seats.length) : 0)

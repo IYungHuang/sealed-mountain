@@ -9,6 +9,7 @@ import type { FoeGuard } from './guards.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
 import type { Resists } from './resist.js'
+import type { SpringSpot } from './springs.js'
 
 /** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
 export type Marks = Readonly<Record<string, readonly Vec[]>>
@@ -121,6 +122,8 @@ export interface ArenaDef {
 	props: readonly PropSet[]
 	/** 場景裡一直燒著的火，走到旁邊就能沾；畫面也照這份擺 */
 	flames?: readonly Vec[]
+	/** 地底會冒東西的地方，見 springs.ts */
+	springs?: readonly SpringSpot[]
 	/** 在這裡打的敵人用得到的落點；少了哪個，test/arenas.spec.ts 會擋下來 */
 	marks?: Marks
 	/** 每個階段一份；沒寫就是地面從頭到尾不變 */

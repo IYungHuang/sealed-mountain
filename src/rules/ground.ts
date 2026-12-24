@@ -21,6 +21,8 @@ const CLING = { hero: 0.5, boss: 1 }
 export abstract class GroundBehaviour {
 	/** 著火的人踩進去會點著它，起的是哪一種反應；null 是點不著 */
 	readonly fuel: ReactionType | null = null
+	/** 會自己飄：過一回合碰到火就起反應 */
+	readonly drifts: boolean = false
 	/** 魔王出手後，站在上面的人與腳邊的魔王各掉多少血 */
 	hero(_s: Surface): number {
 		return 0
@@ -74,12 +76,39 @@ class Oil extends GroundBehaviour {
 	override readonly fuel = 'blast'
 }
 
+/** 一處最多疊幾份毒 */
+export const DOSE_MAX = 5
+/** 一份毒每回合掉多少血 */
+const VENOM = { hero: 3, boss: 4 }
+/** 毒氣：踩在裡面不會當場掉血，而是一份份積在身上；遇火全部炸開 */
+class Poison extends GroundBehaviour {
+	override readonly fuel = 'burst'
+	override readonly drifts = true
+	override worn(build: 'hero' | 'boss', s: Surface): number {
+		return VENOM[build] * (s.dose ?? 1)
+	}
+	override meld(now: Surface, same: readonly Surface[]): Surface {
+		const all = [now, ...same]
+		const rooted = same.find((s) => s.rooted)
+		return {
+			...(rooted ?? now),
+			r: Math.max(...all.map((s) => s.r)),
+			left: Math.max(...all.map((s) => s.left)),
+			dose: Math.min(
+				DOSE_MAX,
+				all.reduce((n, s) => n + (s.dose ?? 1), 0),
+			),
+		}
+	}
+}
+
 const still = new Still()
 export const GROUND: Record<Surface['kind'], GroundBehaviour> = {
 	fire: new Fire(),
 	water: still,
 	oil: new Oil(),
 	ice: still,
+	poison: new Poison(),
 	steam: still,
 }
 

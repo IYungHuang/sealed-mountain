@@ -3,12 +3,12 @@ import { GROUND, oilFire } from './ground.js'
 import type { StatusId } from './status.js'
 import {
 	type Element,
-	MAX_SURFACES,
 	type Reaction,
 	type ReactionType,
 	type Surface,
 	SURFACE_TURNS,
 	touching,
+	trim,
 } from './surfaces.js'
 
 /** 規則能對地面做的事 */
@@ -63,6 +63,34 @@ class Blast extends ReactionRule {
 		if (!oils.length) return false
 		ignite(oils, this.type, pool)
 		return true
+	}
+}
+/** 毒遇到火：相連的毒氣一次炸光，越濃越痛；火自己不會因此熄掉 */
+class Burst extends ReactionRule {
+	readonly type = 'burst'
+	/** 這兩個是一份毒的份量 */
+	override readonly hero = 6
+	override readonly boss = 13
+	override readonly kins = ['fire', 'poison'] as const
+	override force(build: 'hero' | 'boss', dose: number): number {
+		return this[build] * dose
+	}
+	react(now: Surface, pool: Pool): boolean {
+		if (now.kind === 'poison') {
+			if (!pool.near(now, 'fire').length) return false
+			pool.note(this.type, now)
+			return true
+		}
+		if (now.kind !== 'fire') return false
+		const queue = pool.near(now, 'poison')
+		pool.remove(queue)
+		for (let gas = queue.shift(); gas; gas = queue.shift()) {
+			pool.note(this.type, gas)
+			const next = pool.near(gas, 'poison')
+			pool.remove(next)
+			queue.push(...next)
+		}
+		return false
 	}
 }
 /** 油倒進火裡：不爆炸，火勢竄高並重新燒起。已經在燒的地方炸不起來，所以不能每回合重複引爆 */
@@ -122,6 +150,7 @@ class Freeze extends ReactionRule {
 
 /** 依序詢問 */
 export const REACTIONS: readonly ReactionRule[] = [
+	new Burst(),
 	new Blast(),
 	new Flare(),
 	new Steam(),
@@ -152,5 +181,20 @@ export function pour(
 		out = out.filter((o) => !same.includes(o))
 		out.push({ ...GROUND[now.kind].meld(now, same), id: now.id })
 	}
-	return { list: out.slice(-MAX_SURFACES), reactions }
+	return { list: trim(out), reactions }
+}
+
+/** 過一回合之後，會飄的碰到了什麼：每一塊重新放一次 */
+export function stir(list: readonly Surface[]): { list: Surface[]; reactions: Reaction[] } {
+	let out = [...list]
+	const reactions: Reaction[] = []
+	for (const s of list) {
+		if (!GROUND[s.kind].drifts || !out.includes(s)) continue
+		const others = out.filter((o) => o !== s)
+		const next = pour(others, { ...s, kind: s.kind as Element })
+		if (!next.reactions.length) continue
+		out = next.list
+		reactions.push(...next.reactions)
+	}
+	return { list: out, reactions }
 }

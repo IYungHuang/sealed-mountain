@@ -4,7 +4,7 @@ import type { StatusHost, StatusId } from './status.js'
 import { hasStatus, STATUSES } from './status.js'
 import type { Element } from './surfaces.js'
 
-export type ItemId = 'salve' | 'warmth' | 'pitch' | 'frostSalt'
+export type ItemId = 'salve' | 'warmth' | 'pitch' | 'frostSalt' | 'antidote' | 'venom'
 export type Pack = Partial<Record<ItemId, number>>
 
 /** 用在誰身上 */
@@ -17,6 +17,8 @@ export interface Patient extends StatusHost {
 export interface ItemContext {
 	heal(points: number): void
 	give(status: StatusId): void
+	/** 把沾在身上的這種元素去掉 */
+	cure(element: Element): void
 }
 
 /** 這場的敵人會把哪些元素弄到人身上 */
@@ -73,6 +75,26 @@ class Warmth extends Coating {
 		return soaks.has('ice') ? 7 : 0
 	}
 }
+/** 解毒散：身上的毒全清掉，之後幾回合不容易再中 */
+class Antidote extends Coating {
+	readonly id = 'antidote'
+	readonly name = '解毒散'
+	readonly status = 'proofed'
+	private readonly cures: Element = 'poison'
+	private stacks(who: Patient): number {
+		return who.statuses.find((s) => STATUSES[s.id].coat === this.cures)?.stack ?? 0
+	}
+	override helps(who: Patient): boolean {
+		return this.stacks(who) > 0 || super.helps(who)
+	}
+	override use(ctx: ItemContext): void {
+		ctx.cure(this.cures)
+		super.use(ctx)
+	}
+	worth(who: Patient, { soaks }: Threat): number {
+		return this.stacks(who) * 7 + (soaks.has(this.cures) ? 3 : 0)
+	}
+}
 abstract class Grease extends Coating {
 	override readonly own = true
 	/** 已經塗了別種就不換 */
@@ -93,11 +115,20 @@ class FrostSalt extends Grease {
 	readonly status = 'rimed'
 }
 
+/** 蝕脂：兵器帶毒，一擊多一層 */
+class Venom extends Grease {
+	readonly id = 'venom'
+	readonly name = '蝕脂'
+	readonly status = 'envenomed'
+}
+
 export const ITEMS: Record<ItemId, Item> = {
 	salve: new Salve(),
 	warmth: new Warmth(),
 	pitch: new Pitch(),
 	frostSalt: new FrostSalt(),
+	antidote: new Antidote(),
+	venom: new Venom(),
 }
 /** 帶著的每一種，用完的也在；順序就是按鈕的順序 */
 export const itemsOf = (p: { items: Pack }): readonly Item[] =>

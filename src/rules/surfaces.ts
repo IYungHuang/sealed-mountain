@@ -1,7 +1,7 @@
 // 地上的元素：一塊塊圓形的火、水、油、冰與蒸汽。碰在一起的反應在 reactions.ts。前端預覽直接用同一份。
 import { dist, type Vec } from './arena.js'
 
-export type Element = 'fire' | 'water' | 'oil' | 'ice'
+export type Element = 'fire' | 'water' | 'oil' | 'ice' | 'poison'
 export interface Surface extends Vec {
 	id: number
 	kind: Element | 'steam'
@@ -14,11 +14,13 @@ export interface Surface extends Vec {
 	fed?: boolean
 	/** 有多濃，一份一份往上疊；沒寫就是不分濃淡 */
 	dose?: number
+	/** 從地底冒出來的：不會被後來的擠掉 */
+	rooted?: boolean
 	/** 誰放的；魔王留下的是空字串 */
 	by: string
 }
-/** 反應發生的地方。blast 爆燃、flare 助燃、steam 蒸汽、freeze 凍結 */
-export type ReactionType = 'blast' | 'flare' | 'steam' | 'freeze'
+/** 反應發生的地方。blast 爆燃、burst 毒爆、flare 助燃、steam 蒸汽、freeze 凍結 */
+export type ReactionType = 'blast' | 'burst' | 'flare' | 'steam' | 'freeze'
 export interface Reaction extends Vec {
 	type: ReactionType
 	/** 用掉了幾份；沒寫就是不分濃淡 */
@@ -44,6 +46,12 @@ export const standingIn = (
 	p: Vec,
 	high: boolean,
 ): boolean => list.some((s) => s.kind === kind && inSurface(s, p, high))
+
+/** 太多了就讓最舊的先消失 */
+export function trim(list: readonly Surface[]): Surface[] {
+	let extra = list.filter((s) => !s.rooted).length - MAX_SURFACES
+	return list.filter((s) => !!s.rooted || extra-- <= 0)
+}
 
 /** 兩塊疊在一起。邊緣稍微沾到不算，看起來明顯疊著才算；within 可改成圓心距離 */
 export const touching = (a: Surface, b: Surface, within = a.r + b.r - 0.4): boolean =>

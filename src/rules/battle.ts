@@ -24,7 +24,7 @@ import {
 } from './arena.js'
 import type { ArenaContext } from './arenaChanges.js'
 import { deviceOf, devicesOf } from './devices.js'
-import { groundOf, layoutOf, layoutsOf } from './layout.js'
+import { groundOf, type Laid, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
 import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
 import { GATE_HALL } from './bosses/brann.js'
@@ -35,6 +35,7 @@ import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
 import { DEFEAT_ALL } from './goals.js'
 import { ageGround } from './ground.js'
+import { welling } from './springs.js'
 import { HEROES, heroOf, sourcesOf } from './heroes.js'
 import { ageProps, type Ground, kindle } from './kindle.js'
 import { type Item, type ItemId, ITEMS, type Pack } from './items.js'
@@ -51,7 +52,7 @@ import type { FoeGuard } from './guards.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
 import { type PropKind, propOf, type PropState } from './props.js'
-import { pour, ruleOf } from './reactions.js'
+import { pour, ruleOf, stir } from './reactions.js'
 import { roundHp } from './resist.js'
 import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
 import { contact, endure, trail, underfoot } from './contact.js'
@@ -70,6 +71,7 @@ import {
 	soiled,
 	sourcesWith,
 	spendStrikes,
+	STATUSES,
 	type StatusState,
 	strikesWith,
 	takenWith,
@@ -428,7 +430,7 @@ export interface BossRoomState {
 	/** 每位 AI 下一步最早的時間 */
 	botAt?: Record<string, number>
 	/** 現在這一份 Layout 鋪出來的地面；沒有 Layout 的場地不寫 */
-	ground?: Pick<Encounter, 'floor' | 'zones' | 'flames' | 'marks'>
+	ground?: Laid
 	layout?: string
 	/** 每個機關用過幾次 */
 	spent?: Record<string, number>
@@ -1687,12 +1689,15 @@ function closeRound(
 	const aged = ageGround(room.surfaces)
 	const lit = room.props.filter((c) => c.burn).length
 	const next = ageProps({ surfaces: aged.list, props: room.props, reactions: [] })
+	const stirred = stir(welling(next.surfaces, defOf(room).springs ?? []))
+	next.surfaces = stirred.list
+	next.reactions.push(...stirred.reactions)
 	const burst = room.props.find((c, i) => c.burn && !next.props[i].standing)
 	rec.spread = aged.lit + Math.max(0, next.props.filter((c) => c.burn).length - lit)
 	if (next.reactions.length)
 		publish(
 			room,
-			{ by: '', element: 'fire', at: burst ?? leadFoe(room) },
+			{ by: '', element: 'fire', at: burst ?? next.reactions[0] ?? leadFoe(room) },
 			now,
 			weigh(room, '', next),
 		)
@@ -2540,6 +2545,8 @@ function executeItem(
 		{
 			heal: (n) => (who.hp = Math.min(who.maxHp, roundHp(who.hp + n))),
 			give: (status) => addStatus(who, status),
+			cure: (element) =>
+				(who.statuses = who.statuses.filter((s) => STATUSES[s.id].coat !== element)),
 		},
 		who,
 	)

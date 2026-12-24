@@ -16,14 +16,24 @@ export type StatusId =
 	| 'kindled'
 	| 'firebrand'
 	| 'rimed'
+	| 'poisoned'
+	| 'proofed'
+	| 'envenomed'
 /** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
 /** edge 是附在兵器上的，potion 是喝下去的：各只留最新的一種 */
-/** coat 是沾在身上的 */
-export type Shelf = 'coat' | 'boon' | 'bane' | 'potion' | 'edge'
-const SOILS: readonly Shelf[] = ['coat']
-const ROOM: Record<Shelf, number> = { coat: MAX_STATUSES, boon: 2, bane: 2, potion: 1, edge: 1 }
+/** coat 是沾在身上的；venom 是滲進身體的，沾別的東西沖不掉 */
+export type Shelf = 'coat' | 'venom' | 'boon' | 'bane' | 'potion' | 'edge'
+const SOILS: readonly Shelf[] = ['coat', 'venom']
+const ROOM: Record<Shelf, number> = {
+	coat: MAX_STATUSES,
+	venom: 1,
+	boon: 2,
+	bane: 2,
+	potion: 1,
+	edge: 1,
+}
 
 /** 存在房間裡、會送到前端的部分 */
 export interface StatusState {
@@ -200,6 +210,30 @@ class Rimed extends StatusEffect {
 	override readonly edge = 'ice'
 }
 
+/** 中毒：一層層疊，每次出手後掉血；碰到火全部炸開 */
+class Poisoned extends StatusEffect {
+	readonly id = 'poisoned'
+	readonly mark = '毒'
+	override readonly shelf = 'venom'
+	override readonly turns = 3
+	override readonly coat = 'poison'
+	override readonly stacks = true
+}
+/** 服了解毒散 */
+class Proofed extends StatusEffect {
+	readonly id = 'proofed'
+	readonly mark = '解'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly source = { origin: 'potion', resists: { poison: 0.4 } } as const
+}
+class Envenomed extends StatusEffect {
+	readonly id = 'envenomed'
+	readonly mark = '蝕'
+	override readonly shelf = 'edge'
+	override readonly edge = 'poison'
+}
+
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
@@ -214,6 +248,9 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	kindled: new Kindled(),
 	firebrand: new Firebrand(),
 	rimed: new Rimed(),
+	poisoned: new Poisoned(),
+	proofed: new Proofed(),
+	envenomed: new Envenomed(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>

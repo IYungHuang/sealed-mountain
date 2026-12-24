@@ -3,6 +3,7 @@ import type { Vec } from './arena.js'
 import type { ArenaDef, Marks } from './bossdata.js'
 import type { Deck } from './decks.js'
 import { lay } from './decks.js'
+import type { SpringSpot } from './springs.js'
 
 export interface DeviceSpot {
 	id: string
@@ -20,6 +21,7 @@ export interface Layout {
 	id: string
 	decks: readonly Deck[]
 	flames?: readonly Vec[]
+	springs?: readonly SpringSpot[]
 	marks?: Marks
 	devices?: readonly DeviceSpot[]
 }
@@ -30,6 +32,8 @@ export const layoutOf = (def: ArenaDef, id: string): Layout | undefined =>
 	layoutsOf(def).find((l) => l.id === id)
 
 /** 把一份 Layout 鋪成規則用的地面與區域 */
-export function groundOf(layout: Layout): Pick<ArenaDef, 'floor' | 'zones' | 'flames' | 'marks'> {
-	return { ...lay(layout.decks), flames: layout.flames, marks: layout.marks }
+export type Laid = Pick<ArenaDef, 'floor' | 'zones' | 'flames' | 'marks' | 'springs'>
+export function groundOf(layout: Layout): Laid {
+	const { flames, marks, springs } = layout
+	return { ...lay(layout.decks), flames, marks, ...(springs ? { springs } : {}) }
 }
