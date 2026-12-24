@@ -30,6 +30,8 @@ import {
 const TO_FIRE = vec3(0, 0.45, -0.9)
 const FIRE_RIM = vec3(1.0, 0.36, 0.09)
 const COLD_RIM = vec3(0.16, 0.3, 0.62)
+/** 還沉得住氣時的眼睛：石灰灰裡的一點餘溫 */
+const EMBERS = vec3(0.42, 0.34, 0.24)
 
 class InkLighting extends THREE.LightingModel {
 	constructor(ink) {
@@ -200,7 +202,9 @@ export function toInk(
 	if (tint) c = mix(c, vec3(new THREE.Color(tint)).mul(lum.mul(1.5)), tintBy)
 	m.colorNode = vec4(c.max(0).mul(gain), 1)
 	if (glow) {
-		const blue = sharp.b.sub(sharp.r).smoothstep(0.12, 0.42)
+		// 有發光貼圖的模型照貼圖：r 是受熱才亮的裂紋，g 是一直亮著的眼睛；沒有的看哪裡是藍的
+		const mask = ember && src.emissiveMap ? texture(src.emissiveMap, uv()) : null
+		const blue = mask || sharp.b.sub(sharp.r).smoothstep(0.12, 0.42)
 		let shine = sharp.rgb.mul(vec3(0.5, 0.9, 1.25))
 		if (ember) {
 			// 貼圖只留明暗，顏色交給情緒；離源頭多遠用擺姿勢之前的位置算，動作不會讓它亂跑
@@ -208,9 +212,14 @@ export function toInk(
 				.distance(ember.origin)
 				.smoothstep(ember.reach.mul(0.8), ember.reach.add(0.001))
 				.oneMinus()
-			shine = mix(shine, ember.color.mul(luminance(sharp.rgb)).mul(ember.power), lit)
+			if (mask) {
+				const hot = ember.color.mul(ember.power)
+				const eyes = mix(EMBERS, hot, ember.reach.smoothstep(0, 0.2)).mul(mask.g)
+				shine = eyes.add(hot.mul(mask.r).mul(lit).mul(0.5))
+			} else shine = mix(shine, ember.color.mul(luminance(sharp.rgb)).mul(ember.power), lit)
 		}
-		m.emissiveNode = shine.mul(blue).mul(glow)
+		if (mask) m.emissiveMap = src.emissiveMap
+		m.emissiveNode = (mask ? shine : shine.mul(blue)).mul(glow)
 	}
 	if (flare && src.emissiveMap) {
 		const mask = texture(src.emissiveMap, uv())

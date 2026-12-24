@@ -129,6 +129,11 @@
 - 手：`tools/livery/hands.py`。`Wrist` 把拳頭從武器上分出來（`Fist*`）並讓前臂分擔扭轉（`Twist*`）；`Transplant` 把別的模型的手借過來（騎士用聖騎士的鐵手套，弓手用法師的握拳），另加 `Palm*` 記手腕的位置與朝向；`Sever`、`Wrap`、`Cuff` 處理切口與接縫。
 - 手臂怎麼走是事先算好的：`tools/arms/plan.ts` 把每個動作從頭到尾一起算（手腕不折、手肘不瞬移、少偏離原動作），寫進 `client/game/pose/plans/<模型>.json`。**模型、骨架或動作改了要重跑**，沒重跑 `test/wrist.spec.ts` 會失敗。遊戲裡由 `armPlan.ts` 併進動作播放，`wrist.ts`（`WristLayer`）把手接到前臂並分擔扭轉。怎麼握由 `grip.ts` 的 `Grip` 決定（`Shaft` 柄、`Open` 空手、`Fixed` 綁死），新武器加一種握法或換參數即可。動作檔與武器位置都不動。
 - 聖騎士（`tools/livery/paladin.py`，輸出 `hero_paladin_crier.glb`）：盔翼用 `Press` 壓回盔面；盾刷石灰，太陽紋磨平只剩鐵色的影子；胸前是拆掉的十字，背後是鐘形底的城徽；手鈴是 `parts.py` 的 `MutedBell`。騎士與弓手的手取自 `hero_paladin.glb`、`hero_mage.glb`，換掉這兩個原檔要一起重做。
+- 赫蘭：`blender -b -P tools/livery/herlan.py -- assets/models/boss_lich.glb assets/models/boss_herlan.glb beard`。`loft.py` 的 `Loft`、`Ring` 做袍子、披肩、皮帶這類包著身體的面；`masonry.py` 的 `Masonry` 把一個外形裂成石塊，每塊一根 `Shell*` 骨頭；`graft.py` 的 `Graft` 接上別的模型的頭或手臂。
+- 姿勢：`stance.py` 用「手到哪、兵器指哪」描述 `Pose`，`Clip` 把關鍵姿勢連成動作；赫蘭的在 `herlan_moves.py`。`Windup` 每一刻都要像樣（等不及時會停在中間），`Strike` 在 0.267 秒碰到人。
+- 階段：`BossLook.sheds` 說哪些殼在第幾階段掉（`pose/shedding.ts`），`stances` 說各階段平常怎麼站，`arm()` 說每一招用哪組揮法。階段的血量只在規則裡。
+- 熱裂紋：模型的發光貼圖，紅是受熱才亮的裂紋，綠是眼睛（`gfx/ink.js`）。
+- **還沒做**：火門離赫蘭約 16 公尺，手搆不到，現在只是看起來頂著。合併場景時要把門或門前的支撐移近，再用 `pose/limb.ts` 把左掌釘在門上。
 - 判斷哪裡是什麼料子一律看 `body.origin`（原始顏色），不看已經改過的。
 - 膚色要比一般畫得暗，場景的暖光很強，照平常的亮度會變白面具。
 - 場景光偏藍，布色太黃會變橄欖綠、太淡會變白袍：調色要進遊戲看，不要只看模型。

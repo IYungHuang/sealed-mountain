@@ -6,6 +6,7 @@ import { Feeling } from './temper.js'
 import { Duel, STRAIGHT } from './duel.js'
 import { GazeLayer } from './pose/gaze.js'
 import { PoseStack } from './pose/layer.js'
+import { SheddingLayer } from './pose/shedding.js'
 
 const { clamp, lerp, smooth } = BossCine
 const TINT = new Color()
@@ -43,6 +44,8 @@ export class FoeActor {
 		this.coats = new CoatLayer(env.fx)
 		/** 蓄力時兵器舉到哪（動作時間）與後收多少，揮擊從這裡接 */
 		this.raised = this.raisedRear = 0
+		/** 站姿播到哪（秒），見 BossLook.stances */
+		this.breath = 0
 		/** 擋住鏡頭時淡出 */
 		this.mats = []
 		this.seen = 1
@@ -52,12 +55,39 @@ export class FoeActor {
 		this.slot.add(model)
 		this.anim = anim
 		this.model = model
+		const { THREE } = this.env
+		this.shell = SheddingLayer.create(THREE, model, this.look.sheds, {
+			onLoose: (at) => this.crumble(this.env.parent.worldToLocal(AT.copy(at))),
+		})
 		this.pose = new PoseStack([
-			GazeLayer.create(this.env.THREE, model, {
-				target: () => this.watch && this.env.parent.localToWorld(AT.copy(this.watch)),
-				weight: () => this.free,
-			}),
+			GazeLayer.create(
+				THREE,
+				model,
+				{
+					target: () => this.watch && this.env.parent.localToWorld(AT.copy(this.watch)),
+					weight: () => this.free,
+				},
+				this.look.gaze,
+			),
+			this.shell,
 		])
+	}
+	/** 身上一塊石頭鬆脫：灰塵與碎屑 */
+	crumble({ x, y, z }) {
+		const { sparks, smoke } = this.env.fx
+		sparks({
+			x,
+			y,
+			z,
+			count: 9,
+			speed: 2.4,
+			dy: -1,
+			color: 0xb9ae98,
+			life: 0.9,
+			size: 0.09,
+			spread: 0.7,
+		})
+		smoke({ x, y, z, size: 1.7, color: 0x77706a, vy: -0.5, life: 1100 })
 	}
 	/** 一招用的座標：跟這個敵人對打時，畫面怎麼轉 */
 	frameFor(_home, _at) {
@@ -101,7 +131,7 @@ export class FoeActor {
 	/**
 	 * f：{ dv, time, shakeT, red, strike（正在出手才有）, el, since（最近一次挨打過了幾毫秒，-1 沒有）,
 	 *      reel（反擊後仰 0～1）, down, facing, spot,
-	 *      stage（忍到第幾段，見 temper.js）, watch（盯著誰，舞台座標）, move（預告的招式） }
+	 *      stage（忍到第幾段，見 temper.js）, phase（打到第幾階段，規則說的）, watch（盯著誰，舞台座標）, move（預告的招式） }
 	 */
 	step(f) {
 		const D = f.strike,
@@ -151,6 +181,7 @@ export class FoeActor {
 			this.raised = t
 			this.raisedRear = this.rear
 		} else if (!D || (bp && bp.hit > 0)) this.raised = this.raisedRear = 0
+		this.shell?.enter(f.phase || 0)
 		this.stepBody(f.dv)
 		this.lit *= Math.exp(-f.dv * 0.014)
 		this.hit.value
@@ -185,6 +216,12 @@ export class FoeActor {
 			clip = 'Fall'
 			t = this.sink * 1.5
 			snap = false
+		}
+		const stance = clip ? null : this.look.stanceAt(f.phase || 0)
+		if (stance) {
+			this.breath = (this.breath + (f.dv / 1000) * feel.stir) % stance.length
+			clip = stance.clip
+			t = this.breath
 		}
 		if (this.anim) this.anim.drive(clip, t, snap)
 		this.place(f)

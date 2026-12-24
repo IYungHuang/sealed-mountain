@@ -1,4 +1,5 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
+import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper } from './temper.js'
 
 const pair = (s) => [
@@ -35,6 +36,12 @@ export class BossLook {
 	heart = [0, 1.3, 0.1]
 	/** 等不及時怎麼變，見 temper.js */
 	temper = new Temper()
+	/** 模型的原點就在身體中央：手上的長兵器不該把人擠歪 */
+	rooted = false
+	/** 頭能轉多少，見 pose/gaze.ts */
+	gaze = GAZE
+	/** 各階段會剝落的外殼，見 pose/shedding.ts */
+	sheds = []
 	win = ''
 	again = '再戰'
 	/** 打完接著去哪一關 { stage, text } */
@@ -46,18 +53,35 @@ export class BossLook {
 	arm(_move, _i) {
 		return ''
 	}
+	/** 各階段平常站著的動作 { phase（從第幾階段開始）, clip, length（秒） }；沒有的用 Idle */
+	stances = []
+	stanceAt(phase) {
+		return this.stances.findLast((s) => phase >= s.phase) || null
+	}
 	/** 倒下的進度 0～1 → 往下沉多少 0～1 */
 	sinkAt(k) {
 		return k * k
 	}
 }
 
+/** 外殼骨頭的編號在 [from, to) 之間 */
+const plates = (from, to) => (bone) =>
+	bone.startsWith('Shell') && +bone.slice(5) >= from && +bone.slice(5) < to
+
+/** 用身體頂住火門的老國王：岩殼先裹住全身，打一段掉一段 */
 class Herlan extends BossLook {
-	model = 'boss_lich.glb'
-	height = 14.5
+	model = 'boss_herlan.glb'
+	height = 14.8
+	rooted = true
+	// 頭罩在石頭裡，轉不開；低頭太多，眼縫會被額頭的石簷遮住
+	gaze = { ...GAZE, yaw: 0.42, down: 0.15, wander: 0.22 }
+	sheds = [
+		{ phase: 1, takes: plates(0, 20) },
+		{ phase: 2, takes: plates(20, 60) },
+	]
 	at = [0, -5.2, -5.8]
 	pitch = 0.12
-	ink = { flat: 0.42, sat: 0.8, gain: 1.05, brush: 5, rim: 1.5, glow: 7 }
+	ink = { flat: 0.42, sat: 0.9, gain: 1.9, brush: 5, rim: 1.4, glow: 5, bump: false }
 	waves = {
 		cleave: [
 			{ rz: 1.45, s: 2.8 },
@@ -71,10 +95,18 @@ class Herlan extends BossLook {
 		rain: [],
 		drag: [],
 	}
-	heart = [0, 1.8, 0.08]
+	// 熱從頂著門的左肩傳進身體
+	heart = [0.42, 1.4, -0.05]
 	temper = new Smoulder()
+	// 頂不住了：背抵著門，兩手都撐開
+	stances = [{ phase: 2, clip: 'IdleLast', length: 2.133 }]
 	win = '赫蘭倒下了'
 	again = '再戰赫蘭'
+	// 橫掃一來一回、石雨是拿門閂頓地、拖拽是往回抽；直劈與砸地都從頭頂砸下
+	arm(move, i) {
+		if (move === 'sweep') return i % 2 ? 'Back' : 'Sweep'
+		return move === 'rain' ? 'Call' : move === 'drag' ? 'Back' : ''
+	}
 }
 
 class Sentinel extends BossLook {

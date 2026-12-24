@@ -2648,7 +2648,7 @@ export const ready = (async () => {
 			loadGlb(look.model).then((res) => {
 				if (!res || !res.scene) return
 				inkModel(res.scene, { ...look.ink, hit, ember })
-				const m = normalizeGlb(res.scene, look.height)
+				const m = normalizeGlb(res.scene, look.height, look.rooted)
 				if (look.walks)
 					// 會擋鏡頭的敵人要能淡出；載入時就開，之後不重編著色器
 					res.scene.traverse((o) => {
@@ -3132,6 +3132,7 @@ export const ready = (async () => {
 						spot: { x: x.x, z: x.z },
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
+						phase: x.stage,
 						watch: watchedBy(x),
 						coats: S.status === 'playing' ? gripsOf(x) : [],
 						move: x.move,
