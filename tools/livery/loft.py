@@ -23,10 +23,9 @@ def weld_normals(pos, tris):
 def plot(body, name, w, h, cell=32):
     """跟貼圖要一塊 w×h 的空地，記下名字，之後用 area(name) 上色。回傳把 0～1 座標換成貼圖座標的函式"""
     size = body.color.shape[0]
-    n = size // cell
-    busy = ((body.bone >= 0) | body.kept)[: n * cell, : n * cell].reshape(n, cell, n, cell).any((1, 3))
-    y, x = Donor.room(busy, -(-h // cell), -(-w // cell))
-    x, y = x * cell, y * cell
+    w, h = w * size // 2048, h * size // 2048
+    booked = getattr(body, "booked", {})
+    y, x = booked.pop(name) if name in booked else spare(body, w, h, cell)
     spot = np.s_[y : y + h, x : x + w]
     body.kept[spot] = True
     body.bump[spot], body.flare[spot] = (0.5, 0.5, 1), 0
@@ -35,6 +34,28 @@ def plot(body, name, w, h, cell=32):
     body.areas[name][spot] = True
     inset = 2
     return lambda u, v: np.stack([(x + inset + u * (w - 2 * inset)) / size, (y + inset + v * (h - 2 * inset)) / size], -1)
+
+
+def spare(body, w, h, cell=32):
+    size = body.color.shape[0]
+    n = size // cell
+    busy = ((body.bone >= 0) | body.kept)[: n * cell, : n * cell].reshape(n, cell, n, cell).any((1, 3))
+    y, x = Donor.room(busy, -(-h // cell), -(-w // cell))
+    return y * cell, x * cell
+
+
+class Book(Step):
+    """先替大塊的零件留好貼圖空地，免得被零碎的佔掉。由大到小排"""
+
+    def __init__(self, *parts):
+        self.parts = sorted(parts, key=lambda p: -p.page[1])
+
+    def apply(self, body):
+        body.booked, size = {}, body.color.shape[0]
+        for p in self.parts:
+            w, h = (k * size // 2048 for k in p.page)
+            y, x = body.booked[p.name] = spare(body, w, h)
+            body.kept[y : y + h, x : x + w] = True
 
 
 def area(*names):

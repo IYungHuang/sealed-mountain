@@ -324,6 +324,20 @@ class Drop(Step):
         body.map()
 
 
+class Canvas(Step):
+    """換一張空白的大貼圖。coarse：粗糙度與發光這種不需要細節的，存檔時縮小幾倍"""
+
+    def __init__(self, size, coarse=2):
+        self.size, self.coarse = size, coarse
+
+    def apply(self, body):
+        for name in ("color", "orm", "bump", "origin", "flare"):
+            setattr(body, name, np.zeros((self.size, self.size, 3), "f4"))
+        body.kept = np.zeros((self.size, self.size), bool)
+        body.coarse = self.coarse
+        body.map()
+
+
 class Squeeze(Step):
     """把某一區的點往中線收，藏到別的零件底下"""
 

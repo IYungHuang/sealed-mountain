@@ -180,6 +180,10 @@ class Body:
             raise ValueError("沒有碰到身體")
         return start + way * t[ok].min()
 
+    def shrink(self, px):
+        k = getattr(self, "coarse", 1)
+        return px.reshape(px.shape[0] // k, k, px.shape[1] // k, k, 3).mean((1, 3)) if k > 1 else px
+
     def save(self, path):
         used, self.tris = np.unique(self.tris, return_inverse=True)
         self.tris = self.tris.reshape(-1, 3)
@@ -199,6 +203,6 @@ class Body:
         used = (self.bone >= 0) | self.kept
         g.set_image(self.image["color"], encode(pad(self.color, used)))
         g.set_image(self.image["bump"], encode(pad(self.bump, used), 92))
-        g.set_image(self.image["orm"], encode(pad(self.orm, used)))
-        self.material["emissiveTexture"] = {"index": g.add_texture("flare", encode(self.flare))}
+        g.set_image(self.image["orm"], encode(self.shrink(pad(self.orm, used))))
+        self.material["emissiveTexture"] = {"index": g.add_texture("flare", encode(self.shrink(self.flare)))}
         g.save(path)

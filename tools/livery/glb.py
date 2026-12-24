@@ -71,7 +71,8 @@ class Glb:
         up = next(i for i, n in enumerate(nodes) if n.get("name") == parent)
         bind = self.read(skin["inverseBindMatrices"])
         # 檔案裡的矩陣是一欄一欄排的
-        inverse = bind[skin["joints"].index(up)].reshape(4, 4).T.astype("f8")
+        # 掛在骨架外面的節點上：那裡就是模型原點
+        inverse = bind[skin["joints"].index(up)].reshape(4, 4).T.astype("f8") if up in skin["joints"] else np.eye(4)
         node = {"name": name}
         if at is not None:
             local = (inverse @ [*at, 1])[:3]

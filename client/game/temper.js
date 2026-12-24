@@ -112,7 +112,7 @@ export class Smoulder extends Temper {
 			jolt: 0.45,
 			raise: 0.2,
 			lean: 0.1,
-			crouch: 1.5,
+			crouch: 0.35,
 		}),
 		new Mood({
 			power: 3.2,
@@ -123,7 +123,7 @@ export class Smoulder extends Temper {
 			jolt: 0.7,
 			raise: 0.32,
 			lean: -0.3,
-			crouch: 2.1,
+			crouch: 0.45,
 			shed: new EyeTrail(3),
 		}),
 	]

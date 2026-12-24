@@ -109,6 +109,25 @@ class Masonry(Step):
         real = lambda a, b: (far[a] * far[b] < 0) & (np.maximum(far[a], far[b]) < 0.5)
         return split(way, tris, lambda a, b: np.where(real(a, b), far[a] / np.where(real(a, b), far[a] - far[b], 1), np.nan))
 
+    def mesh(self):
+        return ball(self.level)
+
+    def outward(self, way):
+        return way
+
+    def owners(self, middle):
+        """每片三角形歸哪一塊；-1 是不要"""
+        return self.to(middle, self.seeds).argmin(1)
+
+    def heights(self, base):
+        """石頭表面：邊角磨圓，面上有鑿痕"""
+        return smooth(0, 0.016, self.gap(base)) * self.thick * 0.55 + (noise(base, 9, 5) - 0.5) * 0.04 + (np.abs(noise(base, 26, 6) - 0.5) - 0.15) * 0.016
+
+    def lay(self, base, seed, rnd):
+        """每塊的高低與傾斜都不同，才像砌上去的"""
+        tilt = (base - seed) @ rnd.normal(0, 0.16, 3)
+        return rnd.uniform(-0.5, 1.3) * self.thick * 0.5 + tilt * smooth(0, 0.03, self.gap(base))
+
     @staticmethod
     def lid(pos, faces, rim, out):
         """每一圈切口往它自己的中央封成一面。pos 前半是外面、後半是裡面"""
@@ -134,18 +153,16 @@ class Masonry(Step):
 
     def apply(self, body):
         self.seeds = self.settle()
-        way, tris = ball(self.level)
+        way, tris = self.mesh()
         if self.holes is not None:
             way, tris = self.pierce(way, tris)
         base = self.surface(way)
-        whose = self.to(base[tris].mean(1), self.seeds).argmin(1)
+        whose = self.owners(base[tris].mean(1))
         at = plot(body, self.name, *self.page)
-        edge = self.gap(base)
         rnd = np.random.default_rng(self.seed + 1)
-        # 石頭表面：邊角磨圓，面上有鑿痕
-        lift = smooth(0, 0.016, edge) * self.thick * 0.55
-        rough = (noise(base, 9, 5) - 0.5) * 0.04 + (np.abs(noise(base, 26, 6) - 0.5) - 0.15) * 0.016
-        chosen = [i for i, s in enumerate(self.seeds) if self.keep(s)]
+        rise = self.heights(base)
+        aim = self.outward(way)
+        chosen = [i for i, s in enumerate(self.seeds) if self.keep is None or self.keep(s)]
         for i in chosen:
             mine = tris[whose == i]
             if self.holes is not None:
@@ -155,10 +172,8 @@ class Masonry(Step):
             seed = self.seeds[i]
             used, local = np.unique(mine, return_inverse=True)
             local = local.reshape(-1, 3)
-            out = way[used]
-            # 每塊的高低與傾斜都不同，才像砌上去的
-            tilt = (base[used] - seed) @ rnd.normal(0, 0.16, 3)
-            height = lift[used] + rough[used] + rnd.uniform(-0.5, 1.3) * self.thick * 0.5 + tilt * smooth(0, 0.03, edge[used])
+            look, out = way[used], aim[used]
+            height = rise[used] + self.lay(base[used], seed, rnd)
             pairs = np.concatenate([local[:, [0, 1]], local[:, [1, 2]], local[:, [2, 0]]])
             back = {(b, a) for a, b in pairs}
             rim = np.array([e for e in map(tuple, pairs) if e not in back])
@@ -189,11 +204,13 @@ class Masonry(Step):
             pos = np.concatenate([top, low])
             faces = np.concatenate([local, wall, local[:, ::-1] + n])
             if self.solid:
-                pos, faces, out = self.lid(pos, np.concatenate([local, wall]), rim, out)
+                # 封口排在前面：貼圖上重疊的地方以石頭正面為準
+                pos, faces, look = self.lid(pos, wall, rim, look)
+                faces = np.concatenate([faces, local])
             turn = lambda d: np.arctan2(d @ self.axes[:, 0], d @ self.axes[:, 2]) / (2 * np.pi)
             middle = turn((seed - self.center) / np.linalg.norm(seed - self.center))
-            u = middle + (turn(out) - middle + 0.5) % 1 - 0.5
-            v = np.arccos(np.clip(out @ self.axes[:, 1], -1, 1)) / np.pi
+            u = middle + (turn(look) - middle + 0.5) % 1 - 0.5
+            v = np.arccos(np.clip(look @ self.axes[:, 1], -1, 1)) / np.pi
             uv = at((u + 0.75) / 1.5, v)
             bone = f"Shell{self.first + len(self.blocks):02d}"
             body.add_bone(bone, self.parent(seed), seed)

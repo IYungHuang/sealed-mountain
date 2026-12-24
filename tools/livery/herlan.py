@@ -9,12 +9,14 @@ import numpy as np
 from body import Body
 from graft import Graft, bust, golem
 from hands import Grasp, Transplant
-from loft import Loft, Ring, area
+from loft import Book, Loft, Ring, area
 from mage import lend
-from masonry import Masonry, egg, melt
+from crust import Along, Crust, Emboss, Rays
+from masonry import Masonry
+from petrified import Cuff, Mail, Mask, Petrify, Scab
 from herlan_moves import CLIPS
 from stance import Hold, Rig, perform
-from steps import Drop, Paint, Step, noise, rgb, smooth
+from steps import Canvas, Drop, Paint, Step, noise, rgb, smooth
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODELS = os.path.join(HERE, "../../assets/models")
@@ -59,8 +61,10 @@ def pleat(x):
 
 def trunk(y):
     """袍子與領口跟著哪一節脊椎"""
+    foot = smooth(1.0, 0.62, y)
     return {
-        "Hips": smooth(1.24, 1.04, y),
+        "Hem": foot,
+        "Hips": smooth(1.24, 1.04, y) * (1 - foot),
         "Spine": smooth(1.04, 1.24, y) * smooth(1.44, 1.26, y),
         "Chest": smooth(1.26, 1.44, y),
     }
@@ -221,8 +225,8 @@ class Fist(Step):
 class Bar(Loft):
     """門閂：從火門上拆下來的方木，兩頭包鐵，握的地方磨細了"""
 
-    ends = (-0.42, 1.16)
-    straps = (-0.34, 0.3, 0.72, 1.06)
+    ends = (-0.27, 1.16)
+    straps = (-0.215, 0.3, 0.72, 1.06)
 
     def rows(self):
         lo, hi = self.ends
@@ -361,6 +365,15 @@ class StoneArm:
         return cls.source
 
 
+class Hem(Step):
+    """袍襬拖在地上，身體往後坐、往前傾都不跟著跑"""
+
+    def apply(self, body):
+        nodes = body.glb.json["nodes"]
+        k = next(i for i, n in enumerate(nodes) if n.get("name") == "Hips")
+        body.add_bone("Hem", next(n["name"] for n in nodes if k in n.get("children", [])), (0, 0, 0))
+
+
 class Palm(Step):
     def apply(self, body):
         body.add_bone("HandL", "LeftLowerArm", WRIST)
@@ -376,29 +389,6 @@ def slab(p, center, half, turn):
     return (k - 1) * np.min(half)
 
 
-def helm(p):
-    """蓋住整個頭與鬍子的岩殼，額頭有一道石簷"""
-    head = egg(p, [0, 1.79, 0.045], [0.178, 0.23, 0.19])
-    brow = slab(p, [0.0, 1.88, 0.15], [0.16, 0.055, 0.125], 0.06)
-    jaw = slab(p, [0.0, 1.64, 0.15], [0.145, 0.15, 0.15], -0.05)
-    return melt(melt(head, brow, 0.03), jaw, 0.04)
-
-
-def yoke(p):
-    """壓在胸口與左肩上的石塊"""
-    chest = egg(p, [0.05, 1.35, 0.02], [0.32, 0.18, 0.28])
-    left = slab(p, [0.31, 1.5, -0.04], [0.17, 0.13, 0.18], -0.22)
-    return melt(chest, left, 0.05)
-
-
-def slits(p):
-    """兩道眼縫"""
-    x, y, z = np.moveaxis(p, -1, 0)
-    side = np.abs(x)
-    flat = np.maximum(np.abs(side - 0.05) - 0.036, np.abs(y - 1.797 - 0.15 * (side - 0.05)) - 0.015)
-    return np.where(z > 0.1, flat, 1.0)
-
-
 def jamb(p):
     """還連在左肩後面的一段門框"""
     return slab(p, FRAME, [0.105, 0.24, 0.11], -0.16)
@@ -407,12 +397,16 @@ def jamb(p):
 FRAME = np.array([0.27, 1.77, -0.13])
 
 
-# 額簷、鼻樑、兩頰、下巴、兩側、頭頂、後腦：眼縫剛好落在額簷與兩頰之間
-PLATES = [(0.0, 1.885, 0.25), (0.0, 1.775, 0.28), (0.1, 1.72, 0.24), (-0.1, 1.715, 0.24), (0.03, 1.57, 0.3), (0.19, 1.8, 0.04), (-0.19, 1.8, 0.05),
-          (0.17, 1.62, 0.06), (-0.16, 1.63, 0.06), (0.06, 2.05, 0.03), (-0.08, 2.03, 0.0), (0.07, 1.86, -0.2), (-0.07, 1.8, -0.2), (0.0, 1.66, -0.2)]
-HELM = Masonry("helm", (736, 512), helm, (0, 1.79, 0.06), PLATES, lambda s: True, lambda s: "Head", thick=0.03, holes=slits)
-SHELL = Masonry("shell", (768, 416), yoke, (0.1, 1.4, 0.0), 30, lambda s: s[0] > -0.12 and s[1] > 1.24, lambda s: "Chest", first=20)
-JAMB = Masonry("jamb", (448, 256), jamb, FRAME, 7, lambda s: True, lambda s: "Chest", level=4, seed=8, first=40)
+EYE = (0.047, 1.795, 0.185)
+# 額頭、眉心、鼻樑、兩頰、嘴、鬍子、兩側、頭頂、後腦
+PLATES = [(0.07, 1.89, 0.2), (-0.08, 1.88, 0.19), (0.0, 1.76, 0.24), (0.1, 1.74, 0.17), (-0.1, 1.735, 0.17), (0.0, 1.68, 0.22), (0.05, 1.58, 0.21), (-0.06, 1.57, 0.2),
+          (0.15, 1.82, 0.05), (-0.15, 1.82, 0.05), (0.13, 1.65, 0.07), (-0.13, 1.65, 0.07), (0.07, 1.98, 0.08), (-0.07, 1.98, 0.06), (0.06, 1.88, -0.09), (-0.07, 1.8, -0.08)]
+HELM = Crust("helm", (1024, 768), ["head", "band"], Rays((0, 1.77, 0.06)), Mask(EYE), PLATES, 0, level=5, fine=lambda p: (p[:, 2] > 0.02) & (p[:, 1] > 1.5))
+SHELL = Crust("shell", (960, 512), ["mantle", "robe", "cowl"], Rays((0, 1.36, 0.0)), Mail(Cuff(SHOULDER, ELBOW)), 20, 20, level=5, fine=lambda p: p[:, 1] > 1.2)
+SCAB = Crust("scab", (288, 256), ["forearm", "wraps"], Along(ELBOW * MIRROR, WRIST * MIRROR), Scab(ELBOW * MIRROR, WRIST * MIRROR), 7, 50, level=5)
+CUFF = Crust("cuff", (512, 384), ["mantle", "arm"], Along(SHOULDER * 1.4 - ELBOW * 0.4, ELBOW, 0.36), Cuff(SHOULDER, ELBOW), 9, 70, level=5)
+CRUSTS = (HELM, SHELL, CUFF, SCAB)
+JAMB = Masonry("jamb", (448, 256), jamb, FRAME, 7, lambda s: True, lambda s: "Chest", level=4, seed=8, first=60)
 
 
 # ---- 上色 ----
@@ -432,6 +426,15 @@ def felt(at, facing, old):
     char = smooth(1.36, 1.16, at[:, 1] + (noise(at, 14, 7) - 0.5) * 0.12)
     color = color * [0.72, 0.7, 0.72]
     return color + (SOOT - color) * (char * 0.8)[:, None], rough, 0
+
+
+def weave(at):
+    """粗羊毛的織紋與毛球"""
+    return noise(at * [1, 0.3, 1], 190, 1) * 0.003 + noise(at * [0.4, 1, 0.4], 240, 3) * 0.002 + noise(at, 60, 2) * 0.003
+
+
+def grit(at):
+    return noise(at, 60, 5) * 0.004 + noise(at, 210, 6) * 0.002
 
 
 def leather(at, facing, old):
@@ -500,7 +503,9 @@ def weathered(at, facing, old):
     base, rough, metal = rock(at, facing)
     shade = np.clip(old.min(1) / 0.42, 0.45, 1.25)
     runes = smooth(0.1, 0.25, old[:, 2] - old[:, 0])
-    return base * (shade + (0.9 - shade) * runes)[:, None], rough, metal
+    # 越靠肩膀越接近石片的灰，兩種石頭才接得起來
+    pale = 1 + 0.8 * smooth(0.52, 0.3, at[:, 0])
+    return base * ((shade + (0.9 - shade) * runes) * pale)[:, None], rough, metal
 
 
 def veins(p, scale, seed):
@@ -533,10 +538,10 @@ class Heat(Step):
             body.color[m] *= (1 - 0.55 * v)[:, None]
 
         crack(area("arm"), 9, 0.007, 61)
-        for wall in (HELM, SHELL, JAMB):
-            crack(area(wall.name), 11, 0.005, 62)
+        for wall in (*CRUSTS, JAMB):
+            crack(area(wall.name), 11, 0.004, 62, lambda p: smooth(-0.1, 0.25, p[:, 0]) * 0.8)
             m = area(wall.name)(body)
-            body.flare[m, 0] = np.maximum(body.flare[m, 0], smooth(0.0035, 0.0008, wall.gap(body.at[m])))
+            body.flare[m, 0] = np.maximum(body.flare[m, 0], smooth(0.003, 0.0008, wall.gap(body.at[m])))
         # 皮膚只從額頭和左邊裂開
         bare = lambda b: area("head")(b) & (np.ptp(b.color, axis=-1) > 0.1)
         crack(bare, 26, 0.0022, 63, lambda p: smooth(1.83, 1.87, p[:, 1]) + smooth(0.02, 0.07, p[:, 0]) * smooth(1.86, 1.8, p[:, 1]))
@@ -558,19 +563,21 @@ class Fresh(Step):
             body.kept[spot & (body.bone < 0)] = False
 
 
+LOFTS = (Robe("robe", (1024, 544), (46, 156)), Mantle("mantle", (800, 256), (15, 140)), Bar("bar", (224, 736), (0, 24)))
+
+
 def steps(face):
     return [
         Drop(["*"], lambda p: p[:, 1] > -1),
+        Canvas(4096),
+        Book(*CRUSTS, *LOFTS),
+        JAMB,
         Fist(),
         Palm(),
-        HELM,
-        SHELL,
-        JAMB,
-        Robe("robe", (1024, 544), (46, 156)),
-        Mantle("mantle", (800, 256), (15, 140)),
-        Bar("bar", (224, 736), (0, 24)),
-        Graft("head", bust(os.path.join(HEADS, face.file)), face.keep, face.place, face.skin, face.fine),
-        Graft("arm", StoneArm.load, StoneArm.take, StoneArm.place, StoneArm.skin, 0.5),
+        Hem(),
+        *LOFTS,
+        Graft("head", bust(os.path.join(HEADS, face.file)), face.keep, face.place, face.skin, face.fine * 2),
+        Graft("arm", StoneArm.load, StoneArm.take, StoneArm.place, StoneArm.skin, 1.0),
         Cowl("cowl", (512, 96), (13, 72)),
         Belt("belt", (512, 48), (9, 72)),
         Sleeve("sleeve", (256, 224), (34, 28)),
@@ -578,6 +585,7 @@ def steps(face):
         Wraps("wraps", (160, 96), (28, 20)),
         Transplant(lend(lambda c, o: (c * [0.6, 0.56, 0.54], o), 0.6), GRIP, 1.62),
         Band("band", (384, 32), (9, 64), face),
+        *CRUSTS,
         Fresh(),
         Paint(area("robe", "sleeve"), wool),
         Paint(area("mantle", "cowl"), felt),
@@ -588,10 +596,15 @@ def steps(face):
         Paint(area("bar"), bark),
         Paint(area("band"), wrought),
         Paint(area("arm"), weathered),
-        Paint(area("shell"), masonry(SHELL)),
-        Paint(area("helm"), masonry(HELM)),
+        Petrify(HELM, 1.0),
+        Petrify(SHELL, 0),
+        Petrify(CUFF, 0),
+        Petrify(SCAB, 0),
         Paint(area("jamb"), masonry(JAMB)),
         Heat(face),
+        *(Emboss(area(c.name), c.rise, 0.75) for c in CRUSTS),
+        Emboss(area("robe", "mantle", "cowl", "sleeve"), weave, 0.8),
+        Emboss(area("jamb", "belt", "band", "wraps"), grit),
     ]
 
 
@@ -604,7 +617,7 @@ if __name__ == "__main__":
     body = Body(source)
     for step in steps(FACES[head]):
         step.apply(body)
-    print("骨頭", len(body.bones), "石塊", len(HELM.blocks + SHELL.blocks + JAMB.blocks), body.pos[np.unique(body.tris)].min(0), body.pos[np.unique(body.tris)].max(0))
+    print("骨頭", len(body.bones), "石塊", [len(w.blocks) for w in (*CRUSTS, JAMB)], body.pos[np.unique(body.tris)].min(0), body.pos[np.unique(body.tris)].max(0))
     perform(rig(body.glb), CLIPS)
     body.save(out)
     print("寫出", out, len(body.tris), "面")

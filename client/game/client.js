@@ -14,6 +14,7 @@ import { lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { LIVERIES } from './livery.js'
 import { Colossus, Walker } from './foes.js'
+import { place } from './setpieces.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
@@ -2428,10 +2429,11 @@ export const ready = (async () => {
 		if (!causeway) return null
 		const { attribute } = await import('three/tsl')
 		const def = defOf(S || (await stateReady))
+		const stonework = stoneMaterial(attribute('color'))
 		const terrain = BossCine.createTerrain(THREE, {
 			stageRig,
 			causeway: causeway.scene,
-			stone: stoneMaterial(attribute('color')),
+			stone: stonework,
 			def,
 			load: loadGlb,
 			flames,
@@ -2660,6 +2662,8 @@ export const ready = (async () => {
 					})
 				actor.dress(m, attachAnimRig(res.scene, res.animations))
 			})
+			for (const piece of look.setpieces)
+				place({ parent: stageRig, load: loadGlb, stone: stonework, ink: inkModel }, piece)
 			const { buttress } = actor
 			if (buttress)
 				loadGlb(buttress.look.model).then((res) => {
