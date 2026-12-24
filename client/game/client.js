@@ -3,6 +3,7 @@ import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
 import { createCloth } from './cloth.js'
+import { Belt, VesselKit, VESSELS } from './vessels.js'
 import { AimLayer } from './pose/aim.js'
 import { BOW_AIM, BowLayer } from './pose/bow.js'
 import { PoseStack } from './pose/layer.js'
@@ -713,7 +714,7 @@ export const ready = (async () => {
 	}
 	function seatBusy(i) {
 		return (
-			(stage3d && stage3d.cine.walking(i)) ||
+			(stage3d && (stage3d.cine.walking(i) || stage3d.cine.tossing(i))) ||
 			// 等著被推倒那一下帶出來的不算，不然那一下永遠輪不到
 			airborne.some((x) => x.seat === i && !x.shoved) ||
 			!!director.counter() ||
@@ -800,6 +801,15 @@ export const ready = (async () => {
 	}
 	/** 還有元素沒落地：地面與立著的東西都先維持原樣 */
 	const spilling = () => airborne.length > 0 || todo.some((q) => q.some((x) => x.spill))
+	/** 第 i 個座位腰上該掛幾個瓶子：還沒輪到演的那幾次投擲，瓶子仍在腰上 */
+	function carriedBy(i, kind) {
+		const p = S && S.players[S.seatOrder[i]]
+		if (!p || S.status === 'lobby' || p.hero < 0) return HERO_RULES[kind].flasks
+		const out = { ...p.flasks }
+		for (const { spill } of todo[i])
+			if (spill && spill.via === 'throw') out[spill.element] = (out[spill.element] || 0) + 1
+		return out
+	}
 	/** 沒有還沒演的施放，地面就直接照規則的現況 */
 	function showGround(instant) {
 		if (stage3d && !spilling()) stage3d.ground.set(S.surfaces, instant)
@@ -814,10 +824,11 @@ export const ready = (async () => {
 		if (!airborne.includes(x)) airborne.push(x)
 		// 推倒的東西自己會飛，箭已經射到了，都不用從手上拋
 		const thrown = s.via !== 'shove' && s.via !== 'arrow'
-		if (seat >= 0 && thrown) sfx.toss()
 		stage3d.cine.pour(
 			{
 				seat: thrown ? seat : -1,
+				via: s.via,
+				onRelease: () => sfx.toss(),
 				delay,
 				x: s.x,
 				z: s.z,
@@ -830,6 +841,8 @@ export const ready = (async () => {
 				if (!airborne.includes(x)) return
 				if (!step) {
 					stage3d.ground.set(x.surfaces)
+					const crack = s.via === 'throw' && VESSELS[s.element]?.sound
+					if (crack) sfx[crack]()
 					sfx['pour_' + s.element]()
 				} else {
 					const r = s.reactions[step - 1]
@@ -1106,6 +1119,8 @@ export const ready = (async () => {
 		const list = sourcesOf(p).map((s) => ({
 			id: s.element,
 			look: s.element,
+			// 腰上的瓶子畫瓶子，一個一個排；施法只有字
+			flask: s.delivery === 'throw',
 			name: ELEMENTS[s.element],
 			left: s.left(p),
 			ready: canPour(s.element),
@@ -1123,6 +1138,15 @@ export const ready = (async () => {
 				use: kindleArrow,
 			})
 		return list
+	}
+	/** 按鈕裡面：瓶子剩幾個就畫幾個，用完留一個暗的；太多就改寫數字 */
+	function offerFace(o) {
+		if (!o.flask)
+			return (o.mark || o.name) + (o.left === undefined ? '' : `<small>${o.left}</small>`)
+		const one = `<img src="/ui/flask_${o.look}.png" alt="" draggable="false">`
+		return o.left > 3
+			? `${one}<small>${o.name}${o.left}</small>`
+			: one.repeat(Math.max(1, o.left)) + `<small>${o.name}</small>`
 	}
 	const useOffer = (id) => {
 		const o = getMe() && offers().find((q) => q.id === id)
@@ -1767,7 +1791,7 @@ export const ready = (async () => {
 		$('boss-elements').innerHTML = own
 			.map(
 				(o) =>
-					`<button type="button" class="boss-element ${o.look}${o.on ? ' on' : ''}" data-element="${o.id}" aria-label="${o.name}${o.left === undefined ? '' : '，剩 ' + o.left}" aria-pressed="${o.on}"${o.ready ? '' : ' disabled'}>${o.mark || o.name}${o.left === undefined ? '' : `<small>${o.left}</small>`}</button>`,
+					`<button type="button" class="boss-element ${o.look}${o.flask ? ' flask' : ''}${o.on ? ' on' : ''}" data-element="${o.id}" aria-label="${o.name}${o.left === undefined ? '' : '，剩 ' + o.left}" aria-pressed="${o.on}"${o.ready ? '' : ' disabled'}>${offerFace(o)}</button>`,
 			)
 			.join('')
 		$('boss-act').disabled = !ready || !canAct()
@@ -2440,6 +2464,14 @@ export const ready = (async () => {
 			}
 			villagers.push(vEntry)
 		}
+		// 瓶罐：腰上掛的、手上丟的、碎掉的都從這裡來
+		const vessels = new VesselKit({
+			stageRig,
+			lift: terrain.lift,
+			onFloor: (p) => onFloor(def.floor, p),
+			fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
+		})
+		loadGlb('flasks.glb').then((res) => vessels.load(res && res.scene))
 		/** 把某個座位換成指定角色。每個座位各自解析一份模型，骨架才不會共用 */
 		function setHero(i, kind) {
 			const vEntry = villagers[i],
@@ -2450,6 +2482,7 @@ export const ready = (async () => {
 				if (!res || !res.scene || ticket !== vEntry.load) return
 				if (vEntry.body) {
 					cine.dropHero(i)
+					vEntry.belt.dispose()
 					vEntry.group.remove(vEntry.body)
 					mixers.splice(mixers.indexOf(vEntry.anim.mixer), 1)
 					vEntry.body.traverse((o) => {
@@ -2490,6 +2523,7 @@ export const ready = (async () => {
 					aim = bow && AimLayer.create(THREE, res.scene, BOW_AIM, bow)
 				// 先轉上半身對準，再把弦黏到手上，最後才是披風
 				vEntry.pose = new PoseStack([aim, bow, vEntry.cloth])
+				vEntry.belt = new Belt(vessels, kind, res.scene)
 				cine.addHero(i)
 			})
 		}
@@ -2602,6 +2636,7 @@ export const ready = (async () => {
 			room: roomFrom,
 			gate: { ...ladder.gate, y: terrain.lift(ladder.gate.x - 0.5, ladder.gate.z) },
 			chain: gate.drag,
+			vessels,
 			waiting: (i) => todo[i].length > 0,
 			own: () => director.own(),
 			counter: () => director.counter(),
@@ -3342,6 +3377,10 @@ export const ready = (async () => {
 						aim: v.aim,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
+			villagers.forEach((v, i) => {
+				if (v.belt) v.belt.set(carriedBy(i, v.kind))
+			})
+			cine.carry(director.clock.dVis)
 			if (S)
 				for (const u of embers) {
 					const i = S.seatOrder.indexOf(u),
@@ -3441,7 +3480,9 @@ export const ready = (async () => {
 				const to = block ? 0 : 1
 				v.seen = cutNow ? to : v.seen + (to - v.seen) * (1 - Math.exp(-rdt * 12))
 				if (Math.abs(v.seen - to) < 0.01) v.seen = to
-				for (const m of v.mats) m.opacity = v.seen * (v.ghosted === undefined ? 1 : v.ghosted)
+				const shown = v.seen * (v.ghosted === undefined ? 1 : v.ghosted)
+				for (const m of v.mats) m.opacity = shown
+				if (v.belt) v.belt.fade(shown)
 			}
 			for (const a of foes) {
 				if (!a.look.walks) continue

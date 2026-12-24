@@ -70,5 +70,7 @@
 | 四位角色的 `Climb` 動作（`tools/rigging/mocap/climb.json`） | Adobe Mixamo 的爬梯動作，由專案擁有者下載 | 同上：只取關節軌跡，FBX 不放進版控 |
 | 弓手的 `Shoot`、`ReadyShoot`（`tools/rigging/mocap/draw_arrow.json`、`aim_recoil.json`） | Adobe Mixamo「Standing Draw Arrow」「Standing Aim Recoil」，專案擁有者的帳號下載 | 同上。Adobe 官方說明（2021-09-14 版，2026-12-24 查閱）：角色與動作可免權利金用於個人、商業與非營利專案，明列電玩遊戲 |
 | 弓手的 `Riposte`、法師的 `Repel`（`tools/rigging/mocap/dodge_back.json`、`magic2h.json`） | Adobe Mixamo「Standing Dodge Backward」「Standing 2H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
+| 四位角色的 `Throw`、法師的 `Invoke`（`tools/rigging/mocap/throw.json`、`magic1h.json`） | Adobe Mixamo「Throw Object」「Standing 1H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
+| 瓶罐 `models/flasks.glb` 與按鈕圖示 `ui/flask_*.png` | Quaternius「Fantasy Props MegaKit」（CC0），取自 OpenGameArt | 用其中的藥水瓶、陶罐與袋子改形、重新上色、切出碎片，見 `tools/world/build_flasks.py`；原始素材包不放進版控 |
 
 新增任何素材都要在這裡登記來源與授權。

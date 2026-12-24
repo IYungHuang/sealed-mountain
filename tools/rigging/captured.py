@@ -2,6 +2,7 @@
 
 用法：blender -b -P tools/rigging/captured.py -- <英雄> <重建來源.glb> <遊戲用.glb> <動作,動作> [預覽資料夾]
 資料來自 extract_motion.py。新增一支動作：在 CLIPS 登記；新增一種武器：繼承 CapturedClip，覆寫 hands()。
+空手丟或推用 FreeHandClip；兩手都握著東西的人把瓶子掛在武器上甩，用 SlingClip；左撇子的動作先過 Mirror。
 重建來源是還沒綁骨的 CC0 模型，不在版控內。遊戲用模型不可已有同名動作。
 """
 import json
@@ -59,6 +60,37 @@ class Hop(Motion):
         to = (self.land[k] - self.home[k]) * done
         out = max(0, min(1, (i - a) / (b - a)))
         return V((p.x - went.x + to.x, p.y - went.y + to.y + self.step * (done - out), p.z))
+
+
+class Mirror(Motion):
+    """左右對調：右手做的換左手做"""
+
+    @staticmethod
+    def other(joint):
+        return joint.replace("Left", "#").replace("Right", "Left").replace("#", "Right")
+
+    def at(self, i, joint):
+        p = super().at(i, self.other(joint))
+        return V((-p.x, p.y, p.z))
+
+    def turn(self, i, joint):
+        w, x, y, z = self.rows[i]["turn"][self.other(joint)]
+        return Quaternion((w, x, -y, -z)).to_matrix()
+
+
+def short_step(motion, keep):
+    """跨步縮短成 keep 倍。站位邊緣沒有空間讓人往前跨整步；著地的腳仍然不滑"""
+    class Short(type(motion)):
+        def at(self, i, joint):
+            p = super().at(i, joint)
+            side = next((s for _, s in SIDES if joint in (s + "Foot", s + "ToeBase")), None)
+            k = side + "Foot" if side else "Hips"
+            went = super().at(i, k).y - super().at(0, k).y
+            return V((p.x, p.y - went * (1 - keep), p.z))
+
+    out = object.__new__(Short)
+    out.rows = motion.rows
+    return out
 
 
 def degrees(m):
@@ -129,6 +161,130 @@ class CapturedClip(ABC):
 
 def about_point(turn, pivot, p):
     return pivot + turn @ (p - pivot)
+
+
+def track(keys, frame):
+    """[(格, 方向)] 之間平滑轉過去"""
+    a = next((k for k in reversed(keys) if k[0] <= frame), keys[0])
+    b = next((k for k in keys if k[0] >= frame), keys[-1])
+    t = 0 if a[0] == b[0] else (frame - a[0]) / (b[0] - a[0])
+    return a[1].slerp(b[1], t * t * (3 - 2 * t))
+
+
+class FreeHandClip(CapturedClip):
+    """一手空著做動作，另一手照平常的樣子拿武器，只跟著上半身帶一點"""
+
+    FOLLOW = 0.6
+
+    def __init__(self, rig, cut, free, hold):
+        """free：空著的手 "L" 或 "R"；hold：run_clip.CARRY 那種持握姿勢"""
+        super().__init__(rig, cut)
+        self.free, self.hold = free, hold
+
+    def hands(self, p, m, i, frame):
+        for k, n in SIDES:
+            if k == self.free:
+                # 動捕靜置是 T 字：指尖朝外、掌心朝下
+                out = V((1 if k == "L" else -1, 0, 0))
+                p["dir" + k], p["back" + k] = (tuple(m.turn(i, n + "Hand") @ v) for v in (out, V((0, 0, -1))))
+                for _ in range(4):
+                    p["pole" + k] = self.pole(p, m, i, n)
+                    p["hand" + k] = tuple(self.grip(k, n, self.wrist(p, m, i, n), V(p["dir" + k]), V(p["back" + k])))
+                continue
+            chest = self.rig.solve(p)[0]["Chest"]
+            turn = Quaternion().slerp(chest.to_quaternion(), self.FOLLOW)
+            pivot = self.rig.B("Chest")
+            p["hand" + k] = tuple(chest @ pivot + turn @ (V(self.hold["hand" + k]) - pivot))
+            for v in ("dir", "back"):
+                p[v + k] = tuple(turn @ V(self.hold[v + k]))
+        for k in ("lock", "draw", "arrow"):
+            if k in self.hold:
+                p[k] = self.hold[k]
+        return p
+
+
+class SlingClip(CapturedClip):
+    """空不出手的人：瓶罐掛在武器尾端甩出去。手的位置照動捕，武器往哪指由 aim 指定"""
+
+    def __init__(self, rig, cut, aim, hold):
+        """aim：[(格, 武器尾端方向)]；頭尾會接回 hold 的方向"""
+        super().__init__(rig, cut)
+        self.hold = hold
+        self.aim = [(f, V((0, 0, 1)).rotation_difference(V(d).normalized())) for f, d in aim]
+
+    def weapon(self, frame):
+        q = track(self.aim, frame)
+        return q @ V((0, 0, 1)), q @ V((0, 1, 0))
+
+
+class HammerSling(SlingClip):
+    def hands(self, p, m, i, frame):
+        d, b = self.weapon(frame)
+        p["dirR"], p["backR"] = tuple(d), tuple(b)
+        for _ in range(4):
+            p["poleR"] = self.pole(p, m, i, "Right")
+            p["handR"] = tuple(self.grip("R", "Right", self.wrist(p, m, i, "Right"), d, b))
+        # 盾留在身前，跟著上半身轉一半
+        chest = self.rig.solve(p)[0]["Chest"]
+        turn, pivot = Quaternion().slerp(chest.to_quaternion(), 0.5), self.rig.B("Chest")
+        p["handL"] = tuple(chest @ pivot + turn @ (V(self.hold["handL"]) - pivot))
+        p["dirL"], p["backL"] = (tuple(turn @ V(self.hold[v])) for v in ("dirL", "backL"))
+        return p
+
+
+class SwordSling(SlingClip):
+    """雙手共握：劍柄跟著慣用手，再往另一隻手那邊讓一點"""
+
+    def hands(self, p, m, i, frame):
+        d, b = self.weapon(frame)
+        p["blade"], p["back"] = tuple(d), tuple(b)
+        r = self.wrist(p, m, i, "Right")
+        mid = self.shoulder(p, "Left").lerp(self.shoulder(p, "Right"), 0.5)
+        p["hand"] = (r.x + (mid.x - r.x) * 0.45, r.y, r.z)
+        return p
+
+
+class KnightRig:
+    """rig_knight 是一組函式；包成跟 rig_party.Rig 一樣的介面"""
+
+    hero = "knight"
+
+    def __init__(self):
+        import rig_knight  # noqa: PLC0415
+
+        self.mod, self.BONES = rig_knight, rig_knight.BONES
+
+    def B(self, n, i=0):
+        return self.mod.B(n, i)
+
+    def build(self, src):
+        return self.mod.build(src)
+
+    def solve(self, p):
+        return self.mod.solve({**self.mod.REST, **p})
+
+    def set_pose(self, arm, p):
+        return self.mod.set_pose(arm, p)
+
+    def bake(self, mesh, arm, out, made):
+        import knight_moves  # noqa: PLC0415
+
+        for n, seq in made.items():
+            knight_moves.CLIPS[n] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
+        knight_moves.bake_all(self.mod, mesh, arm, [None, out, None, ",".join(made)])
+
+
+def party_rig(hero):
+    import party_moves  # noqa: PLC0415
+    import rig_party  # noqa: PLC0415
+
+    class PartyRig(rig_party.Rig):
+        def bake(self, mesh, arm, out, made):
+            for n, seq in made.items():
+                party_moves.SETS[self.hero][n] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
+            party_moves.bake(self, mesh, arm, out, None, list(made))
+
+    return PartyRig(hero)
 
 
 class BowClip(CapturedClip):
@@ -260,15 +416,45 @@ def repel(r):
     return StaffClip(r, [("magic2h", 1, 70)], [(0, up), (12, (-0.1, -0.35, 1)), (24, high), (29, high), (35, out), (48, out), (64, up)]).poses()
 
 
+# 從腰間摸到瓶子、收臂、甩出去、收回。第 15 格離手（core.js 的 MOVES.throw）
+def lob(motion):
+    m = short_step(motion, 0.4)
+    return [(m, 50, 62, 2), (m, 63, 84), (m, 87, 132, 3)]
+
+
+# 收掌、推出去。第 16 格離手（core.js 的 MOVES.invoke）
+def push(motion):
+    return [(motion, 6, 14, 2), (motion, 15, 45), (motion, 47, 66, 2)]
+
+
+def carry(hero):
+    from run_clip import CARRY  # noqa: PLC0415
+
+    return CARRY[hero][0]
+
+
+def sling(cls, hero, low, back):
+    """武器尾端先垂到腰邊鉤起瓶罐，繞到背後，再從頭上甩向前"""
+    aim = [(0, low), (3, low), (10, back), (15, (-0.05, -0.62, 0.78)), (18, (0.1, -0.98, 0.05)), (24, (0.25, -0.85, -0.5)), (32, (0.1, -0.8, -0.6)), (44, low)]
+    return lambda r: cls(r, lob(Motion("throw")), aim, carry(hero)).poses()
+
+
 CLIPS = {
+    "knight": {"Throw": sling(SwordSling, "knight", (-0.5, 0.1, -0.86), (-0.2, 0.75, 0.62))},
+    "paladin": {"Throw": sling(HammerSling, "paladin", (-0.5, 0.0, -0.86), (-0.15, 0.7, 0.7))},
     "archer": {
+        "Throw": lambda r: FreeHandClip(r, lob(Motion("throw")), "R", carry("archer")).poses(),
         # 搭著箭的架勢 → 拉滿（第 13 格）→ 多拉一點（18）→ 離手（19）→ 收勢，尾端停住讓前端淡出
         "Shoot": lambda r: BowClip(r, [(DRAW, 18, 31), (LOOSE, 1, 21)], 0, 19).poses(),
         "ReadyShoot": lambda r: breathe(BowClip(r, [(DRAW, 18, 18)], 0, 1).poses()[0]),
         "Riposte": riposte,
         "Volley": volley,
     },
-    "mage": {"Repel": repel},
+    "mage": {
+        "Repel": repel,
+        "Throw": lambda r: FreeHandClip(r, lob(Mirror("throw")), "L", carry("mage")).poses(),
+        "Invoke": lambda r: FreeHandClip(r, push(Mirror("magic1h")), "L", carry("mage")).poses(),
+    },
 }
 
 
@@ -276,19 +462,16 @@ def main():
     a = sys.argv[sys.argv.index("--") + 1:]
     hero, src, dst, names = a[0], a[1], a[2], a[3].split(",")
     prev = a[4] if len(a) > 4 else None
-    import party_moves  # noqa: PLC0415
-    import rig_party  # noqa: PLC0415
     from rig_knight import shoot, studio  # noqa: PLC0415
     from run_clip import merge  # noqa: PLC0415
 
-    R = rig_party.Rig(hero)
+    R = KnightRig() if hero == "knight" else party_rig(hero)
     mesh, arm = R.build(src)
     made = {n: CLIPS[hero][n](R) for n in names}
     for n, seq in made.items():
-        party_moves.SETS[hero][n] = [(i / 30, "lin", p) for i, p in enumerate(seq)]
         print("POSES", n, len(seq), "draw", [round(p.get("draw", 0), 2) for p in seq][::3])
     tmp = os.path.join(bpy.app.tempdir, f"{hero}_captured.glb")
-    party_moves.bake(R, mesh, arm, tmp, None, names)
+    R.bake(mesh, arm, tmp, made)
     if prev:
         cam = studio()
         sc = bpy.context.scene

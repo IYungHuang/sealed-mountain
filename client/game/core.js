@@ -108,6 +108,8 @@ export const BossCine = (() => {
 				topple: { clip: 'Ram', raise: 0.24, contact: 0.36, end: 1.05 },
 				counter: { clip: 'Counter', raise: 0.6, contact: 0.72, end: 2 },
 				stance: READY,
+				// 丟東西、施法：release 離手，grab 從腰上拿到手，from 離手點（骨頭與沿骨頭的距離）
+				throw: { clip: 'Throw', grab: 0.13, release: 0.5, end: 44 / 30, from: ['HandR', 0.62] },
 				parry: ['ParryA', 'ParryB'],
 				parryContact: 0.1,
 				down: 'Down',
@@ -125,6 +127,8 @@ export const BossCine = (() => {
 			smash: { clip: 'Crush', raise: 0.42, contact: 0.54, end: 1.9, beats: [0, 480], leap: 0 },
 			guard: { clip: 'Ward', raise: 0.3, contact: 0.48, end: 1.6, back: [740, 1030] },
 			rally: { clip: 'Roar', raise: 0.28, contact: 0.4, end: 1.35, back: [620, 1000] },
+			// 雙手握劍，瓶罐掛在劍尖甩出去
+			throw: { clip: 'Throw', grab: 0.1, release: 0.5, end: 44 / 30, from: ['Weapon', 1.12] },
 			parryAt: [
 				[-0.55, 2.25],
 				[0.55, 2.25],
@@ -160,6 +164,9 @@ export const BossCine = (() => {
 			},
 			// 動捕：第 35 格推到底
 			counter: { clip: 'Repel', contact: 35 / 30, end: 69 / 30 },
+			// 右手有杖：左手丟瓶子、左掌推出法術
+			throw: { clip: 'Throw', grab: 0.13, release: 0.5, end: 44 / 30, from: ['HandL', 0.05] },
+			invoke: { clip: 'Invoke', grab: 0, release: 16 / 30, end: 45 / 30, from: ['HandL', 0.12] },
 			parryAt: [
 				[-0.25, 2.1],
 				[0.15, 2.0],
@@ -200,6 +207,7 @@ export const BossCine = (() => {
 			// 動捕：第 7～17 格在空中，第 35 格離手
 			counter: { clip: 'Riposte', contact: 35 / 30, end: 50 / 30 },
 			stance: { ...READY, steady: 'ReadyShoot' },
+			throw: { clip: 'Throw', grab: 0.13, release: 0.5, end: 44 / 30, from: ['HandR', 0.05] },
 			parryAt: [
 				[-0.45, 2.0],
 				[0.2, 1.95],
@@ -244,6 +252,8 @@ export const BossCine = (() => {
 		Volley: 'Crush',
 		Riposte: 'Counter',
 		Repel: 'Counter',
+		Throw: 'Slash',
+		Invoke: 'Slash',
 		Ward: 'Cast',
 		Roar: 'Cast',
 		Call: 'Cast',

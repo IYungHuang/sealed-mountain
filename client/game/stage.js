@@ -3,6 +3,8 @@ import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/
 import { BossCine } from './core.js'
 import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
+import { DELIVERIES } from './delivery.js'
+import { FLY_SCALE, VESSELS } from './vessels.js'
 
 BossCine.createStage = (THREE, env) => {
 	'use strict'
@@ -866,29 +868,45 @@ BossCine.createStage = (THREE, env) => {
 		rescue: 0x7df0c0,
 	}
 
-	// ── 施放元素：從手上拋出一團光，落地濺開；反應一個接一個炸 ──
-	const POUR_MS = 460,
-		CHAIN_MS = 150
+	// ── 施放元素：瓶罐或法術離手、飛過去、落地；反應一個接一個炸 ──
+	const CHAIN_MS = 150,
+		GRAB_MS = 90 // 從腰上移到手上
+	const { vessels } = env
 	const orbs = pool(4, () => {
 		const m = fxMesh(ringGeo, 'mote', 32)
 		fxRoot.add(m)
 		return m
 	})
 	const pours = []
-	/** o：{ seat（-1 是不用拋）, x, z, foe（打在誰身上）, color, element, reactions }，land(第幾步)：0 落地，之後每個反應一次 */
+	/**
+	 * o：{ seat（-1 是不用拋）, via, x, z, foe（打在誰身上）, color, element, reactions, onRelease }
+	 * land(第幾步)：0 落地，之後每個反應一次
+	 */
 	function pour(o, land) {
-		const p = {
+		const v = heroes[o.seat],
+			way = v && DELIVERIES[o.via],
+			// 沒有專用動作的人（模型沒載到、舊快取）用投擲的時間
+			move = way && (BossCine.moveOf(v.kind, way.move) || BossCine.moveOf(v.kind, 'throw'))
+		pours.push({
 			o,
 			land,
-			t: o.seat < 0 ? POUR_MS - (o.delay || 0) : 0,
+			way,
+			move,
+			t: 0,
 			step: 0,
+			/** 落地的時刻；離手那一刻才知道飛多久 */
+			lands: way ? Infinity : o.delay || 0,
 			from: null,
-			orb: null,
-		}
-		pours.push(p)
-		const v = heroes[o.seat]
-		if (v) heroReact[o.seat] = { kind: 'Cast', t: 0, dir: 1, from: null, to: o }
-		return p
+			flask: way && way.vessel && v.belt ? v.belt.take(o.element) : null,
+			at: new THREE.Vector3(),
+			was: new THREE.Vector3(),
+			tilt: null,
+		})
+		if (move) heroReact[o.seat] = { kind: 'Toss', t: 0, dir: 1, from: null, to: o, move }
+	}
+	/** 目標在哪（舞台座標）；會走的敵人每幀更新 */
+	function goalOf(o) {
+		return o.foe ? chestIn(o.foe) : new THREE.Vector3(o.x, 0.45 + lift(o.x, o.z), o.z)
 	}
 	/** 打在身上：濺在胸口。y 低於 2 的特效會自己加上地面高度 */
 	function bodyAt(id) {
@@ -1020,54 +1038,100 @@ BossCine.createStage = (THREE, env) => {
 				})
 			}
 	}
+	const SPIN = new THREE.Quaternion(),
+		AXIS = new THREE.Vector3()
+	/** 骨架這一幀算完之後才呼叫，手上的東西才貼得住 */
 	function stepPours(dv) {
 		for (const m of orbs) m.visible = false
 		for (let n = pours.length - 1; n >= 0; n--) {
 			const p = pours[n],
-				{ o } = p,
-				v = heroes[o.seat]
+				{ o, way, flask } = p
 			p.t += dv
-			// 手舉到最高才放開
-			const fly = clamp((p.t - 150) / (POUR_MS - 150), 0, 1)
-			if (v && fly < 1) {
-				if (fly === 0 || !p.from) {
-					p.from = { x: v.home.x, y: 2.1 + v.home.y, z: v.home.z }
-					if (muzzle(o.seat, v3c)) Object.assign(p.from, { x: v3c.x, y: v3c.y, z: v3c.z })
-				}
-				const m = orbs[n % orbs.length],
-					to = o.foe ? chestIn(o.foe) : { x: o.x, y: 0.45 + lift(o.x, o.z), z: o.z }
-				m.position.set(
-					lerp(p.from.x, to.x, fly),
-					lerp(p.from.y, to.y, fly) + Math.sin(fly * Math.PI) * 1.3,
-					lerp(p.from.z, to.z, fly),
-				)
-				m.fx.uLit.value = clamp(p.t / 120, 0, 1)
-				m.fx.uSize.value = 0.5
-				setCol(m.fx.uCol, o.color)
-				m.visible = true
-				if (fly > 0 && dv > 0)
-					sparks({
-						x: m.position.x,
-						y: Math.max(2, m.position.y),
-						z: m.position.z,
-						count: 2,
-						speed: 0.6,
-						color: o.color,
-						life: 0.4,
-						size: 0.02,
-						spread: 0.1,
-					})
-			}
-			while (p.step <= o.reactions.length && p.t >= POUR_MS + p.step * CHAIN_MS) {
+			if (way && p.step === 0) stepFlight(p, orbs[n % orbs.length], dv)
+			while (p.step <= o.reactions.length && p.t >= p.lands + p.step * CHAIN_MS) {
 				const e = o.reactions[p.step - 1],
 					body = o.foe && bodyAt(o.foe)
-				if (!e) body ? splashOn(o.foe, o.element, o.color) : splash(o)
-				else if (body) react({ ...e, x: body.x, z: body.z }, Math.max(0.1, body.y - 0.9))
+				if (!e) {
+					if (flask) {
+						flask.state = 'gone'
+						const back = p.at.clone().sub(p.from).normalize().multiplyScalar(-6)
+						vessels.smash(o.element, body || { x: o.x, y: 0.5, z: o.z }, back)
+					}
+					body ? splashOn(o.foe, o.element, o.color) : splash(o)
+				} else if (body) react({ ...e, x: body.x, z: body.z }, Math.max(0.1, body.y - 0.9))
 				else react(e)
 				p.land(p.step++)
 			}
 			if (p.step > o.reactions.length) pours.splice(n, 1)
 		}
+	}
+	/** 從拿到手上到落地之前 */
+	function stepFlight(p, orb, dv) {
+		const { o, way, move, flask } = p,
+			release = move.release * 1000,
+			grab = move.grab * 1000
+		p.was.copy(p.at)
+		if (p.t < release || !p.from) {
+			if (!muzzle(o.seat, v3c, move.from)) {
+				const { home } = heroes[o.seat]
+				v3c.set(home.x, 2.1 + home.y, home.z)
+			}
+			p.at.copy(v3c)
+			if (flask && p.t >= grab) {
+				if (flask.state === 'pick') {
+					flask.state = 'hand'
+					p.picked = flask.mesh.position.clone()
+				}
+				const k = smooth(0, GRAB_MS, p.t - grab)
+				flask.hang(p.picked ? v3c.clone().lerp(p.picked, 1 - k) : v3c, dv / 1000)
+			}
+			if (p.t >= release) {
+				p.from = p.at.clone()
+				p.lands = p.t + way.flight(p.from.distanceTo(goalOf(o)))
+				if (flask) {
+					flask.state = 'air'
+					p.tilt = flask.mesh.quaternion.clone()
+				}
+				if (o.onRelease) o.onRelease()
+			}
+		} else {
+			const to = goalOf(o),
+				k = clamp(1 - (p.lands - p.t) / way.flight(p.from.distanceTo(to)), 0, 1)
+			way.place(p.at, p.from, to, k)
+			if (flask) {
+				// 往前翻滾
+				AXIS.set(to.z - p.from.z, 0, p.from.x - to.x).normalize()
+				flask.mesh.position.copy(p.at)
+				flask.mesh.scale.setScalar(lerp(1, FLY_SCALE, smooth(0, 0.35, k)))
+				flask.mesh.quaternion
+					.copy(p.tilt)
+					.premultiply(SPIN.setFromAxisAngle(AXIS, (p.t - release) * 0.011))
+				if (dv > 0) {
+					const { x, y, z } = p.at
+					VESSELS[o.element].trail({ x, y: y < 2 ? y - lift(x, z) : y, z }, { sparks, smoke })
+				}
+			}
+		}
+		if (flask) return
+		// 法術：先在掌心聚起來，離手後拖著尾巴
+		const { at } = p
+		orb.position.copy(at)
+		orb.fx.uLit.value = clamp((p.t - release * 0.35) / (release * 0.5), 0, 1)
+		orb.fx.uSize.value = p.from ? 0.62 : 0.5
+		setCol(orb.fx.uCol, o.color)
+		orb.visible = true
+		if (dv > 0 && p.t > release * 0.35)
+			sparks({
+				x: at.x,
+				y: Math.max(2, at.y),
+				z: at.z,
+				count: p.from ? 4 : 1,
+				speed: 0.6,
+				color: o.color,
+				life: p.from ? 0.45 : 0.3,
+				size: 0.022,
+				spread: p.from ? 0.12 : 0.3,
+			})
 	}
 
 	const brandT = {}
@@ -3049,7 +3113,6 @@ BossCine.createStage = (THREE, env) => {
 			counter = D.counter(),
 			red = f.reduced
 		for (const m of slashes) if (m.userData.age !== -1 || m.visible) stepDelayed(m, dv, updateSlash)
-		stepPours(dv)
 		for (const m of rings) if (m.visible) updateRing(m, dv)
 		for (const m of stars) if (m.visible) updateStar(m, dv)
 		for (const m of beams) if (m.visible) updateStar(m, dv)
@@ -3157,7 +3220,9 @@ BossCine.createStage = (THREE, env) => {
 			} else if (r) {
 				r.t += dv
 				const dur =
-					r.kind === 'Dodge' ? BossCine.DODGE_MS : { Parry: 420, Cast: 760 }[r.kind] || 640
+					r.kind === 'Dodge'
+						? BossCine.DODGE_MS
+						: { Parry: 420, Toss: r.move && r.move.end * 1000 }[r.kind] || 640
 				if (r.t >= dur) heroReact[i] = null
 				else if (r.kind === 'Dodge') {
 					const d = BossCine.dodgePose(v.kind, r.t, r.dir)
@@ -3183,10 +3248,10 @@ BossCine.createStage = (THREE, env) => {
 						clipT = clamp(0.167 + r.t / 1400, 0, 0.55)
 					}
 					snap = r.t < 30
-				} else if (r.kind === 'Cast') {
-					// 舉手、拋出、收回；身體轉向落點
-					clip = 'Slash'
-					clipT = clamp(r.t / 1000, 0.02, 0.6)
+				} else if (r.kind === 'Toss') {
+					// 前半身體轉向落點，動作裡自己會收回來
+					clip = r.move.clip
+					clipT = Math.max(0.02, r.t / 1000)
 					turnTo(v, Math.atan2(r.to.x - v.home.x, r.to.z - v.home.z), 1 - Math.exp(-dv * 0.02))
 				} else {
 					// 一瞬間被打退、停在最疼的那一格，再慢慢站回來
@@ -3482,6 +3547,7 @@ BossCine.createStage = (THREE, env) => {
 			m.userData.age = -1
 		}
 		pours.length = 0
+		vessels.clear()
 		for (let i = 0; i < heroReact.length; i++) heroReact[i] = null
 		for (let i = 0; i < SN; i++) sMeta.setX(i, -100)
 		sMeta.needsUpdate = true
@@ -3559,6 +3625,17 @@ BossCine.createStage = (THREE, env) => {
 		sparks,
 		smoke,
 		pour,
+		/** 還在丟或施法，身體還沒收回來 */
+		tossing(i) {
+			const r = heroReact[i]
+			return !!r && r.kind === 'Toss' && r.t < r.move.end * 800
+		},
+		/** 骨架算完之後：腰上的瓶子、手上與飛行中的元素、碎片 */
+		carry(dv) {
+			for (const v of heroes) if (v.belt) v.belt.step(dv / 1000, v.group.visible, stageRig)
+			stepPours(dv)
+			vessels.step(dv / 1000)
+		},
 		/** 箭尖剛點著 */
 		ember(i) {
 			const at = arrowTip(i)

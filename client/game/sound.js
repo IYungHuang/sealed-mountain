@@ -27,6 +27,8 @@ export const RECIPES = {
 	frost: [L('frost', 2, 0.4), L('charge', 2, 0.18, 0, 1.25)],
 	// 元素：拋出、落地、反應。水與油沒有取樣，用合成的水聲
 	toss: [L('swing', 3, 0.2, 0, 1.25)],
+	break_glass: [L('frost', 2, 0.4, 0, 1.3), L('clang', 3, 0.06, 0, 2.2)],
+	break_clay: [L('rockbreak', 2, 0.34, 0, 1.9), L('frost', 2, 0.12, 0, 0.7)],
 	pour_fire: [L('fire', 2, 0.42, 0, 0.9), L('burst', 1, 0.12, 0, 1.4)],
 	pour_ice: [L('frost', 2, 0.42, 0, 1.1)],
 	burn: [L('fire', 2, 0.34, 0, 1.15)],
