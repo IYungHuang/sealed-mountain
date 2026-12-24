@@ -3,8 +3,8 @@ import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/
 import { BossCine } from './core.js'
 import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
-import { DELIVERIES } from './delivery.js'
-import { FLY_SCALE, VESSELS } from './vessels.js'
+import { DELIVERIES, holdAt } from './delivery.js'
+import { Belt, FLY_SCALE, VESSELS } from './vessels.js'
 
 BossCine.createStage = (THREE, env) => {
 	'use strict'
@@ -870,7 +870,7 @@ BossCine.createStage = (THREE, env) => {
 
 	// ── 施放元素：瓶罐或法術離手、飛過去、落地；反應一個接一個炸 ──
 	const CHAIN_MS = 150,
-		GRAB_MS = 90 // 從腰上移到手上
+		GRAB_MS = 70 // 從腰上移到手上，越遠越久
 	const { vessels } = env
 	const orbs = pool(4, () => {
 		const m = fxMesh(ringGeo, 'mote', 32)
@@ -1072,7 +1072,7 @@ BossCine.createStage = (THREE, env) => {
 			grab = move.grab * 1000
 		p.was.copy(p.at)
 		if (p.t < release || !p.from) {
-			if (!muzzle(o.seat, v3c, move.from)) {
+			if (!muzzle(o.seat, v3c, holdAt(move, p.t / 1000))) {
 				const { home } = heroes[o.seat]
 				v3c.set(home.x, 2.1 + home.y, home.z)
 			}
@@ -1081,8 +1081,9 @@ BossCine.createStage = (THREE, env) => {
 				if (flask.state === 'pick') {
 					flask.state = 'hand'
 					p.picked = flask.mesh.position.clone()
+					p.reach = GRAB_MS + 200 * p.picked.distanceTo(v3c)
 				}
-				const k = smooth(0, GRAB_MS, p.t - grab)
+				const k = smooth(0, p.reach || GRAB_MS, p.t - grab)
 				flask.hang(p.picked ? v3c.clone().lerp(p.picked, 1 - k) : v3c, dv / 1000)
 			}
 			if (p.t >= release) {
@@ -3546,6 +3547,7 @@ BossCine.createStage = (THREE, env) => {
 			m.visible = false
 			m.userData.age = -1
 		}
+		for (const p of pours) Belt.drop(p.flask)
 		pours.length = 0
 		vessels.clear()
 		for (let i = 0; i < heroReact.length; i++) heroReact[i] = null
@@ -3630,6 +3632,8 @@ BossCine.createStage = (THREE, env) => {
 			const r = heroReact[i]
 			return !!r && r.kind === 'Toss' && r.t < r.move.end * 800
 		},
+		/** 丟出去的還沒落地 */
+		aloft: (i) => pours.some((p) => p.way && p.o.seat === i && p.step === 0),
 		/** 骨架算完之後：腰上的瓶子、手上與飛行中的元素、碎片 */
 		carry(dv) {
 			for (const v of heroes) if (v.belt) v.belt.step(dv / 1000, v.group.visible, stageRig)

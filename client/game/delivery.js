@@ -25,6 +25,13 @@ export class Delivery {
 		)
 	}
 }
+/** 動作到第 t 秒，東西在哪根骨頭、沿骨頭多遠 */
+export function holdAt(move, t) {
+	if (!move.slide) return move.from
+	const [near, until] = move.slide,
+		k = Math.min(1, Math.max(0, (t - move.grab) / (until - move.grab)))
+	return [move.from[0], near + (move.from[1] - near) * k * k * (3 - 2 * k)]
+}
 /** 拋：弧線，越遠越高、越久 */
 class Lob extends Delivery {
 	move = 'throw'

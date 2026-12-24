@@ -263,7 +263,7 @@ export class VesselKit {
 }
 
 /** 各角色的瓶子掛在腰上哪裡：高度（模型座標），角度 0 是正前方、往自己的右手邊為正 */
-const BELTS = [
+export const BELTS = [
 	{ y: 0.98, at: [62, 96, -70] },
 	{ y: 1.0, at: [-74, -108, 70] },
 	{ y: 0.99, at: [82, 116, -80] },
@@ -355,6 +355,10 @@ export class Belt {
 		})
 		this.flasks.push(f)
 		return f
+	}
+	/** 丟到一半被打斷：收掉，下一次 set() 會照規則的數量掛回去 */
+	static drop(flask) {
+		if (flask) flask.state = 'gone'
 	}
 	/** 拿一個出來丟；腰上沒有就臨時補一個 */
 	take(element) {

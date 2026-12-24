@@ -865,6 +865,10 @@ body {
 .boss-element.flask img + img {
 	margin-left: -13px;
 }
+/* 用完了：空格子、虛線框，跟「還有但現在不能丟」分得開 */
+.boss-element.flask.empty {
+	border-style: dashed;
+}
 /* 拿在手上：框亮起來，瓶子本身的顏色不能被底色吃掉 */
 .boss-element.flask.on {
 	background: color-mix(in srgb, var(--c) 34%, #05070e);

@@ -699,6 +699,7 @@ export const ready = (async () => {
 		qteActive = null
 		defSession = null
 		castInFlight = false
+		menuNext = null
 		mode = 'field'
 		held = []
 		pouring = null
@@ -1071,8 +1072,26 @@ export const ready = (async () => {
 		if (it) pickRing(it.id, false)
 	}
 	/** id：點了哪一個敵人才打開的 */
+	/** 我丟的東西還在手上或半空：出招會蓋掉投擲的動作，鏡頭也會離開落點 */
+	function throwing() {
+		const seat = seatOf(myUid)
+		return castInFlight || todo[seat].length > 0 || (!!stage3d && stage3d.cine.aloft(seat))
+	}
+	/** 投擲途中按了出招：記著，落地就開選單 */
+	let menuNext = null
+	function openWaitingMenu() {
+		if (!menuNext || (S && S.status === 'playing' && throwing())) return
+		const { id } = menuNext
+		menuNext = null
+		openMenu(id)
+	}
 	function openMenu(id) {
-		if (mode === 'menu' || !isMyTurnReady()) return
+		if (mode === 'menu') return
+		if (S && S.status === 'playing' && S.phase === 'player_turn' && throwing()) {
+			menuNext = { id }
+			return
+		}
+		if (!isMyTurnReady()) return
 		target = id || null
 		if (!canAct()) return
 		pouring = null
@@ -1096,6 +1115,7 @@ export const ready = (async () => {
 	}
 	function endTurn() {
 		if (!isMyTurnReady() || !allowed(S, 'end')) return
+		menuNext = null
 		sfx.select()
 		mode = 'field'
 		pouring = null
@@ -1139,14 +1159,14 @@ export const ready = (async () => {
 			})
 		return list
 	}
-	/** 按鈕裡面：瓶子剩幾個就畫幾個，用完留一個暗的；太多就改寫數字 */
+	/** 按鈕裡面：瓶子剩幾個就畫幾個，用完只剩字；太多就改寫數字 */
 	function offerFace(o) {
 		if (!o.flask)
 			return (o.mark || o.name) + (o.left === undefined ? '' : `<small>${o.left}</small>`)
 		const one = `<img src="/ui/flask_${o.look}.png" alt="" draggable="false">`
 		return o.left > 3
 			? `${one}<small>${o.name}${o.left}</small>`
-			: one.repeat(Math.max(1, o.left)) + `<small>${o.name}</small>`
+			: one.repeat(o.left) + `<small>${o.name}</small>`
 	}
 	const useOffer = (id) => {
 		const o = getMe() && offers().find((q) => q.id === id)
@@ -1266,6 +1286,7 @@ export const ready = (async () => {
 		const { x, z, foe } = hover,
 			element = pouring
 		pouring = null
+		menuNext = null
 		lockCast(700)
 		sendBossPayload({ kind: 'cast', element, ...(foe ? { foe } : { x, z }) })
 		dropAim()
@@ -1791,7 +1812,7 @@ export const ready = (async () => {
 		$('boss-elements').innerHTML = own
 			.map(
 				(o) =>
-					`<button type="button" class="boss-element ${o.look}${o.flask ? ' flask' : ''}${o.on ? ' on' : ''}" data-element="${o.id}" aria-label="${o.name}${o.left === undefined ? '' : '，剩 ' + o.left}" aria-pressed="${o.on}"${o.ready ? '' : ' disabled'}>${offerFace(o)}</button>`,
+					`<button type="button" class="boss-element ${o.look}${o.flask ? ' flask' : ''}${o.flask && !o.left ? ' empty' : ''}${o.on ? ' on' : ''}" data-element="${o.id}" aria-label="${o.name}${o.left === undefined ? '' : '，剩 ' + o.left}" aria-pressed="${o.on}"${o.ready ? '' : ' disabled'}>${offerFace(o)}</button>`,
 			)
 			.join('')
 		$('boss-act').disabled = !ready || !canAct()
@@ -3381,6 +3402,7 @@ export const ready = (async () => {
 				if (v.belt) v.belt.set(carriedBy(i, v.kind))
 			})
 			cine.carry(director.clock.dVis)
+			openWaitingMenu()
 			if (S)
 				for (const u of embers) {
 					const i = S.seatOrder.indexOf(u),

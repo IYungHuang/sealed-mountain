@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { existsSync } from 'node:fs'
 import { BossCine } from '../client/game/core.js'
-import { DELIVERIES, Delivery } from '../client/game/delivery.js'
-import { Dangle, hooksOn, Vessel, VESSELS } from '../client/game/vessels.js'
+import { DELIVERIES, Delivery, holdAt } from '../client/game/delivery.js'
+import { Belt, BELTS, Dangle, hooksOn, Vessel, VESSELS } from '../client/game/vessels.js'
 import { HEROES, sourcesOf } from '../src/rules/heroes.js'
 import { loadHero } from './helpers.js'
 
@@ -37,8 +37,7 @@ describe('瓶罐', () => {
 		heroes.forEach((h, kind) => {
 			const skinned: any[] = []
 			h.scene.traverse((o: any) => o.isSkinnedMesh && skinned.push(o))
-			const belt = { y: 1, at: [70, 110, -80] }
-			const hooks = hooksOn(skinned, belt)
+			const hooks = hooksOn(skinned, BELTS[kind] as any)
 			expect(hooks.length, NAMES[kind]).toBe(3)
 			for (const p of hooks) {
 				const r = Math.hypot(p.x, p.z)
@@ -46,6 +45,23 @@ describe('瓶罐', () => {
 				expect(r, NAMES[kind]).toBeLessThan(0.5)
 			}
 		})
+	})
+	it('丟到一半被打斷：瓶子收掉，再照規則的數量掛回腰上', () => {
+		const kit = { make: () => new THREE.Group() }
+		const belt = new Belt(kit as any, 0, heroes[0].scene)
+		const on = () => belt.flasks.filter((f: any) => f.state === 'belt').length
+		belt.set({ oil: 2, fire: 1 })
+		expect(on()).toBe(3)
+		for (const state of ['pick', 'hand', 'air']) {
+			const f = belt.take('oil')!
+			f.state = state
+			Belt.drop(f)
+			belt.step(0.016, true, new THREE.Group())
+			expect(f.mesh.visible).toBe(false)
+			belt.set({ oil: 2, fire: 1 })
+			expect(on()).toBe(3)
+			expect(belt.flasks.length).toBe(3)
+		}
 	})
 	it('掛著的東西靜止時垂直向下，往前衝時拖在後面', () => {
 		const d = new Dangle()
@@ -69,6 +85,36 @@ describe('送出去', () => {
 				expect(m.end).toBeLessThanOrEqual(clip.duration + 0.05)
 				expect(heroes[kind].scene.getObjectByName(m.from[0])).toBeTruthy()
 			}
+		})
+	})
+	it('從腰上拿起時，手（或握柄）就在瓶子旁邊；之後每幀移動都連續', () => {
+		HEROES.forEach((_, kind) => {
+			const m = BossCine.moveOf(kind, 'throw'),
+				root = heroes[kind].scene,
+				skinned: any[] = [],
+				mixer = new THREE.AnimationMixer(root)
+			root.traverse((o: any) => o.isSkinnedMesh && skinned.push(o))
+			const hooks = hooksOn(skinned, BELTS[kind] as any),
+				hips = skinned[0].skeleton.bones.find((b: any) => b.name === 'Hips')
+			mixer.clipAction(clipOf(kind, m.clip)).play()
+			const hold = (t: number) => {
+				mixer.setTime(t)
+				root.updateWorldMatrix(true, true)
+				const [bone, d] = holdAt(m, t)
+				return new THREE.Vector3(0, d, 0).applyMatrix4(root.getObjectByName(bone).matrixWorld)
+			}
+			const p = hold(m.grab)
+			const gap = Math.min(
+				...hooks.map((h: any) => h.clone().applyMatrix4(hips.matrixWorld).distanceTo(p)),
+			)
+			expect(gap, NAMES[kind]).toBeLessThan(0.25)
+			let last = p
+			for (let t = m.grab + 1 / 60; t <= m.release; t += 1 / 60) {
+				const q = hold(t)
+				expect(q.distanceTo(last), `${NAMES[kind]} ${t}`).toBeLessThan(0.4)
+				last = q
+			}
+			mixer.stopAllAction()
 		})
 	})
 	it('離手時手（或武器尖）已經舉高，比拿瓶子時高', () => {
