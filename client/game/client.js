@@ -3347,6 +3347,7 @@ export const ready = (async () => {
 			// 石柱擋在鏡頭與主角、或鏡頭與霸王之間時變淡
 			terrain.clearView(tmpV, close && star ? star.group.position : null)
 			// 整段特寫都收起來，開場與結束都落在切鏡或鏡頭離開時，不會在鏡頭裡憑空消失
+			gate.clearAbove(camera.position.y)
 			if (walls) {
 				// 看鏡頭真正在哪與正要去哪，不看現在算誰的：滑進選單、從特寫滑回來的途中也不能擋
 				const inside = [menuCam, ...cine.layers].some((x) => x.w === 1),

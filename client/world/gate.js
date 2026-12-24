@@ -15,7 +15,7 @@ import {
 import { fxTime } from '../gfx/fx.js'
 import { blaze } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
-import { additive, flames, motes, World } from './world.js'
+import { fadeable, additive, flames, motes, World } from './world.js'
 
 const GATE = { x: 0, y: -10, z: -21, scale: 23 }
 
@@ -135,7 +135,6 @@ export class GateWorld extends World {
 			[[8.6, 14.5, -18.4], [15, 22, -4.5], 1.8, 1.3],
 			[[-7.8, 7.6, -18.6], [-13, 11, -5], 1.4, 1.15],
 			[[8, 8, -18.6], [13.4, 12, -5], 1.5, 1.15],
-			[[-10.5, 13.4, 3], [10.6, 14.8, 4], 2.6, 1.1],
 		]).then((it) => {
 			if (!it) return
 			// 赫蘭甩出去的那一條：平常藏著，由舞台擺位
@@ -148,6 +147,10 @@ export class GateWorld extends World {
 			drag.size = 1.3
 			root.add(drag.mesh)
 		})
-		return [gate, cliffs, chains]
+		// 橫過橋面上空的那一條
+		const across = this.chains([[[-10.5, 13.4, 3], [10.6, 14.8, 4], 2.6, 1.1]]).then((it) => {
+			if (it) this.above.push({ object: it.mesh, mats: fadeable(it.mesh) })
+		})
+		return [gate, cliffs, chains, across]
 	}
 }

@@ -129,7 +129,7 @@ export function motes(count, color = [1, 0.3, 0.06], glow = 9, rise = 1) {
 }
 
 /** 換成自己的一份、可以淡出的材質。載入時就開，之後只改透明度，不重編著色器 */
-function fadeable(object) {
+export function fadeable(object) {
 	const mats = []
 	object.traverse((o) => {
 		if (!o.isMesh) return
@@ -177,6 +177,8 @@ export class World {
 		this.sides = []
 		/** 靠鏡頭這一側的岩塊，看全場時會淡出：[{ object, mats }] */
 		this.near = []
+		/** 橫過場地上空的東西，俯得越低越會擋住魔王，鏡頭升到上方前先淡出：[{ object, mats }] */
+		this.above = []
 		/** 甩出去的鎖鏈；沒有的場景 mesh 是 null */
 		this.drag = { mesh: null, link: 1, size: 1 }
 	}
@@ -234,6 +236,14 @@ export class World {
 	flicker(t, heat) {
 		this.lights.ember.intensity =
 			this.glow.power * (1 + heat * 0.65) + Math.sin(t * 2.4) * 6 + Math.sin(t * 7.1) * 3
+	}
+	/** 鏡頭離地 y：越過上空的東西之前先讓它們消失。預設俯視時它們本來就在畫面外 */
+	clearAbove(y) {
+		const seen = Math.min(1, Math.max(0, (15.6 - y) / 1.2))
+		for (const { object, mats } of this.above) {
+			object.visible = seen > 0
+			for (const m of mats) m.opacity = seen
+		}
 	}
 	/** 用同一塊岩石擺一圈；shade 是投不投影。[x, z, 高, 轉角, 底, 前傾] */
 	rocks(list, wide = 1.12, shade = true) {
@@ -293,7 +303,7 @@ export class World {
 			chain.castShadow = true
 			chain.frustumCulled = false
 			this.root.add(chain)
-			return { geo, material: mesh.material, link }
+			return { geo, material: mesh.material, link, mesh: chain }
 		})
 	}
 }
