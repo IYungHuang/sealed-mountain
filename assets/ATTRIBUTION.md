@@ -135,7 +135,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
-| `models/boss_timekeeper.glb` | [slim-male-base-mesh](https://mint.gg/free-3d-models/slim-male-base-mesh)、[battered-sledgehammer](https://mint.gg/free-3d-models/battered-sledgehammer)（皆 CC0 1.0） | 削平頭臉與胸腔凹槽、壓平肌肉法線、重染冷灰鑿石（無黃銅、無齒輪、無發光眼）；加胸口鐵框與可剝落鉛錘／石殼骨鏈（`Shell0..Shell7`）、背後上發條石柄、議會石刻徽記、長柄石夯；綁人形骨架與 19 段動作（含 `FeignDown`、`Wound`、`RiseAlone`），見 `tools/livery/timekeeper.py`、`council.py` |
-| `models/boss_mason.glb` | [silverback-gorilla](https://mint.gg/free-3d-models/silverback-gorilla)（CC0 1.0） | 拉寬拉長為伏地爬行比例（背高 4m、長 9m、寬 5m），頂背磨平、壓平毛皮法線；重繪封坑石磚、未乾深灰灰漿與坑頂肩肘刮痕；加平背封坑石板、側腰錯縫石塊、未砌完石牆臉、議會石刻徽記；綁四點爬行骨架與 18 段動作（含 `Crawl`、`Burst`、`Rewind`），見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
+| `models/boss_timekeeper.glb` | [female-knight-in-armor](https://mint.gg/free-3d-models/female-knight-in-armor)、[dwarven-war-hammer](https://mint.gg/free-3d-models/dwarven-war-hammer)、[flat-slate-rock](https://mint.gg/free-3d-models/flat-slate-rock)、[granite-cliff-rock](https://mint.gg/free-3d-models/granite-cliff-rock)（皆 CC0 1.0） | 切除紅羽與側劍、重染為風化深灰石造／氧化鍛鐵哥德全甲（無黃銅、無齒輪、無發光眼）；凹出胸腔報時暗框並掛花崗岩鉛錘（`Shell0`）、裂層板岩剝落殼（`Shell1..Shell7`）、板岩上發條石柄、議會石刻徽記；戰鎚減面加長改造成長柄封牆石夯；綁人形骨架與 19 段動作，見 `tools/livery/timekeeper.py`、`council.py` |
+| `models/boss_mason.glb` | [silverback-gorilla](https://mint.gg/free-3d-models/silverback-gorilla)、[flat-slate-rock](https://mint.gg/free-3d-models/flat-slate-rock)、[granite-cliff-rock](https://mint.gg/free-3d-models/granite-cliff-rock)（皆 CC0 1.0） | 徹底切除猩猩口鼻下顎，改以真實板岩與斷裂花崗岩砌成未砌完的破牆巨首；拉寬拉長為伏地爬行比例（背高 4m、長 ~9.8m、寬 ~5.5m），頂背磨平鑲嵌板岩與議會石刻徽記、重繪霧面封坑石磚與未乾深灰灰漿；綁四點爬行骨架與 18 段動作，見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
 
 新增任何素材都要在這裡登記來源與授權。

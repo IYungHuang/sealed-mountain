@@ -10,19 +10,52 @@ import numpy as np
 from PIL import Image
 
 from council import (
+    IRON_DARK,
     MORTAR_WET,
     STONE_DARK,
     STONE_LIGHT,
     STONE_MID,
+    BlockCluster,
     CouncilEmblem,
     dressed_stone_noise,
 )
 from crawler import CrawlSteps, CrawlStride, CrawlerRig
 from glb import Glb
 from riser import Chain, Joint, Riser
-from stance import Clip, Hold, Pose, perform
+from stance import Clip, Hold, Pose, perform, turn
 from steps import noise, smooth
 from swell import Bend
+
+SRC_DIR = "/Users/appgongyong/front_end/keeper-sources"
+SLATE_GLB = f"{SRC_DIR}/flat-slate-rock-dec.glb"
+GRANITE_GLB = f"{SRC_DIR}/granite-cliff-rock-dec.glb"
+
+
+def load_dec_mesh(path):
+    from parts import normals
+
+    s = Glb(path)
+    prim = s.json["meshes"][0]["primitives"][0]
+    at = prim["attributes"]
+    pos = s.read(at["POSITION"]).astype("f8")
+    tris = s.read(prim["indices"]).reshape(-1, 3).astype("u4")
+    lo, hi = pos.min(0), pos.max(0)
+    pos = (pos - (lo + hi) * 0.5) / max((hi - lo).max(), 1e-6)
+    nrm = normals(pos, tris)
+    if ((pos - pos.mean(0)) * nrm).sum() < 0:
+        tris = tris[:, ::-1]
+        nrm = -nrm
+    return pos, nrm, tris
+
+
+def place_rock(base_pos, base_nrm, base_tris, center, scale, rot=None):
+    from parts import normals
+
+    p = base_pos * np.asarray(scale, "f8")
+    if rot is not None:
+        p = p @ np.asarray(rot, "f8").T
+    p = p + np.asarray(center, "f8")
+    return p, normals(p, base_tris), base_tris.copy()
 
 X, Y, Z = (lambda p, i=i: p[:, i] for i in range(3))
 
@@ -118,20 +151,17 @@ def pre_stretch_and_subdiv(glb):
     over = pos[:, 1] > 1.56
     pos[over, 1] = 1.56 + (pos[over, 1] - 1.56) * 0.34
     pos[:, 1] = np.minimum(pos[:, 1], 1.94)
-    # 臉部整面削平，延伸至 y=0.88 並強化齊平度（徹底消除猩猩閉嘴橫向凸塊）
-    front_head = smooth(1.56, 1.80, pos[:, 2]) * smooth(0.88, 1.12, pos[:, 1]) * smooth(0.76, 0.22, abs(pos[:, 0]))
-    step_offset = np.where(pos[:, 1] > 1.54, -0.05, 0.0) + np.where(pos[:, 0] > 0.14, 0.035, -0.015)
-    pos[:, 2] = pos[:, 2] * (1.0 - front_head * 0.96) + (2.01 + step_offset) * (front_head * 0.96)
-    pos[:, 1] -= front_head * 0.08
-    pos[:, 1] = np.maximum(pos[:, 1], 0.0)
+    # 徹底斬首：刪除猩猩口鼻／下顎／眼睛三角形（改由真實雕刻岩牆石塊替換為未砌完石牆頭！）
+    tmid = pos[tris].mean(1)
+    is_gorilla_face = (tmid[:, 2] > 1.56) & (tmid[:, 1] > 0.92) & (np.abs(tmid[:, 0]) < 0.72)
+    tris = tris[~is_gorilla_face]
 
-    # 選擇性 1-to-4 中點細分上半身（y > 1.05）讓砌石凹凸銳利，目標總面數 ~34k–38k
+    # 選擇性 1-to-4 中點細分上半身（y > 1.08），保留足夠面數給雕刻石磚與真實板岩（目標 32k～39k）
     mids = pos[tris].mean(1)
     to_split = mids[:, 1] > 1.08
-    # 限制最多切 6000 個三角形，確保總面數落在 30k–40k
     split_idx = np.flatnonzero(to_split)
-    if len(split_idx) > 5500:
-        split_idx = split_idx[:5500]
+    if len(split_idx) > 4200:
+        split_idx = split_idx[:4200]
     keep_mask = np.ones(len(tris), bool)
     keep_mask[split_idx] = False
 
@@ -292,12 +322,22 @@ BENDS = [
 
 
 def gear():
-    # 僅掛貼合在磨平背頂的議會石刻徽記，零浮空積木
+    gran_p, gran_n, gran_t = load_dec_mesh(GRANITE_GLB)
+    # 水平砌疊的厚實花崗岩石牆首（旋轉 90° 消除直立石筍尖刺，加上寬大頂梁封住切口邊緣）
+    wall_head_parts = [
+        place_rock(gran_p, gran_n, gran_t, (0.34, 1.38, 1.90), (0.58, 0.52, 0.56), turn(0, 8, 88)),
+        place_rock(gran_p, gran_n, gran_t, (-0.34, 1.38, 1.90), (0.58, 0.52, 0.56), turn(0, -10, -88)),
+        place_rock(gran_p, gran_n, gran_t, (0.0, 1.14, 1.92), (0.98, 0.44, 0.62), turn(90, 0, 0)),
+        place_rock(gran_p, gran_n, gran_t, (0.0, 1.66, 1.84), (1.06, 0.40, 0.58), turn(88, 4, 2)),
+        place_rock(gran_p, gran_n, gran_t, (0.0, 1.80, 1.64), (1.16, 0.42, 0.72), turn(92, 0, 0)),
+        place_rock(gran_p, gran_n, gran_t, (0.0, 1.44, 1.62), (1.08, 0.72, 0.58), turn(0, 0, 86)),
+    ]
     return [
+        BlockCluster("wall_head", "Head", wall_head_parts, STONE_MID ** 2.2, rough=0.92, double_sided=True),
         CouncilEmblem(
             "emblem_back",
             "Chest",
-            (0.0, 1.988, 0.72),
+            (0.0, 1.995, 0.72),
             size=0.28,
             depth=0.032,
             turn=np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], "f8"),
