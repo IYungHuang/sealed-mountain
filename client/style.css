@@ -1378,3 +1378,103 @@ body {
 .no-cast #boss-elements {
 	display: none;
 }
+
+/* ── 走路的場景：畫面上只有搆得到的東西與坐下來整理的一塊 ── */
+.walk-prompt,
+.walk-kit {
+	display: none;
+}
+body.walking :is(.boss-hud-center, .boss-tags, .boss-turnbar, .boss-ring-panel, .boss-heroes),
+body.walking
+	#party-bar
+	:is(
+		#boss-st,
+		#boss-round-lbl,
+		#boss-start,
+		#boss-stage-link,
+		#boss-calm,
+		#boss-music,
+		#boss-reset
+	) {
+	display: none !important;
+}
+body.walking .boss-stage {
+	touch-action: none;
+	cursor: grab;
+}
+body.walking .boss-stage:active {
+	cursor: grabbing;
+}
+body.walking .walk-prompt.on {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	transform: translate(-50%, -100%);
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+.walk-prompt kbd {
+	min-width: 26px;
+	padding: 3px 7px;
+	border: 1px solid var(--bone);
+	border-radius: 3px;
+	background: rgba(7, 5, 11, 0.72);
+	color: var(--bone);
+	font: 700 14px/1.3 var(--serif);
+}
+.walk-prompt img {
+	width: 38px;
+	height: 38px;
+	object-fit: contain;
+	filter: drop-shadow(0 2px 6px #000);
+}
+.walk-kit.on {
+	position: absolute;
+	right: clamp(16px, 4vw, 64px);
+	top: 50%;
+	display: block;
+	width: min(430px, 86vw);
+	max-height: 82vh;
+	overflow: auto;
+	transform: translateY(-50%);
+	padding: 8px 0 14px;
+	background: linear-gradient(90deg, rgba(7, 5, 11, 0), rgba(7, 5, 11, 0.86) 14%);
+	cursor: default;
+}
+.walk-kit > .btn {
+	margin: 14px 14px 0;
+}
+.walk-bag {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+	margin: 14px 14px 0;
+	padding: 12px 0 0;
+	border-top: 1px solid rgba(233, 226, 211, 0.22);
+	list-style: none;
+}
+.walk-bag li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font: 600 14px/1.3 var(--serif);
+}
+.walk-bag img {
+	width: 28px;
+	height: 28px;
+	object-fit: contain;
+}
+.walk-bag i {
+	color: #ffd66b;
+	font-style: normal;
+}
+/* 走完：慢慢暗掉，下一場接著亮起來 */
+body.walking #boss-cv {
+	transition: opacity 0.8s;
+}
+body.walking.leaving #boss-cv {
+	opacity: 0;
+}

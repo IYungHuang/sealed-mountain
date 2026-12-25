@@ -37,7 +37,8 @@ function connect() {
 			waiting.delete(msg.id)
 			return
 		}
-		state = msg
+		// 只有位置的那種小包不是整場的狀態
+		if (msg.type === 'tugboss') state = msg
 		for (const fn of listeners) fn(msg)
 	}
 	ws.onclose = () => {
@@ -111,7 +112,10 @@ window.__ARCADE_BRIDGE__ = {
 	},
 }
 
+/** 正在走路還是在戰場上，兩邊各有自己的畫面；換過去時整頁重新載入 */
+const first = new Promise((resolve) => listeners.add(resolve))
 connect()
-const { ready } = await import('./game/client.js')
+await first
+const { ready } = state.walk ? await import('./walk/client.js') : await import('./game/client.js')
 await ready
 document.getElementById('loading').classList.add('done')

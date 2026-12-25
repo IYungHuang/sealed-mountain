@@ -146,6 +146,7 @@
 | `lantern_ring_2.wav` | `mw100`（`keys_03.ogg`）＋`kenrpg`（`metalLatch.ogg`） | 降音高 0.84x/0.88x 合成提燈鐵環擺動變體、裁至 0.55 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `cloth_1.wav` | `kenrpg`（`cloth1.ogg`）＋`step_lca`（`step_cloth1.ogg`） | 雙層粗布衣袍摩擦混音、裁至 0.58 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `cloth_2.wav` | `kenrpg`（`cloth3.ogg`）＋`step_lca`（`step_cloth3.ogg`） | 粗布翻動變體混音、裁至 0.46 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `step_1.wav`～`step_4.wav` | `step_lca`（`step_lth1`、`step_lth2`、`step_lth33`、`step_lth4`） | 裁掉開頭靜音、裁至 0.42 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `inhale_eve_1.wav` | `gbreath`（`ghostbreath.flac`） | 擷取前段吸氣 0.22～0.94 秒、帶通 240～4800 Hz、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `inhale_eve_2.wav` | `cre80`（`breath.ogg`）＋`gbreath`（`ghostbreath.flac`） | 雙層吸氣混音、帶通 240～4800 Hz、裁至 0.68 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `hush_1.wav` | `gbreath`（`ghostbreath.flac`）＋`vocals`（`whisper_1.ogg`） | 擷取氣音段帶通 1350～6800 Hz 疊氣聲字頭塑為「噓——」、裁至 1.02 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |

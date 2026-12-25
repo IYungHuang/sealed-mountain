@@ -70,10 +70,10 @@ describe('每一段路', () => {
 	it('牆與桌子擋得住，貼著牆會滑過去', () => {
 		const { passage } = AREAS
 		expect(passage.stands({ x: 0, z: -15 })).toBe(true)
-		expect(passage.stands({ x: 1.7, z: -15 })).toBe(false)
+		expect(passage.stands({ x: 2.1, z: -15 })).toBe(false)
 		expect(passage.stands({ x: -13, z: -27.5 })).toBe(false)
-		const at = passage.slide({ x: 1.3, z: -15 }, { x: 1.6, z: -15.3 })
-		expect(at).toEqual({ x: 1.3, z: -15.3 })
+		const at = passage.slide({ x: 1.7, z: -15 }, { x: 2, z: -15.3 })
+		expect(at).toEqual({ x: 1.7, z: -15.3 })
 	})
 })
 
@@ -98,7 +98,7 @@ describe('走路', () => {
 		w.move('a', { x: 0, z: -5, turn: 0 }, 2000)
 		w.move('a', { x: 0, z: -5.4, turn: 0 }, 3000)
 		expect(w.past).toEqual(['shut'])
-		w.people.a = { ...w.people.a, x: 1, z: -15 }
+		w.people.a = { ...w.people.a, x: 1.2, z: -15 }
 		expect(w.touch('a', 'salve')).toBe(true)
 		// 劇情不能用伸手觸發
 		expect(w.touch('a', 'shut')).toBe(false)

@@ -8,13 +8,13 @@ const box = (x0: number, x1: number, z0: number, z1: number) => ({ x0, x1, z0, z
 /** 各段的範圍；建模與畫面都照這一份 */
 export const PASSAGE_ROOMS = {
 	gate: box(-4, 4, -7, 3),
-	drift: box(-1.8, 1.8, -24, -7),
+	drift: box(-2.2, 2.2, -24, -7),
 	fork: box(-2.6, 2.6, -29.2, -24),
-	spur: box(2.6, 8.6, -28.4, -25),
+	spur: box(2.6, 8.6, -28.8, -24.8),
 	pocket: box(8.6, 12.4, -30, -24.2),
-	bend: box(-8.6, -2.6, -28.4, -25),
+	bend: box(-8.6, -2.6, -28.8, -24.8),
 	mess: box(-19, -8.6, -33, -21.6),
-	stairs: box(-16.4, -13.2, -41, -33),
+	stairs: box(-16.8, -12.8, -41, -33),
 	landing: box(-17.6, -12, -47, -41),
 } as const
 
@@ -56,7 +56,7 @@ export const PASSAGE = new Area({
 	},
 	triggers: [
 		new Moment('shut', box(-4, 4, -10, -4.6)),
-		new Find('salve', { x: 1.25, z: -15.4 }, { items: { salve: 1 } }),
+		new Find('salve', { x: 1.6, z: -15.4 }, { items: { salve: 1 } }),
 		new Find('chalk', { x: 11.6, z: -27.2 }, { gear: 'chalkStub' }),
 		new Find('lime', { x: 10.2, z: -29.3 }, { items: { lime: 1 } }),
 		new Moment('knock', box(-17.4, -10, -31.8, -22.6)),

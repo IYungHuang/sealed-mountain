@@ -33,8 +33,8 @@ export class Area {
 	height(p: Spot): number {
 		return this.under(p)?.height(p) ?? 0
 	}
-	/** 站得住：身體四周都踩在地上，也沒有卡進東西裡 */
-	stands(p: Spot, girth = GIRTH): boolean {
+	/** 四周都還在地面範圍內；桌子這種矮的不算擋（鏡頭用） */
+	open(p: Spot, girth: number): boolean {
 		for (const [dx, dz] of [
 			[0, 0],
 			[girth, 0],
@@ -43,7 +43,11 @@ export class Area {
 			[0, -girth],
 		])
 			if (!this.under({ x: p.x + dx, z: p.z + dz })) return false
-		return !this.def.solids.some((b) => inBox(b, p, -girth))
+		return true
+	}
+	/** 站得住：身體四周都踩在地上，也沒有卡進東西裡 */
+	stands(p: Spot, girth = GIRTH): boolean {
+		return this.open(p, girth) && !this.def.solids.some((b) => inBox(b, p, -girth))
 	}
 	/** 從 a 直直走到 b 走得通嗎 */
 	clear(a: Spot, b: Spot, girth = GIRTH): boolean {
