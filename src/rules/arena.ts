@@ -166,6 +166,42 @@ function corners(floor: readonly Rect[], props: readonly Solid[]): Vec[] {
 	return out.filter((p) => onFloor(floor, p) && !blocked(props, p, p))
 }
 
+/** 兩塊地接不接得起來：圍起來的只認梯子 */
+function joined(a: Rect, b: Rect): boolean {
+	const steps = [...(a.ladders ?? []), ...(b.ladders ?? [])]
+	if (steps.length) return steps.some((p) => onFloor([a], p) && onFloor([b], p))
+	return a.x0 <= b.x1 && b.x0 <= a.x1 && a.z0 <= b.z1 && b.z0 <= a.z1
+}
+const isles = new WeakMap<readonly Rect[], number[]>()
+/** 每塊地屬於第幾座互不相通的平台 */
+function islesOf(floor: readonly Rect[]): number[] {
+	let out = isles.get(floor)
+	if (out) return out
+	const mark = floor.map(() => -1)
+	let n = 0
+	floor.forEach((_, i) => {
+		if (mark[i] >= 0) return
+		const queue = [i]
+		mark[i] = n
+		for (let k = queue.pop(); k !== undefined; k = queue.pop())
+			floor.forEach((r, j) => {
+				if (mark[j] >= 0 || !joined(floor[k!], r)) return
+				mark[j] = n
+				queue.push(j)
+			})
+		n += 1
+	})
+	isles.set(floor, (out = mark))
+	return out
+}
+/** 從 from 出發，不管路上擋著什麼，走得到的那些地 */
+export function landOf(floor: readonly Rect[], from: Vec): readonly Rect[] {
+	const all = islesOf(floor)
+	if (all.every((n) => n === 0)) return floor
+	const own = new Set(all.filter((_, i) => onFloor([floor[i]], from)))
+	return floor.filter((_, i) => own.has(all[i]))
+}
+
 /** 一種擺法的轉彎點，以及兩兩之間走不走得通（算過才記） */
 interface Web {
 	turns: Vec[]

@@ -1,5 +1,5 @@
 // AI 隊友：看局勢選位、出手節奏。席位的增減在 battle.ts。
-import { dist, moveCost, onFloor, type Rect, type Vec } from './arena.js'
+import { dist, landOf, moveCost, onFloor, type Rect, type Vec } from './arena.js'
 import {
 	activeSeats,
 	type BossActId,
@@ -83,9 +83,11 @@ export const BOT_DEFEND_MS = 180
 
 /** 場上每隔多遠取一個落腳點來評估 */
 const STEP = 0.8
-export function spots(room: BossRoomState): Vec[] {
+/** from：只取他走得過去的那座平台 */
+export function spots(room: BossRoomState, from?: Vec): Vec[] {
+	const { floor } = defOf(room)
 	const out: Vec[] = []
-	for (const r of defOf(room).floor)
+	for (const r of from ? landOf(floor, from) : floor)
 		for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += STEP)
 			for (let z = r.z0 + 0.3; z <= r.z1 - 0.2; z += STEP) out.push({ x, z })
 	return out
@@ -376,7 +378,7 @@ const r0 = (r: Rect, p: Vec): boolean => onFloor([r], p)
 /** 往目標走近，直到搆得到 */
 function approach(room: BossRoomState, uid: string, to: Vec, keep: number): BossSubmitInput | null {
 	let best: { at: Vec; d: number; cost: number } | null = null
-	for (const at of spots(room)) {
+	for (const at of spots(room, room.players[uid])) {
 		const d = Math.max(TOUCH - 0.2, dist(at, to))
 		if (d >= dist(room.players[uid], to) - 0.3 || (best && d > best.d)) continue
 		const plan = planMove(room, uid, at)
@@ -412,7 +414,7 @@ export function readBoard(
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5
-	const all = [{ x: p.x, z: p.z }, ...(canWalk ? spots(room) : [])]
+	const all = [{ x: p.x, z: p.z }, ...(canWalk ? spots(room, p) : [])]
 	const holds = all.map(
 		(at) => hold(room, uid, at, taste) + (taste.nature?.lean(room, uid, at) ?? 0),
 	)

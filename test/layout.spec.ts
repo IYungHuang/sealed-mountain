@@ -1,6 +1,6 @@
 // Layout、Reshape、礦斗：直橋那一場的地面與階段變化不能跟著變。
 import { describe, expect, it } from 'vitest'
-import { canStand, findPath, nearestSpot, onFloor } from '../src/rules/arena.js'
+import { canStand, findPath, landOf, nearestSpot, onFloor } from '../src/rules/arena.js'
 import {
 	bossTick,
 	defOf,
@@ -16,7 +16,7 @@ import { GATE } from '../src/rules/arenas/gate.js'
 import { YARD } from '../src/rules/arenas/yard.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import { lay } from '../src/rules/decks.js'
-import { layoutsOf } from '../src/rules/layout.js'
+import { groundOf, layoutsOf } from '../src/rules/layout.js'
 import { devicesOf } from '../src/rules/devices.js'
 
 const CRACK = { x: 0, z: 4.1 }
@@ -111,6 +111,26 @@ describe('Reshape', () => {
 		const walk = defOf(room).zones.find((z) => z.id === 'walk')
 		expect(walk?.y ?? 0).toBe(0)
 		expect(room.cover.dock ?? 0).toBe(0)
+	})
+
+	it('機關跟著 Layout 換；沒寫的地面資料沿用場地原本的', () => {
+		const room = match('yard')
+		expect(devicesOf(defOf(room))).toBe(YARD.layouts![0].devices)
+		const bare = groundOf({ id: 'bare', decks: [], devices: [] })
+		expect(devicesOf({ ...YARD, ...bare })).toEqual([])
+		expect({ ...YARD, ...bare }.marks).toBe(YARD.marks)
+	})
+
+	it('斷開的平台：只算自己這一座', () => {
+		const floor = lay([
+			{ id: 'a', at: { x0: 0, x1: 2, z0: 0, z1: 2 } },
+			{ id: 'b', at: { x0: 2, x1: 4, z0: 0, z1: 2 } },
+			{ id: 'c', at: { x0: 6, x1: 8, z0: 0, z1: 2 } },
+			{ id: 'up', at: { x0: 6, x1: 8, z0: 2, z1: 4 }, ladders: [{ x: 7, z: 2 }] },
+		]).floor
+		expect(landOf(floor, { x: 1, z: 1 })).toEqual(floor.slice(0, 2))
+		expect(landOf(floor, { x: 7, z: 1 })).toEqual(floor.slice(2))
+		expect(landOf(YARD.floor, YARD.start[0])).toBe(YARD.floor)
 	})
 
 	it('直橋換階段不會改地面', () => {

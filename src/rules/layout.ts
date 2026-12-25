@@ -32,8 +32,15 @@ export const layoutOf = (def: ArenaDef, id: string): Layout | undefined =>
 	layoutsOf(def).find((l) => l.id === id)
 
 /** 把一份 Layout 鋪成規則用的地面與區域 */
-export type Laid = Pick<ArenaDef, 'floor' | 'zones' | 'flames' | 'marks' | 'springs'>
+export type Laid = Pick<ArenaDef, 'floor' | 'zones' | 'flames' | 'marks' | 'springs' | 'devices'>
 export function groundOf(layout: Layout): Laid {
-	const { flames, marks, springs } = layout
-	return { ...lay(layout.decks), flames, marks, ...(springs ? { springs } : {}) }
+	const { flames, marks, springs, devices } = layout
+	return {
+		...lay(layout.decks),
+		// 沒寫的沿用場地原本的，不會被蓋成空的
+		...(flames ? { flames } : {}),
+		...(marks ? { marks } : {}),
+		...(springs ? { springs } : {}),
+		...(devices ? { devices } : {}),
+	}
 }

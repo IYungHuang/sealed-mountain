@@ -1826,10 +1826,14 @@ function rouse(room: BossRoomState, kind: string, share: number): void {
 function reachable(room: BossRoomState, list: PropState[]): boolean {
 	const { floor } = defOf(room)
 	const solids = solidsOf(room, list)
+	const bodies = bodiesOf(room)
 	const people = room.seatOrder.map((u) => room.players[u])
 	return livingFoes(room).every((f) => {
 		const front = nearestSpot(floor, solids, [], { x: f.x, z: f.z + kindOf(room, f).foot + 1 })
-		return people.every((p) => findPath(floor, solids, p, front))
+		// 地本來就是斷開的，不算東西擋的
+		return people.every(
+			(p) => findPath(floor, solids, p, front) || !findPath(floor, bodies, p, front),
+		)
 	})
 }
 
