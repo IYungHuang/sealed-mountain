@@ -1824,7 +1824,10 @@ export const ready = (async () => {
 	function jolt(act) {
 		if (!stage3d || !act.foe || !act.damage) return
 		const foe = foeById(S, act.foe),
-			power = Math.min(1.6, act.damage / (foe.maxHp * 0.1))
+			power = Math.min(1.6, act.damage / (foe.maxHp * 0.1)),
+			body = { x: foe.x, y: stage3d.foeSpot(foe.id).y, z: foe.z }
+		stage3d.terrain.tell({ type: 'struck', foe: foe.id, at: body, power })
+		if (foe.hp <= 0) stage3d.terrain.tell({ type: 'fallen', foe: foe.id, at: body })
 		if (power > 0.6)
 			stage3d.terrain.tell({ type: 'shock', at: { x: foe.x, z: foe.z }, power, step: false })
 	}
@@ -3760,6 +3763,7 @@ export const ready = (async () => {
 			terrain.update({
 				dv: director.clock.dVis,
 				close: !!(cine.shot || cine.guard),
+				move: fighting ? defSession?.pat.id || S.foes[0].move : null,
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
 				burn: fighting ? burntOf(S.foes[0]) : 0,

@@ -451,12 +451,12 @@ BossCine.createTerrain = (THREE, env) => {
 		wall.visible = up
 	}
 
-	/** f: { close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, othersBurn（others 每個範圍各自燒掉幾成）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
+	/** f: { move（主角亮出來的招）, close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, othersBurn（others 每個範圍各自燒掉幾成）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
 			k = 1 - Math.exp(-dv * 0.01)
-		for (const piece of kit.pieces) piece.step(dv)
+		for (const piece of kit.pieces) piece.step(dv, f)
 		const u = ground.fx
 		const put = (list, x, y) => {
 			x.value.fromArray(shapeVec(list[0], f.heroes))

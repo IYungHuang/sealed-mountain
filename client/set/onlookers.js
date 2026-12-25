@@ -47,6 +47,7 @@ export class Onlookers extends Piece {
 			})
 			const more = this.gallery(kit)
 			this.crowd = more && new Flock({ seed: 23, ...more })
+			this.kit = kit
 			this.birds = [...this.flock.birds, ...(this.crowd?.birds || [])]
 			this.view = new FlockMesh(source, this.skin(kit, source.material), this.birds.length)
 			kit.stageRig.add(this.view.mesh)
@@ -83,7 +84,18 @@ export class Onlookers extends Piece {
 		this.flock.step(dv / 1000)
 		this.crowd?.step(dv / 1000)
 		this.look(dv / 1000)
+		this.moult()
 		this.draw()
+	}
+	/** 從停著變成飛起來的那一刻，每隻掉一兩根 */
+	moult() {
+		const { moult } = this.kit
+		for (const b of this.birds) {
+			const still = !!b.mood.still
+			if (moult && b.perched && !still)
+				moult.shed({ at: b.at, n: Math.random() < 0.5 ? 2 : 1, spread: 0.3, kick: 1.1, lift: 0.8 })
+			b.perched = still
+		}
 	}
 	/** 眼皮跟著主敵的情緒走 */
 	look(dt) {

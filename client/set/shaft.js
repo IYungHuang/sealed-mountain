@@ -4,6 +4,7 @@ import { vec4 } from 'three/tsl'
 import LEDGES from './shaftLedges.json'
 import { shy } from '../gfx/matter/shy.js'
 import { fadeable } from '../world/world.js'
+import { Moult } from './moult.js'
 import { Onlookers } from './onlookers.js'
 import { DeckSkin, Piece } from './piece.js'
 import { AirDrift, ClothStrip, GaleLines, RopeSway, nextGust } from './wind.js'
@@ -257,6 +258,16 @@ const onLedge = ({ wall, at, y }, along, out) => {
 		x: wall === 'N' ? at + along : wall === 'W' ? -far : far,
 		y: y + 0.04,
 		z: wall === 'N' ? -far : at + along,
+	}
+}
+
+/** 落在棧道上的留著，其他的一路掉進井底 */
+export class ShaftMoult extends Moult {
+	id = 'shaftmoult'
+	omens = ['scatter']
+	floorAt(kit, x, z) {
+		const y = kit.relief.at(x, z)
+		return y > 0.1 && y < 3 ? y : null
 	}
 }
 
