@@ -8,6 +8,16 @@ import { Bolt, Leave, Pounce, Splash, Stagger } from '../moves.js'
 
 type Who = Scene['heroes'][number]
 const disc = (at: Vec, r: number): Shape => ({ type: 'disc', x: at.x, z: at.z, r })
+/** 只看看得到的人；全都躲著就當作都看得到（反正打不到，不會出手） */
+const seenBy = (s: Scene): Scene => {
+	const heroes = s.heroes.filter((h) => s.open?.(h) ?? true)
+	return heroes.length ? { ...s, heroes } : s
+}
+/** 離最近那一個看得到的人多遠 */
+const gapOf = (s: Scene): number => {
+	const [h] = byGap(seenBy(s))
+	return h ? dist(s.boss, h) : Infinity
+}
 const both = (s: Shape): [Shape[], Shape[]] => [[s], [s]]
 /** 由近到遠 */
 const byGap = ({ boss, heroes }: Scene): Who[] =>
@@ -30,6 +40,7 @@ export const MINER: FoeDef = {
 	near: 2.6,
 	foot: 0.6,
 	reach: 2.6,
+	gait: { pace: 4.2, gap: 1.8, girth: 1.4 },
 	resists: SOAKED_IN,
 	phases: [{ below: 1, moves: ['lunge', 'hurl', 'cough'], reach: 0, quick: 0.1, patience: 24_000 }],
 	moves: [
@@ -39,10 +50,8 @@ export const MINER: FoeDef = {
 			hitOffsetsMs: [1100],
 			dmg: 14,
 			effects: [new Pounce(), new Splash('poison')],
-			aim: (s) => {
-				const h = s.heroes[Math.floor(s.rnd(1) * s.heroes.length)]
-				return both(disc(h ?? s.boss, 1.5))
-			},
+			fit: (s) => (gapOf(s) <= 4 ? 3 : 0),
+			aim: (s) => both(disc(byGap(seenBy(s))[0] ?? s.boss, 1.5)),
 		},
 		{
 			id: 'hurl',
@@ -50,7 +59,8 @@ export const MINER: FoeDef = {
 			hitOffsetsMs: [1250],
 			dmg: 13,
 			// 專挑站著不動的：躲在屋頂上也丟得到
-			aim: (s) => both(disc(settled(s) ?? s.boss, 1.4)),
+			fit: (s) => (gapOf(s) > 3.2 ? 3 : 0.4),
+			aim: (s) => both(disc(settled(seenBy(s)) ?? s.boss, 1.4)),
 		},
 		{
 			id: 'cough',
@@ -58,6 +68,8 @@ export const MINER: FoeDef = {
 			hitOffsetsMs: [1000],
 			dmg: 8,
 			effects: [new Splash('poison'), new Leave('poison')],
+			low: true,
+			fit: () => 2,
 			aim: (s) => both(disc(s.boss, 2.6)),
 		},
 	],
@@ -77,6 +89,7 @@ export const HORSE: FoeDef = {
 	near: 3,
 	foot: 0.9,
 	reach: 3,
+	gait: { pace: 3.6, gap: 2.4, girth: 1.6 },
 	resists: SOAKED_IN,
 	phases: [{ below: 1, moves: ['gallop', 'rear', 'kick'], reach: 0, quick: 0, patience: 24_000 }],
 	moves: [
@@ -87,8 +100,10 @@ export const HORSE: FoeDef = {
 			dmg: 24,
 			heavy: [0],
 			effects: [new Bolt(), new Stagger(1)],
+			low: true,
+			fit: () => 4,
 			aim: (s) => {
-				const [near] = byGap(s)
+				const [near] = byGap(seenBy(s))
 				const run = (angle: number): Shape => ({ type: 'beam', angle, half: 1.1, far: LANE })
 				const to = alongStreet(near ? angleFrom(s.boss, near) : s.facing)
 				return [[run(to)], [run(to)]]
@@ -99,6 +114,7 @@ export const HORSE: FoeDef = {
 			name: '踏蹄',
 			hitOffsetsMs: [1100, 1700],
 			dmg: 12,
+			fit: () => 2,
 			aim: (s) => {
 				const at = (k: number) =>
 					disc({ x: s.boss.x + Math.sin(s.facing) * k, z: s.boss.z + Math.cos(s.facing) * k }, 2)
@@ -111,6 +127,7 @@ export const HORSE: FoeDef = {
 			hitOffsetsMs: [900],
 			dmg: 18,
 			effects: [new Stagger(1)],
+			fit: () => 1.5,
 			// 站在牠身後的，或整圈甩一遍
 			aim: (s) => [
 				[disc({ x: s.boss.x - Math.sin(s.facing) * 2, z: s.boss.z - Math.cos(s.facing) * 2 }, 2)],
@@ -126,11 +143,13 @@ export const GAFFER: FoeDef = {
 	hp: [285, 590, 960, 1300],
 	power: [1.45, 1.8, 2.2, 2.5],
 	turn: 1,
-	body: 1,
+	body: 1.2,
 	reel: 2300,
-	near: 3.2,
-	foot: 1,
-	reach: 3.2,
+	near: 4,
+	foot: 1.5,
+	reach: 4,
+	// 個子大，窄巷擠不進去
+	gait: { pace: 3.4, gap: 3.1, girth: 3 },
 	resists: SOAKED_IN,
 	phases: [
 		{ below: 1, moves: ['swing', 'crack', 'drag'], reach: 0, quick: 0.15, patience: 26_000 },
@@ -151,9 +170,10 @@ export const GAFFER: FoeDef = {
 			hitOffsetsMs: [1000, 1800],
 			dmg: 17,
 			effects: [new Stagger(1)],
+			fit: () => 4,
 			aim: (s) => {
 				const at = (a: number) =>
-					disc({ x: s.boss.x + Math.sin(a) * 2, z: s.boss.z + Math.cos(a) * 2 }, 2.3)
+					disc({ x: s.boss.x + Math.sin(a) * 2.4, z: s.boss.z + Math.cos(a) * 2.4 }, 2.5)
 				return [[at(s.facing)], [at(s.facing + Math.PI / 2), at(s.facing - Math.PI / 2)]]
 			},
 		},
@@ -164,8 +184,9 @@ export const GAFFER: FoeDef = {
 			dmg: 22,
 			heavy: [0],
 			effects: [new Splash('poison'), new Leave('poison')],
+			fit: (s) => (gapOf(s) > 3 ? 2 : 1),
 			aim: (s) => {
-				const [near = s.boss, ...rest] = byGap(s)
+				const [near = s.boss, ...rest] = byGap(seenBy(s))
 				return [[disc(near, 2)], [disc(rest.at(-1) ?? near, 2)]]
 			},
 		},
@@ -175,12 +196,14 @@ export const GAFFER: FoeDef = {
 			hitOffsetsMs: [1300],
 			dmg: 24,
 			effects: [new Bolt()],
+			low: true,
+			fit: (s) => (gapOf(s) > 3 ? 3 : 0),
 			aim: (s) => {
-				const all = byGap(s)
+				const all = byGap(seenBy(s))
 				const lane = (h?: Vec): Shape => ({
 					type: 'beam',
 					angle: h ? angleFrom(s.boss, h) : s.facing,
-					half: 1.3,
+					half: 1.5,
 					far: LANE,
 				})
 				return [[lane(all[0])], [lane(all.at(-1))]]
@@ -193,6 +216,7 @@ export const GAFFER: FoeDef = {
 			dmg: 13,
 			heavy: [2],
 			effects: [new Splash('poison')],
+			fit: () => 2,
 			aim: (s) => [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 3.2, to: 7.5 }]],
 		},
 	],

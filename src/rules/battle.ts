@@ -15,6 +15,7 @@ import {
 	moveCost,
 	nearestSpot,
 	radiusOf,
+	type Rect,
 	type Solid,
 	turnBetween,
 	onFloor,
@@ -26,7 +27,15 @@ import type { ArenaContext } from './arenaChanges.js'
 import { deviceOf, devicesOf, type DeviceView } from './devices.js'
 import { groundOf, type Laid, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
-import type { BossMove, BossPhase, Encounter, FoeDef, FoePlacement, Zone } from './bossdata.js'
+import type {
+	BossMove,
+	BossPhase,
+	Encounter,
+	FoeDef,
+	FoePlacement,
+	Scene,
+	Zone,
+} from './bossdata.js'
 import { GATE_HALL } from './bosses/brann.js'
 import { WIND_SHAFT } from './bosses/blackwing.js'
 import { MINERS } from './bosses/miners.js'
@@ -285,6 +294,11 @@ export interface FoeState extends Vec {
 	patience: number | null
 	/** 場地已經隨牠變到第幾階段 */
 	arenaStage: number
+	/** 這回合打不到任何人，只靠過去 */
+	holding?: boolean
+	/** 最近一次走過來的路線與流水號，畫面用 */
+	path?: Vec[]
+	steps?: number
 	/** 離地多高（公尺）；沒寫就是在地上 */
 	y?: number
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
@@ -859,7 +873,7 @@ export function hitsAt(
 	uid: string,
 ): { from: number; count: number; inside: boolean; cover: ReturnType<typeof coverAt> } {
 	const n = strikesOf(room, foe)
-	const inside = threatened(foe, shapes, at, uid)
+	const inside = threatened(foe, shapes, at, uid) && !beneath(room, foe, moveOf(room, foe), at)
 	const reach = shapes.length ? Math.min(n, reachOf(room, foe)) : 0
 	const raw = inside ? n : reach
 	const cover = raw ? coverAt(room, foe, shapes, at) : null
@@ -1253,26 +1267,78 @@ function announce(room: BossRoomState): void {
 		if (foe.hp <= 0) continue
 		const def = kindOf(room, foe)
 		const last = room.turnNo > 1 ? foe.move : undefined
-		const move =
-			def.moves.find((m) => m.id === script?.move) ??
-			moveAtTurn(def, room.seed, room.turnNo, foe.stage, last, foe.slot)
+		const scene = sceneFor(room, foe)
+		const told = def.moves.find((m) => m.id === script?.move)
+		const fit = told ?? fittest(room, foe, scene, last)
+		foe.holding = fit === null
+		if (fit === null) continue
+		const move = fit ?? moveAtTurn(def, room.seed, room.turnNo, foe.stage, last, foe.slot)
 		foe.move = move.id
 		// 不會打過來的課，不用預告
 		if (room.lesson && !script) {
 			foe.candidates = [[], []]
 			continue
 		}
-		foe.candidates = move.aim({
-			boss: { x: foe.x, z: foe.z },
-			facing: foe.facing,
-			heroes: activeSeats(room).map((u) => {
-				const { x, z, stay } = room.players[u]
-				return { uid: u, x, z, stay }
-			}),
-			marks: defOf(room).marks ?? {},
-			rnd: (i) => roll(room, foe, 10, i),
-		})
+		foe.candidates = move.aim(scene)
 	}
+}
+function sceneFor(room: BossRoomState, foe: FoeState): Scene {
+	const def = defOf(room)
+	return {
+		boss: { x: foe.x, z: foe.z },
+		facing: foe.facing,
+		heroes: activeSeats(room).map((u) => {
+			const { x, z, stay } = room.players[u]
+			return { uid: u, x, z, stay }
+		}),
+		marks: def.marks ?? {},
+		open: (to) => inSight(def, foe, to),
+		rnd: (i) => roll(room, foe, 10, i),
+	}
+}
+/**
+ * 看局勢挑招：偏好 × 打得到人的機會，剛用過的少用。都打不到人就是 null，這回合只靠過去。
+ * 這一階段有一招沒寫 fit 就不挑（undefined）
+ */
+function fittest(
+	room: BossRoomState,
+	foe: FoeState,
+	scene: Scene,
+	last?: string,
+): BossMove | null | undefined {
+	const ids = phaseOf(room, foe).moves
+	const list = kindOf(room, foe).moves.filter((m) => ids.includes(m.id))
+	if (list.some((m) => !m.fit)) return undefined
+	const odds = list.map(
+		(m) => m.fit!(scene) * chanceOf(room, foe, scene, m) * (m.id === last ? 0.3 : 1),
+	)
+	let at = roll(room, foe, 12) * odds.reduce((x, y) => x + y, 0)
+	return list.find((_, i) => odds[i] > 0 && (at -= odds[i]) <= 0) ?? null
+}
+/** 兩個候選裡有幾成打得到看得見的人 */
+function chanceOf(room: BossRoomState, foe: FoeState, scene: Scene, move: BossMove): number {
+	const seen = scene.heroes.filter((h) => scene.open?.(h) ?? true)
+	const caught = move
+		.aim(scene)
+		.filter((c) => seen.some((h) => threatened(foe, c, h, h.uid) && !beneath(room, foe, move, h)))
+	return caught.length / 2
+}
+/** 貼著地的招從站在高處的人腳下過去 */
+const beneath = (room: BossRoomState, foe: FoeState, move: BossMove, at: Vec): boolean => {
+	const yOf = (p: Vec) => zoneAt(defOf(room), p)?.y ?? 0
+	return !!move.low && yOf(at) - yOf(foe) >= 1
+}
+const SIGHT_STEP = 0.3
+/** 兩點之間有沒有屋子：路上沒有地的地方是牆，比兩端都高的屋頂底下也是 */
+export function inSight(def: Encounter, a: Vec, b: Vec): boolean {
+	const yOf = (p: Vec) => zoneAt(def, p)?.y ?? 0
+	const top = Math.max(yOf(a), yOf(b)) + 0.5
+	const n = Math.ceil(dist(a, b) / SIGHT_STEP)
+	for (let i = 1; i < n; i++) {
+		const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }
+		if (!onFloor(def.floor, p) || yOf(p) > top) return false
+	}
+	return true
 }
 
 /** 達成目標或全隊倒地就結束 */
@@ -1472,7 +1538,7 @@ export function strikesOf(room: BossRoomState, foe: FoeState): number {
 
 /** 這回合還沒出過手的敵人 */
 const unswung = (room: BossRoomState): FoeState[] =>
-	livingFoes(room).filter((f) => !room.swung.some((s) => s.foe === f.id))
+	livingFoes(room).filter((f) => !f.holding && !room.swung.some((s) => s.foe === f.id))
 const everyoneDone = (room: BossRoomState): boolean =>
 	activeSeats(room).every((u) => room.actedUids.includes(u))
 
@@ -1798,11 +1864,75 @@ function closeRound(
 	const changed = changeArena(room, now)
 	syncPartyHp(room)
 	if (checkEnd(room)) return
-	for (const f of livingFoes(room)) turnFoe(room, f)
+	for (const f of livingFoes(room)) {
+		approachFoe(room, f)
+		turnFoe(room, f)
+	}
 	startPlayerTurn(room, now, graded !== null)
 	// 先看清楚場地變成什麼樣，再開始算
 	if (changed) room.clockAt = now + ARENA_SHOW_MS
 }
+
+const roads = new WeakMap<readonly Rect[], Map<number, readonly Rect[]>>()
+/** 牠擠得進去的路；不上高台 */
+function roadsFor(floor: readonly Rect[], girth: number): readonly Rect[] {
+	let kept = roads.get(floor)
+	if (!kept) roads.set(floor, (kept = new Map()))
+	let out = kept.get(girth)
+	if (!out) {
+		out = floor.filter((r) => !r.ladders && Math.min(r.x1 - r.x0, r.z1 - r.z0) >= girth)
+		kept.set(girth, out)
+	}
+	return out
+}
+/** 沿著路走向這回合打牠最痛的人，沒有就找最近的 */
+function approachFoe(room: BossRoomState, foe: FoeState): void {
+	const { gait, body = 0 } = kindOf(room, foe)
+	if (!gait || foe.y || hasStatus(foe, 'frozen')) return
+	const floor = roadsFor(defOf(room).floor, gait.girth)
+	const solids: Solid[] = [...room.props.filter((c) => c.standing), ...bodiesOf(room, foe)].map(
+		(c) => ({ ...pick(c), body: Math.max(0, radiusOf(c) + body - HERO_R), standing: true }),
+	)
+	const worst = Object.entries(foe.threat).sort((a, b) => b[1] - a[1])[0]?.[0]
+	const seats = activeSeats(room)
+	const ways = (seats.includes(worst) ? [worst] : seats)
+		.map((u) => {
+			const to = room.players[u]
+			// 貼太近揮不開，退到剛好的距離
+			const gap = dist(foe, to)
+			const back = gap < gait.gap * 0.65
+			const k = gait.gap / (gap || 1)
+			const goal = back ? { x: to.x + (foe.x - to.x) * k, z: to.z + (foe.z - to.z) * k } : to
+			const way = findPath(floor, solids, foe, nearestSpot(floor, solids, [], goal))
+			return way && { to, way, back, len: pathLength(foe, way) }
+		})
+		.filter((w) => w !== null)
+		.sort((a, b) => a.len - b.len)
+	if (!ways.length) return
+	const { to, way, back } = ways[0]
+	const path: Vec[] = []
+	// 夠近還不算到，要看得到人
+	const close = (p: Vec) => dist(p, to) <= gait.gap && inSight(defOf(room), p, to)
+	let at: Vec = pick(foe)
+	let left = gait.pace * paceWith(foe) * (foe.holding ? HURRY : 1)
+	for (const next of way) {
+		while (dist(at, next) > 1e-6 && left > 0 && (back || !close(at))) {
+			const k = Math.min(1, WALK_STEP / dist(at, next))
+			at = { x: at.x + (next.x - at.x) * k, z: at.z + (next.z - at.z) * k }
+			left -= WALK_STEP
+		}
+		if (dist(at, next) > 1e-6) break
+		path.push(next)
+	}
+	const end = clearSpot(room, foe, at)
+	if (dist(end, foe) < 0.3) return
+	foe.path = [...path.filter((p) => dist(p, end) > 0.05), end]
+	foe.steps = (foe.steps ?? 0) + 1
+	Object.assign(foe, end)
+}
+const WALK_STEP = 0.2
+/** 沒得打的時候走得快一點 */
+const HURRY = 1.5
 
 /** 轉向這回合打牠最痛的人 */
 function turnFoe(room: BossRoomState, foe: FoeState): void {

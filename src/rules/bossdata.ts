@@ -25,6 +25,8 @@ export interface Scene {
 	heroes: { uid: string; x: number; z: number; stay: number }[]
 	/** 場地上有名字的落點 */
 	marks: Marks
+	/** 牠站的地方和那裡之間有沒有屋子擋著；沒寫就當作都看得到 */
+	open?: (to: Vec) => boolean
 	/** 這回合的亂數，同一個 i 每次相同 */
 	rnd: (i: number) => number
 }
@@ -53,6 +55,13 @@ export interface BossMove {
 	dmg: number
 	/** 兩個候選範圍，實際打哪個到魔王出手才決定 */
 	aim: (s: Scene) => [Shape[], Shape[]]
+	/**
+	 * 照現在的局勢有多偏好這一招；沒寫的話整階段照輪替。
+	 * 只管偏好：打不打得到人由核心照結算那一套判斷，打不到的不會出
+	 */
+	fit?: (s: Scene) => number
+	/** 貼著地打的：站在高處的人碰不到 */
+	low?: boolean
 	effects?: readonly MoveEffect[]
 	/** 第幾段是重擊：閃不掉，只能格擋 */
 	heavy?: readonly number[]
@@ -87,6 +96,15 @@ export interface PropSet {
 	spots: readonly Vec[]
 }
 
+/** 每回合預告之前，沿著路走向要對付的人 */
+export interface Gait {
+	/** 一回合最多走幾公尺 */
+	pace: number
+	/** 走到離他多近就停 */
+	gap: number
+	/** 至少要多寬的路才擠得進去（公尺） */
+	girth: number
+}
 /** 一種敵人：魔王與小怪同一套，只差在資料 */
 export interface FoeDef {
 	id: string
@@ -99,6 +117,8 @@ export interface FoeDef {
 	turn: number
 	/** 站在地上、會佔位置的敵人佔多大（公尺），牠會真的轉身；沒寫就是嵌在場景裡的魔王 */
 	body?: number
+	/** 會用走的靠過來；沒寫就只靠招式移動 */
+	gait?: Gait
 	/** 反擊牠的演出多長（毫秒），也是下一個敵人要等多久 */
 	reel?: number
 	/** 近身：近戰全額、遠程打折、反擊加倍 */

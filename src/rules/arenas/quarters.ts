@@ -70,7 +70,8 @@ export const QUARTERS: ArenaDef = {
 	layouts: QUARTERS_LAYOUTS,
 }
 export const AT_QUARTERS = {
-	gaffer: { x: 0, z: -2.5 },
+	gaffer: { x: 0, z: -2 },
 	miner: { x: -5.6, z: 1.4 },
-	horse: { x: 1.2, z: -0.2 },
+	// 拴在後巷，從屋後繞出來
+	horse: { x: 4, z: -4 },
 }
