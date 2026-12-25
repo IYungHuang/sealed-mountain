@@ -3717,6 +3717,8 @@ BossCine.createStage = (THREE, env) => {
 		},
 		sparks,
 		smoke,
+		/** 一閃的星芒；star 是特寫主角的座位 */
+		glint: star,
 		pour,
 		/** 還在丟或施法，身體還沒收回來 */
 		tossing(i) {

@@ -105,7 +105,7 @@ export class Rouse extends ArenaChange {
 /** 還沒到場的走進來，或倒下的重新站起來。share 是開場血量的幾成，會變成新的滿血 */
 export class Rise extends ArenaChange {
 	constructor(
-		private readonly id: string,
+		readonly id: string,
 		private readonly stage: number,
 		private readonly share = 1,
 		private readonly mark?: string,

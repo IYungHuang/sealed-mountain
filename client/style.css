@@ -918,6 +918,10 @@ body {
 .boss-element.fire {
 	--c: #ff8a4a;
 }
+/* 換幕：只留下畫面 */
+.boss-stage.hush :is(.boss-tags, .boss-turnbar, .boss-ring-panel, .boss-cursor) {
+	visibility: hidden;
+}
 .boss-element.wood {
 	--c: #a3c069;
 }

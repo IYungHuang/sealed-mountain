@@ -19,6 +19,9 @@ import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
 import { place } from './setpieces.js'
 import { Tallies } from './errands.js'
+import { COMBO_LOOKS } from './comboLooks.js'
+import { InterludePlayer } from './interlude.js'
+import { interludeOf } from './interludes.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
@@ -107,6 +110,7 @@ import { HEROES as HERO_RULES, heroOf, sourcesOf } from '../../src/rules/heroes.
 import { loadoutOf } from '../../src/rules/loadout.ts'
 import { propOf } from '../../src/rules/props.ts'
 import { CAST_COST } from '../../src/rules/sources.ts'
+import { COMBOS } from '../../src/rules/combos.ts'
 import { edgeOn, hasStatus, slackWith, soiled, STATUSES } from '../../src/rules/status.ts'
 import { BLAST_REACH, SURFACE_R } from '../../src/rules/surfaces.ts'
 import { targetOf } from '../../src/rules/targets.ts'
@@ -565,6 +569,7 @@ export const ready = (async () => {
 	function moodNow() {
 		if (!S || S.status === 'lobby') return 'lobby'
 		if (defSession) return 'defend'
+		if (interlude.before.size) return 'hush'
 		return S.status === 'finished' && !resultHold ? 'end' : 'fight'
 	}
 
@@ -624,6 +629,7 @@ export const ready = (async () => {
 				strikeSound(p, 0)
 			}
 			if (act) jolt(act)
+			if (act) flourish(act)
 			if (act) syncBossHp()
 		},
 		onBeat(p, i) {
@@ -662,10 +668,57 @@ export const ready = (async () => {
 			renderHud()
 		},
 	})
+	/** 換幕：規則換好了，畫面還沒揭開的先照舊，見 interlude.js */
+	const interlude = new InterludePlayer({
+		ready: () => !director.pendingImpact() && !acting(),
+		perform(id, clip, hold) {
+			const now = foeById(S, id)
+			if (stage3d)
+				stage3d
+					.actor(id)
+					.perform(clip, { hold, to: interlude.hides(id) ? null : { x: now.x, z: now.z } })
+			if (shownStage) shownStage[id] = now.stage
+			syncBossHp()
+		},
+		shift() {
+			if (stage3d) stage3d.settleLayout(S)
+		},
+		look(view) {
+			if (stage3d) stage3d.lookAt(view)
+		},
+		sound: (name, mix) => sfx[name](mix),
+		quake(at, power) {
+			if (stage3d) stage3d.quake(at, power)
+			if (power >= 1 && api.haptic) api.haptic(90, 0.9, 0.3)
+		},
+	})
+	/** 已經為哪一次換幕開演過 */
+	let playedCurtain = 0
+	function raiseCurtain(was) {
+		if (!S.curtain || S.curtain === playedCurtain) return
+		playedCurtain = S.curtain
+		if (S.status !== 'playing' || serverNow() >= S.curtain) return
+		const def = defOf(S),
+			act = def.acts[S.act]
+		interlude.begin(act, interludeOf(def.id, act.id), was, S.curtain)
+		mode = 'field'
+		menuNext = null
+		letGo()
+		stageEl.classList.add('hush')
+	}
+	function stepCurtain() {
+		if (!interlude.on) return
+		interlude.step(serverNow())
+		if (interlude.on) return
+		// 鏡頭切回來、血條重新對好位置才露出來
+		setTimeout(() => interlude.on || stageEl.classList.remove('hush'), 160)
+		syncBossHp()
+		renderHud()
+	}
 	let shownStage = null
-	const hpOf = (s) => Object.fromEntries(s.foes.map((x) => [x.id, x.hp]))
+	const hpOf = (s) => Object.fromEntries(s.foes.map((x) => [x.id, interlude.mask(x).hp]))
 	/** 畫面上看到的血量：打到的那一下演完才扣 */
-	const seenHp = (x) => (shownBossHp ? shownBossHp[x.id] : x.hp)
+	const seenHp = (x) => (shownBossHp ? shownBossHp[x.id] : interlude.mask(x).hp)
 	/** 血條等畫面真的打到才扣 */
 	function syncBossHp() {
 		if (!S || director.pendingImpact() || acting()) return
@@ -673,8 +726,8 @@ export const ready = (async () => {
 		renderBossHp()
 		// 血量跨過門檻：打到的那一刻才怒吼。剛連上或重開不演
 		const was = shownStage
-		shownStage = Object.fromEntries(S.foes.map((x) => [x.id, x.stage]))
-		for (const { id, stage, hp } of S.foes) {
+		shownStage = Object.fromEntries(S.foes.map((x) => [x.id, interlude.mask(x).stage]))
+		for (const { id, stage, hp } of S.foes.map((x) => interlude.mask(x))) {
 			if (!was || !(stage > was[id]) || hp <= 0) continue
 			if (!foeSounds.event(id, 'phase')) sfx.roar()
 			if (stage3d) stage3d.cine.onStage(stage, id)
@@ -685,6 +738,7 @@ export const ready = (async () => {
 	function renderBossHp() {
 		if (S)
 			for (const x of S.foes) {
+				if (x.absent || interlude.hides(x.id)) continue
 				// 分身顯示本尊的血，才不會露餡
 				const real = trueSelf(S, x)
 				fillTag(foeTag(x), seenHp(real), real.maxHp)
@@ -718,6 +772,8 @@ export const ready = (async () => {
 		const aim = hover && (hover.pour || hover.tread),
 			live = new Set(S.seatOrder)
 		for (const b of S.foes) {
+			// 還沒進場的不透露名字
+			if (interlude.mask(b).absent) continue
 			const id = foeTag(b),
 				foe = tagOf(id),
 				kind = kindOf(S, b)
@@ -795,6 +851,8 @@ export const ready = (async () => {
 		held = []
 		letGo()
 		airborne = []
+		interlude.stop()
+		stageEl.classList.remove('hush')
 		for (const q of todo) q.length = 0
 		hideQteUi()
 		if (stage3d) stage3d.cine.cancel()
@@ -1556,6 +1614,7 @@ export const ready = (async () => {
 	function isMyTurnReady() {
 		if (!S || S.status !== 'playing' || S.phase !== 'player_turn' || !getMe() || getMe().downed)
 			return false
+		if (interlude.on) return false
 		// 上一段出招還在演（含等待伺服器確認）時不可再開一段
 		if (director.counter() || director.own() || defSession) return false
 		const seat = seatOf(myUid)
@@ -1847,9 +1906,23 @@ export const ready = (async () => {
 		return { x: foe.x + Math.sin(a) * d, z: foe.z + Math.cos(a) * d, y: 0 }
 	}
 	/** 自己人打出很重的一擊：場上的東西也會嚇到。power 1 是一口氣打掉一成血 */
+	/** 這一下另外帶來的事：接成連續技、頂板塌下來 */
+	function flourish(act) {
+		if (!stage3d) return
+		const look = COMBO_LOOKS[act.combo]
+		if (look) {
+			flashQuality(COMBOS.find((c) => c.id === act.combo).name, 'boss-q-perfect')
+			stage3d.connect(look, act.foe)
+			sfx[look.sound]()
+		}
+		if (!act.crushed) return
+		stage3d.cavein(act.prop)
+		sfx.cavein()
+		for (const u in act.crushed) stage3d.cine.react(seatOf(u), 'Hit')
+	}
 	function jolt(act) {
 		if (!stage3d || !act.foe || !act.damage) return
-		const foe = foeById(S, act.foe),
+		const foe = interlude.mask(foeById(S, act.foe)),
 			power = Math.min(1.6, act.damage / (foe.maxHp * 0.1)),
 			body = { x: foe.x, y: stage3d.foeSpot(foe.id).y, z: foe.z }
 		stage3d.terrain.tell({ type: 'struck', foe: foe.id, at: body, power })
@@ -2456,7 +2529,8 @@ export const ready = (async () => {
 		}
 		const prevStatus = S ? S.status : null
 		const prevBossHp = S ? hpOf(S) : null
-		const prevPhase = S ? S.phase : null
+		const prevPhase = S ? S.phase : null,
+			prevFoes = S && prevStatus === 'playing' ? S.foes : []
 		S = s
 		ensureJoin()
 		if (S.status === 'playing' && prevStatus !== 'playing') {
@@ -2477,6 +2551,7 @@ export const ready = (async () => {
 		} else if (S.status === 'lobby' || prevStatus !== 'finished') {
 			cancelCinematics()
 		}
+		raiseCurtain(prevFoes)
 		// 誰走動了：排進他自己的演出順序。被拉走的不用跑，由舞台滑過去
 		const pulled = (S.lastDefense && S.lastDefense.pulled) || []
 		if (S.status !== 'lobby')
@@ -3157,6 +3232,12 @@ export const ready = (async () => {
 				new FarewellLayer(),
 				cueCam,
 			])
+		/** 場地換成規則現在的樣子 */
+		function settleLayout(s) {
+			if (!s.layout || s.layout === seenLayout) return
+			if (seenLayout && terrain.reshape) terrain.reshape(defOf(s))
+			seenLayout = s.layout
+		}
 		let seenLayout = '',
 			seenDevice = 0
 		let lastItems = [],
@@ -3516,14 +3597,16 @@ export const ready = (async () => {
 		function foeViews(won) {
 			const o = {}
 			if (S)
-				for (const x of S.foes)
+				for (const real of S.foes) {
+					const x = interlude.mask(real)
 					o[x.id] = {
+						absent: !!x.absent,
 						spot: { x: x.x, z: x.z },
 						y: x.y || 0,
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
 						phase: x.stage,
-						wear: wearOf(S, trueSelf(S, x)),
+						wear: wearOf(S, trueSelf(S, real)),
 						watch: watchedBy(x),
 						coats: S.status === 'playing' ? gripsOf(x) : [],
 						move: x.move,
@@ -3534,6 +3617,7 @@ export const ready = (async () => {
 							won ||
 							(x.hp <= 0 && (S.status === 'playing' ? seenHp(x) <= 0 : actorOf(x.id).sink > 0)),
 					}
+				}
 			// 這一場沒來的：人數不夠時少幾個分身
 			for (const a of foes) o[a.id] ??= { spot: { ...a.at }, facing: 0, absent: true }
 			return o
@@ -3815,23 +3899,26 @@ export const ready = (async () => {
 				},
 				won,
 			})
-			if (S && !director.pendingImpact() && !qteActive && !spilling()) {
+			stepCurtain()
+			if (S && interlude.shifted && !director.pendingImpact() && !qteActive && !spilling()) {
 				terrain.sync(S, false)
 				troupe.sync(S.status === 'playing' ? S.decoys : [])
 			}
 			troupe.step(director.clock.dVis)
 			const fighting = !!(S && S.status === 'playing'),
-				told = fighting && !defSession && defended !== swingKey() ? S.foes[0].candidates : null,
+				// 換幕時敵人還沒準備好，什麼都先不預告
+				open = fighting && !interlude.on,
+				told = open && !defSession && defended !== swingKey() ? S.foes[0].candidates : null,
 				waiting = (x) =>
 					x.hp > 0 &&
 					x.candidates &&
 					!S.swung.some((q) => q.foe === x.id) &&
 					!(S.strike && S.strike.foe === x.id),
 				burntOf = (x) => fuses.find((q) => q.id === x.id)?.k || 0,
-				rest = fighting ? S.foes.slice(1).filter((x) => !x.echo && waiting(x)) : [],
+				rest = open ? S.foes.slice(1).filter((x) => !x.echo && waiting(x)) : [],
 				// 還分不出真假的分身：和本尊畫得一模一樣
 				ghosts =
-					(told || defSession) && fighting
+					(told || defSession) && open
 						? S.foes
 								.filter((x) => x.echo && x.hp > 0 && x.candidates && !discerns(S, x))
 								.map((x) => ({
@@ -3978,7 +4065,7 @@ export const ready = (async () => {
 					hero: mv ? mv.home : { x: 0, z: 0 },
 					// 規則說牠要飛多高，不看飛到哪了：鏡頭跟牠一起到
 					// 飛在天上的，或大到站著也高過鏡頭的
-					aloft: Math.max(0, ...foes.map((a) => (a.sink < 0.5 ? a.towers : 0))),
+					aloft: Math.max(0, ...foes.map((a) => (a.sink < 0.5 && a.veil > 0 ? a.towers : 0))),
 					lead: swinger ? cutIn.lead(nowMs()) : 0,
 					leadTo: swinger ? { x: swinger.x, y: 2, z: swinger.z } : null,
 					camX: cine.camX,
@@ -4212,18 +4299,14 @@ export const ready = (async () => {
 				const def = defOf(s)
 				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
 				stageAudio.setSignal(airOf(s, def))
-				if (s.layout && s.layout !== seenLayout) {
-					if (seenLayout && terrain.reshape) terrain.reshape(def)
-					seenLayout = s.layout
-					const cue = view.cues?.[seenLayout]
-					if (cue) {
-						cueCam.play(
-							new ChangeCue({ r: 2.4, ...cue, kind: 'reshape' }),
-							{ reduced: reducedMotion(), view: cams.view, operator: true },
-							nowMs(),
-						)
-					}
-				}
+				const cue = s.layout !== seenLayout && !interlude.on && view.cues?.[s.layout]
+				if (interlude.shifted) settleLayout(s)
+				if (cue)
+					cueCam.play(
+						new ChangeCue({ r: 2.4, ...cue, kind: 'reshape' }),
+						{ reduced: reducedMotion(), view: cams.view, operator: true },
+						nowMs(),
+					)
 				if (s.lastAction?.card === 'device' && s.lastAction.seq !== seenDevice) {
 					seenDevice = s.lastAction.seq
 					const spec = devicesOf(def).find((d) => d.id === s.lastAction.device)
@@ -4282,6 +4365,55 @@ export const ready = (async () => {
 				)
 			},
 			menuOpen: () => ring.open,
+			settleLayout,
+			actor: actorOf,
+			/** 換幕時看哪裡；跟著敵人的話，站在哪就看哪 */
+			lookAt({ on, ...cue }) {
+				const a = on && actorOf(on)
+				cueCam.play(
+					new ChangeCue({
+						r: 2.4,
+						at: a && { x: a.at.x, y: a.look.height * 0.35, z: a.at.z },
+						...cue,
+						kind: 'act',
+					}),
+					{ reduced: reducedMotion(), view: cams.view, operator: true },
+					nowMs(),
+				)
+			},
+			quake: (at, power) => impacts.strike(new Shock({ at, power, kind: 'blow' })),
+			/** 連續技接上的那一下 */
+			connect(look, id) {
+				const at = actorOf(id).coatAt(),
+					{ x, z } = actorOf(id).at
+				look.burst(at, { x, y: 0.45 + terrain.lift(x, z), z }, cine)
+				impacts.strike(new Shock({ at: { x, z }, power: look.power, kind: 'blow' }))
+			},
+			/** 第 i 根撐木拆掉了：頂板塌在原地 */
+			cavein(i) {
+				const it = S.props[i],
+					{ near } = propOf(it).cavein
+				for (let n = 0; n < 34; n++) {
+					const a = n * 2.4,
+						r = near * Math.sqrt((n + 0.5) / 34)
+					rubble.drop(
+						{ x: it.x + Math.cos(a) * r, y: 4.6 + (n % 5) * 0.7, z: it.z + Math.sin(a) * r },
+						0.12 + (n % 4) * 0.07,
+						0.4,
+					)
+				}
+				for (let n = 0; n < 7; n++)
+					cine.smoke({
+						x: it.x + Math.cos(n) * near * 0.6,
+						y: 0.8 + (n % 3) * 0.7,
+						z: it.z + Math.sin(n) * near * 0.6,
+						size: 2.6,
+						color: 0x8b8378,
+						vy: 0.35,
+						life: 1700,
+					})
+				impacts.strike(new Shock({ at: it, power: 1.4, kind: 'blow' }))
+			},
 			/** 俯視鏡頭拉好了，可以點地面 */
 			settled: () => fieldCam.settled,
 			wide,

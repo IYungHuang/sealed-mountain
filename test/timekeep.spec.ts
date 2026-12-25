@@ -280,11 +280,14 @@ describe('三幕', () => {
 		const room = open('p1')
 		const first = oddsOfFirst(room, room.foes[0])
 		next(room, T0 + 100, 'timekeeper')
-		next(room, T0 + 200, 'timekeeper', 'mason')
+		// 換幕演出還沒完，誰都動不了
+		next(room, room.curtain! - 1, 'timekeeper', 'mason')
+		expect(room.act).toBe(1)
+		next(room, room.curtain!, 'timekeeper', 'mason')
 		expect(room).toMatchObject({ act: 2, layout: 'sealed', status: 'playing' })
 		expect(room.foes[0]).toMatchObject({ stage: 2, raged: true })
 		expect(oddsOfFirst(room, room.foes[0])).toBeLessThan(first)
-		next(room, T0 + 300, 'timekeeper')
+		next(room, room.curtain!, 'timekeeper')
 		expect(room).toMatchObject({ status: 'finished', winner: 'village' })
 	})
 

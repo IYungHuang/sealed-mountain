@@ -51,6 +51,10 @@ export class FoeActor {
 		/** 正被瞄著：對方手上元素的顏色，null 是沒有 */
 		this.aimed = null
 		this.coats = new CoatLayer(env.fx)
+		/** 正在演的一段過場動作 { clip, length, t（秒）, hold }；due：演完要走到哪 */
+		this.scene = this.due = null
+		/** 有沒有上過場：一開始就不在的，不必先亮著再淡掉 */
+		this.met = false
 		/** 蓄力時兵器舉到哪（動作時間）與後收多少，揮擊從這裡接 */
 		this.raised = this.raisedRear = 0
 		/** 站姿播到哪（秒），見 BossLook.stances */
@@ -186,6 +190,21 @@ export class FoeActor {
 			b.x += b.vx * h
 		}
 	}
+	/** 演一段過場動作（造型的 transitions）。造型沒有這一段回傳 false，照平常的方式起身或倒下 */
+	perform(name, { hold = false, to = null } = {}) {
+		const show = name && this.look.transitions[name]
+		this.scene = show ? { clip: show.clip, length: show.length, t: 0, hold } : null
+		this.due = to
+		return !!show
+	}
+	/** 過場走多久了；演的時候不算倒下，姿勢都由它決定 */
+	stepScene(f) {
+		const s = this.scene
+		if (!s) return
+		s.t += f.dv / 1000
+		if (f.strike || (s.t >= s.length && !s.hold)) this.scene = null
+		else f.down = false
+	}
 	calm() {
 		const b = this.body
 		b.z = b.x = b.vz = b.vx = b.pz = b.px = b.wait = 0
@@ -198,6 +217,7 @@ export class FoeActor {
 	 */
 	step(f) {
 		this.fade(f)
+		this.stepScene(f)
 		this.follow(f)
 		const D = f.strike,
 			reach = (D && this.reaches[D.id]) || null
@@ -312,6 +332,11 @@ export class FoeActor {
 			clip = stance.clip
 			t = this.breath
 		}
+		if (this.scene) {
+			clip = this.scene.clip
+			t = Math.min(this.scene.t, this.scene.length)
+			snap = false
+		}
 		if (this.anim) this.anim.drive(clip, t, snap)
 		// 揮下去的時候手才離開
 		this.buttress?.step({
@@ -327,6 +352,8 @@ export class FoeActor {
 	fade(f) {
 		const gone = f.absent || (this.echo && f.down),
 			{ spot } = f
+		if (f.absent && !this.met) this.veil = 0
+		this.met = true
 		if (gone && this.veil === 1 && !f.absent) this.crumble({ ...this.at, y: 1.6 }, 0)
 		if (this.echo) f.down = false
 		const moved =
@@ -474,6 +501,11 @@ export class Walker extends FoeActor {
 	travel(f) {
 		const { route } = this
 		if (!route) return
+		// 站穩了才走到規則說的地方
+		if (this.due && !this.scene && !f.down && this.sink === 0) {
+			if (Math.hypot(this.due.x - this.at.x, this.due.z - this.at.z) > 0.3) this.next = [this.due]
+			this.due = null
+		}
 		if (this.seen0 !== null && f.steps !== this.seen0 && f.path?.length && !f.down)
 			this.next = f.path
 		this.seen0 = f.steps ?? 0

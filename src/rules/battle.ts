@@ -3467,6 +3467,8 @@ export function submitBossBeat(
 		return reply(true)
 	}
 	if (input.kind === 'pace') return reply(setPace(room, uid, input.pace, now))
+	// 換幕的時候大家都只能看
+	if (now < (room.curtain ?? 0)) return reply(false)
 	if (!canAct(room, uid)) return reply(false)
 	const ok =
 		input.kind === 'end' ||

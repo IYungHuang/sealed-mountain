@@ -44,6 +44,18 @@ export const RECIPES = {
 		L('rockbreak', 2, 0.12, 0.06, 2),
 		L('fire', 2, 0.3, 0.16, 1.1),
 	],
+	uproot: [
+		L('rockbreak', 2, 0.4, 0, 1.2),
+		L('rockfall', 3, 0.34, 0.05, 1.3),
+		L('swing', 3, 0.3, 0, 0.6),
+	],
+	pincer: [L('swing', 3, 0.36, 0, 1.25), L('swing', 3, 0.36, 0.07, 0.95)],
+	/** 頂板塌下來 */
+	cavein: [
+		L('rockbreak', 2, 0.6, 0, 0.7),
+		L('rockfall', 3, 0.6, 0.06, 0.75),
+		L('rockfall', 3, 0.4, 0.3, 0.9),
+	],
 	bloom: [
 		L('rockfall', 3, 0.3, 0, 1.5),
 		L('charge', 2, 0.16, 0.04, 0.7),
@@ -174,6 +186,8 @@ export function createSampler(env) {
 /** 各段戰況放哪一首、多大聲。防守時壓低，刀光提示音才聽得清楚 */
 export const MOODS = {
 	lobby: ['theme', 0.8],
+	/** 換幕前的安靜：什麼曲子都不放 */
+	hush: [null, 0],
 	fight: ['boss', 1],
 	defend: ['boss', 0.5],
 	end: ['boss', 0.375],

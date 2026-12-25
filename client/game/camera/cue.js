@@ -9,6 +9,8 @@ export class ChangeCue {
 		this.kind = cue.kind
 		/** 從哪裡看；沒給就自己在旁邊找 */
 		this.from = cue.from || null
+		/** 看多久；沒給就照種類 */
+		this.ms = cue.ms || 0
 	}
 }
 
@@ -27,7 +29,7 @@ export class CueShot {
 			pos.z = cue.at.z + r * 2.2
 		}
 		return {
-			ms: Math.min(2500, HOLD[cue.kind] || 2000),
+			ms: cue.ms || Math.min(2500, HOLD[cue.kind] || 2000),
 			pos,
 			look: { x: cue.at.x, y: cue.at.y ?? 0.5, z: cue.at.z },
 			fov: 48,
