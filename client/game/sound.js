@@ -3,7 +3,8 @@
 // 抬手與刀光提示、判定音、勝負樂句不在此表，維持合成音，格擋時機才好認。
 
 // pick_1..pick_n 為變體；gain 音量、at 延遲秒數、rate 基準音高
-const L = (pick, n, gain, at = 0, rate = 1) => ({ pick, n, gain, at, rate })
+export const layer = (pick, n, gain, at = 0, rate = 1) => ({ pick, n, gain, at, rate })
+const L = layer
 export const RECIPES = {
 	slash: [L('swing', 3, 0.42), L('swing', 3, 0.16, 0.04, 1.3)],
 	clash: [L('clang', 3, 0.3), L('slam', 3, 0.3)],
@@ -82,23 +83,33 @@ export function createSampler(env) {
 	const random = env.random || Math.random
 	const buffers = {},
 		last = {},
-		played = {}
+		played = {},
+		fetching = {}
 	let bus = null,
 		loading = null
+	function fetchSample(ctx, n) {
+		if (buffers[n]) return Promise.resolve()
+		if (fetching[n]) return fetching[n]
+		fetching[n] = (async () => {
+			try {
+				const r = await env.fetch('/sfx/' + n + '.wav')
+				if (r.ok) buffers[n] = await ctx.decodeAudioData(await r.arrayBuffer())
+			} catch {
+				// 少一個取樣時，用到它的事件會退回合成音
+			}
+		})()
+		return fetching[n]
+	}
+	function loadSamples(names) {
+		const ctx = env.getCtx()
+		if (!ctx) return Promise.resolve()
+		return Promise.all(names.map((n) => fetchSample(ctx, n))).then(() => {})
+	}
 	function load() {
 		if (loading) return loading
 		const ctx = env.getCtx()
 		if (!ctx) return Promise.resolve()
-		loading = Promise.all(
-			SAMPLES.map(async (n) => {
-				try {
-					const r = await env.fetch('/sfx/' + n + '.wav')
-					if (r.ok) buffers[n] = await ctx.decodeAudioData(await r.arrayBuffer())
-				} catch {
-					// 少一個取樣時，用到它的事件會退回合成音
-				}
-			}),
-		)
+		loading = loadSamples(SAMPLES)
 		return loading
 	}
 	function output(ctx) {
@@ -116,19 +127,17 @@ export function createSampler(env) {
 		last[key] = i
 		return l.pick + '_' + (i + 1)
 	}
-	/** 回傳 false 代表素材還沒好，呼叫端改用合成音。mix：這一次的音量與音高倍率 */
-	function play(name, { gain = 1, rate = 1 } = {}) {
-		const recipe = RECIPES[name]
-		if (!recipe) return false
+	/** 依任意分層表播放；素材未齊回傳 false */
+	function playLayers(key, recipe, { gain = 1, rate = 1, delay = 0 } = {}) {
+		if (!recipe || !recipe.length) return false
 		if (!env.enabled()) return true
 		const ctx = env.getCtx()
 		if (!ctx) return false
-		load()
-		const picks = recipe.map((l, i) => variant(name + i, l))
+		const picks = recipe.map((l, i) => variant(key + i, l))
 		if (picks.some((n) => !buffers[n])) return false
-		const now = ctx.currentTime
-		if (played[name] !== undefined && now - played[name] < GAP) return true
-		played[name] = now
+		const now = ctx.currentTime + delay
+		if (delay === 0 && played[key] !== undefined && now - played[key] < GAP) return true
+		if (delay === 0) played[key] = now
 		recipe.forEach((l, i) => {
 			const src = ctx.createBufferSource(),
 				g = ctx.createGain()
@@ -141,7 +150,14 @@ export function createSampler(env) {
 		})
 		return true
 	}
-	return { load, play }
+	/** 回傳 false 代表素材還沒好，呼叫端改用合成音。mix：這一次的音量與音高倍率 */
+	function play(name, mix = {}) {
+		const recipe = RECIPES[name]
+		if (!recipe) return false
+		if (env.enabled() && env.getCtx()) load()
+		return playLayers(name, recipe, mix)
+	}
+	return { load, loadSamples, play, playLayers, output }
 }
 
 /** 各段戰況放哪一首、多大聲。防守時壓低，刀光提示音才聽得清楚 */

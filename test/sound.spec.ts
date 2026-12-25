@@ -87,6 +87,17 @@ describe('sampler', () => {
 		expect(RECIPES.windup).toBeUndefined()
 		expect(RECIPES.gleam).toBeUndefined()
 	})
+
+	it('supports lazy extra sample loading via playLayers without altering base SAMPLES', async () => {
+		const h = sampler()
+		const custom = [sound.layer('shield', 2, 0.5)]
+		expect(SAMPLES).not.toContain('shield_1')
+		expect(h.bank.playLayers('brann_bash', custom)).toBe(false)
+		await h.bank.loadSamples(['shield_1', 'shield_2'])
+		expect(h.bank.playLayers('brann_bash', custom)).toBe(true)
+		expect(h.started).toHaveLength(1)
+		expect(h.started[0]).toMatch(/^\/sfx\/shield_[12]\.wav$/)
+	})
 })
 
 describe('music', () => {
