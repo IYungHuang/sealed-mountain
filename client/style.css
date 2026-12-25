@@ -580,6 +580,54 @@ body {
 		sans-serif;
 	color: #c6d0e4;
 }
+.boss-gear {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 10px 14px 0;
+}
+.boss-gear button {
+	min-height: 44px;
+	padding: 6px 12px;
+	border: 1px solid rgba(233, 226, 211, 0.3);
+	border-radius: 2px;
+	background: rgba(8, 12, 26, 0.6);
+	color: #e8edf8;
+	font: 600 14px/1.4 var(--serif);
+	text-align: left;
+	cursor: pointer;
+}
+.boss-gear-item {
+	flex: 1 0 100%;
+}
+.boss-gear-item.on {
+	border-color: #ffd66b;
+	color: #ffd66b;
+}
+.boss-gear-way {
+	flex: 1 1 0;
+}
+.boss-gear-way b,
+.boss-gear-way span {
+	display: block;
+}
+.boss-gear-way span {
+	font-weight: 400;
+	font-size: 12px;
+	color: #c6d0e4;
+}
+.boss-gear-way.sure {
+	border-color: var(--ember);
+}
+.boss-gear-way.sure span {
+	color: #ffc65c;
+}
+.boss-res-found {
+	margin-bottom: 8px;
+	color: #ffd66b;
+	font-size: 14px;
+	font-weight: 700;
+}
 .boss-bots {
 	display: flex;
 	align-items: center;

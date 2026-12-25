@@ -51,6 +51,8 @@ class Planted extends Trait {
 export interface Branch {
 	id: string
 	name: string
+	/** 選之前看得到的一句話：得到什麼、付出什麼 */
+	gist: string
 	traits: readonly Trait[]
 }
 export abstract class Gear {
@@ -92,12 +94,14 @@ class GateShield extends Gear {
 			{
 				id: 'keep',
 				name: '守門',
+				gist: '護得更遠，風吹不動；走不遠',
 				traits: [new Plain({ ward: 1.2, stride: -0.25, resists: { wind: 0.3 } })],
 			},
 			// 把門撞開的人：反擊更痛，顧不到隊友
 			{
 				id: 'break',
 				name: '破門',
+				gist: '反擊更痛；護不到隊友，怕風',
 				traits: [new Plain({ riposte: 0.45, ward: -1.2, resists: { wind: -0.1 } })],
 			},
 		],

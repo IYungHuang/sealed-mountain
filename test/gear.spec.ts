@@ -15,6 +15,7 @@ import { HEROES } from '../src/rules/heroes.js'
 import { loadoutOf } from '../src/rules/loadout.js'
 import { resistOf } from '../src/rules/resist.js'
 import { act, enter, type Client, vault } from '../server/rooms.js'
+import { GearPicker } from '../client/game/gearPick.js'
 
 const PALADIN = 3
 const own = (...path: string[]): Owned => ({ def: 'gateShield', path })
@@ -115,5 +116,44 @@ describe('收藏', () => {
 		expect(act(room, me, 'evolve', { gear: 'gateShield', branch: 'break' }).ok).toBe(true)
 		expect(act(room, me, 'evolve', { gear: 'gateShield', branch: 'keep' }).ok).toBe(false)
 		expect(room.boss.players[me.uid].gear).toEqual([own('break')])
+	})
+})
+
+describe('大廳的裝備欄', () => {
+	const button = (dataset: Record<string, string>): any => ({ dataset })
+	it('只列這位英雄拿得動的；沒有就不出現', () => {
+		const pick = new GearPicker()
+		expect(pick.html('knight', [own()])).toBe('')
+		expect(pick.html('paladin', [])).toBe('')
+		const html = pick.html('paladin', [own()], [own()])
+		expect(html).toContain('aria-pressed="true"')
+		expect(html).toContain('gateShield/keep')
+		// 走過一條路之後，不再有別條可選
+		expect(pick.html('paladin', [own('keep')])).not.toContain('data-evolve')
+	})
+	it('按一下穿上，再按一下拿下來', () => {
+		const pick = new GearPicker()
+		expect(pick.press(button({ gear: 'gateShield' }), [])).toEqual(['wear', { gear: 'gateShield' }])
+		expect(pick.press(button({ gear: 'gateShield' }), [own()])).toEqual(['wear', { gear: null }])
+	})
+	it('演化要按兩下；中間按了別的就重來', () => {
+		const pick = new GearPicker(),
+			keep = button({ evolve: 'gateShield/keep' }),
+			smash = button({ evolve: 'gateShield/break' })
+		expect(pick.press(keep)).toBeNull()
+		expect(pick.press(smash)).toBeNull()
+		expect(pick.press(keep)).toBeNull()
+		expect(pick.press(keep)).toEqual(['evolve', { gear: 'gateShield', branch: 'keep' }])
+	})
+	it('收藏只送給本人', () => {
+		const got: Record<string, any> = {},
+			me = (uid: string): Client => ({ uid, name: uid, send: (m) => (got[uid] = JSON.parse(m)) })
+		vault.grant('own-a', ['gateShield'])
+		const [a, b] = [me('own-a'), me('own-b')],
+			room = enter('own-test', a, 'hall')!
+		enter('own-test', b)
+		act(room, a, 'join', {})
+		expect(got['own-a'].own).toEqual([own()])
+		expect(got['own-b'].own).toEqual([])
 	})
 })

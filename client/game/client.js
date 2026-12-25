@@ -15,6 +15,7 @@ import { dressShade, lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { Troupe } from './decoys.js'
 import { LIVERIES } from './livery.js'
+import { GearPicker, titleOf } from './gearPick.js'
 import { discard, Dresser, frameHero, HERO_RIGS, temper } from './wear/index.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
@@ -2272,6 +2273,7 @@ export const ready = (async () => {
 						'/' +
 						S.partyMaxHp +
 						'</div>'
+				for (const o of found) html += '<div class="boss-res-found">得到　' + titleOf(o) + '</div>'
 				for (const uid of S.lesson ? [] : S.seatOrder) {
 					const p = S.players[uid]
 					if (p)
@@ -2338,6 +2340,17 @@ export const ready = (async () => {
 		return kindOfSeat(seatOf(myUid))
 	}
 	let heroKey = ''
+	const gearPick = new GearPicker()
+	/** 我收藏的裝備；found：這一場剛拿到的 */
+	let owned = [],
+		found = []
+	function takeOwned(list, status) {
+		if (!list) return
+		const had = owned
+		owned = list
+		if (status === 'finished') found.push(...list.filter((o) => !had.some((h) => h.def === o.def)))
+		else found = []
+	}
 	function renderHeroPick() {
 		const box = $('boss-heroes')
 		if (!box) return
@@ -2345,7 +2358,13 @@ export const ready = (async () => {
 			bots = show ? S.seatOrder.filter((u) => S.players[u] && S.players[u].bot) : [],
 			room = show && !S.lesson ? Math.min(3, 4 - humans()) : 0
 		const key = show
-			? 'k' + myKind() + '/' + room + '/' + bots.map((u) => S.players[u].hero).join('')
+			? 'k' +
+				myKind() +
+				'/' +
+				room +
+				'/' +
+				bots.map((u) => S.players[u].hero).join('') +
+				gearPick.key(HERO_RULES[myKind()].id, owned, getMe().gear)
 			: ''
 		if (key === heroKey) return
 		heroKey = key
@@ -2373,7 +2392,10 @@ export const ready = (async () => {
 				)
 			}).join('') +
 			'</div>' +
-			(S.lesson ? '' : botPicker(bots.length, room))
+			(S.lesson
+				? ''
+				: gearPick.html(HERO_RULES[myKind()].id, owned, getMe().gear) +
+					botPicker(bots.length, room))
 	}
 	const botPicker = (n0, room) =>
 		'<div class="boss-bots" role="radiogroup" aria-label="AI 隊友人數"><span>AI 隊友</span>' +
@@ -4612,6 +4634,17 @@ export const ready = (async () => {
 				n.blur()
 				setBots(Number(n.dataset.bots))
 			}
+			const g = e.target.closest('button[data-gear], button[data-evolve]')
+			if (g && S && getMe()) {
+				g.blur()
+				sfx.select()
+				const todo = gearPick.press(g, getMe().gear)
+				if (!todo) return renderHeroPick()
+				api
+					.post('tugboss/' + todo[0], todo[1])
+					.then((d) => d.ok || api.toast(d.error))
+					.catch(() => {})
+			}
 		})
 	const press = (id, fn) => {
 		const b = $(id)
@@ -4922,6 +4955,7 @@ export const ready = (async () => {
 		api.onWsMessage((msg) => {
 			if (msg && msg.type === 'tugboss' && msg.tugBoss) {
 				if (msg.serverNow) serverOffsetMs = msg.serverNow - Date.now()
+				takeOwned(msg.own, msg.tugBoss.status)
 				applyState(msg.tugBoss)
 			}
 		})
@@ -4931,6 +4965,7 @@ export const ready = (async () => {
 		look()
 	})
 	const readState = () => (api.getState ? (api.getState() || {}).tugBoss : null) || null
+	owned = (api.getState && api.getState()?.own) || []
 	applyState(readState())
 	stage3d = await buildThree()
 	if (stage3d) director.enabled = true

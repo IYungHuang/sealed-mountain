@@ -66,12 +66,9 @@ export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 
 export function push(room: Room, now = Date.now()): void {
 	award(room)
-	const msg = JSON.stringify({
-		type: 'tugboss',
-		serverNow: now,
-		tugBoss: publicBossView(room.boss),
-	})
-	for (const c of room.clients) c.send(msg)
+	const shared = { type: 'tugboss', serverNow: now, tugBoss: publicBossView(room.boss) }
+	// 收藏只給本人
+	for (const c of room.clients) c.send(JSON.stringify({ ...shared, own: vault.all(c.uid) }))
 }
 
 /** stage 只在開新房時有用；房間已經在了，就照房間的 */
