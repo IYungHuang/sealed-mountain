@@ -46,6 +46,10 @@ export abstract class GroundBehaviour {
 	reach(_s: Surface, _other: Surface): Surface | null {
 		return null
 	}
+	/** 被風吹：變成什麼、移動多遠；null 是散掉。水、油、冰貼著地，吹不動 */
+	blown(s: Surface, _force: number): { surface: Surface; far: number } | null {
+		return { surface: s, far: 0 }
+	}
 }
 
 class Fire extends GroundBehaviour {
@@ -70,8 +74,18 @@ class Fire extends GroundBehaviour {
 	override reach(_s: Surface, other: Surface): Surface | null {
 		return other.kind === 'oil' ? oilFire(other) : null
 	}
+	/** 火勢往下風處竄；有油助燃的越吹越旺 */
+	override blown(s: Surface, force: number): { surface: Surface; far: number } {
+		const r = s.fed ? Math.min(SPREAD_MAX, s.r + 0.3) : s.r
+		return { surface: { ...s, r }, far: force * 0.5 }
+	}
 }
 class Still extends GroundBehaviour {}
+class Steam extends GroundBehaviour {
+	override blown(): null {
+		return null
+	}
+}
 class Oil extends GroundBehaviour {
 	override readonly fuel = 'blast'
 }
@@ -100,6 +114,12 @@ class Poison extends GroundBehaviour {
 			),
 		}
 	}
+	/** 吹遠了就變淡，淡到沒有；從地縫冒的不會離開地縫 */
+	override blown(s: Surface, force: number): { surface: Surface; far: number } | null {
+		const dose = (s.dose ?? 1) - 1
+		if (s.rooted) return { surface: s, far: 0 }
+		return dose > 0 ? { surface: { ...s, dose }, far: force * 0.7 } : null
+	}
 }
 
 const still = new Still()
@@ -109,7 +129,7 @@ export const GROUND: Record<Surface['kind'], GroundBehaviour> = {
 	oil: new Oil(),
 	ice: still,
 	poison: new Poison(),
-	steam: still,
+	steam: new Steam(),
 }
 
 /** 過一回合。lit：這次被燒過去的有幾塊；剛燒起來的下一回合才會再往外燒 */

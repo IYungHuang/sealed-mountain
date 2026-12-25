@@ -56,7 +56,14 @@ class Knight extends Hero {
 	readonly melee = true
 	readonly flasks = { oil: 2, fire: 1 }
 	override readonly maxHp = 110
-	override readonly resists = { fire: 0.18, ice: -0.22, water: -0.06, oil: 0.05, poison: 0.08 }
+	override readonly resists = {
+		fire: 0.18,
+		ice: -0.22,
+		water: -0.06,
+		oil: 0.05,
+		poison: 0.08,
+		wind: 0.12,
+	}
 	override readonly riposte = 1.3
 	protected override readonly offRange = 0.7
 }
@@ -68,7 +75,14 @@ class Mage extends Hero {
 	readonly flasks = { fire: 1 }
 	override readonly spells = [new Spell('ice', 10, 2), new Spell('water', 10, 2)]
 	override readonly maxHp = 75
-	override readonly resists = { fire: -0.2, ice: 0.25, water: 0.08, oil: -0.1, poison: -0.16 }
+	override readonly resists = {
+		fire: -0.2,
+		ice: 0.25,
+		water: 0.08,
+		oil: -0.1,
+		poison: -0.16,
+		wind: -0.18,
+	}
 	protected override readonly offRange = 0.6
 }
 /** 遊走：跑得快，換過位置那一箭更痛，站著不動很快就沒用 */
@@ -79,7 +93,14 @@ class Archer extends Hero {
 	readonly flasks = { oil: 1 }
 	override readonly kindles = true
 	override readonly maxHp = 85
-	override readonly resists = { fire: -0.05, ice: 0.06, water: 0.2, oil: -0.18, poison: 0.12 }
+	override readonly resists = {
+		fire: -0.05,
+		ice: 0.06,
+		water: 0.2,
+		oil: -0.18,
+		poison: 0.12,
+		wind: -0.1,
+	}
 	override readonly stride = 3
 	override readonly nimble = true
 	protected override readonly onTheMove = 1.2
@@ -92,7 +113,14 @@ class Paladin extends Hero {
 	readonly melee = true
 	readonly flasks = { water: 2 }
 	override readonly maxHp = 120
-	override readonly resists = { fire: 0.08, ice: -0.05, water: -0.15, oil: 0.22, poison: -0.04 }
+	override readonly resists = {
+		fire: 0.08,
+		ice: -0.05,
+		water: -0.15,
+		oil: 0.22,
+		poison: -0.04,
+		wind: 0.3,
+	}
 	override readonly stride = 2
 	override readonly might = 0.8
 	override readonly ward = 3.2

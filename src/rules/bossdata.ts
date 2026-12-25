@@ -10,6 +10,7 @@ import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
 import type { Resists } from './resist.js'
 import type { SpringSpot } from './springs.js'
+import type { GaleSpec } from './wind.js'
 
 /** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
 export type Marks = Readonly<Record<string, readonly Vec[]>>
@@ -63,6 +64,8 @@ export interface BossPhase {
 	below: number
 	/** 這個階段會用的招 */
 	moves: readonly string[]
+	/** 固定的節奏：第幾回合從哪幾招裡挑，輪完重來。沒寫就是把 moves 洗牌輪替 */
+	cycle?: readonly (readonly string[])[]
 	/** 每招最後幾段掃過全場，站在範圍外也要擋 */
 	reach: number
 	/** 出快刀的機率 */
@@ -124,6 +127,12 @@ export interface ArenaDef {
 	flames?: readonly Vec[]
 	/** 地底會冒東西的地方，見 springs.ts */
 	springs?: readonly SpringSpot[]
+	/** 懸空的地方：被推出地面、落在這裡面就掉下去。沒列到的場外都是牆 */
+	drops?: readonly Rect[]
+	/** 繫繩點：站在旁邊就吹不動，掉下去也從這裡拉回來 */
+	moorings?: readonly Vec[]
+	/** 每回合敵人出完手之後吹的風 */
+	gale?: GaleSpec
 	/** 在這裡打的敵人用得到的落點；少了哪個，test/arenas.spec.ts 會擋下來 */
 	marks?: Marks
 	/** 每個階段一份；沒寫就是地面從頭到尾不變 */

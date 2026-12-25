@@ -20,6 +20,15 @@ export interface DeviceContext {
 	breakShield(): void
 	spill(element: 'oil' | 'fire' | 'water', at: Vec): void
 	leave(kind: 'load', at: Vec): void
+	/** 把飛在空中的敵人扯到地上，順便傷牠 */
+	bringDown(dmg: number): void
+}
+/** 用之前看得到的局勢 */
+export interface DeviceView {
+	/** 有敵人飛在搆不著的高度 */
+	aloft: boolean
+	/** 還站著、只打得到近處的有幾人 */
+	melee: number
 }
 
 export abstract class Device {
@@ -40,6 +49,14 @@ export abstract class Device {
 	canUse(who: DeviceActor, spent: number): boolean {
 		return spent < this.uses && who.ap >= this.cost && dist(who, this.at) <= this.spec.reach
 	}
+	/** 現在用了有沒有意義；沒有就不讓人浪費 */
+	wanted(_view: DeviceView): boolean {
+		return true
+	}
+	/** 折合成幾點傷害的好處，AI 用；0 是 AI 不碰 */
+	worth(_view: DeviceView): number {
+		return 0
+	}
 	preview(): Shape[] {
 		const hit = this.spec.hit
 		return hit ? [{ type: 'disc', ...hit }] : []
@@ -59,8 +76,22 @@ export class DropLoad extends Device {
 	}
 }
 
+/** 絞盤上的鉤索：把飛著的敵人扯下來 */
+export class Harpoon extends Device {
+	override wanted({ aloft }: DeviceView): boolean {
+		return aloft
+	}
+	override worth({ aloft, melee }: DeviceView): number {
+		return aloft ? (this.spec.dmg ?? 0) + 12 * melee : 0
+	}
+	apply(ctx: DeviceContext): void {
+		ctx.bringDown(this.spec.dmg ?? 0)
+	}
+}
+
 const KINDS: Record<string, new (spec: DeviceSpot) => Device> = {
 	dropLoad: DropLoad,
+	harpoon: Harpoon,
 }
 
 export function deviceOf(spec: DeviceSpot): Device {

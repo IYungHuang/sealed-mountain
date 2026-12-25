@@ -90,6 +90,8 @@ export abstract class StatusEffect {
 	readonly once: boolean = false
 	/** 有方向的防護舉不起來，見 guards.ts */
 	readonly unguarded: boolean = false
+	/** 翅膀太沉，飛不起來 */
+	readonly grounds: boolean = false
 	/** 格擋的時機寬多少毫秒 */
 	readonly slack: number = 0
 	/** 下一次出手打幾段 */
@@ -109,6 +111,7 @@ class Frozen extends StatusEffect {
 	override readonly tax = 2
 	override readonly kins = ['ice', 'water'] as const
 	override readonly milder = 'chilled'
+	override readonly grounds = true
 	override strikes(n: number): number {
 		return n > 1 ? n - 1 : n
 	}
@@ -135,6 +138,7 @@ class Oiled extends StatusEffect {
 	readonly id = 'oiled'
 	readonly mark = '油'
 	override readonly turns = 2
+	override readonly grounds = true
 	override readonly coat = 'oil'
 }
 /** 濕身：滅了身上的火，等著結冰 */
@@ -311,6 +315,9 @@ export const edgeOn = (h: StatusHost): StatusEffect | undefined =>
 	h.statuses.map((s) => STATUSES[s.id]).find((s) => s.edge)
 export const unguarded = (h: StatusHost): boolean =>
 	h.statuses.some((s) => STATUSES[s.id].unguarded)
+/** 飛不起來 */
+export const weighedDown = (h: StatusHost): boolean =>
+	h.statuses.some((s) => STATUSES[s.id].grounds)
 /** 帶著會變慢的狀態 */
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 1 點走得到的距離還剩幾成 */

@@ -23,6 +23,9 @@ export interface Layout {
 	flames?: readonly Vec[]
 	springs?: readonly SpringSpot[]
 	marks?: Marks
+	drops?: ArenaDef['drops']
+	moorings?: ArenaDef['moorings']
+	gale?: ArenaDef['gale']
 	devices?: readonly DeviceSpot[]
 }
 
@@ -32,9 +35,12 @@ export const layoutOf = (def: ArenaDef, id: string): Layout | undefined =>
 	layoutsOf(def).find((l) => l.id === id)
 
 /** 把一份 Layout 鋪成規則用的地面與區域 */
-export type Laid = Pick<ArenaDef, 'floor' | 'zones' | 'flames' | 'marks' | 'springs' | 'devices'>
+export type Laid = Pick<
+	ArenaDef,
+	'floor' | 'zones' | 'flames' | 'marks' | 'springs' | 'devices' | 'drops' | 'moorings' | 'gale'
+>
 export function groundOf(layout: Layout): Laid {
-	const { flames, marks, springs, devices } = layout
+	const { flames, marks, springs, devices, drops, moorings, gale } = layout
 	return {
 		...lay(layout.decks),
 		// 沒寫的沿用場地原本的，不會被蓋成空的
@@ -42,5 +48,8 @@ export function groundOf(layout: Layout): Laid {
 		...(marks ? { marks } : {}),
 		...(springs ? { springs } : {}),
 		...(devices ? { devices } : {}),
+		...(drops ? { drops } : {}),
+		...(moorings ? { moorings } : {}),
+		...(gale ? { gale } : {}),
 	}
 }

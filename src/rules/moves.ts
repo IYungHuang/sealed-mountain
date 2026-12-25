@@ -19,6 +19,14 @@ export interface MoveContext {
 	land(): boolean
 	/** 出手的敵人自己染上一種狀態 */
 	suffer(status: StatusId): void
+	/** 飛到場地上叫這個名字的地方、多高；飛不起來就留在地上 */
+	soar(mark: string, y: number): void
+	/** 落到地上 */
+	alight(): void
+	/** 從自己身上往外把人推開 */
+	blow(uid: string, force: number): void
+	/** 把地上的火、毒與蒸汽往外吹散 */
+	sweep(force: number): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
 }
@@ -71,6 +79,42 @@ export class Pounce extends MoveEffect {
 	override readonly travel = new Leap()
 	override onSwung(ctx: MoveContext): void {
 		ctx.land()
+	}
+}
+/** 從高處直落到圓形範圍上，之後就留在地上 */
+export class Stoop extends Pounce {
+	override onSwung(ctx: MoveContext): void {
+		super.onSwung(ctx)
+		ctx.alight()
+	}
+}
+/** 出完手飛到有名字的位置，停在 y 公尺高 */
+export class Soar extends MoveEffect {
+	constructor(
+		readonly mark: string,
+		private readonly y: number,
+	) {
+		super()
+	}
+	override onSwung(ctx: MoveContext): void {
+		ctx.soar(this.mark, this.y)
+	}
+}
+/** 沒擋住的人被吹開，和場地的風同一套規則 */
+export class Blow extends MoveEffect {
+	constructor(private readonly force: number) {
+		super()
+	}
+	override onStruck(ctx: MoveContext, uid: string): void {
+		ctx.blow(uid, this.force)
+	}
+}
+export class Sweep extends MoveEffect {
+	constructor(private readonly force: number) {
+		super()
+	}
+	override onDone(ctx: MoveContext): void {
+		ctx.sweep(this.force)
 	}
 }
 /** 直衝到底；撞上柱子就把它撞斷 */

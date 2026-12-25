@@ -3,7 +3,8 @@
 import type { Element } from './surfaces.js'
 
 /** 擋得了什麼。心智（說服、壓力）不在這裡：那一類只存在伺服器，見 docs/element-bodies.md */
-export type ResistKind = Element | 'magic'
+/** wind 是站不站得穩：被吹、被撞開的距離 */
+export type ResistKind = Element | 'magic' | 'wind'
 /** 正的是抗性，負的是弱點；0.25 是少受四分之一 */
 export type Resists = Partial<Record<ResistKind, number>>
 

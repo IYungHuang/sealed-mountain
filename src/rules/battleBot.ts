@@ -38,6 +38,8 @@ import {
 	planDouse,
 	planTopple,
 	planTread,
+	planWind,
+	deviceView,
 	applied,
 	strideOf,
 	type PourPlan,
@@ -48,6 +50,7 @@ import {
 	zoneAt,
 } from './battle.js'
 import { coatsOf, hasCoat } from './body.js'
+import { deviceOf, devicesOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
@@ -58,6 +61,7 @@ import { loadoutOf } from './loadout.js'
 import { CAST_COST } from './sources.js'
 import { Body, Comrade, Floor, type Target } from './targets.js'
 import { type Element, type Surface } from './surfaces.js'
+import { FALL_DMG, FALL_TAX } from './wind.js'
 
 /** 每一段攻擊的格擋與閃避機率；調整後要跑 battleBalance 的混合隊伍 */
 export interface BotSkill {
@@ -117,6 +121,8 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
 	const burn = burnAt(room, p, at)
 	if (burn) sum -= scared(burn)
+	const wind = room.gust && planWind(room, uid, at)
+	if (wind?.fell) sum -= scared(FALL_DMG) + FALL_TAX * 5
 	for (const foe of foes) sum = brace(room, foe, uid, at, t, sum)
 	return sum
 }
@@ -357,6 +363,24 @@ function bestItem(
 	return best
 }
 
+/** 站在 at 用哪個機關最值得 */
+function bestDevice(
+	room: BossRoomState,
+	at: Vec,
+	ap: number,
+): { value: number; cost: number; act: BossSubmitInput } | null {
+	const view = deviceView(room)
+	let best: { value: number; cost: number; act: BossSubmitInput } | null = null
+	for (const spec of devicesOf(defOf(room))) {
+		const it = deviceOf(spec)
+		const value = it.worth(view)
+		if (value <= (best?.value ?? 0) || !it.wanted(view)) continue
+		if (!it.canUse({ ...at, ap }, room.spent?.[it.id] ?? 0)) continue
+		best = { value, cost: it.cost, act: { kind: 'device', device: it.id } }
+	}
+	return best
+}
+
 /** 帶火的箭射在他身上，比普通一箭多值多少 */
 function burnArrow(room: BossRoomState, uid: string, taste: Taste): number {
 	if (!loadoutOf(room.players[uid]).kindles) return 0
@@ -447,6 +471,8 @@ export function readBoard(
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
 	const pack = bestItem(room, uid)
 	if (pack) consider(pack.value + after(p, p.ap - pack.cost, p.spare), pack.act)
+	const gear = bestDevice(room, p, p.ap)
+	if (gear) consider(gear.value + after(p, p.ap - gear.cost, p.spare), gear.act)
 	const s = bestStrike(room, uid, p, p.ap)
 	if (s)
 		consider(s.value + after(p, p.ap - COST[s.card], p.spare), {
@@ -469,7 +495,9 @@ export function readBoard(
 				ap >= COST.topple && propNear(room, at) >= 0
 					? push(at) + after(at, ap - COST.topple, 0)
 					: -Infinity
-			return { at, score: Math.max(wait, strike, shove) }
+			const tool = bestDevice(room, at, ap)
+			const pull = tool ? tool.value + after(at, ap - tool.cost, 0) : -Infinity
+			return { at, score: Math.max(wait, strike, shove, pull) }
 		})
 		.filter((r) => r !== null && r.score > top.score)
 		.sort((a, b) => b!.score - a!.score)
