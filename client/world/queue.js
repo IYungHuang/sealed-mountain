@@ -2,7 +2,7 @@
 import { Group } from 'three/webgpu'
 import { Fn, attribute, mix, smoothstep, vec3, vec4 } from 'three/tsl'
 import { matterOf } from '../gfx/matter/index.js'
-import { Bounce } from '../gfx/matter/bounce.js'
+import { Bounce, useBounces } from '../gfx/matter/bounce.js'
 import { toStage } from '../set/queue.js'
 import { Dust, Mist } from './air.js'
 import { POOLS, lamplight, resetPools } from './lamplight.js'
@@ -20,13 +20,15 @@ export class QueueWorld extends World {
 	sky = [0x949da8, 0x20242c, 1.7]
 	key = { color: LAMP, power: POWER, at: [-5.5, 8, -7] }
 	fill = { color: 0x949fb0, power: 2.8, at: [5, 10, 13] }
-	glow = { color: LAMP, power: 9, reach: 7, at: [4.1, 2.3, 4.1] }
+	glow = { color: LAMP, power: 26, reach: 6.5, at: [4.1, 2.3, 4.1] }
 	spot = 0xffdcb4
 	haze = [0.01, 0.022]
 	bounces = [
 		new Bounce({ at: [4.2, 1.1, 4], r: 3.2, tint: [1.5, 0.75, 0.3] }),
 		new Bounce({ at: [-3, 1.1, -4.4], r: 3.2, tint: [1.5, 0.75, 0.3] }),
 		// 封牆是全場最白的東西，把光反回來
+		// 有人提著走的那盞，跟著人
+		(this.carried = new Bounce({ at: [0, 1.2, 0], r: 1.7, tint: [0, 0, 0] })),
 		new Bounce({ at: [0.3, 1.8, -5.6], r: 2.4, tint: [0.7, 0.66, 0.58], face: [0, 0.2, 1] }),
 	]
 	airs = [
@@ -60,6 +62,18 @@ export class QueueWorld extends World {
 		this.masonry = env.masonry
 		resetPools()
 		this.key.shape = lamplight({ color: LAMP, power: POWER, leak: 0.04, top: 3.3 })
+	}
+	/** 只有一盞真的燈，給提著走的那一盞；掛著的靠光池就夠 */
+	carry(at, k) {
+		this.held = k
+		this.lights.ember.position.copy(at)
+		this.carried.at = [at.x, at.y + 0.2, at.z]
+		this.carried.tint = [2.2 * k, 1.05 * k, 0.4 * k]
+		useBounces(this.bounces)
+	}
+	flicker(t) {
+		const waver = 0.9 + 0.07 * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 13.1)
+		this.lights.ember.intensity = this.glow.power * (this.held ?? 0) * waver
 	}
 	airColor(dir) {
 		return airColor(dir)

@@ -17,6 +17,8 @@ import { place } from './setpieces.js'
 import { APRON, Tallies } from './errands.js'
 import { COMBO_LOOKS } from './comboLooks.js'
 import { InterludePlayer } from './interlude.js'
+import { CarriedLamp } from './lantern.js'
+import { castFrom } from '../gfx/cast.js'
 import { interludeOf } from './interludes.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
@@ -85,6 +87,8 @@ import {
 	discerns,
 	nearestFoe,
 	nextStop,
+	bearerOf,
+	CARRIED,
 	roomLights,
 	trueSelf,
 	reelOf,
@@ -685,6 +689,9 @@ export const ready = (async () => {
 		stand(id, mark) {
 			if (stage3d) stage3d.actor(id).stand(mark)
 		},
+		rap(id) {
+			if (stage3d) stage3d.actor(id).rap()
+		},
 		shift() {
 			if (stage3d) stage3d.settleLayout(S)
 		},
@@ -785,6 +792,11 @@ export const ready = (async () => {
 			live.add(id)
 			foe.minor = !!kind.body
 			foe.el.classList.toggle('minor', foe.minor)
+			// 一群人裡只有提燈的與正要動手的才顯示
+			foe.el.classList.toggle(
+				'quiet',
+				!!S.relay && bearerOf(S) !== b && !(b.candidates && b.candidates[0].length),
+			)
 			foe.el.classList.toggle('pick', !!passing && !!canUse(S, myUid, passing, b.id))
 			foe.name.textContent = kind.name
 			foe.marks.innerHTML =
@@ -2759,6 +2771,9 @@ export const ready = (async () => {
 			return got
 		}
 
+		/** 敵人的模型：同一種只載入一次，之後的每一個是共用網格與貼圖的複本 */
+		const loadCast = castFrom(loadGlb)
+
 		const { attribute } = await import('three/tsl')
 		const def = defOf(S || (await stateReady))
 		const view = viewOf(def.id)
@@ -3049,15 +3064,21 @@ export const ready = (async () => {
 					fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
 					sight: { crowd: crowding, clear: (pos, to) => terrain.relief.clear(pos, to) },
 				})
-			loadGlb(look.model).then((res) => {
+			loadCast(look.model).then((res) => {
 				if (!res || !res.scene) return
 				inkModel(res.scene, {
 					...look.ink,
 					rim: (look.ink.rim ?? 1) * (worn?.rim ?? 1),
+					gain: (look.ink.gain ?? 1) * (worn?.gain ?? 1),
 					hit,
 					ember,
 				})
-				const m = frameHero(THREE, res.scene, { keepOrigin: look.rooted }, look.height)
+				const m = frameHero(
+					THREE,
+					res.scene,
+					{ keepOrigin: look.rooted },
+					look.height * (worn?.size ?? 1),
+				)
 				if (worn) dressShade(res.scene, worn)
 				if (look.walks)
 					// 會擋鏡頭的敵人要能淡出；載入時就開，之後不重編著色器
@@ -3115,6 +3136,19 @@ export const ready = (async () => {
 		}
 		/** 射出去、還沒收回來的鉤索 */
 		let hooks = []
+		/** 群眾輪流提著的那盞燈 */
+		let lamp = null
+		if (def.throng)
+			loadGlb('mess.glb').then((res) => {
+				const model = res && res.scene.getObjectByName('lamp')
+				if (!model) return
+				inkModel(model, { flat: 0.4, sat: 0.7, gain: 1.5, brush: 7, rim: 0.9 })
+				lamp = new CarriedLamp({
+					parent: stageRig,
+					model,
+					floorAt: (x, z) => 0.35 + terrain.lift(x, z),
+				})
+			})
 		const actorOf = (id) => foes.find((a) => a.id === id) || foes[0]
 		/** 鏡頭放在這裡有多擠：岩壁、巨像、石柱與站著的人 */
 		function crowding(x, z) {
@@ -3914,16 +3948,18 @@ export const ready = (async () => {
 			}
 			troupe.step(director.clock.dVis)
 			const fighting = !!(S && S.status === 'playing'),
+				/** 主角：提燈的，沒有就是第一個 */
+				chief = S && (bearerOf(S) || S.foes[0]),
 				// 換幕時敵人還沒準備好，什麼都先不預告
 				open = fighting && !interlude.on,
-				told = open && !defSession && defended !== swingKey() ? S.foes[0].candidates : null,
+				told = open && !defSession && defended !== swingKey() ? chief.candidates : null,
 				waiting = (x) =>
 					x.hp > 0 &&
 					x.candidates &&
 					!S.swung.some((q) => q.foe === x.id) &&
 					!(S.strike && S.strike.foe === x.id),
 				burntOf = (x) => fuses.find((q) => q.id === x.id)?.k || 0,
-				rest = open ? S.foes.slice(1).filter((x) => !x.echo && waiting(x)) : [],
+				rest = open ? S.foes.filter((x) => x !== chief && !x.echo && waiting(x)) : [],
 				// 還分不出真假的分身：和本尊畫得一模一樣
 				ghosts =
 					(told || defSession) && open
@@ -3941,27 +3977,40 @@ export const ready = (async () => {
 			rubble.step(director.clock.dVis / 1000, !!(cine.shot || cine.guard))
 			glower.step(realDt, {
 				stage: fighting ? foes[0].feeling.stage : 0,
-				late: !!S && S.foes[0].stage > 0,
-				over: !!S && S.foes[0].hp <= 0,
+				late: !!S && chief.stage > 0,
+				over: !!S && chief.hp <= 0,
 			})
 			terrain.update({
 				dv: director.clock.dVis,
 				close: !!(cine.shot || cine.guard),
-				move: fighting ? defSession?.pat.id || S.foes[0].move : null,
+				move: fighting ? defSession?.pat.id || chief.move : null,
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
-				later: told && S.foes[0].agenda ? S.foes[0].agenda.slice(2).flatMap((e) => e.shapes) : null,
-				burn: fighting ? burntOf(S.foes[0]) : 0,
+				later: told && chief.agenda ? chief.agenda.slice(2).flatMap((e) => e.shapes) : null,
+				burn: fighting ? burntOf(chief) : 0,
 				ghosts,
-				lights: S ? roomLights(S) : [],
-				others: rest.flatMap((x) => x.candidates[0]),
-				othersBurn: rest.flatMap((x) => x.candidates[0].map(() => burntOf(x))),
-				odds: told ? oddsOfFirst(S, S.foes[0]) : 0.5,
+				// 提著走的那盞照畫面上的位置，不是規則說的終點
+				lights: S
+					? roomLights(S).map((l) => (l.id === CARRIED && lamp ? { ...l, ...lamp.spot } : l))
+					: [],
+				at: (defSession && foeById(S, S.strike?.foe)) || chief,
+				rivals: rest.map((x) => ({
+					id: x.id,
+					x: x.x,
+					z: x.z,
+					a: x.candidates[0],
+					b: x.candidates[1],
+					burn: burntOf(x),
+					odds: oddsOfFirst(S, x),
+				})),
+				odds: told ? oddsOfFirst(S, chief) : 0.5,
 				hot: !!defSession,
-				menace: menace.of[S?.foes[0].id] || 0,
+				menace: menace.of[chief?.id] || 0,
 				restless: Math.max(
 					0,
-					...(S ? S.foes.slice(1).map((x) => (x.echo ? 0 : menace.of[x.id] || 0)) : []),
+					...(S
+						? S.foes.filter((x) => x !== chief).map((x) => (x.echo ? 0 : menace.of[x.id] || 0))
+						: []),
 				),
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
@@ -3982,14 +4031,14 @@ export const ready = (async () => {
 			)
 			tallies.step(
 				director.clock.dVis,
-				told && !cine.shot && !cine.guard && S.foes[0].agenda ? S.foes[0] : null,
-				fighting ? burntOf(S.foes[0]) : 0,
+				told && !cine.shot && !cine.guard && chief.agenda ? chief : null,
+				fighting ? burntOf(chief) : 0,
 				S ? S.props : [],
 				Math.max(...(S ? defOf(S) : def).floor.map((r) => r.z1)) - APRON,
 			)
 			const spot = (hover && hover.pour) || shoveAim(),
 				// 示範時手上拿著元素，就讓該丟的對象自己亮
-				show = spot ? spot.foe : pouring && S.lesson ? S.foes[0].id : null
+				show = spot ? spot.foe : pouring && S.lesson ? chief.id : null
 			ground.preview(spot, BLAST_REACH)
 			for (const a of foes)
 				a.aimed = a.id === show ? ELEMENT_COLOR[spot ? spot.element : pouring] : null
@@ -4005,6 +4054,16 @@ export const ready = (async () => {
 						aim: v.aim,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
+			lamp?.step(
+				(S?.relay &&
+					S.status === 'playing' &&
+					!interlude.hides(S.relay.bearer) &&
+					foes.find((a) => a.id === S.relay.bearer)) ||
+					null,
+				(a) => a.sink > 0.05,
+				director.clock.dVis / 1000,
+			)
+			if (lamp) gate.carry(lamp.flameAt(), lamp.level)
 			for (const a of foes)
 				if (a.pose && a.group.visible) a.pose.step({ dt: director.clock.dVis / 1000, floorY: 0 })
 			villagers.forEach((v, i) => {

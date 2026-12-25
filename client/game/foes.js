@@ -1,4 +1,5 @@
 // 場上的敵人：各自的模型、受力、命中光、倒下與轉身。舞台只認得 FoeActor，不管牠是山一樣大還是跟人一樣高。
+import { Leaning } from './leaning.js'
 import { Color, Vector3 } from 'three/webgpu'
 import { createCloth } from './cloth.js'
 import { BossCine } from './core.js'
@@ -80,6 +81,9 @@ export class FoeActor {
 				},
 				buttress,
 			)
+		/** 手上的東西舉得多高 0～1，見 lantern.js */
+		this.lifting = 0
+		this.leaning = env.look.leans && new Leaning(env.look.leans)
 		/** 哪一招隔著距離打過去、中間看得見什麼，見 reach.js */
 		this.reaches = Object.fromEntries(
 			Object.entries(env.look.reaches).map(([move, make]) => [move, make(this)]),
@@ -118,9 +122,24 @@ export class FoeActor {
 					target: () => this.buttress.wrist(),
 					weight: () => this.buttress.held * (1 - this.sink),
 				}),
+			this.look.lifts &&
+				PressLayer.create(THREE, model, this.look.lifts.limb, {
+					target: () => this.group.localToWorld(AT.fromArray(this.look.lifts.at)),
+					// 動手時放下來，不擋著揮擊
+					weight: () => this.lifting * this.free,
+				}),
+			this.look.leans &&
+				PressLayer.create(THREE, model, this.look.leans.limb, {
+					target: () => this.env.parent.localToWorld(this.leaning.wrist(AT)),
+					weight: () => this.leaning.k,
+				}),
 			this.shell,
 			this.look.drapes ? createCloth(THREE, model) : null,
 		])
+	}
+	/** 撐在牆上的手敲一下 */
+	rap() {
+		this.leaning?.rap()
 	}
 	/** 身上一塊石頭鬆脫：灰塵與碎屑。rocks：另外掉幾塊看得見的石頭 */
 	crumble(at, rocks = 1) {
@@ -226,6 +245,7 @@ export class FoeActor {
 		this.fade(f)
 		this.stepScene(f)
 		this.follow(f)
+		this.leaning?.step(f.dv, !f.down && !f.strike && (f.phase || 0) < this.look.leans.until)
 		const D = f.strike,
 			reach = (D && this.reaches[D.id]) || null
 		if (reach !== this.reach) {

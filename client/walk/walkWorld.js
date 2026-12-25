@@ -21,7 +21,7 @@ export class WalkWorld extends World {
 	carry = 5
 	constructor(env) {
 		super(env)
-		Object.assign(this, { area: env.area, fx: env.fx, stuff: env.stuff })
+		Object.assign(this, { area: env.area, fx: env.fx, stuff: env.stuff, party: env.party ?? 1 })
 	}
 	/** 把光移到 p 附近；對齊到影子貼圖的格子，影子邊緣才不會爬 */
 	follow(p, dt) {

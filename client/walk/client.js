@@ -60,7 +60,13 @@ export const ready = (async () => {
 	useSpace(new WalkSpace())
 	useLight(View.light)
 	const puffs = new Puffs(scene)
-	const world = new View({ scene, load, area, fx: puffs }).open()
+	const world = new View({
+		scene,
+		load,
+		area,
+		fx: puffs,
+		party: msg.tugBoss.seatOrder.length || 1,
+	}).open()
 	const post = createPost(renderer, { scene, camera, uiScene, sun: world.lights.fire })
 
 	const sampler = createSampler({

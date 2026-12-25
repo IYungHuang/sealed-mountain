@@ -1,9 +1,14 @@
 // 第 14 層，還在排隊的礦工（提案）。封牆早就砌死了，他們照著先來後到站著。有人從後面走上來，就是插隊。
-import { AT_QUEUE, QUEUE_HALL } from '../arenas/queue.js'
+// 人很多，但只有一盞燈：打倒提燈的才算數，下一個人把燈撿起來；其他人倒了又會站起來。
+// 燈傳到最前面，一直在敲牆的那個人才回頭。
+import { AT_QUEUE, inLine, QUEUE_HALL } from '../arenas/queue.js'
 import { angleFrom, dist, type Shape, type Vec } from '../arena.js'
 import type { BossMove, Encounter, FoeDef, Scene } from '../bossdata.js'
-import { DefeatAll } from '../goals.js'
-import { Bolt } from '../moves.js'
+import { Muster } from '../arenaChanges.js'
+import type { Act } from '../acts.js'
+import { DefeatLeader, LampsPassed } from '../goals.js'
+import { Bolt, Stagger, Summon } from '../moves.js'
+import { Queue } from '../throng.js'
 import { MINER } from './miners.js'
 
 const disc = (at: Vec, r: number): Shape => ({ type: 'disc', x: at.x, z: at.z, r })
@@ -28,7 +33,7 @@ const WIDER: Record<string, Partial<BossMove>> = {
 			const all = nearest(s),
 				far = all.at(-1) ?? s.boss
 			return [
-				all.slice(-3).map((h) => disc(h, 1.7)),
+				all.slice(-2).map((h) => disc(h, 1.7)),
 				beside(s.boss, far, 2.8).map((p) => disc(p, 2)),
 			]
 		},
@@ -59,20 +64,58 @@ const SHOVE: BossMove = {
 		return [[lane(all[0])], [lane(all[0], 0.62, 1.7), lane(all[0], -0.62, 1.7)]]
 	},
 }
-/** 跟礦工住處是同一種人，只是招式照這個矮廳改過 */
-const FIRST = { ...MINER.phases[0], moves: ['lunge', 'hurl', 'cough', 'shove'] }
+/** 跟礦工住處是同一種人，只是招式照這個矮廳改過。一個一個都不耐打，也走不快 */
+const CROWD = { ...MINER.phases[0], moves: ['lunge', 'hurl', 'cough', 'shove'], quick: 0.2 }
 export const WAITING: FoeDef = {
 	...MINER,
-	// 只有三個人，人多的隊伍很快就把他們一個個圍掉，所以人越多他們越重
-	hp: [80, 200, 310, 420],
-	power: [1, 3, 3.5, 3.9],
+	id: 'waiting',
+	name: '排隊的人',
+	hp: [46, 84, 104, 122],
+	power: [1.1, 3.5, 3.9, 4.3],
+	gait: { pace: 2.4, gap: 1.8, girth: 1.4 },
 	moves: [...MINER.moves.map((m) => ({ ...m, ...WIDER[m.id] })), SHOVE],
+	phases: [CROWD],
+}
+/** 敲三下，一下比一下遠。沒有人應門，倒著的人倒是都站起來了 */
+const KNOCK: BossMove = {
+	id: 'knock',
+	name: '敲三下',
+	hitOffsetsMs: [1100, 2000, 2900],
+	dmg: 10,
+	heavy: [2],
+	effects: [new Summon(), new Stagger(1)],
+	fit: () => 3,
+	aim: () => [[{ type: 'ring', from: 0, to: 4.2 }], [{ type: 'ring', from: 3.4, to: 8 }]],
+}
+const HEAD = { below: 1, moves: ['knock', 'shove', 'lunge', 'hurl'], reach: 0, patience: 22_000 }
+/** 排第一個的人。燈傳到他手上之前只管敲牆，不回頭 */
+export const FRONT: FoeDef = {
+	...WAITING,
+	id: 'front',
+	name: '排第一的人',
+	hp: [150, 380, 480, 620],
+	power: [1.4, 3.9, 4.3, 4.8],
+	gait: { pace: 3.6, gap: 1.8, girth: 1.4 },
+	moves: [...WAITING.moves, KNOCK],
 	phases: [
-		{ ...FIRST, quick: 0.25 },
-		// 前面的人倒了、自己也撐不住了，就不再等了
-		{ ...FIRST, below: 0.5, quick: 0.45, patience: 17_000 },
+		{ ...HEAD, quick: 0.1 },
+		{ ...HEAD, gated: true, quick: 0.25 },
+		// 自己也撐不住了，就不再等了
+		{ ...HEAD, below: 0.5, quick: 0.4, patience: 16_000 },
 	],
 }
+
+const ACTS: readonly [Act, ...Act[]] = [
+	{ id: 'line', goal: new LampsPassed([3, 3, 4, 4]) },
+	{
+		id: 'front',
+		goal: new DefeatLeader('front'),
+		enter: [new Muster('front', 1)],
+		curtain: 7600,
+	},
+]
+/** 第 i 個位子要幾個人來才有人站 */
+const crewFor = (i: number): number => [1, 2, 3, 4].find((party) => i < inLine(party))!
 
 export const QUEUE: Encounter = {
 	id: 'queue',
@@ -85,9 +128,23 @@ export const QUEUE: Encounter = {
 		paladin: { salve: 1 },
 	},
 	foes: [
-		{ id: 'last', foe: WAITING, at: AT_QUEUE[0] },
-		{ id: 'middle', foe: WAITING, at: AT_QUEUE[1], lag: 5000 },
-		{ id: 'first', foe: WAITING, at: AT_QUEUE[2], lag: 10_000 },
+		{ id: 'front', foe: FRONT, at: AT_QUEUE[0] },
+		...AT_QUEUE.slice(1).map((at, k) => ({
+			id: `waiting${k + 1}`,
+			foe: WAITING,
+			at,
+			crew: crewFor(k + 1),
+			shade: `s${k % 5}`,
+		})),
 	],
-	goal: new DefeatAll(),
+	throng: new Queue({
+		front: 'front',
+		hands: [2, 3, 4, 4],
+		surge: 2,
+		glow: 2.4,
+		rest: 2,
+		share: 0.7,
+		lag: 5000,
+	}),
+	acts: ACTS,
 }

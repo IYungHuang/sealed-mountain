@@ -47,7 +47,8 @@ export function lamplight({ color, power, leak, top }) {
 	)
 }
 
-const keyOf = (l) => `${l.x.toFixed(1)},${l.z.toFixed(1)}`
+/** 掛著的燈用位置認，提著走的用名字認：人走動時光跟著滑過去，不是舊的熄掉、新的亮起 */
+const keyOf = (l) => l.id ?? `${l.x.toFixed(1)},${l.z.toFixed(1)}`
 /** lights：規則的 lightsOf()；time：秒 */
 export function stepPools(lights, dv, time) {
 	const wanted = new Map(lights.map((l) => [keyOf(l), l]))

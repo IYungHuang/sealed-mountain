@@ -238,6 +238,8 @@ export class World {
 		this.lights.ember.intensity =
 			this.glow.power * (1 + heat * 0.65) + Math.sin(t * 2.4) * 6 + Math.sin(t * 7.1) * 3
 	}
+	/** 有人提著走的燈現在在哪（世界座標）、多亮 0～1；場上有這種燈的世界自己接 */
+	carry(_at, _k) {}
 	/** 鏡頭離地 y：越過上空的東西之前先讓它們消失。預設俯視時它們本來就在畫面外 */
 	clearAbove(y) {
 		const seen = aboveSeen(y, this.aloft)

@@ -1,9 +1,12 @@
 // 換幕的演出。規則一瞬間就換好了：場地變了、倒下的站起來了、沒來過的進場了。
 // 這裡先讓大家看到換幕之前的樣子，再照劇本一件一件揭開。
 // 劇本是一串 Cue；新增一種演法＝多一個 Cue 子類別，新增一場的演出＝多一份資料，見 interludes.js。
-import { Rise } from '../../src/rules/arenaChanges.ts'
+import { RAP } from './leaning.js'
+import { Muster, Rise } from '../../src/rules/arenaChanges.ts'
 import { curtainOf } from '../../src/rules/acts.ts'
 
+/** 還沒揭開的全部 */
+export const ALL = '*'
 /** 劇本裡的一件事 */
 export class Cue {
 	/** at：開演後幾毫秒 */
@@ -11,7 +14,7 @@ export class Cue {
 		if (new.target === Cue) throw new Error('Cue 是抽象類別')
 		this.at = at
 	}
-	/** 這件事會讓誰換成新的樣子；沒有是 null */
+	/** 這件事會讓誰換成新的樣子，ALL 是剩下的每一個；沒有是 null */
 	get reveals() {
 		return null
 	}
@@ -38,6 +41,13 @@ export class Enter extends Cue {
 		stage.perform(this.id, this.clip)
 	}
 }
+/** 倒著的一群人一起站起來 */
+export class RiseUp extends Cue {
+	get reveals() {
+		return ALL
+	}
+	run() {}
+}
 /** 只演一段動作，人還是換幕之前的那個樣子。hold：演完停在最後一格 */
 export class Perform extends Cue {
 	constructor(at, id, clip, hold = false) {
@@ -57,6 +67,16 @@ export class Stand extends Cue {
 	}
 	run(stage) {
 		stage.stand(this.id, this.mark)
+	}
+}
+/** 撐在牆上的手敲一下；敲到的那一刻是 at */
+export class Rap extends Cue {
+	constructor(at, id) {
+		super(at - RAP)
+		this.id = id
+	}
+	run(stage) {
+		stage.rap(this.id)
 	}
 }
 /** 場地換成新的 Layout */
@@ -104,6 +124,10 @@ export class Quake extends Cue {
 /** 這一幕開始時換了樣子的敵人 */
 export const risenIn = (act) => (act.enter || []).filter((c) => c instanceof Rise).map((c) => c.id)
 
+/** 這一幕開始時接過燈的人：他本來就站著，只是還沒回頭 */
+export const ledIn = (act) =>
+	(act.enter || []).filter((c) => c instanceof Muster).map((c) => c.bearer)
+
 export class Interlude {
 	constructor(cues) {
 		this.cues = [...cues].sort((a, b) => a.at - b.at)
@@ -113,14 +137,18 @@ export class Interlude {
 		const all = curtainOf(act),
 			rise = all * 0.55
 		return new Interlude([
+			new RiseUp(rise + 400),
 			new Shift(all * 0.4),
-			...risenIn(act).flatMap((id, i) => [new Look(rise + i, { on: id }), new Enter(rise + i, id)]),
+			...[...risenIn(act), ...ledIn(act)].flatMap((id, i) => [
+				new Look(rise + i, { on: id }),
+				new Enter(rise + i, id),
+			]),
 		])
 	}
 }
 
 /**
- * 照劇本演。env：{ ready()（致命的那一下演完了沒）, perform(id, clip, hold), stand(id, mark), shift(), look(view), sound(name, mix), quake(spot, power) }
+ * 照劇本演。env：{ ready()（致命的那一下演完了沒）, perform(id, clip, hold), stand(id, mark), rap(id), shift(), look(view), sound(name, mix), quake(spot, power) }
  */
 export class InterludePlayer {
 	constructor(env) {
@@ -147,8 +175,14 @@ export class InterludePlayer {
 		this.from = until - curtainOf(act)
 		this.until = until
 		this.shifted = !this.script.cues.some((c) => c.shifts)
-		const risen = risenIn(act)
-		for (const x of was) if (risen.includes(x.id)) this.before.set(x.id, { ...x, hp: 0 })
+		const risen = risenIn(act),
+			led = ledIn(act)
+		for (const x of was) {
+			if (risen.includes(x.id)) this.before.set(x.id, { ...x, hp: 0 })
+			else if (led.includes(x.id)) this.before.set(x.id, { ...x })
+			// 群眾跟著帶頭的一起站起來
+			else if (led.length && x.hp <= 0 && !x.absent) this.before.set(x.id, { ...x })
+		}
 	}
 	/** 這個敵人還沒揭開：回傳換幕之前的樣子 */
 	mask(x) {
@@ -160,7 +194,8 @@ export class InterludePlayer {
 	play(cue, late = 0) {
 		if (cue.shifts) this.shifted = true
 		// 先揭開再演，演的才是新的那個樣子
-		if (cue.reveals) this.before.delete(cue.reveals)
+		if (cue.reveals === ALL) this.before.clear()
+		else if (cue.reveals) this.before.delete(cue.reveals)
 		cue.run(this.env, late)
 	}
 	/** now：伺服器時間 */

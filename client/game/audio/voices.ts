@@ -753,6 +753,24 @@ export class MasonVoice extends SampledVoice {
 registerVoice('brann', (env, bank, pool) => new BrannVoice(env, bank, pool))
 registerVoice('gaffer', (env, bank, pool) => new GafferVoice(env, bank, pool))
 registerVoice('miner', (env, bank, pool) => new MinerVoice(env, bank, pool))
+// 排隊的人跟礦工是同一種人；排第一的多一招敲牆
+registerVoiceSpec({ ...MinerVoice.SPEC, id: 'waiting', label: '排隊的人' })
+registerVoiceSpec({
+	...MinerVoice.SPEC,
+	id: 'front',
+	label: '排第一的人',
+	moves: {
+		...MinerVoice.SPEC.moves,
+		// 敲三下 [1100, 2000, 2900]
+		knock: {
+			charge: { layers: [L('cough', 2, 0.34, 0, 0.8)] },
+			release: { perHit: true, layers: [L('wall_knock', 2, 0.6, 0, 0.9)] },
+			land: {
+				layers: [L('wall_knock', 2, 0.5, 0, 0.78), L('wall_knock_far', 1, 0.3, 0.05, 0.8)],
+			},
+		},
+	},
+})
 registerVoice('horse', (env, bank, pool) => new PitHorseVoice(env, bank, pool))
 registerVoice('blackwing', (env, bank, pool) => new BlackwingVoice(env, bank, pool))
 registerVoice('eve', (env, bank, pool) => new EveVoice(env, bank, pool))

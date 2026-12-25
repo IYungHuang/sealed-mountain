@@ -1174,6 +1174,9 @@ body {
 .boss-tag.on {
 	opacity: 1;
 }
+.boss-tag.quiet:not(.pick) {
+	opacity: 0;
+}
 .boss-tag b {
 	font: 700 11px/1.1 var(--serif);
 	white-space: nowrap;

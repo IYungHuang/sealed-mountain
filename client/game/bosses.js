@@ -73,6 +73,10 @@ export class BossLook {
 	sheds = []
 	/** 隔著距離打過去的招：{ 招式: (actor) => Reach }，見 reach.js */
 	reaches = {}
+	/** 提著東西時手舉在哪：{ at（從腳底算，面朝 +z）, limb }；沒有就不舉 */
+	lifts = null
+	/** 站著時手撐在牆上：{ at（手腕，舞台座標）, until（第幾階段以前）, limb }，見 leaning.js；沒有是 null */
+	leans = null
 	/** 頂著、靠著的大東西，見 buttress.js；沒有是 null */
 	buttress = null
 	win = ''
@@ -119,7 +123,10 @@ export class BossLook {
 	 */
 	/** 換位置不用走的 */
 	blinks = false
-	/** @type {Record<string, { castShadow: boolean, hide?: string[], rim?: number }> | null} */
+	/**
+	 * size：身高倍率，gain：明暗倍率
+	 * @type {Record<string, { castShadow?: boolean, hide?: string[], rim?: number, size?: number, gain?: number }> | null}
+	 */
 	shades = null
 	shadeOf(kind = 'real') {
 		return this.shades?.[kind] || this.shades?.real || null
@@ -340,6 +347,14 @@ class Digger extends BossLook {
 		return 0
 	}
 }
+/** 礦工的左手，見 pose/limb.ts */
+const MINER_ARM = {
+	upper: 'LeftUpperArm',
+	lower: 'LeftLowerArm',
+	hand: 'HandL',
+	lowerLength: 0.305,
+	lowerEnd: [0.125, -0.275, 0.045],
+}
 class Miner extends Digger {
 	model = 'foe_miner.glb'
 	height = 2.1
@@ -353,11 +368,37 @@ class Miner extends Digger {
 	temper = new Vigil()
 	arms = { hurl: 'Hurl', cough: 'Cough' }
 	force = { hurl: 0, cough: 0 }
+	lifts = { at: [0.5, 1.72, 0.3], limb: MINER_ARM }
 	walk = { clip: 'Walk', length: 1.25, stride: 1.38, speed: 2.7, beats: [0, 0.5] }
 	reaches = {
 		hurl: (a) => new Hurled(a, { part: 'pick' }),
 		cough: (a) => new Breath(a, { color: GAS }),
 	}
+}
+/** 排隊的人：一來就是一群，用減過面的模型，高矮深淺各差一點 */
+class Waiting extends Miner {
+	model = 'foe_waiting.glb'
+	height = 1.98
+	shades = {
+		s0: {},
+		s1: { size: 0.95, gain: 0.8 },
+		s2: { size: 1.04, gain: 1.12 },
+		s3: { size: 0.98, gain: 0.68, hide: ['tailL', 'tailR'] },
+		s4: { size: 1.01, gain: 0.92, hide: ['knot', 'tailL', 'tailR'] },
+	}
+}
+/** 排第一的人：在牆上敲了很久 */
+class FrontOfLine extends Miner {
+	height = 2.25
+	tagY = 2.5
+	leans = {
+		at: { x: 0.02, y: 2.02, z: -6.16 },
+		until: 1,
+		limb: MINER_ARM,
+	}
+	linger = 2600
+	win = '隊伍散了'
+	again = '再去排隊'
 }
 /** 坑馬：頭低著拉車拉到死，韁繩還在 */
 class PitHorse extends Digger {
@@ -601,7 +642,7 @@ class Mason extends BossLook {
 }
 
 /** 照 shades 的一份資料改造載入好的模型。只在建立時做一次：執行中切換投影會重編著色器 */
-export function dressShade(root, { castShadow, hide = [] }) {
+export function dressShade(root, { castShadow = true, hide = [] }) {
 	root.traverse((o) => {
 		if (!o.isMesh) return
 		o.castShadow = castShadow
@@ -613,6 +654,7 @@ const LOOKS = {
 	blackwing: new BlackWing(),
 	brann: new Brann(),
 	eve: new Eve(),
+	front: new FrontOfLine(),
 	gaffer: new Gaffer(),
 	guard: new Guard(),
 	herlan: new Herlan(),
@@ -621,6 +663,7 @@ const LOOKS = {
 	miner: new Miner(),
 	sentinel: new Sentinel(),
 	timekeeper: new Timekeeper(),
+	waiting: new Waiting(),
 	warden: new Warden(),
 }
 /** kind：敵人的種類（FoeDef.id） */

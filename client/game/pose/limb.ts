@@ -6,6 +6,8 @@ export interface LimbSpec {
 	lower: string
 	/** 前臂骨頭沿本地 +Y 到手腕的長度（模型單位） */
 	lowerLength: number
+	/** 骨架的骨頭不是沿 +Y 長的：直接給手腕在前臂骨頭裡的位置 */
+	lowerEnd?: readonly [number, number, number]
 }
 
 export class Limb {
@@ -27,7 +29,7 @@ export class Limb {
 	) {
 		this.upper = bones[spec.upper]
 		this.lower = bones[spec.lower]
-		this.end = new THREE.Vector3(0, spec.lowerLength, 0)
+		this.end = new THREE.Vector3(...(spec.lowerEnd ?? [0, spec.lowerLength, 0]))
 		this.a = new THREE.Vector3()
 		this.b = new THREE.Vector3()
 		this.c = new THREE.Vector3()

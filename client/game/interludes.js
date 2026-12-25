@@ -1,5 +1,16 @@
 // 每一場換幕怎麼演：遭遇戰 → 幕 → 劇本。沒寫的照 Interlude.plain
-import { Enter, Interlude, Look, Perform, Quake, Shift, Sound, Stand } from './interlude.js'
+import {
+	Enter,
+	Interlude,
+	Look,
+	Perform,
+	Quake,
+	Rap,
+	RiseUp,
+	Shift,
+	Sound,
+	Stand,
+} from './interlude.js'
 
 /** 封牆那一頭 */
 const WALL = { x: 0, z: -8 }
@@ -7,7 +18,22 @@ const WALL = { x: 0, z: -8 }
 const WINDER = { ...WALL, facing: 0 }
 const WINDEE = { x: WALL.x - 1.95, z: WALL.z + 4.1, facing: 0 }
 
+/** 排第一的人與他面前的封牆 */
+const HEAD_OF_LINE = { x: 0.3, y: 1.7, z: -5.4 }
 export const INTERLUDES = {
+	queue: {
+		// 燈傳完了。最前面那個人還在敲牆，三下，沒有人應；倒著的都站起來，他才回頭
+		front: new Interlude([
+			new Look(300, { at: HEAD_OF_LINE, from: { x: -1.9, y: 2.1, z: -2 }, ms: 7000 }),
+			...[1500, 2250, 3000].map((at) => new Rap(at, 'front')),
+			new Sound(1500, 'knock', { gain: 0.8 }),
+			new Sound(2250, 'knock', { gain: 0.9 }),
+			new Sound(3000, 'knock', { gain: 1, rate: 0.9 }),
+			new Shift(3000),
+			new RiseUp(3900),
+			new Enter(4700, 'front'),
+		]),
+	},
 	sealed: {
 		// 倒下之後什麼都沒有，像是打完了；然後牆後面有東西在推
 		rewound: new Interlude([

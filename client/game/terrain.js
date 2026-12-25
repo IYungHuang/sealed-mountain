@@ -9,6 +9,8 @@ import { buildSet, rebuildSet, SetKit } from '../set/index.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
 const SLAB = 10
+/** 同時最多幾個敵人的預告，主角不算；規則那邊的上限見 test/throng.spec.ts */
+export const MOST_RIVALS = 6
 export function shapeVec(s, heroes) {
 	if (!s) return [0, 0, 0, 0]
 	if (s.type === 'ring') return [1, s.from, s.to, 0]
@@ -87,10 +89,16 @@ BossCine.createTerrain = (THREE, env) => {
 	const { at: foeAt } = def.foes[0]
 	ground.fx.uBoss.value.set(foeAt.x, 0, foeAt.z)
 	stageRig.add(ground)
-	// 其他敵人的預告：同一張網，只畫圓形範圍
-	const others = fxMesh(geo, 'zones', 5)
-	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
-	stageRig.add(others)
+	/** 其他敵人的預告：一個敵人一張網，兩種可能都畫，圓環與直線從他自己站的地方量 */
+	const rivals = Array.from(
+		{ length: Math.min(MOST_RIVALS, def.foes.filter((q) => !q.echo).length - 1) },
+		() => {
+			const mesh = fxMesh(geo, 'zones', 5)
+			mesh.visible = false
+			stageRig.add(mesh)
+			return { id: null, mesh, on: 0, odds: 0.5 }
+		},
+	)
 	/** 排在後面的行程：已經公布、還沒輪到，畫得很淡 */
 	const later = fxMesh(geo, 'zones', 4)
 	later.visible = false
@@ -99,7 +107,6 @@ BossCine.createTerrain = (THREE, env) => {
 	/** 好幾組疊在一起時各畫淡一點，地面與影子才看得見 */
 	const SHARE = 0.6
 	let crowd = 1
-	let shownOthers = 0
 	// 分身的預告：和本尊同一種畫法、同一個亮度，看不出差別。被照穿的由 update 的呼叫端拿掉
 	const ghosts = def.foes
 		.filter((q) => q.echo)
@@ -507,7 +514,33 @@ BossCine.createTerrain = (THREE, env) => {
 		wall.visible = up
 	}
 
-	/** f: { move（主角亮出來的招）, close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, othersBurn（others 每個範圍各自燒掉幾成）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
+	/** 其他敵人各自的範圍；同一個人一直用同一張網，換人才重新淡入 */
+	function stepRivals(f, beat, strong, put, k) {
+		const list = f.rivals || [],
+			// 人一多，每一組都畫淡一點，不然整片地都是紅的
+			calm = 0.85 / Math.max(1, list.length * 0.55)
+		for (const x of list) {
+			if (rivals.some((r) => r.id === x.id)) continue
+			const free = rivals.find((r) => !list.some((q) => q.id === r.id))
+			if (free) Object.assign(free, { id: x.id, on: 0 })
+		}
+		for (const r of rivals) {
+			const x = list.find((q) => q.id === r.id),
+				w = r.mesh.fx
+			r.on += ((x ? 1 : 0) - r.on) * k
+			r.mesh.visible = r.on > 0.01
+			if (x) {
+				w.uBoss.value.set(x.x, 0, x.z)
+				put(x.a, w.uA0, w.uA1)
+				put(x.b, w.uB0, w.uB1)
+				w.uBurn.value.setScalar(x.burn || 0)
+				r.odds = x.odds
+			}
+			w.uOnA.value = r.on * calm * beat * strong(r.odds)
+			w.uOnB.value = r.on * calm * beat * strong(1 - r.odds)
+		}
+	}
+	/** f: { move（主角亮出來的招）, close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, at（主角站在哪）, rivals（其他敵人的預告 { id, x, z, a, b, burn, odds }）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
@@ -518,6 +551,7 @@ BossCine.createTerrain = (THREE, env) => {
 			x.value.fromArray(shapeVec(list[0], f.heroes))
 			y.value.fromArray(shapeVec(list[1], f.heroes))
 		}
+		if (f.at) u.uBoss.value.set(f.at.x, 0, f.at.z)
 		if (f.a) put(f.a, u.uA0, u.uA1)
 		if (f.b) put(f.b, u.uB0, u.uB1)
 		// 越快出手，地上的範圍閃得越急越亮
@@ -547,17 +581,10 @@ BossCine.createTerrain = (THREE, env) => {
 			w.uHot.value = shown.hot
 			w.uBurn.value.setScalar(f.hot ? 0 : f.burn || 0)
 		}
-		const rest = f.others || []
+		stepRivals(f, beatOther, strong, put, k)
 		// 火線從源頭往外燒，燒到邊就是出手的時候
 		const burn = f.hot ? 0 : f.burn || 0
 		u.uBurn.value.set(burn, burn, burn, burn)
-		if (rest.length) {
-			OTHERS.forEach((n, i) => others.fx[n].value.fromArray(shapeVec(rest[i], f.heroes)))
-			others.fx.uBurn.value.fromArray(OTHERS.map((_, i) => f.othersBurn[i] || 0))
-		}
-		shownOthers += ((rest.length ? 0.85 * beatOther : 0) - shownOthers) * k
-		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
-		others.visible = shownOthers > 0.01
 		if (f.later) {
 			later.fx.uBoss.value.copy(u.uBoss.value)
 			put(f.later, later.fx.uA0, later.fx.uA1)
@@ -702,7 +729,8 @@ BossCine.createTerrain = (THREE, env) => {
 			const old = ground.geometry
 			// 腳下的地被砌掉了，躺在那裡的殘骸也跟著不見
 			for (const { ruin } of pillars) if (ruin?.visible) ruin.visible = onFloor(ruin.position)
-			ground.geometry = others.geometry = later.geometry = sheet()
+			ground.geometry = later.geometry = sheet()
+			for (const r of [...rivals, ...ghosts]) r.mesh.geometry = ground.geometry
 			old.dispose()
 			rebuildSet(kit, env.set)
 			space().zones = def.zones

@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, type Client, enter, exit, type Room } from '../server/rooms.js'
 import {
+	bearerOf,
 	bossTick,
 	chargeOf,
 	damageFrom,
@@ -161,6 +162,8 @@ describe('暗處', () => {
 		const r = newBossRoom('queue')
 		joinBossRoom(r, { uid: 'a', name: 'a' })
 		startBossMatch(r, { uid: 'a', name: 'a' }, 0)
+		// 提燈的人走到哪亮到哪，請他站遠一點
+		Object.assign(bearerOf(r)!, { x: -4.6, z: 5 })
 		return r
 	}
 	it('亮度是連續的：燈下全亮，走遠慢慢變暗', () => {

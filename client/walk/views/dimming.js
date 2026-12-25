@@ -121,7 +121,7 @@ export class DimmingView extends TunnelView {
 		return airColor(dir)
 	}
 	build() {
-		this.waiting = new Waiting(this.root)
+		this.waiting = new Waiting(this.root, this.party)
 		return [this.rocks_(), this.furnish(), this.waiting.load(this.load), this.finds()]
 	}
 	async rocks_() {

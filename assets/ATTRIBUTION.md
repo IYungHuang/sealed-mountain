@@ -199,6 +199,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
 | `models/foe_miner.glb` | 人：作者自製；鎬：mint.gg pickaxe | 重新綁骨架與動作、換掉工程帽、加口罩布，見 `tools/livery/miner.py` |
+| `models/foe_waiting.glb` | 同 `foe_miner.glb` | 減面給成群出現的人用：`node tools/livery/thin.mjs assets/models/foe_miner.glb assets/models/foe_waiting.glb 7000,1400,0,0,0` |
 | `models/boss_gaffer.glb` | 人與大錘：作者自製 | 重新綁骨架與動作、錘頭放大、加繩腰帶、重新上色，見 `tools/livery/gaffer.py` |
 | `models/foe_horse.glb` | mint.gg percheron-horse | 四足骨架與動作、眼罩、頸圈，見 `tools/livery/horse.py` |
 | `models/trinkets.glb` | mint.gg mine-cart、iron-lantern、medieval-wooden-bucket | 減面、縮貼圖，見 `tools/world/trinkets.py` |

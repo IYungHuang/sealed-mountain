@@ -81,6 +81,14 @@ export const OWN = new Carried({
 	tint: [1, 0.8, 0.58],
 	flicker: 0.05,
 })
+/** 還在排隊的人只有一盞，最後面那個提著；開打後就是大家輪流撿的那一盞 */
+export const LINE = new Carried({
+	at: [1.4, 1.9, -25.5],
+	floor: 0.9,
+	r: 2.7,
+	gain: 1.1,
+	flicker: 0.09,
+})
 /** 門裡面有人提著的燈：只看得到光 */
 export const THEIRS = new Carried({
 	at: [-12.2, 3.7, -55.4],
@@ -92,4 +100,4 @@ export const THEIRS = new Carried({
 })
 OWN.lit = 0
 export const HUNG = Object.values(LAMPS)
-export const ALL_LAMPS = [...HUNG, OWN, THEIRS]
+export const ALL_LAMPS = [...HUNG, LINE, OWN, THEIRS]

@@ -52,7 +52,7 @@ export class Snuffed extends Moment {
 	}
 }
 
-/** 封牆前面還站著三個人。排第一個的舉手敲門，等著，沒有人應；最後面那個聽見腳步，慢慢轉過頭來 */
+/** 封牆前面還站著一排人。排第一個的舉手敲門，等著，沒有人應；最後面那個聽見腳步，慢慢轉過頭來 */
 export class Backs extends Moment {
 	long = 8.6
 	/** 敲在第幾秒 */
@@ -95,13 +95,17 @@ export class Backs extends Moment {
 		}
 		world.waiting.notice(ease(this.turn, this.turn + 1.9, t))
 	}
-	shot(_env, t) {
-		// 先看敲門的人，再退到看得到三個人的地方
+	shot({ world }, t) {
+		// 先看敲門的人，再退到看得到整條隊伍的地方
 		const k = ease(0, 3.6, t),
 			back = ease(4.2, 6.2, t)
 		return {
-			eye: mix(mix([-1.9, 2.5, -30.1], [-1.75, 2.5, -30.4], k), [-0.35, 2.3, -23.4], back),
-			look: mix([0.35, 2.3, -33], [1, 2.1, -29.5], back),
+			eye: mix(
+				mix([-1.75, 2.4, -31.25], [-1.6, 2.4, -31.45], k),
+				[-0.7, 2.35, world.waiting.behind],
+				back,
+			),
+			look: mix([-0.05, 2.3, -33], [0.9, 2.05, -29.5], back),
 			fov: 40,
 		}
 	}

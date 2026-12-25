@@ -1,6 +1,7 @@
 // 只在劇情裡出現的人：借敵人的模型與動作，不參加戰鬥，也擋不到路。
 import * as THREE from 'three/webgpu'
 import { frameHero } from '../game/wear/index.js'
+import { castFrom } from '../gfx/cast.js'
 import { inkModel } from '../gfx/ink.js'
 
 export class Extras {
@@ -12,7 +13,8 @@ export class Extras {
 		Object.assign(this, { root, cast, ink })
 	}
 	async load(load) {
-		const got = await Promise.all(this.cast.map(({ file }) => load(file)))
+		const one = castFrom(load),
+			got = await Promise.all(this.cast.map(({ file }) => one(file)))
 		got.forEach((res, i) => {
 			if (!res) return
 			const { tall, at, turn, clip, lag = i * 0.4 } = this.cast[i]
