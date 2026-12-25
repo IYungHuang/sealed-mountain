@@ -32,8 +32,8 @@ const SOAKED_IN = { poison: 0.4, fire: -0.2, water: 0.1, ice: 0, oil: -0.05 }
 export const MINER: FoeDef = {
 	id: 'miner',
 	name: '礦工',
-	hp: [90, 160, 245, 330],
-	power: [1.3, 1.65, 2.05, 2.35],
+	hp: [66, 160, 245, 330],
+	power: [0.81, 1.22, 1.52, 1.83],
 	turn: 1,
 	body: 0.6,
 	reel: 1500,
@@ -81,8 +81,8 @@ const LANE = 8.5
 export const HORSE: FoeDef = {
 	id: 'horse',
 	name: '坑馬',
-	hp: [120, 210, 320, 430],
-	power: [1.3, 1.6, 2, 2.25],
+	hp: [86, 210, 320, 430],
+	power: [0.81, 1.18, 1.48, 1.76],
 	turn: 1,
 	body: 0.9,
 	reel: 1700,
@@ -140,8 +140,8 @@ export const HORSE: FoeDef = {
 export const GAFFER: FoeDef = {
 	id: 'gaffer',
 	name: '領班',
-	hp: [285, 590, 960, 1300],
-	power: [1.45, 1.8, 2.2, 2.5],
+	hp: [260, 590, 960, 1300],
+	power: [0.9, 1.33, 1.63, 1.95],
 	turn: 1,
 	body: 1.2,
 	reel: 2300,
@@ -236,6 +236,9 @@ export const MINERS: Encounter = {
 		{ id: 'gaffer', foe: GAFFER, at: AT_QUARTERS.gaffer },
 		{ id: 'miner', foe: MINER, at: AT_QUARTERS.miner, lag: 4000 },
 		{ id: 'horse', foe: HORSE, at: AT_QUARTERS.horse, lag: 8000 },
+		// 每個階段各多一隻半血的
+		{ id: 'miner2', foe: MINER, at: AT_QUARTERS.hurtMiner, lag: 12_000, share: 0.5 },
+		{ id: 'horse2', foe: HORSE, at: AT_QUARTERS.hurtHorse, lag: 16_000, share: 0.5 },
 	],
 	goal: new DefeatLeader('gaffer'),
 }

@@ -169,6 +169,8 @@ export interface FoePlacement {
 	at: Vec
 	/** 比同類多忍多久（毫秒），才不會一起出手 */
 	lag?: number
+	/** 傷兵：開場與被叫起來時都只有這個比例的血；沒寫就是滿血進場 */
+	share?: number
 }
 
 /** 一場遭遇戰：在哪裡、對上誰、怎樣算贏 */

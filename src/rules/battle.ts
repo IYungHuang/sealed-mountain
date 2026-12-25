@@ -954,12 +954,16 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 
 const patienceOf = (foe: FoeDef, stage: number, lag = 0): number | null =>
 	foe.phases[stage].patience === undefined ? null : foe.phases[stage].patience + lag
-const freshFoe = ({ id, foe, at, lag }: FoePlacement, slot: number, players: number): FoeState => ({
+const freshFoe = (
+	{ id, foe, at, lag, share = 1 }: FoePlacement,
+	slot: number,
+	players: number,
+): FoeState => ({
 	id,
 	slot,
 	x: at.x,
 	z: at.z,
-	hp: foe.hp[clamp(players, 1, 4) - 1],
+	hp: Math.ceil(foe.hp[clamp(players, 1, 4) - 1] * share),
 	maxHp: foe.hp[clamp(players, 1, 4) - 1],
 	shieldActive: false,
 	stage: 0,
@@ -2016,7 +2020,7 @@ function rouse(room: BossRoomState, kind: string, share: number): void {
 		const old = room.foes[slot]
 		if (place.foe.id !== kind || old.hp > 0) return
 		const foe = freshFoe(place, slot, room.seatOrder.length)
-		foe.hp = Math.ceil(foe.maxHp * share)
+		foe.hp = Math.ceil(foe.maxHp * (place.share ?? share))
 		Object.assign(foe, clearSpot(room, foe, place.at))
 		room.foes[slot] = foe
 		// 倒著的時候旁邊可能落了石頭：起身時由近到遠撞開，直到路通

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { QUARTERS, QUARTERS_LAYOUTS } from '../src/rules/arenas/quarters.js'
 import { MINERS } from '../src/rules/bosses/miners.js'
+import { joinBossRoom, newBossRoom, settleArena, startBossMatch } from '../src/rules/battle.js'
 import { groundOf, layoutOf } from '../src/rules/layout.js'
 import { viewOf } from '../client/game/views.js'
 import { lookOf } from '../client/game/bosses.js'
@@ -94,5 +95,35 @@ describe('礦工、坑馬與領班', () => {
 	)
 	it('帶頭的比手下高一截', () => {
 		expect(lookOf('gaffer').height).toBeGreaterThan(lookOf('miner').height * 1.3)
+	})
+})
+describe('傷兵', () => {
+	const open = () => {
+		const r = newBossRoom('quarters')
+		joinBossRoom(r, { uid: 'a', name: 'a' })
+		startBossMatch(r, { uid: 'a', name: 'a' }, 0)
+		return r
+	}
+	const share = (r: ReturnType<typeof open>) =>
+		Object.fromEntries(r.foes.map((f) => [f.id, f.hp / f.maxHp]))
+	it('第一階段礦工和坑馬各多一隻半血的', () => {
+		expect(share(open())).toEqual({ gaffer: 1, miner: 1, horse: 1, miner2: 0.5, horse2: 0.5 })
+	})
+	it('第二階段倒下的都站起來，傷兵還是半血；還站著的不補血', () => {
+		const r = open()
+		for (const f of r.foes) if (f.id !== 'gaffer' && f.id !== 'horse2') f.hp = 0
+		r.foes[4].hp = 7
+		r.foes[0].stage = 1
+		settleArena(r)
+		const now = share(r)
+		expect(now.miner2).toBe(0.5)
+		expect(now.miner).toBeCloseTo(0.6, 1)
+		expect(now.horse).toBeCloseTo(0.4, 1)
+		expect(r.foes[4].hp).toBe(7)
+	})
+	it('開場誰也不疊在誰身上', () => {
+		const { foes } = open()
+		for (const a of foes)
+			for (const b of foes) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(2)
 	})
 })

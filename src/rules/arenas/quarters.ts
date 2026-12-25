@@ -74,4 +74,7 @@ export const AT_QUARTERS = {
 	miner: { x: -5.6, z: 1.4 },
 	// 拴在後巷，從屋後繞出來
 	horse: { x: 4, z: -4 },
+	// 傷兵守在另一邊
+	hurtMiner: { x: 5.4, z: 1.4 },
+	hurtHorse: { x: -4.4, z: -4 },
 }
