@@ -1,5 +1,6 @@
 import { BossCine } from '../core.js'
 import { CameraLayer } from './layer.js'
+import { onFloor } from '../../../src/rules/arena.ts'
 import { space } from './space.js'
 
 const near = (rate, dt) => 1 - Math.exp(-dt * rate)
@@ -101,14 +102,33 @@ export class FieldLayer extends OrbitLayer {
 	}
 }
 
-/** 爬梯時靠過去看側影 */
+/** 爬梯時靠過去看側影：從梯子外側偏一邊的地方看，兩邊挑看得比較清楚的 */
 export class ClimbLayer extends CameraLayer {
-	constructor() {
+	/** 離梯子往外、往側邊多遠（公尺） */
+	static OUT = 3
+	static SIDE = 3.9
+	constructor(floor) {
 		super('climb')
-		this.place({ x: -0.3, y: 2.7, z: 10.9 }, { x: -3.2, y: 2.05, z: 6.9 }, 50)
+		this.floor = floor
+		this.ladder = null
 	}
 	step(f) {
-		this.w = f.reduced ? 0 : this.w + ((f.climbing ? 1 : 0) - this.w) * near(6, f.rdt)
+		const on = f.ladder && !f.reduced
+		if (f.ladder && f.ladder !== this.ladder) this.aim((this.ladder = f.ladder))
+		this.w = f.reduced ? 0 : this.w + ((on ? 1 : 0) - this.w) * near(6, f.rdt)
+	}
+	/** 從這一側看過去，路上有幾成是空地 */
+	open(ladder, side) {
+		let n = 0
+		for (let k = 0.05; k <= 1; k += 0.05)
+			if (onFloor(this.floor, ladder.off(ClimbLayer.OUT * k, side * ClimbLayer.SIDE * k))) n++
+		return n
+	}
+	aim(ladder) {
+		const side = this.open(ladder, 1) >= this.open(ladder, -1) ? 1 : -1,
+			eye = ladder.off(ClimbLayer.OUT, side * ClimbLayer.SIDE),
+			at = ladder.off(0.1, side * -0.1)
+		this.place({ ...eye, y: ladder.y + 1.2 }, { ...at, y: ladder.y + 0.55 }, 50)
 	}
 	shot() {
 		return this.at

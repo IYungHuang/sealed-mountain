@@ -5,6 +5,7 @@ import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
 import { space } from './camera/space.js'
 import { guardPicker, smashPicker } from './camera/shot.js'
+import { Route } from './route.js'
 import { DELIVERIES, holdAt } from './delivery.js'
 import { Belt, FLY_SCALE, VESSELS } from './vessels.js'
 
@@ -2989,80 +2990,36 @@ BossCine.createStage = (THREE, env) => {
 	const RUN_LEN = [3.474, 3.558, 3.586, 3.624], // 一個循環跑多遠（tools/rigging/run_clip.py 量得）
 		RUN_CLIP = 0.633,
 		RUN_SPEED = 5.5,
-		CLIMB_CLIP = 1.8,
-		CLIMB_MS = 1450,
-		WALK_MAX = 2900
-	const gate = env.gate, // { x, z, y }：梯子與台面高度；沒有梯子的場地是空的
-		foot = gate && { x: gate.x + 0.65, z: gate.z },
-		ledge = gate && { x: gate.x - 0.73, z: gate.z }
+		CLIMB_MS = 2100,
+		WALK_MAX = 3400
 	function walk(i, path) {
-		const v = heroes[i],
-			segs = v.walk ? v.walk.segs : [],
-			tail = segs[segs.length - 1]
-		let at = tail ? tail.b : { x: v.home.x, z: v.home.z },
-			high = tail ? tail.high : v.home.y > 1
-		const run = (b) => {
-			const len = Math.hypot(b.x - at.x, b.z - at.z)
-			if (len > 0.02) segs.push({ a: at, b: { x: b.x, z: b.z }, len, high, t: 0 })
-			at = { x: b.x, z: b.z }
-		}
-		path.forEach((b, n) => {
-			const next = path[n + 1]
-			if (!gate || !next || Math.hypot(b.x - gate.x, b.z - gate.z) > 0.02) return run(b)
-			const up = lift(next.x, next.z) > 1
-			if (up === high) return
-			run(up ? foot : ledge)
-			high = up
-			at = up ? ledge : foot
-			segs.push({ climb: up ? 1 : -1, b: at, high, t: 0 })
+		const v = heroes[i]
+		v.walk ??= new Route({
+			speed: RUN_SPEED,
+			lift,
+			ladders: env.ladders,
+			climbMs: CLIMB_MS,
+			longest: WALK_MAX,
 		})
-		const total = segs.reduce((n, s) => n + (s.climb ? CLIMB_MS : (s.len / RUN_SPEED) * 1000), 0)
-		v.walk = segs.length ? { segs, rate: Math.max(1, total / WALK_MAX), gone: 0 } : null
+		if (v.walk.add(v.home, path).done) v.walk = null
 	}
 	/** 推進一步，回傳這一刻的動作 */
 	function stepWalk(v, dv) {
-		const w = v.walk
-		let left = dv * w.rate,
-			snap = false
-		while (w.segs.length) {
-			const s = w.segs[0],
-				full = s.climb ? CLIMB_MS : (s.len / RUN_SPEED) * 1000,
-				go = Math.min(left, full - s.t)
-			s.t += go
-			left -= go
-			const k = s.t / full
-			if (s.climb) {
-				if (k < 1) {
-					Object.assign(v.home, foot, { y: 0 })
-					return {
-						clip: 'Climb',
-						clipT: CLIMB_CLIP * (s.climb > 0 ? k : 1 - k),
-						snap: s.climb < 0 && s.t < 60,
-						yaw: -Math.PI / 2,
-						turn: s.climb < 0 && s.t < 60 ? 1 : 0.02,
-					}
-				}
-				// 動作本身把人帶到台面上，這一刻換成站在台面的原點，姿勢要立刻接上
-				Object.assign(v.home, s.b, { y: s.climb > 0 ? gate.y : 0 })
-				snap = s.climb > 0
-			} else {
-				w.gone += (RUN_SPEED * go) / 1000
-				v.home.x = lerp(s.a.x, s.b.x, k)
-				v.home.z = lerp(s.a.z, s.b.z, k)
-				v.home.y = s.high ? gate.y : lift(v.home.x, v.home.z)
-				if (k < 1)
-					return {
-						clip: 'Run',
-						clipT: ((w.gone / RUN_LEN[v.kind]) % 1) * RUN_CLIP,
-						snap,
-						yaw: Math.atan2(s.b.x - s.a.x, s.b.z - s.a.z),
-						turn: 0.014,
-					}
-			}
-			w.segs.shift()
+		const { walk } = v,
+			now = walk.step(dv, v.home)
+		v.climb = now?.ladder ? now : null
+		if (!now) {
+			v.walk = null
+			return null
 		}
-		v.walk = null
-		return snap ? { clip: null, clipT: 0, snap, yaw: v.yaw, turn: 0 } : null
+		// 爬梯的手腳由姿勢層接到梯子上，見 pose/climb.ts
+		if (now.ladder) return { clip: null, clipT: 0, yaw: now.yaw, turn: 0.02 }
+		return {
+			clip: 'Run',
+			clipT: ((now.gone / RUN_LEN[v.kind]) % 1) * RUN_CLIP,
+			yaw: now.yaw,
+			turn: 0.014,
+		}
 	}
 	/** 面向赫蘭 */
 	const facing0 = (p) => Math.atan2(-p.x, -5.6 - p.z)
@@ -3252,7 +3209,6 @@ BossCine.createStage = (THREE, env) => {
 			if (step) {
 				clip = step.clip
 				clipT = step.clipT
-				snap = step.snap
 				heroReact[i] = null
 			} else if (pose) {
 				// 跳下台面往前衝時，高度隨離開的距離收掉
@@ -3699,7 +3655,7 @@ BossCine.createStage = (THREE, env) => {
 		/** 不等了：直接站到目的地 */
 		settle() {
 			for (const v of heroes) {
-				v.walk = null
+				v.walk = v.climb = null
 				if (v.goal) Object.assign(v.home, v.goal)
 			}
 		},
@@ -3813,7 +3769,7 @@ BossCine.createStage = (THREE, env) => {
 				v.goal = { x: g.x, z: g.z, y: g.y || 0 }
 				v.downed = !!g.downed
 				if (instant) {
-					v.walk = null
+					v.walk = v.climb = null
 					Object.assign(v.home, v.goal)
 					v.yaw = facing0(v.home)
 					v.fall = 0

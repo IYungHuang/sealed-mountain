@@ -1,5 +1,5 @@
 // 哪一種零件對到哪一個類別。新零件＝新的子類別，加上這裡一筆
-import { BridgeCliff, BridgeLadder, BrokenWall, Causeway, HighDeck, Shoulder } from './bridge.js'
+import { BridgeCliff, BrokenWall, Causeway, HighDeck, Shoulder } from './bridge.js'
 import {
 	CrackEdge,
 	EarthSkin,
@@ -21,7 +21,6 @@ export const PIECES = {
 	high: HighDeck,
 	wall: BrokenWall,
 	cliff: BridgeCliff,
-	ladder: BridgeLadder,
 	grey: GreyFloor,
 	walk: TimberWalk,
 	dock: GreyDock,
@@ -56,7 +55,7 @@ export const BRIDGE_SET = {
 		{ type: 'high' },
 		{ type: 'wall' },
 		{ type: 'cliff' },
-		{ type: 'ladder' },
+		{ type: 'ladders' },
 	],
 }
 

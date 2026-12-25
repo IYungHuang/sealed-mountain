@@ -8,6 +8,10 @@ export interface GripMath {
 export abstract class Grip {
 	/** 事先規劃時要不要試不同的 angle */
 	readonly spins: boolean = false
+	/** 掌心裡那根柄的方向（握持骨座標）；空手或綁死的沒有 */
+	axisOf(): readonly [number, number, number] | null {
+		return null
+	}
 	/** 規劃好的轉法：拳頭在握持骨裡轉 angle（弧度） */
 	at(_THREE: GripMath, _angle: number, out: any): any {
 		return out.identity()
@@ -46,6 +50,9 @@ export class Shaft extends Grip {
 		private readonly lean = 22,
 	) {
 		super()
+	}
+	override axisOf(): readonly [number, number, number] {
+		return this.axis
 	}
 	override at(THREE: GripMath, angle: number, out: any): any {
 		return out.setFromAxisAngle(new THREE.Vector3(...this.axis).normalize(), angle)

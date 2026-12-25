@@ -9,6 +9,7 @@ import { BOW_AIM, BowLayer } from './pose/bow.js'
 import { planArms } from './pose/armPlan.js'
 import { armPlanFor } from './pose/plans/index.js'
 import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
+import { ClimbLayer as ClimbPose, HERO_STOWS } from './pose/climb.js'
 import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
@@ -26,6 +27,7 @@ import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
 import { inkModel, makeEmber, makeSmolder, makeHitLight } from '../gfx/ink.js'
 import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
+import { laddersOf } from './ladder.js'
 import { RubblePool } from './rubble.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
@@ -2616,8 +2618,7 @@ export const ready = (async () => {
 		const ground = createGround(THREE, { stageRig, lift: terrain.lift, floor: def.floor, flames })
 		for (const piece of view.setpieces)
 			place({ parent: stageRig, load: loadGlb, stone: stonework, ink: inkModel }, piece)
-		// 爬梯的動作還只認得一把梯子
-		const [ladder] = def.floor.flatMap((q) => q.ladders || [])
+		const ladders = laddersOf(def.floor, terrain.lift)
 
 		const gate = openWorld(def.id, { scene, load: loadGlb, masonry, plank, above: terrain.above })
 		const clearance = new Clearance({ terrain, gate })
@@ -2727,10 +2728,35 @@ export const ready = (async () => {
 					aim = bow && AimLayer.create(THREE, res.scene, BOW_AIM, bow)
 				const wrists = WristLayer.create(THREE, res.scene, HERO_WRISTS[kind], bow)
 				// 先轉上半身對準，再把弦黏到手上，手的位置定了才解手腕，最後是披風
-				vEntry.pose = new PoseStack([aim, bow, wrists, vEntry.cloth])
+				const climb = ClimbPose.create(THREE, res.scene, wrists, HERO_STOWS[kind], {
+					now: () => climbing(vEntry.climb),
+				})
+				vEntry.pose = new PoseStack([aim, bow, wrists, climb, vEntry.cloth])
 				vEntry.belt = new Belt(vessels, kind, res.scene)
 				cine.addHero(i)
 			})
+		}
+		/** 爬到這一刻，手腳該在世界的哪裡 */
+		function climbing(c) {
+			if (!c) return null
+			const { ladder, at } = c,
+				world = (p) => stageRig.localToWorld(new THREE.Vector3(p.x, p.y + 0.35, p.z)),
+				ankle = (side) => {
+					const p = ladder.ankle(at, side),
+						d = p.out || 0
+					return world({ x: p.x + ladder.out.x * d, y: p.y, z: p.z + ladder.out.z * d })
+				},
+				rail = world({ ...ladder.off(ladder.face(1)), y: 1 }).sub(
+					world({ ...ladder.off(ladder.face(0)), y: 0 }),
+				)
+			// 面向梯子時，side 為正的那一邊在他的左手
+			return {
+				share: ladder.share(at),
+				hold: ladder.hold(at),
+				hands: [world(ladder.grip(at, 1)), world(ladder.grip(at, -1))],
+				feet: [ankle(1), ankle(-1)],
+				rail,
+			}
 		}
 		function syncHeroes(s) {
 			for (let i = 0; i < 4; i++) {
@@ -2871,8 +2897,7 @@ export const ready = (async () => {
 			overlay: post.uniforms,
 			lift: terrain.lift,
 			room: roomFrom,
-			// 有的場地沒有梯子
-			gate: ladder && { ...ladder, y: terrain.lift(ladder.x - 0.5, ladder.z) },
+			ladders,
 			chain: gate.drag,
 			vessels,
 			waiting: (i) => todo[i].length > 0,
@@ -2931,7 +2956,7 @@ export const ready = (async () => {
 			orbit = new Orbit(space().orbit),
 			observeCam = new ObserveLayer(orbit),
 			fieldCam = new FieldLayer(orbit),
-			climbCam = new ClimbLayer(),
+			climbCam = new ClimbLayer(def.floor),
 			menuCam = new MenuLayer(),
 			cueCam = new CueLayer(),
 			cams = new CameraDirector([
@@ -3705,7 +3730,6 @@ export const ready = (async () => {
 				(fighting && !!fieldCam.w && !defSession && awaited() && !director.busy()) ||
 				// 致命的那一炸：留在俯視看完
 				(!!resultHold && fieldCam.w > 0 && nowMs() < resultHold.until && director.settled())
-			const at = field && walk ? walk.segs.findIndex((s) => s.climb) : -1
 			orbit.step(rdt, reduced)
 			const swinger = cutIn.on && S && S.strike && foeById(S, S.strike.foe)
 			cine.camera(
@@ -3715,7 +3739,7 @@ export const ready = (async () => {
 					reduced,
 					fighting,
 					field,
-					climbing: at === 0 || (at === 1 && walk.segs[0].len * (1 - walk.segs[0].t / 1000) < 1.6),
+					ladder: (field && walk && walk.ladderWithin(1.6)) || null,
 					hero: mv ? mv.home : { x: 0, z: 0 },
 					lead: swinger ? cutIn.lead(nowMs()) : 0,
 					leadTo: swinger ? { x: swinger.x, y: 2, z: swinger.z } : null,
@@ -3810,6 +3834,8 @@ export const ready = (async () => {
 					to = fieldCam.w ? fieldCam : observeCam
 				// 打贏後鏡頭停在倒下的那一個身上
 				const gone = won && lingerOf() ? actorOf(S.foes[0].id) : null
+				// 爬梯時只要看得到自己：正在爬的屋子不可以消失
+				const up = climbCam.w > 0.02
 				const chest = (q) => ({ x: q.x, y: stageRig.position.y + q.y + 1.3, z: q.z })
 				clearance.attachWalls(walls)
 				clearance.step({
@@ -3819,14 +3845,14 @@ export const ready = (async () => {
 					star,
 					cutNow,
 					dt: rdt,
-					eyes: [camera.position, to.at.pos],
+					eyes: up ? [camera.position] : [camera.position, to.at.pos],
 					hero: { x: mine.home.x, y: stageRig.position.y + mine.home.y + 1.3, z: mine.home.z },
 					focus:
 						close || gone
 							? { eyes: [camera.position], hero: chest((gone || star || mine).group.position) }
 							: null,
 					// 特寫只管正在出手的那一個；選單裡只管自己
-					foes: (close ? [foe] : inside ? [] : foes)
+					foes: (close ? [foe] : inside || up ? [] : foes)
 						.filter((a) => a.look.walks)
 						.map((a) => chest(a.group.position)),
 					overview: fighting && !inside,

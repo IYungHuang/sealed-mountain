@@ -128,6 +128,24 @@ export class WristLayer extends PoseLayer {
 		for (const h of this.hands) this.place(h, free, h.spec.yields ? 1 - lead : 1)
 	}
 
+	/** 這一層會動到的骨頭；接在後面的層改手臂時要一起還原 */
+	bones(): BoneLike[] {
+		return this.hands.flatMap((h) => [
+			h.limb.upper,
+			h.limb.lower,
+			h.fist,
+			...h.twist.map((t) => t.bone),
+		])
+	}
+	/** 別的層重新擺過這隻手之後，把扭轉分給前臂。不記著，回到自己解的時候照原來的接 */
+	untwist(spec: WristSpec): void {
+		const h = this.hands.find((x) => x.spec === spec)!
+		const kept = h.roll
+		h.roll = 0
+		this.shareTwist(h, Infinity)
+		h.roll = kept
+	}
+
 	/** 規劃走法要用的幾何，都是世界座標（tools/arms/plan.ts） */
 	arms() {
 		return this.hands.map((h) => {
@@ -135,6 +153,10 @@ export class WristLayer extends PoseLayer {
 			const elbow = h.limb.elbow(this.v())
 			return {
 				spec: h.spec,
+				limb: h.limb,
+				fist: h.fist,
+				/** 靜置時拳頭在握持骨裡的轉動 */
+				rest: h.rest,
 				shoulder,
 				elbow,
 				upper: elbow.distanceTo(shoulder),
@@ -228,6 +250,11 @@ export class WristLayer extends PoseLayer {
 		limb.solve(wrist, pole)
 		h.past.raw.copy(raw)
 		h.past.elbow.copy(limb.elbow(this.v()).sub(at).applyQuaternion(inside).divideScalar(scale))
+		this.shareTwist(h, dt)
+	}
+	/** 前臂分擔拳頭的扭轉 */
+	private shareTwist(h: Hand, dt: number): void {
+		const { limb } = h
 		// 扭轉繞過半圈時接著上一格的方向走，太多了才慢慢換邊
 		let roll = this.rollOf(h)
 		roll += Math.round((h.roll - roll) / (2 * Math.PI)) * 2 * Math.PI

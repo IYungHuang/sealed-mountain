@@ -107,24 +107,6 @@ export class BridgeCliff extends Piece {
 	}
 }
 
-export class BridgeLadder extends Piece {
-	id = 'ladder'
-	later = true
-	build(kit) {
-		const { load, ink, def, stageRig } = kit
-		return load('ladder.glb').then((res) => {
-			if (!res) return
-			const [g] = def.floor.flatMap((r) => r.ladders || [])
-			ink(res.scene, true)
-			const l = res.scene
-			l.position.set(g.x + 0.14, TOP - 0.03, g.z)
-			l.rotation.y = Math.PI / 2
-			l.traverse((o) => (o.castShadow = o.receiveShadow = true))
-			stageRig.add(l)
-		})
-	}
-}
-
 /** 依序鋪直橋。順序不能變：高度圖是照加入場景的順序蓋的 */
 export function layBridge(kit, pieces) {
 	return laySet(kit, pieces)

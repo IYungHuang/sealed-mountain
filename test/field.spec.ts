@@ -23,7 +23,6 @@ const PIECE_IDS = [
 	'high',
 	'wall',
 	'cliff',
-	'ladder',
 	'grey',
 	'walk',
 	'dock',

@@ -65,7 +65,7 @@ describe('左前角布景', () => {
 			'high',
 			'wall',
 			'cliff',
-			'ladder',
+			'ladders',
 		])
 		for (const item of YARD_SET.pieces) {
 			expect(item.type in PIECES, item.type).toBe(true)

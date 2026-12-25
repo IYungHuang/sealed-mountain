@@ -1,8 +1,11 @@
 // 卸貨場左前角的完成零件。新場地沿用同一批 DeckSkin / DeckEdge，只換資料。
+import { laddersOf, RAIL } from '../game/ladder.js'
 import { Blend } from '../gfx/matter/blend.js'
 import { DeckEdge, DeckSkin, Piece } from './piece.js'
 import { earthPatches, flagstones, markYard, plankMesh, sackMesh } from './pave.js'
 
+/** 地面在世界裡的高度 */
+const TOP = 0.35
 const WALK_ID = 'walk'
 const CRACK = { x0: -2.4, x1: 2.4, z0: 3.2, z1: 5 }
 
@@ -126,19 +129,24 @@ export class YardLadders extends Piece {
 	later = true
 	build(kit) {
 		const { load, ink, stageRig } = kit
-		// 靠在南緣的梯子面向南，其餘維持面向東
-		const spots = kit.def.floor.flatMap((r) =>
-			(r.ladders || []).map((g) => ({ ...g, south: Math.abs(g.z - r.z1) < 0.01 })),
-		)
+		const spots = laddersOf(kit.def.floor, (x, z) => topOf(kit, { x0: x, x1: x, z0: z, z1: z }))
 		if (!spots.length) return
 		return load('ladder.glb').then((res) => {
 			if (!res) return
 			ink(res.scene, true)
+			res.scene.traverse((o) => {
+				if (!o.isMesh) return
+				const at = o.geometry.attributes.position
+				for (let i = 0; i < at.count; i++)
+					if (at.getY(i) > RAIL.neck)
+						at.setY(i, RAIL.neck + (at.getY(i) - RAIL.neck) * RAIL.stretch)
+			})
 			for (const g of spots) {
 				const l = res.scene.clone()
-				l.position.set(g.x + (g.south ? 0 : 0.14), 0.02, g.z + (g.south ? 0.14 : 0))
-				l.rotation.y = g.south ? 0 : Math.PI / 2
-				l.scale.setScalar(1.15)
+				const at = g.off(RAIL.out)
+				l.position.set(at.x, TOP - 0.02, at.z)
+				l.rotation.y = g.yaw + Math.PI
+				l.scale.set(RAIL.wide, g.tall, RAIL.wide)
 				l.traverse((o) => {
 					if (o.isMesh) o.castShadow = o.receiveShadow = true
 				})
