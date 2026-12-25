@@ -20,7 +20,7 @@ export const HERLAN: FoeDef = {
 	id: 'herlan',
 	name: '赫蘭',
 	hp: [370, 670, 980, 1250],
-	power: [0.9, 1.1, 1.25, 1.5],
+	power: [0.9, 1.15, 1.29, 1.5],
 	turn: TURN,
 	near: NEAR,
 	foot: 3.6,

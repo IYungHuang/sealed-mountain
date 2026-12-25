@@ -16,7 +16,7 @@ export const BLACKWING: FoeDef = {
 	id: 'blackwing',
 	name: '黑翼',
 	hp: [420, 890, 1380, 1920],
-	power: [2.2, 2.35, 2.6, 2.9],
+	power: [2.26, 2.5, 2.85, 3],
 	turn: 1,
 	body: 1.6,
 	// 頭與喙伸出去很長，太近會整個蓋住人

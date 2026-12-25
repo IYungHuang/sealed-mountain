@@ -3,8 +3,8 @@ import { POLICIES, simulate } from './battleBalance.js'
 
 /** 固定習慣不可勝過看局勢；不防守贏不了；四成格擋率要有得打。人數分檔，vitest 會同時跑 */
 export function balanceSuite(players: number, n: number, fair: [number, number]) {
-	const run = (k: string, skill = 0.6, defend: 'parry' | 'dodge' = 'parry') =>
-		simulate(POLICIES[k], skill, { players, n, defend })
+	const run = (k: string, skill = 0.6, defend: 'parry' | 'dodge' = 'parry', games = n) =>
+		simulate(POLICIES[k], skill, { players, n: games, defend })
 	describe(`${players} 人平衡`, () => {
 		const best = run('mixed')
 		it.each(Object.keys(POLICIES).filter((k) => k !== 'mixed'))('看局勢勝過 %s', (k) => {
@@ -20,10 +20,11 @@ export function balanceSuite(players: number, n: number, fair: [number, number])
 				expect(run(k, 0).win, k).toBeLessThan(0.2)
 		})
 		it('四成格擋率的勝率落在目標範圍', () => {
-			const { win } = run('mixed', 0.4)
+			// 看絕對的勝率，場數太少光是運氣就差一成
+			const { win } = run('mixed', 0.4, 'parry', Math.max(n, 80))
 			expect(win).toBeGreaterThanOrEqual(fair[0])
 			expect(win).toBeLessThanOrEqual(fair[1])
-		})
+		}, 200_000)
 		it('只會閃避不比格擋好', () => {
 			expect(run('mixed', 0.6, 'dodge').win).toBeLessThanOrEqual(best.win + 0.03)
 		})

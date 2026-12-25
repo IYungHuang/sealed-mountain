@@ -77,7 +77,8 @@ class Mage extends Hero {
 	override readonly arcane = true
 	readonly flasks = { fire: 1 }
 	override readonly spells = [new Spell('ice', 10, 2), new Spell('water', 10, 2)]
-	override readonly maxHp = 75
+	override readonly maxHp = 82
+	override readonly might = 1.1
 	override readonly resists = {
 		fire: -0.2,
 		ice: 0.25,

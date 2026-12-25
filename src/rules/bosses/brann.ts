@@ -33,7 +33,7 @@ export const BRANN: FoeDef = {
 	id: 'brann',
 	name: '布倫',
 	hp: [320, 600, 870, 1130],
-	power: [1.42, 1.6, 2, 2.1],
+	power: [1.36, 1.64, 1.88, 2.22],
 	turn: 1,
 	body: 1.25,
 	reel: 2600,

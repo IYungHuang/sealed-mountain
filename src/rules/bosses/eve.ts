@@ -16,7 +16,7 @@ export const EVE: FoeDef = {
 	id: 'eve',
 	name: '伊芙',
 	hp: [360, 900, 1350, 1800],
-	power: [1.1, 1.75, 2, 2.15],
+	power: [1.26, 1.85, 2.04, 2.22],
 	turn: Math.PI / 3,
 	body: 0.5,
 	near: 2.6,
