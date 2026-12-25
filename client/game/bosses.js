@@ -512,8 +512,8 @@ class Timekeeper extends BossLook {
 	ink = { flat: 0.28, sat: 0.3, gain: 1.6, brush: 6, rim: 1.35, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
-	// 第三階段（phase >= 2）：剝落外殼與胸口鉛錘，改用抽動的 IdleRage
-	sheds = [{ phase: 2, takes: plates(0, 8) }]
+	// 第三階段（phase >= 2）：剝落 16 塊外殼石甲與胸口鉛錘，改用抽動的 IdleRage
+	sheds = [{ phase: 2, takes: plates(0, 16) }]
 	stances = [{ phase: 2, clip: 'IdleRage', length: 2.4 }]
 	arms = { toll: 'Toll', fall: 'Fall', sweep: 'Sweep', seal: 'Seal' }
 	transitions = {

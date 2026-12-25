@@ -12,11 +12,17 @@ from PIL import Image
 from council import (
     IRON_DARK,
     MORTAR_WET,
+    QUAD_IRON,
+    QUAD_LIMESTONE,
+    QUAD_RELIC,
     STONE_DARK,
     STONE_LIGHT,
     STONE_MID,
     BlockCluster,
     CouncilEmblem,
+    _height_to_normal,
+    beveled_box,
+    carved_ashlar_block,
     dressed_stone_noise,
 )
 from crawler import CrawlSteps, CrawlStride, CrawlerRig
@@ -131,9 +137,34 @@ def masonry_pattern(p):
     return np.clip(mortar, 0.0, 1.0)
 
 
+def _keep_largest_component(pos, tris):
+    """保留最大連通分量，徹底清除切除臉部後殘留的懸浮破片黑點。"""
+    keys, weld = np.unique((pos * 1e4).round().astype("i8"), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    parent = np.arange(len(keys))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b, c in weld[tris]:
+        ra, rb, rc = find(a), find(b), find(c)
+        if ra != rb:
+            parent[rb] = ra
+        if ra != rc:
+            parent[rc] = ra
+    roots = np.array([find(i) for i in range(len(keys))])
+    tri_roots = roots[weld[tris[:, 0]]]
+    vals, cnts = np.unique(tri_roots, return_counts=True)
+    main_root = vals[int(np.argmax(cnts))]
+    return tris[tri_roots == main_root].astype("u4")
+
+
 def pre_stretch_and_subdiv(glb):
-    """先將網格拉成 5m×4m×9m 的伏地比例，磨平背頂，削平臉部成未砌完石牆，
-    並對上部／背部做一次選擇性細分（保持總面數在 30,000～40,000 面）。"""
+    """先將網格拉成 5m×4m×9m 的伏地比例，磨平背頂，切除臉部並保留最大連通分量，
+    將切口頸緣內收避免露邊，再對上部／背部／肩部均勻細分（目標 33k～39.5k 面）。"""
     prim = glb.json["meshes"][0]["primitives"][0]
     at = prim["attributes"]
     pos = glb.read(at["POSITION"]).astype("f8")
@@ -146,22 +177,30 @@ def pre_stretch_and_subdiv(glb):
     scale_h = 2.0 / max(hi[1] - lo[1], 1e-6)
     pos = (pos - [mid[0], lo[1], mid[2]]) * scale_h
     pos[:, 0] *= 1.48
-    pos[:, 2] *= 2.28
+    pos[:, 2] *= 2.46
     # 背被坑頂磨平
     over = pos[:, 1] > 1.56
     pos[over, 1] = 1.56 + (pos[over, 1] - 1.56) * 0.34
     pos[:, 1] = np.minimum(pos[:, 1], 1.94)
-    # 徹底斬首：刪除猩猩口鼻／下顎／眼睛三角形（改由真實雕刻岩牆石塊替換為未砌完石牆頭！）
+    # 切除猩猩口鼻／下顎／眼睛與上方頸口三角形，並移除孤立懸浮殘片
     tmid = pos[tris].mean(1)
-    is_gorilla_face = (tmid[:, 2] > 1.56) & (tmid[:, 1] > 0.92) & (np.abs(tmid[:, 0]) < 0.72)
-    tris = tris[~is_gorilla_face]
+    is_gorilla_face = (
+        ((tmid[:, 2] > 1.46) & (tmid[:, 1] > 0.92) & (np.abs(tmid[:, 0]) < 0.72))
+        | ((tmid[:, 2] > 1.18) & (tmid[:, 1] > 1.42) & (np.abs(tmid[:, 0]) < 0.64))
+    )
+    tris = _keep_largest_component(pos, tris[~is_gorilla_face])
+    # 將切口頸緣完全內收並壓低，徹底藏入厚實條石頭首內部（零薄殼破邊）
+    neck_rim = (pos[:, 2] > 1.15) & (pos[:, 1] > 0.85) & (np.abs(pos[:, 0]) < 0.80)
+    pos[neck_rim, 0] *= 0.60
+    pos[neck_rim, 1] = np.clip(pos[neck_rim, 1], 0.95, 1.42)
+    pos[neck_rim, 2] = np.minimum(pos[neck_rim, 2], 1.10)
 
-    # 選擇性 1-to-4 中點細分上半身（y > 1.08），保留足夠面數給雕刻石磚與真實板岩（目標 32k～39k）
+    # 均勻細分上半身與雙肩（y > 0.85），消除肩部大塊低模折面
     mids = pos[tris].mean(1)
-    to_split = mids[:, 1] > 1.08
+    to_split = mids[:, 1] > 0.85
     split_idx = np.flatnonzero(to_split)
-    if len(split_idx) > 4200:
-        split_idx = split_idx[:4200]
+    if len(split_idx) > 4800:
+        split_idx = split_idx[:4800]
     keep_mask = np.ones(len(tris), bool)
     keep_mask[split_idx] = False
 
@@ -217,15 +256,15 @@ class MasonrySculpt(Bend):
         out = (out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-6))[weld.ravel()]
 
         mortar = masonry_pattern(rest)
-        grain = (noise(rest, 14, 41) - 0.5) * 0.022 + (noise(rest, 32, 42) - 0.5) * 0.010
-        # 石塊向外鼓起、灰縫向內凹陷
-        disp = (1.0 - mortar) * 0.028 - mortar * 0.024 + grain
-        # 頂背被坑頂磨平：不再往上鼓，只刻出縱向刮痕溝
+        grain = (noise(rest, 18, 41) - 0.5) * 0.018 + (noise(rest, 42, 42) - 0.5) * 0.008
+        # 硬化稜角：用階躍函式取代圓鼓膨脹（消除軟泥輪胎感）
+        flat_block = smooth(0.45, 0.14, mortar)
+        disp = flat_block * 0.018 - mortar * 0.036 + grain
+        # 頂背被坑頂磨平：不再往上鼓，只刻出銳利縱向刮痕溝
         on_top = smooth(1.66, 1.84, rest[:, 1])
-        scrape = (noise(np.c_[rest[:, 0] * 18, rest[:, 1] * 2, rest[:, 2] * 1.3], 5, 67) - 0.5) * 0.026
-        disp = disp * (1.0 - on_top) + (scrape - mortar * 0.020) * on_top
+        scrape = (noise(np.c_[rest[:, 0] * 28, rest[:, 1] * 2, rest[:, 2] * 1.1], 6, 67) - 0.5) * 0.016
+        disp = disp * (1.0 - on_top) + (scrape - mortar * 0.028) * on_top
         p += out * disp[:, None]
-        # 確保頂背保持齊平且腳底貼地
         p[:, 1] = np.clip(p[:, 1], 0.0, 1.98)
 
         # 重算法線（讓每塊石頭接得到硬光）
@@ -260,22 +299,17 @@ class MasonryPaint(Bend):
         stone = STONE_MID * (0.95 + 0.35 * g[:, None]) * block_var[:, None]
         tone = stone * (1.0 - mortar[:, None]) + (MORTAR_WET * 0.72) * mortar[:, None]
 
-        # 背部與肩肘摩擦刮痕（淡灰石粉條紋）
-        back_zone = smooth(1.50, 1.74, at[:, 1])
-        shoulder_zone = smooth(0.55, 0.90, abs(at[:, 0])) * smooth(0.95, 1.42, at[:, 1]) * smooth(0.25, 0.85, at[:, 2])
-        scrape_mask = np.clip(np.maximum(back_zone, shoulder_zone), 0, 1)
-        stripes = smooth(0.58, 0.82, noise(np.c_[at[:, 0] * 18, at[:, 1] * 3, at[:, 2] * 1.4], 4, 67))
-        scrape = scrape_mask * stripes
-        tone = tone * (1.0 - scrape[:, None] * 0.65) + STONE_LIGHT * 1.18 * (scrape[:, None] * 0.65)
+        # 背部與肩肘摩擦刮痕（克制的石稜邊緣磨白，絕非糊狀白油漆條紋）
+        back_zone = smooth(1.56, 1.78, at[:, 1])
+        shoulder_zone = smooth(0.58, 0.92, abs(at[:, 0])) * smooth(1.02, 1.48, at[:, 1]) * smooth(0.25, 0.85, at[:, 2])
+        scrape_mask = np.clip(np.maximum(back_zone, shoulder_zone), 0, 1) * (1.0 - mortar)
+        fine_gouge = smooth(0.66, 0.88, noise(np.c_[at[:, 0] * 32, at[:, 1] * 3, at[:, 2] * 1.4], 5, 67))
+        edge_crest = smooth(0.28, 0.08, mortar) * smooth(0.02, 0.14, mortar)
+        wear = scrape_mask * (fine_gouge * 0.34 + edge_crest * 0.28)
+        tone = tone * (1.0 - wear[:, None]) + STONE_LIGHT * 1.12 * wear[:, None]
 
-        # 未砌完牆臉的中央淺暗凹縫（避免下顎形成黑嘴橫塊，絕無發光眼）
-        face_gap = (
-            smooth(1.78, 1.96, at[:, 2])
-            * smooth(1.36, 1.44, at[:, 1])
-            * smooth(1.60, 1.50, at[:, 1])
-            * smooth(0.24, 0.12, abs(at[:, 0]))
-        )
-        tone = tone * (1.0 - face_gap[:, None] * 0.65) + STONE_DARK * 0.45 * (face_gap[:, None] * 0.65)
+        # 深化石縫 AO（#16181c）強化硬石重量感
+        tone = tone * (1.0 - mortar[:, None] * 0.45)
 
         out = np.full_like(img, STONE_MID)
         out[used] = tone
@@ -283,13 +317,26 @@ class MasonryPaint(Bend):
         Image.fromarray((np.clip(out, 0, 1) * 255).astype("u1")).save(buf, "JPEG", quality=92)
         glb.set_image(c_idx, buf.getvalue())
 
+        # 直接由砌石／灰縫／刮痕高度場烘焙銳利切線空間法線圖！
+        if "normalTexture" in mat:
+            n_idx = glb.json["textures"][mat["normalTexture"]["index"]]["source"]
+            n_img = np.asarray(Image.open(io.BytesIO(glb.image(n_idx))).convert("RGB"), "f4")
+            h_field = np.zeros(n_img.shape[:2], "f4")
+            h_used = (1.0 - mortar) * 0.65 + g * 0.25 - scrape_mask * fine_gouge * 0.22
+            h_field[used] = h_used
+            nrm_baked = _height_to_normal(h_field, strength=6.5)
+            buf_n = io.BytesIO()
+            Image.fromarray(nrm_baked).save(buf_n, "PNG")
+            glb.set_image(n_idx, buf_n.getvalue())
+            glb.json["images"][n_idx]["mimeType"] = "image/png"
+            mat["normalTexture"]["scale"] = 1.4
+
         if "metallicRoughnessTexture" in pbr:
             r_idx = glb.json["textures"][pbr["metallicRoughnessTexture"]["index"]]["source"]
             orm = np.asarray(Image.open(io.BytesIO(glb.image(r_idx))).convert("RGB"), "f4") / 255
             o_out = orm.copy()
-            o_out[used, 0] = 0.88 - mortar * 0.30
-            # 石塊高霧面 (0.94)，未乾灰漿微潤霧面 (0.72)，徹底消除背部油亮高光
-            o_out[used, 1] = np.clip(0.94 * (1.0 - mortar) + 0.72 * mortar, 0.68, 0.98)
+            o_out[used, 0] = np.clip(0.94 - mortar * 0.56, 0.24, 1.0)
+            o_out[used, 1] = np.clip(0.94 * (1.0 - mortar) + 0.68 * mortar, 0.62, 0.98)
             o_out[used, 2] = 0.0
             buf2 = io.BytesIO()
             Image.fromarray((np.clip(o_out, 0, 1) * 255).astype("u1")).save(buf2, "JPEG", quality=90)
@@ -321,28 +368,65 @@ BENDS = [
 ]
 
 
+def u_staple(center, span, height, depth=0.08, thick=0.022, horizontal=True):
+    """U 型彎折鍛鐵扒釘：兩端爪腳深入石塊扣住灰縫（零懸浮直條）。"""
+    cx, cy, cz = center
+    if horizontal:
+        return [
+            beveled_box((cx, cy, cz), (span, thick, thick), bevel=thick * 0.28),
+            beveled_box((cx - span + thick * 0.8, cy, cz - depth * 0.5), (thick, thick, depth * 0.55), bevel=thick * 0.24),
+            beveled_box((cx + span - thick * 0.8, cy, cz - depth * 0.5), (thick, thick, depth * 0.55), bevel=thick * 0.24),
+        ]
+    return [
+        beveled_box((cx, cy, cz), (thick, height, thick), bevel=thick * 0.28),
+        beveled_box((cx, cy - height + thick * 0.8, cz - depth * 0.5), (thick, thick, depth * 0.55), bevel=thick * 0.24),
+        beveled_box((cx, cy + height - thick * 0.8, cz - depth * 0.5), (thick, thick, depth * 0.55), bevel=thick * 0.24),
+    ]
+
+
 def gear():
-    gran_p, gran_n, gran_t = load_dec_mesh(GRANITE_GLB)
-    # 水平砌疊的厚實花崗岩石牆首（旋轉 90° 消除直立石筍尖刺，加上寬大頂梁封住切口邊緣）
+    # 9 塊錯落不對稱、厚實封閉的建築條石砌成「一面沒砌完的巨大石牆首」
+    # 刻意打破平整箱體輪廓：左高右低階梯缺口、各層左右錯出 ±0.08..0.14，深度仍涵蓋 z=1.14..2.02 徹底埋住頸口！
     wall_head_parts = [
-        place_rock(gran_p, gran_n, gran_t, (0.34, 1.38, 1.90), (0.58, 0.52, 0.56), turn(0, 8, 88)),
-        place_rock(gran_p, gran_n, gran_t, (-0.34, 1.38, 1.90), (0.58, 0.52, 0.56), turn(0, -10, -88)),
-        place_rock(gran_p, gran_n, gran_t, (0.0, 1.14, 1.92), (0.98, 0.44, 0.62), turn(90, 0, 0)),
-        place_rock(gran_p, gran_n, gran_t, (0.0, 1.66, 1.84), (1.06, 0.40, 0.58), turn(88, 4, 2)),
-        place_rock(gran_p, gran_n, gran_t, (0.0, 1.80, 1.64), (1.16, 0.42, 0.72), turn(92, 0, 0)),
-        place_rock(gran_p, gran_n, gran_t, (0.0, 1.44, 1.62), (1.08, 0.72, 0.58), turn(0, 0, 86)),
+        # 底層寬厚門檻基礎石（左略凸出）
+        carved_ashlar_block((0.06, 1.07, 1.66), (0.58, 0.16, 0.35), bevel=0.055, seed=201, rough_amt=0.022),
+        # 中層左巨石（向左凸出，形成強烈的石牆錯縫斷面）
+        carved_ashlar_block((0.36, 1.37, 1.70), (0.31, 0.18, 0.35), bevel=0.050, turn=turn(0, 6, 3), seed=202, rough_amt=0.022),
+        # 中層右巨石（向右錯出較窄，中央留深邃不對稱水平暗縫）
+        carved_ashlar_block((-0.34, 1.35, 1.66), (0.28, 0.17, 0.32), bevel=0.048, turn=turn(0, -7, -3), seed=203, rough_amt=0.022),
+        # 中層後置深邃暗芯石芯（徹底封死頸口與側面視角，零平切穿幫）
+        carved_ashlar_block((0.0, 1.40, 1.42), (0.54, 0.38, 0.32), bevel=0.052, seed=204, rough_amt=0.018),
+        # 上層左側完整砌石（明確比右側高出一截，形成「未砌完」的階梯剪影！）
+        carved_ashlar_block((0.30, 1.72, 1.60), (0.30, 0.16, 0.31), bevel=0.048, turn=turn(2, 5, -2), seed=205, rough_amt=0.021),
+        # 上層右側刻意缺半截、退縮較低
+        carved_ashlar_block((-0.26, 1.61, 1.58), (0.24, 0.11, 0.28), bevel=0.042, turn=turn(0, -6, 2), seed=206, rough_amt=0.020),
+        # 頂部後置壓梁石（順滑接回被坑頂磨平的背頂，完全封住頸口）
+        carved_ashlar_block((0.02, 1.78, 1.46), (0.52, 0.15, 0.30), bevel=0.046, seed=207, rough_amt=0.016),
+        # 前中偏右半砌凸出未壓平石塊
+        carved_ashlar_block((-0.14, 1.24, 1.90), (0.24, 0.12, 0.16), bevel=0.036, turn=turn(4, -7, 0), seed=208, rough_amt=0.019),
+        # 頸肩過渡角石（融合方正牆首與圓厚石肩）
+        carved_ashlar_block((0.52, 1.20, 1.48), (0.20, 0.18, 0.24), bevel=0.050, turn=turn(0, 14, -8), seed=209, rough_amt=0.024),
+        carved_ashlar_block((-0.50, 1.18, 1.46), (0.19, 0.17, 0.23), bevel=0.050, turn=turn(0, -16, 8), seed=210, rough_amt=0.024),
+    ]
+    # 4 枚真正彎腳深入石縫的 U 型鍛鐵扒釘
+    cramp_staples = [
+        *u_staple((0.02, 1.55, 1.94), 0.16, 0.0, depth=0.14, thick=0.020, horizontal=True),
+        *u_staple((0.38, 1.54, 1.98), 0.0, 0.13, depth=0.14, thick=0.020, horizontal=False),
+        *u_staple((-0.34, 1.22, 1.96), 0.0, 0.11, depth=0.14, thick=0.018, horizontal=False),
+        *u_staple((0.26, 1.76, 1.88), 0.14, 0.0, depth=0.14, thick=0.018, horizontal=True),
     ]
     return [
-        BlockCluster("wall_head", "Head", wall_head_parts, STONE_MID ** 2.2, rough=0.92, double_sided=True),
+        BlockCluster("wall_head", "Head", wall_head_parts, rough=0.93, metal=0.0, quad=QUAD_RELIC, tint=(0.95, 0.96, 0.98), uv_scale=1.9),
+        BlockCluster("wall_cramps", "Head", cramp_staples, rough=0.56, metal=0.72, quad=QUAD_IRON, tint=(0.76, 0.78, 0.82), uv_scale=4.0),
         CouncilEmblem(
             "emblem_back",
             "Chest",
-            (0.0, 1.995, 0.72),
+            (0.0, 1.948, 0.72),
             size=0.28,
-            depth=0.032,
+            depth=0.028,
             turn=np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], "f8"),
-            color=np.clip(STONE_LIGHT * 1.28, 0, 1) ** 2.2,
-            rough=0.84,
+            rough=0.92,
+            quad=QUAD_RELIC,
         ),
     ]
 
@@ -475,7 +559,7 @@ def build_rewind_clip(track_path):
         target = sample(t)
         h0 = np.array(STEPS.hand_r, "f8")
         delta = target - h0
-        lean_z = float(np.clip(delta[2] - 0.50, 0.0, 0.65))
+        lean_z = float(np.clip(delta[2] - 0.56, -0.22, 0.55))
         hips = (0.0, 0.04, lean_z)
         ang = np.radians(twist_deg)
         way = (float(np.sin(ang) * 0.18), float(0.12 + delta[1] * 0.35), 0.90)
