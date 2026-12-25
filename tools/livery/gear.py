@@ -79,12 +79,17 @@ class Borrowed(Gear):
         Image.fromarray((np.clip(done, 0, 1) * 255).astype("u1")).save(out, "JPEG", quality=90)
         return out.getvalue(), "image/jpeg"
 
+    def lift(self, src):
+        """借檔案裡的哪一件、座標怎麼量 → (那一件, 位置)"""
+        prim = src.json["meshes"][0]["primitives"][0]
+        return prim, stood(src.read(prim["attributes"]["POSITION"]).astype("f8"))
+
     def build(self, glb):
         src = Glb(self.path)
         g, own = src.json, glb.json
-        prim = g["meshes"][0]["primitives"][0]
+        prim, pos = self.lift(src)
         at = prim["attributes"]
-        pos = self.shape(stood(src.read(at["POSITION"]).astype("f8")))
+        pos = self.shape(pos)
         pos = ((pos - self.grip) * self.scale) @ self.turn.T + self.at
         pbr = dict(g["materials"][prim["material"]]["pbrMetallicRoughness"])
         for slot in ("baseColorTexture", "metallicRoughnessTexture"):
@@ -96,6 +101,18 @@ class Borrowed(Gear):
                 pbr[slot] = {"index": len(own["textures"]) - 1}
         pbr["baseColorFactor"] = [*self.shade, 1]
         return pos, src.read(at["NORMAL"]) @ self.turn.T, src.read(at["TEXCOORD_0"]), src.read(prim["indices"]).reshape(-1, 3), {"pbrMetallicRoughness": pbr}
+
+
+class Piece(Borrowed):
+    """從一件一個節點的套件檔裡拿一件：每件的原點本來就在握住（或貼著身體）的地方，尺寸也是對的"""
+
+    def __init__(self, name, bone, path, at, turn=np.eye(3), scale=1.0, shade=(1, 1, 1), item=None):
+        super().__init__(name, bone, path, (0, 0, 0), at, turn, scale, shade)
+        self.item = item or name
+
+    def lift(self, src):
+        prim = next(m for m in src.json["meshes"] if m["name"] == self.item)["primitives"][0]
+        return prim, src.read(prim["attributes"]["POSITION"]).astype("f8")
 
 
 class Hoop(Gear):

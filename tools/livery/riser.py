@@ -108,16 +108,20 @@ def cut(pos, tris, gone):
 
 
 class Riser:
-    """bends：改體型的步驟（見 swell.py），權重照原來的身體算完才套"""
+    """bends：改體型的步驟（見 swell.py），權重照原來的身體算完才套；
+    fitted：模型已經照骨頭表的座標擺好（頭是另外接上的，不能用總高來縮放）；
+    blend：權重沿著表面抹開幾次。手要舉過頭的角色需要，腋下才不會扯出尖角"""
 
-    def __init__(self, glb, joints, regions, bends=()):
-        self.glb, self.joints, self.regions, self.bends = glb, joints, regions, bends
+    def __init__(self, glb, joints, regions, bends=(), fitted=False, blend=0):
+        self.glb, self.joints, self.regions, self.bends, self.blend = glb, joints, regions, bends, blend
         #: 貼圖大小 → 每個像素在身體哪裡；照靜置的形狀算，改幾次體型都一樣
         self.origins = {}
         self.prim = glb.json["meshes"][0]["primitives"][0]
         at = self.prim["attributes"]
         self.pos, self.nrm = (glb.read(at[k]).astype("f8") for k in ("POSITION", "NORMAL"))
         self.tris = glb.read(self.prim["indices"]).reshape(-1, 3).astype("u4")
+        if fitted:
+            return
         lo, hi = self.pos.min(0), self.pos.max(0)
         mid = (lo + hi) / 2
         self.pos = (self.pos - [mid[0], lo[1], mid[2]]) * (2 / (hi[1] - lo[1]))
@@ -156,10 +160,27 @@ class Riser:
             w *= 1 - np.asarray(k)[:, None]
             for bone, v in share.items():
                 w[:, names.index(bone)] += k * v
+        if self.blend:
+            w = self.spread(w)
         # 只留最重的四根
         order = np.argsort(-w, axis=1)[:, :4]
         top = np.take_along_axis(w, order, 1)
         return order.astype("u2"), (top / top.sum(1, keepdims=True)).astype("f4")
+
+    def spread(self, w):
+        """每個點往相鄰的點靠；同一個位置的點先合成一個，接縫兩側才會一樣"""
+        _, weld = np.unique((self.pos * 2e4).round().astype("i8"), axis=0, return_inverse=True)
+        weld = weld.ravel()
+        n = weld.max() + 1
+        some = np.bincount(weld, minlength=n)[:, None]
+        w = np.stack([np.bincount(weld, c, n) for c in w.T], 1) / some
+        t = weld[self.tris]
+        a = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]])
+        a = np.unique(np.concatenate([a, a[:, ::-1]]), axis=0)
+        near = np.maximum(np.bincount(a[:, 0], minlength=n), 1)[:, None]
+        for _ in range(self.blend):
+            w = 0.5 * w + 0.5 * np.stack([np.bincount(a[:, 0], c[a[:, 1]], n) for c in w.T], 1) / near
+        return w[weld]
 
     def rise(self, name):
         glb, g, at = self.glb, self.glb.json, self.prim["attributes"]
