@@ -129,6 +129,20 @@ describe('黑翼的動作', () => {
 		expect(apart(posed('Roar', 1.599), posed('Idle', 0))).toBeLessThan(0.05)
 	})
 
+	it('四態高度順序正確（空中 > 停高處 > 落地 > 倒下）', () => {
+		const hipsY = (name: string) => {
+			const mixer = new THREE.AnimationMixer(model.scene)
+			mixer.clipAction(clip(name)).play()
+			mixer.setTime(0)
+			const y = bonesByName(model.scene)['Hips'].position.y
+			mixer.stopAllAction()
+			return y
+		}
+		expect(hipsY('Idle')).toBeGreaterThan(hipsY('IdlePerch'))
+		expect(hipsY('IdlePerch')).toBeGreaterThan(hipsY('IdleGround'))
+		expect(hipsY('IdleGround')).toBeGreaterThan(hipsY('Down'))
+	})
+
 	it('所有動作逐幀取樣都沒有關節翻轉', () => {
 		for (const a of model.animations) {
 			let last = posed(a.name, 0)

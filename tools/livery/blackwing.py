@@ -147,10 +147,10 @@ class LeadTag(Gear):
 
 
 class TagCord(Gear):
-    """工牌細麻繩：與鉛牌拆開，使用霧面非金屬暗麻褐材質，沿頸側收進羽毛。"""
+    """工牌細麻繩：與鉛牌共用 Chest 父骨（極端仰頭低頭皆不拉裂），使用霧面非金屬暗麻褐材質。"""
 
     def build(self, glb):
-        loop_l = np.array([[0.0, 1.142, 0.868], [0.085, 1.182, 0.855], [0.165, 1.22, 0.795], [0.24, 1.258, 0.69]])
+        loop_l = np.array([[0.0, 1.138, 0.865], [0.085, 1.178, 0.852], [0.165, 1.218, 0.792], [0.24, 1.255, 0.69]])
         loop_r = loop_l * [-1, 1, 1]
         p_l, n_l, t_l, _ = tube(loop_l, 0.008, 6)
         p_r, n_r, t_r, _ = tube(loop_r, 0.008, 6)
@@ -259,7 +259,7 @@ class OldArrow(Gear):
 
 GEAR = [
     LeadTag("lead_tag", "Chest"),
-    TagCord("tag_cord", "Neck"),
+    TagCord("tag_cord", "Chest"),
     BrokenRope("broken_rope", "LeftLowerLeg"),
     OldArrow("old_arrow", "Spine"),
 ]
@@ -349,13 +349,13 @@ PERCH_B = bw_pose(
     legs=PERCH_LEGS,
 )
 
-# 3. 落地待機：與 perch 明顯不同——重心壓低前傾、雙腳分開踩實 y=0、雙翼低垂半護
+# 3. 落地待機：與 perch 明顯不同——重心壓低前傾、雙腳分開踩實 y=0、緊收低垂（寬度 ≤ 5.0m）
 GROUND_WINGS = flap(
-    shoulder=(12, 50, -34),
-    elbow=(-8, 28, -14),
-    wrist=(-6, 16, -4),
-    tip=(-2, 10, 0),
-    membrane=(8, 18, -16),
+    shoulder=(14, 58, -36),
+    elbow=(-10, 34, -18),
+    wrist=(-8, 22, -6),
+    tip=(-4, 12, -2),
+    membrane=(10, 22, -18),
 )
 GROUND_LEGS = TALONS.legs(
     Left=((0.08, -0.03, 0.05), (0, 10, 0), (0, 0, 0)),
@@ -363,10 +363,10 @@ GROUND_LEGS = TALONS.legs(
 )
 GROUND_A = bw_pose(
     hips=(0.0, -0.10, 0.0),
-    pitch=4,
+    pitch=6,
     spine=(6, 0, 0),
     chest=(8, 0, 0),
-    neck=(-8, 0, 0),
+    neck=(-10, 0, 0),
     head=(-4, 0, 0),
     tail=(6, 4),
     wings=GROUND_WINGS,
@@ -374,18 +374,18 @@ GROUND_A = bw_pose(
 )
 GROUND_B = bw_pose(
     hips=(0.0, -0.13, 0.0),
-    pitch=7,
+    pitch=9,
     spine=(7, 0, 0),
     chest=(10, 0, 0),
-    neck=(-10, 0, 0),
+    neck=(-12, 0, 0),
     head=(-6, 3, 0),
     tail=(9, 6),
     wings=flap(
-        shoulder=(14, 52, -36),
-        elbow=(-8, 28, -15),
-        wrist=(-6, 16, -4),
-        tip=(-2, 10, 0),
-        membrane=(8, 18, -17),
+        shoulder=(16, 60, -38),
+        elbow=(-10, 34, -19),
+        wrist=(-8, 22, -6),
+        tip=(-4, 12, -2),
+        membrane=(10, 22, -19),
     ),
     legs=GROUND_LEGS,
 )
@@ -457,13 +457,13 @@ STOOP_DROP = bw_pose(
     ),
 )
 STOOP_IMPACT = bw_pose(
-    hips=(0.0, -0.14, 0.08),
+    hips=(0.0, -0.16, 0.10),
     pitch=-4,
     spine=(8, 0, 0),
     chest=(10, 0, 0),
     neck=(6, 0, 0),
     head=(2, 0, 0),
-    tail=(18, 12),
+    tail=(22, 14),
     wings=flap(shoulder=(4, 14, -18), elbow=(0, 8, -10), wrist=(0, 6, -4), tip=(0, 2, -2), membrane=(6, 6, -8)),
     legs=GROUND_LEGS,
 )
@@ -523,8 +523,8 @@ RAKE_SWEEP = bw_pose(
     tail=(10, 6),
     wings=flap(shoulder=(-4, 16, -12), elbow=(-2, 10, -8), wrist=(0, 6, -4), tip=(0, 2, -2), membrane=(-2, 6, -6)),
     legs=TALONS.legs(
-        Left=((0.08, -0.08, 0.30), (-22, 0, 0), (-20, 0, 0)),
-        Right=((-0.08, -0.08, 0.28), (-22, 0, 0), (-20, 0, 0)),
+        Left=((0.08, -0.10, 0.34), (-26, 0, 0), (-24, 0, 0)),
+        Right=((-0.08, -0.10, 0.32), (-26, 0, 0), (-24, 0, 0)),
     ),
 )
 
@@ -642,14 +642,14 @@ RELEASE_MID = bw_pose(
     legs=GROUND_LEGS,
 )
 DOWN = bw_pose(
-    hips=(0.0, -0.32, 0.0),
+    hips=(0.0, -0.34, 0.0),
     pitch=10,
     spine=(8, 0, 0),
     chest=(10, 0, 0),
     neck=(28, 12, 4),
     head=(16, 10, 6),
     tail=(12, 8),
-    wings=flap(shoulder=(10, 28, -28), elbow=(4, 16, -12), wrist=(2, 8, 6), tip=(0, 4, 8), membrane=(6, 10, -12)),
+    wings=flap(shoulder=(12, 30, -26), elbow=(6, 16, -12), wrist=(2, 10, -4), tip=(0, 6, -4), membrane=(8, 12, -14)),
     legs=TALONS.legs(
         Left=((0.10, -0.02, -0.04), (10, 14, 0), (0, 0, 0)),
         Right=((-0.10, -0.02, -0.04), (10, -14, 0), (0, 0, 0)),
