@@ -19,6 +19,7 @@ import numpy as np
 from council import QUAD_RELIC, BiomechanicalHold, CouncilEmblem, smooth_wrist_skinning
 from crawler import CrawlSteps, CrawlStride, CrawlerRig
 from glb import Glb
+from heat_skin import apply_blender_heat_weights
 from riser import Chain, Joint, Riser, rod
 from stance import Clip, Pose, perform
 from steps import smooth
@@ -169,25 +170,27 @@ def build_gear():
 
 
 # ── 18 段動作 ──
-def pose(hips=(0, 0, 0), back=0, head=0, yaw=0, roll=0, arms=None, legs=None):
+def pose(hips=(0, 0, 0), back=0, head=0, yaw=0, roll=0, arms=None, legs=None, sh_l=(0, 0, 0), sh_r=(0, 0, 0)):
     trunk = {
         "Hips": (back * 0.4, yaw * 0.4, roll * 0.4),
         "Spine": (back * 0.4, yaw * 0.4, roll * 0.4),
         "Chest": (back * 0.2, yaw * 0.2, roll * 0.2),
         "Neck": (head * 0.4, -yaw * 0.3, 0),
         "Head": (head * 0.6, -yaw * 0.3, 0),
+        "LeftShoulder": sh_l,
+        "RightShoulder": sh_r,
     }
     return Pose(trunk, STEPS.arms(**(arms or {})), hips, STEPS.legs(**(legs or {})))
 
 
-IDLE = pose((0, 0, 0), back=0, head=2)
-BREATH = pose((0, -0.025, 0.02), back=3, head=-2)
+IDLE = pose((0, 0, 0), back=6, head=6)
+BREATH = pose((0, 0.06, 0.03), back=2, head=-2, sh_l=(-4, 0, 4), sh_r=(-4, 0, -4))
 
-RAGE_A = pose((0, -0.03, 0.04), back=5, head=-6, yaw=3)
-RAGE_B = pose((0.02, -0.05, 0.06), back=7, head=-3, yaw=-4)
+RAGE_A = pose((0, -0.04, 0.04), back=8, head=-8, yaw=5, sh_l=(-5, 4, 4), sh_r=(4, -4, -4))
+RAGE_B = pose((0.03, -0.06, 0.08), back=10, head=-4, yaw=-6, sh_l=(4, -4, 4), sh_r=(-5, 4, -4))
 
 # long=0.99 對應世界步幅 0.99 * (4.0 / 2.0) = 1.98m，與 bosses.js walk.stride=1.98 完全一致，支撐期零滑步
-STRIDE = CrawlStride(long=0.99, seconds=2.0, planted=0.60, lift_arm=0.22, lift_leg=0.20, bob=0.024, sway=0.04)
+STRIDE = CrawlStride(long=0.99, seconds=2.0, planted=0.60, lift_arm=0.26, lift_leg=0.22, bob=0.042, sway=0.08)
 
 
 def crawl_pose(phase):
@@ -206,81 +209,100 @@ def crawl_pose(phase):
         else float(np.sin(np.pi * (((phase + 0.5) % 1.0) - STRIDE.planted) / (1.0 - STRIDE.planted)))
     )
     a = 2 * np.pi * phase
+    sh_heave = 9.0 * float(np.sin(a))
     return pose(
         (STRIDE.sway * float(np.sin(a)), -STRIDE.bob * float(np.cos(2 * a)), 0),
-        back=2.0 * float(np.cos(2 * a)),
-        head=2.5 * float(np.sin(2 * a)),
-        yaw=3.5 * float(np.sin(a)),
+        back=6.0 + 4.0 * float(np.cos(2 * a)),
+        head=5.0 + 3.5 * float(np.sin(2 * a)),
+        yaw=9.0 * float(np.sin(a)),
+        roll=8.0 * float(np.sin(a)),
+        sh_l=(-sh_heave, 0, sh_heave * 0.5),
+        sh_r=(sh_heave, 0, sh_heave * 0.5),
         arms={
-            "Left": ((0.06 * sw_l, la_y, la_z), (0.10 * sw_l, la_y * 0.9, la_z * 0.55), (0, -0.10, 1)),
-            "Right": ((-0.06 * sw_r, ra_y, ra_z), (-0.10 * sw_r, ra_y * 0.9, ra_z * 0.55), (0, -0.10, 1)),
+            "Left": ((0.08 * sw_l, la_y, la_z), (0.12 * sw_l, la_y * 0.9, la_z * 0.55), (0, -0.10, 1)),
+            "Right": ((-0.08 * sw_r, ra_y, ra_z), (-0.12 * sw_r, ra_y * 0.9, ra_z * 0.55), (0, -0.10, 1)),
         },
         legs={
-            "Left": ((0.04 * sw_r, lk_y, lk_z), (0, 0, 0)),
-            "Right": ((-0.04 * sw_l, rk_y, rk_z), (0, 0, 0)),
+            "Left": ((0.05 * sw_r, lk_y, lk_z), (0, 0, 0)),
+            "Right": ((-0.05 * sw_l, rk_y, rk_z), (0, 0, 0)),
         },
     )
 
 
 WIND_DEF = pose(
-    (0, -0.03, -0.08),
-    back=-10,
-    yaw=-12,
-    arms={"Right": ((0.06, 0.78, -0.10), (0.04, 0.48, 0.04), (0, 0.30, 0.95))},
+    (0.14, 0.14, -0.10),
+    back=-16,
+    yaw=-16,
+    roll=-14,
+    sh_r=(-18, -10, -14),
+    sh_l=(6, 4, 4),
+    arms={"Right": ((0.08, 0.86, -0.14), (0.06, 0.54, 0.02), (0, 0.36, 0.93))},
 )
 HIT_DEF = pose(
-    (0, -0.06, 0.18),
-    back=8,
-    yaw=8,
-    arms={"Right": ((0.04, -0.02, 0.24), (0.02, 0.02, 0.18), (0, -0.14, 0.99))},
+    (-0.06, -0.12, 0.14),
+    back=22,
+    yaw=10,
+    roll=10,
+    sh_r=(14, 6, 8),
+    arms={"Right": ((0.04, -0.02, 0.28), (0.02, 0.02, 0.20), (0, -0.16, 0.98))},
 )
 
 WIND_LAY = pose(
-    (0, -0.04, -0.08),
-    back=-11,
-    head=-6,
+    (0, 0.10, -0.14),
+    back=-16,
+    head=-8,
+    sh_l=(-14, -6, 10),
+    sh_r=(-14, 6, -10),
     arms={
-        "Left": ((-0.18, 0.68, -0.12), (-0.08, 0.40, 0.02), (-0.18, 0.18, 0.97)),
-        "Right": ((0.18, 0.68, -0.12), (0.08, 0.40, 0.02), (0.18, 0.18, 0.97)),
+        "Left": ((-0.20, 0.74, -0.14), (-0.10, 0.44, 0.02), (-0.18, 0.22, 0.96)),
+        "Right": ((0.20, 0.74, -0.14), (0.10, 0.44, 0.02), (0.18, 0.22, 0.96)),
     },
 )
 HIT_LAY = pose(
-    (0, -0.06, 0.20),
-    back=8,
-    head=6,
+    (0, -0.12, 0.22),
+    back=18,
+    head=10,
+    sh_l=(10, 4, -6),
+    sh_r=(10, -4, 6),
     arms={
-        "Left": ((-0.12, -0.02, 0.30), (0.0, 0.02, 0.22), (0, -0.14, 0.99)),
-        "Right": ((0.12, -0.02, 0.30), (0.0, 0.02, 0.22), (0, -0.14, 0.99)),
+        "Left": ((-0.14, -0.02, 0.32), (0.0, 0.02, 0.24), (0, -0.16, 0.98)),
+        "Right": ((0.14, -0.02, 0.32), (0.0, 0.02, 0.24), (0, -0.16, 0.98)),
     },
 )
 
-WIND_PUSH = pose((0.10, -0.04, -0.22), back=4, yaw=-22, roll=-9, head=10)
-HIT_PUSH = pose((-0.08, -0.04, 0.32), back=8, yaw=14, roll=8, head=-6)
+WIND_PUSH = pose((0.12, -0.04, -0.38), back=16, yaw=-16, roll=-10, head=12, sh_l=(-8, -10, -6))
+HIT_PUSH = pose((-0.10, -0.04, 0.44), back=8, yaw=20, roll=10, head=-8, sh_l=(12, 16, 10))
 
 WIND_RAKE = pose(
-    (0, -0.02, -0.08),
-    back=2,
-    yaw=-18,
-    arms={"Right": ((-0.52, 0.22, -0.18), (-0.34, 0.16, -0.08), (-0.46, -0.06, 0.88))},
+    (0.06, 0.02, -0.12),
+    back=6,
+    yaw=-26,
+    roll=-10,
+    sh_r=(-6, -16, -10),
+    arms={"Right": ((-0.56, 0.24, -0.20), (-0.36, 0.16, -0.08), (-0.48, -0.06, 0.87))},
 )
 HIT_RAKE = pose(
-    (0, -0.05, 0.16),
-    back=6,
-    yaw=16,
-    arms={"Right": ((0.48, 0.02, 0.24), (0.24, 0.04, 0.18), (0.50, -0.08, 0.86))},
+    (-0.06, -0.08, 0.20),
+    back=12,
+    yaw=24,
+    roll=10,
+    sh_r=(8, 16, 10),
+    arms={"Right": ((0.52, 0.0, 0.28), (0.28, 0.02, 0.20), (0.52, -0.08, 0.85))},
 )
 
-WIND_BREATH = pose((0, -0.02, -0.08), back=-10, head=-12)
-HIT_BREATH = pose((0, -0.06, 0.12), back=10, head=14)
+WIND_BREATH = pose((0, 0.16, -0.12), back=-16, head=-22, sh_l=(-10, 0, 8), sh_r=(-10, 0, -8))
+HIT_BREATH = pose((0, -0.10, 0.18), back=22, head=26, sh_l=(8, 0, -6), sh_r=(8, 0, 6))
 
-FLINCH = pose((0.04, -0.04, -0.10), back=-6, head=-8, yaw=8)
+FLINCH = pose((0.05, -0.04, -0.12), back=-8, head=-10, yaw=10, sh_l=(6, 0, 6), sh_r=(-6, 0, -6))
 DOWN = pose(
-    (0, -0.18, 0.0),
-    back=8,
-    head=12,
+    (0, -0.22, 0.0),
+    back=14,
+    head=16,
+    sh_l=(8, 0, -6),
+    sh_r=(8, 0, 6),
     arms={
-        "Left": ((0.16, -0.04, 0.06), (0.18, -0.04, 0.02), (0.16, -0.12, 0.98)),
-        "Right": ((-0.16, -0.04, 0.06), (-0.18, -0.04, 0.02), (-0.16, -0.12, 0.98)),
+        "Left": ((0.18, -0.04, 0.06), (0.20, -0.04, 0.02), (0.16, -0.12, 0.98)),
+        "Right": ((-0.18, -0.04, 0.06), (-0.20, -0.04, 0.02), (-0.16, -0.12, 0.98)),
     },
     legs={
         "Left": ((0.10, -0.02, -0.08), (0, 0, 0)),
@@ -289,30 +311,34 @@ DOWN = pose(
 )
 
 BURST_0 = pose(
-    (0, -0.06, -0.52),
-    back=8,
-    head=10,
+    (0, 0.24, -0.55),
+    back=-22,
+    head=-16,
+    sh_l=(-14, -14, 14),
+    sh_r=(-14, 14, -14),
     arms={
-        "Left": ((-0.08, 0.52, -0.08), (0, 0.32, 0.02), (0, 0.08, 0.99)),
-        "Right": ((0.08, 0.52, -0.08), (0, 0.32, 0.02), (0, 0.08, 0.99)),
+        "Left": ((0.38, 0.62, -0.16), (0.24, 0.38, -0.04), (0.34, 0.18, 0.92)),
+        "Right": ((-0.38, 0.62, -0.16), (-0.24, 0.38, -0.04), (-0.34, 0.18, 0.92)),
     },
 )
 BURST_1 = pose(
-    (0, -0.02, -0.24),
-    back=4,
-    head=-4,
+    (0, -0.12, 0.18),
+    back=18,
+    head=10,
+    sh_l=(10, 6, -8),
+    sh_r=(10, -6, 8),
     arms={
-        "Left": ((0, 0.28, 0.12), (0, 0.16, 0.08), (0, -0.10, 0.99)),
-        "Right": ((0, 0.28, 0.12), (0, 0.16, 0.08), (0, -0.10, 0.99)),
+        "Left": ((0.14, 0.16, 0.20), (0.08, 0.08, 0.12), (0.08, -0.14, 0.98)),
+        "Right": ((-0.14, 0.16, 0.20), (-0.08, 0.08, 0.12), (-0.08, -0.14, 0.98)),
     },
 )
 BURST_2 = pose(
-    (0, 0.01, -0.08),
-    back=-2,
-    head=-2,
+    (0, -0.02, -0.04),
+    back=8,
+    head=4,
     arms={
-        "Left": ((0, 0.08, 0.10), (0, 0.04, 0.06), (0, -0.12, 0.99)),
-        "Right": ((0, 0.08, 0.10), (0, 0.04, 0.06), (0, -0.12, 0.99)),
+        "Left": ((0.04, 0.04, 0.06), (0, 0.02, 0.04), (0, -0.12, 0.99)),
+        "Right": ((-0.04, 0.04, 0.06), (0, 0.02, 0.04), (0, -0.12, 0.99)),
     },
 )
 
@@ -369,6 +395,8 @@ def build_rewind_clip(track_path):
             back=5 - t * 1.6,
             head=-4,
             yaw=6,
+            roll=-6,
+            sh_r=(-8, 0, -6),
             arms={
                 "Right": (tuple(delta), de, way),
                 "Left": ((0.0, 0.0, lean_z * 0.25), (0.0, 0.0, lean_z * 0.20), (0, -0.12, 0.99)),
@@ -441,6 +469,7 @@ def main(*args):
     ground_front_forearms(glb)
     riser = Riser(glb, JOINTS, REGIONS, ())
     riser.rise("mason")
+    apply_blender_heat_weights(glb, JOINTS, smooth_iters=5)
     smooth_wrist_skinning(glb, blend_start=0.45, blend_end=1.06, radius=0.38)
 
     for piece in build_gear():
