@@ -5,6 +5,7 @@
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
 import type { Errand } from './agenda.js'
 import { TOWER, type Journey } from './journey.js'
+import { areaOf } from './walk/index.js'
 import { type Combo, comboFor, type ComboId } from './combos.js'
 import {
 	angleFrom,
@@ -1417,6 +1418,11 @@ export function resetBossToLobby(room: BossRoomState): void {
 export const nextStop = (room: Pick<BossRoomState, 'bossId'>, route: Journey = TOWER) =>
 	route.after(room.bossId, (stage) => Object.hasOwn(ENCOUNTERS, stage))
 
+/** 輸了這一場回到哪段路的營火；來的路上沒有營火是 null */
+export const campOf = (stage: string, route: Journey = TOWER): string | null => {
+	const way = areaOf(route.stop(stage)?.way)
+	return way?.camp ? way.id : null
+}
 /** 整隊往上走：人、角色、裝備與 AI 隊友都帶著，到下一層的大廳等開打 */
 export function climbBossRoom(room: BossRoomState, uid: string): boolean {
 	const stop = nextStop(room)

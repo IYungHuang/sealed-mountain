@@ -75,7 +75,15 @@ export const FLUE = new Area({
 		new Find('clay', { x: -3.6, z: -6.4 }, { items: { clay: 1 } }),
 		new Moment('brass', box(-1.7, 1.7, -19.8, -16.6)),
 		new Moment('roped', box(7.5, 10.4, -21.4, -17)),
-		new Rest('fire', { x: 12.3, z: -20.6 }, 'campfire'),
+		new Rest('fire', { x: 12.3, z: -20.6 }, 'campfire', {
+			spots: [
+				{ x: 10.7, z: -20.9 },
+				{ x: 11.7, z: -19.2 },
+				{ x: 11.7, z: -22.3 },
+				{ x: 13.4, z: -22.4 },
+			],
+			turn: Math.PI,
+		}),
 		new Find('tea', { x: 13.5, z: -18.6 }, { items: { tea: 1 } }),
 		new Find('lime', { x: 14.8, z: -23.3 }, { items: { lime: 1 } }),
 		new Moment('shaft', well(4.9, 7.5, 8.7, 10.7)),

@@ -1,6 +1,7 @@
 // 走到哪裡會發生什麼。新的一種＝多一個子類別；走路的核心只認得 Trigger，不認得任何一種。
 import type { GearId } from '../gear.js'
 import type { Pack } from '../items.js'
+import type { Entry } from './area.js'
 import { type Box, inBox, type Spot } from './ground.js'
 
 /** 觸發的時候能動用的 */
@@ -20,6 +21,8 @@ export interface WalkContext {
 export abstract class Trigger {
 	/** touch：要自己伸手；step：走進去就算 */
 	abstract readonly by: 'touch' | 'step'
+	/** 全隊只發生一次，發生過就不再來 */
+	readonly once: boolean = false
 	constructor(
 		readonly id: string,
 		readonly zone: Box,
@@ -57,6 +60,8 @@ export class Rest extends Trigger {
 		readonly at: Spot,
 		/** 坐在哪：畫面照這個決定提示的圖與鏡頭 */
 		readonly seat: Seat = 'stool',
+		/** 全隊倒下之後在這裡醒來，圍著它站；沒有就只是坐的地方 */
+		readonly wake?: Entry,
 	) {
 		super(id, around(at, 2))
 	}
@@ -67,6 +72,7 @@ export class Rest extends Trigger {
 /** 一段劇情：第一個走進來的人觸發，全隊一起看 */
 export class Moment extends Trigger {
 	readonly by = 'step'
+	readonly once = true
 	fire(ctx: WalkContext): boolean {
 		return ctx.happen()
 	}
@@ -74,6 +80,7 @@ export class Moment extends Trigger {
 /** 路上遇到敵人：第一個踏進去的人驚動他們，全隊一起打。打贏了回到原地，輸了重打這一場 */
 export class Ambush extends Trigger {
 	readonly by = 'step'
+	readonly once = true
 	constructor(
 		id: string,
 		zone: Box,

@@ -88,6 +88,7 @@ import {
 	leapOf,
 	discerns,
 	nearestFoe,
+	campOf,
 	nextStop,
 	bearerOf,
 	CARRIED,
@@ -2363,7 +2364,14 @@ export const ready = (async () => {
 		/** 半路上打起來的：贏了就只有繼續走，沒有再打一次這回事 */
 		const onward =
 			S.status === 'finished' && S.winner === 'village' && !!getMe() && !!api.getState().detour
-		document.body.classList.toggle('boss-onward', onward)
+		/** 全隊倒下，而來的路上有營火：回去是唯一的路 */
+		const wake =
+			S.status === 'finished' &&
+			S.winner !== 'village' &&
+			!!getMe() &&
+			!api.getState().detour &&
+			!!campOf(S.bossId)
+		document.body.classList.toggle('boss-onward', onward || wake)
 		const res = $('boss-result')
 		if (res) {
 			if (S.status === 'finished' && !resultHold) {
@@ -2410,9 +2418,9 @@ export const ready = (async () => {
 						: '<button class="btn sm' +
 							(S.lesson || up ? '' : ' pri') +
 							'" id="boss-again">' +
-							lookOf(defOf(S).foes[0].foe.id).again +
+							(wake ? '回到營火' : lookOf(defOf(S).foes[0].foe.id).again) +
 							'</button>') +
-					(onward ? '' : '<button class="btn sm" id="boss-back">回大廳</button>') +
+					(onward || wake ? '' : '<button class="btn sm" id="boss-back">回大廳</button>') +
 					'</div></div>'
 				res.innerHTML = html
 				res.classList.remove('hidden')
@@ -2675,7 +2683,8 @@ export const ready = (async () => {
 	function applyState(s) {
 		if (!s) return
 		builtFor ??= s.bossId
-		if (s.bossId !== builtFor) return api.followStage(s.bossId)
+		// 倒下之後在營火醒來：前面還是同一場，但人已經回到路上
+		if (s.bossId !== builtFor || api.getState().walk) return api.followStage(s.bossId)
 		if ((watching() || swingDue()) && s.status !== 'lobby') {
 			held.push(s)
 			return

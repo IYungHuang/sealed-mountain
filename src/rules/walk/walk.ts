@@ -1,7 +1,7 @@
 // 一隊人正在走的一段路。位置由各自的畫面先走，這裡檢查速度與能不能站；AI 隊友只跟在畫面上，不在這裡。
 import type { GearId } from '../gear.js'
 import type { Pack } from '../items.js'
-import type { Area } from './area.js'
+import type { Area, Entry } from './area.js'
 import { type Box, inBox, type Spot } from './ground.js'
 
 /** 跑步一秒幾公尺 */
@@ -23,15 +23,27 @@ export class Walk {
 	over = false
 	/** 停下來打的那一場；打完之前誰都不能走 */
 	battle: { readonly trigger: string; readonly stage: string } | null = null
+	private entry: Entry
 	constructor(
 		readonly area: Area,
 		private readonly collect: Collect,
 		/** 前面那一場做好了沒有；還沒有就走到底也不離開 */
 		private readonly ready = true,
-	) {}
+	) {
+		this.entry = area.def.entry
+	}
+	/** 輸了前面那一場：在營火旁醒來。整段路已經走過一次，劇情與攔路的都不再來；這一段沒有營火是 false */
+	wake(): boolean {
+		const { camp } = this.area
+		if (!camp) return false
+		this.entry = camp
+		for (const t of this.area.def.triggers)
+			if (t.once && !this.past.includes(t.id)) this.past.push(t.id)
+		return true
+	}
 	join(uid: string, now: number): void {
 		if (Object.hasOwn(this.people, uid)) return
-		const { spots, turn } = this.area.def.entry
+		const { spots, turn } = this.entry
 		const { x, z } = spots[Object.keys(this.people).length % spots.length]
 		this.people[uid] = { x, z, turn, at: now }
 	}

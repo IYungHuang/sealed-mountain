@@ -1,9 +1,15 @@
 // 一段用走的地方：地、擋路的東西、從哪裡進來、走到哪裡會發生什麼。全部是資料。
 import { type Box, type Ground, inBox, type Spot } from './ground.js'
-import type { Trigger } from './trigger.js'
+import type { Rest, Trigger } from './trigger.js'
 
 /** 人佔多寬（公尺，半徑） */
 export const GIRTH = 0.38
+
+/** 一隊人從哪裡開始：四個位子站哪、朝哪 */
+export interface Entry {
+	readonly spots: readonly Spot[]
+	readonly turn: number
+}
 
 export interface AreaDef {
 	readonly id: string
@@ -15,8 +21,7 @@ export interface AreaDef {
 	readonly vistas?: readonly Box[]
 	/** 桌子、爐子這些繞著走的 */
 	readonly solids: readonly Box[]
-	/** 四個位子站哪、朝哪 */
-	readonly entry: { readonly spots: readonly Spot[]; readonly turn: number }
+	readonly entry: Entry
 	readonly triggers: readonly Trigger[]
 }
 
@@ -78,6 +83,11 @@ export class Area {
 			{ x: from.x, z: to.z },
 		]
 		return along.find((p) => (p.x !== from.x || p.z !== from.z) && this.clear(from, p)) ?? from
+	}
+	/** 倒下之後在哪裡醒來；離前面那一場最近的那一處，這一段沒有就是 null */
+	get camp(): Entry | null {
+		const wakes = this.def.triggers.flatMap((t) => (t as Rest).wake ?? [])
+		return wakes[wakes.length - 1] ?? null
 	}
 	trigger(id: unknown): Trigger | undefined {
 		return this.def.triggers.find((t) => t.id === id)

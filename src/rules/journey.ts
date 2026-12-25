@@ -11,12 +11,17 @@ export interface Stop {
 export abstract class Journey {
 	/** 打贏 stage 之後去哪；has：這一關做好了沒有。沒有下一站是 null */
 	abstract after(stage: string, has: (stage: string) => boolean): Stop | null
+	/** 這一場是哪一站；不在路上是 null */
+	abstract stop(stage: string): Stop | null
 }
 
 /** 照順序一站一站走；還沒做好的先跳過 */
 export class Ascent extends Journey {
 	constructor(readonly stops: readonly Stop[]) {
 		super()
+	}
+	stop(stage: string): Stop | null {
+		return this.stops.find((s) => s.stage === stage) ?? null
 	}
 	after(stage: string, has: (stage: string) => boolean): Stop | null {
 		const i = this.stops.findIndex((s) => s.stage === stage)

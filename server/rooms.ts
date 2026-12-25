@@ -1,5 +1,6 @@
 import {
 	awaitLoading,
+	campOf,
 	ENCOUNTERS,
 	type BossRoomState,
 	carryBossBag,
@@ -75,8 +76,8 @@ export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 	}
 }
 
-/** 開一段路，隊伍裡的真人都站到入口 */
-function setOut(room: Room, id: unknown, now = Date.now()): void {
+/** 開一段路，隊伍裡的真人都站到入口；woken：站到營火旁 */
+function setOut(room: Room, id: unknown, now = Date.now(), woken = false): void {
 	const area = areaOf(id)
 	room.walk =
 		area &&
@@ -85,7 +86,19 @@ function setOut(room: Room, id: unknown, now = Date.now()): void {
 			(uid, find, what) => vault.collect(uid, find, what),
 			Object.hasOwn(ENCOUNTERS, area.def.leads),
 		)
+	if (woken) room.walk?.wake()
 	for (const uid of humanSeats(room.boss)) room.walk?.join(uid, now)
+}
+/** 全隊倒下，而來的路上有營火：除了回去，沒有別的事可做。半路攔下來的那種照樣原地重打 */
+const fallen = ({ boss, walk }: Room): boolean =>
+	!walk && boss.status === 'finished' && boss.winner !== 'village' && !!campOf(boss.bossId)
+/** 在最近的營火醒來，再走過去打一次 */
+function wakeUp(room: Room, by: Client, now: number): boolean {
+	const { boss } = room
+	if (!boss.players[by.uid] || !fallen(room)) return false
+	resetBossToLobby(boss)
+	setOut(room, campOf(boss.bossId), now, true)
+	return true
 }
 /** 走完了就到下一場的大廳 */
 function arrive(room: Room): boolean {
@@ -237,6 +250,7 @@ export function act(
 		case 'start':
 			if (afoot(room)) return done(false, '還沒走到')
 			if (wonDetour(room)) return done(goOn(room, client), '你不在隊伍裡')
+			if (fallen(room)) return done(wakeUp(room, client, now), '你不在隊伍裡')
 			return done(begin(room, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':
 			leaveBossRoom(boss, client.uid)
@@ -247,6 +261,7 @@ export function act(
 			// 旁觀的人不能中斷別人的戰鬥
 			if (!boss.players[client.uid]) return done(false, '你不在隊伍裡')
 			if (wonDetour(room)) return done(goOn(room, client), '')
+			if (fallen(room)) return done(wakeUp(room, client, now), '')
 			resetBossToLobby(boss)
 			return done(true, '')
 		case 'climb': {
