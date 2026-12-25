@@ -34,14 +34,15 @@ describe('BossLook 分身 shades 與步幅介面', () => {
 		class Phantom extends BossLook {
 			stride = 1.8
 			shades = {
-				real: { castShadow: true, rim: 1.0 },
-				decoy: { castShadow: false, rim: 0.7 },
+				real: { castShadow: true, hide: [], rim: 1.0 },
+				decoy: { castShadow: false, hide: ['crest'], rim: 0.7 },
 			}
 		}
 		const p = new Phantom()
 		expect(p.stride).toBe(1.8)
 		expect(p.shadeOf('real')?.castShadow).toBe(true)
 		expect(p.shadeOf('decoy')?.castShadow).toBe(false)
+		expect(p.shadeOf('decoy')?.hide).toEqual(['crest'])
 		expect(p.shadeOf('unknown')?.castShadow).toBe(true)
 	})
 })
@@ -53,8 +54,8 @@ describe('伊芙的外觀與資料', () => {
 		expect(look.stride).toBeGreaterThan(0)
 		expect(look.shades.real.castShadow).toBe(true)
 		expect(look.shades.decoy.castShadow).toBe(false)
-		expect(look.shades.real.handprints).toBe(true)
-		expect(look.shades.decoy.handprints).toBe(false)
+		expect(look.shades.real.hide).toEqual([])
+		expect(look.shades.decoy.hide).toEqual(['handprints'])
 		expect(look.stanceAt(0)).toBeNull()
 		expect(look.stanceAt(1)?.clip).toBe('IdleRage')
 		for (const [move, suffix] of [
@@ -79,6 +80,8 @@ describe('伊芙的外觀與資料', () => {
 		expect(tris).toBeGreaterThanOrEqual(18000)
 		expect(tris).toBeLessThanOrEqual(32000)
 		expect(meshes.some((n) => n.toLowerCase().includes('lantern'))).toBe(true)
+		// 分身 hide 宣告的每一個子網格名稱都必須真的存在於模型中
+		for (const name of look.shades.decoy.hide) expect(meshes, name).toContain(name)
 		const bones = bonesByName(model.scene)
 		for (const b of [
 			'Hips',
@@ -123,6 +126,28 @@ describe('伊芙的動作', () => {
 		expect(apart(posed('IdleRage', 0), posed('IdleRage', 2.399))).toBeLessThan(0.05)
 		expect(apart(posed('Walk', 0), posed('Walk', 1.199))).toBeLessThan(0.05)
 		expect(apart(posed('Fall', 1.499), posed('Down', 0))).toBeLessThan(0.05)
+	})
+
+	it('Walk 雙腳前後移動幅度與 BossLook.stride 相符（避免實機滑步）', () => {
+		const mixer = new THREE.AnimationMixer(model.scene)
+		const action = mixer.clipAction(clip('Walk')).play()
+		const bones = bonesByName(model.scene)
+		let zMin = Infinity
+		let zMax = -Infinity
+		const v = new THREE.Vector3()
+		for (let t = 0; t <= 1.2; t += 1 / 30) {
+			mixer.setTime(t)
+			model.scene.updateMatrixWorld(true)
+			for (const name of ['LeftFoot', 'RightFoot']) {
+				;(bones[name] as any).getWorldPosition(v)
+				zMin = Math.min(zMin, v.z)
+				zMax = Math.max(zMax, v.z)
+			}
+		}
+		action.stop()
+		// 正規化高 2.0 -> 縮放為 height / 2.0；一週期左右各一步共 2 * (zMax - zMin)
+		const measured = 2 * (zMax - zMin) * (look.height / 2)
+		expect(Math.abs(measured - look.stride)).toBeLessThan(0.25)
 	})
 
 	it('所有動作逐幀取樣都沒有關節翻轉', () => {
