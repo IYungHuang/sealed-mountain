@@ -27,6 +27,8 @@ from council import (
 )
 from gear import Gear
 from glb import Glb
+from heat_skin import apply_blender_heat_weights
+from heroic import Heroic
 from parts import normals
 from riser import Chain, Riser
 from stance import Clip, Pose, Rig, Stand, Stride, haft, perform, walking
@@ -39,8 +41,8 @@ DEFAULT_CRANK = f"{SRC_DIR}/hunyuan/tk_crank.glb"
 DEFAULT_HAMMER = f"{SRC_DIR}/dwarven-war-hammer-uv.glb"
 PLUMB_GLB = f"{SRC_DIR}/plumb-bob-dec.glb"
 
-# ── 骨架（精確對齊 tk_base.glb 量測剖面中心；Chest 維持 (0, 1.36, -0.01) 對齊雙王 Rewind/Wound 測試）──
-BODY = APose(
+# ── 骨架（精確對齊 tk_base.glb 量測剖面中心；實際用的是拉成巍峨比例之後的 BODY）──
+AS_CARVED = APose(
     trunk=((0.98, -0.01), (1.14, -0.01), (1.36, -0.01), (1.58, -0.01), (1.72, 0.0)),
     shoulder=(0.215, 1.48, -0.025),
     elbow=(0.315, 1.25, -0.030),
@@ -62,35 +64,40 @@ BODY = APose(
     crotch=(0.92, 0.76),
 )
 
+HEROIC = Heroic()
+BODY = HEROIC.fit(AS_CARVED)
+
 # 五層板岩護裙平滑跟隨大腿擺動（同 gaffer.py COAT 做法，邁步蹲跪不撕裂）
-TASSET = lambda p: smooth(0.64, 0.68, Y(p)) * smooth(1.04, 0.98, Y(p)) * (1.0 - BODY.arms(p))
+TALL = HEROIC.height
+TASSET = lambda p: smooth(TALL(0.64), TALL(0.68), Y(p)) * smooth(TALL(1.04), TALL(0.98), Y(p)) * (1.0 - BODY.arms(p))
 REGIONS = [
     *BODY.regions(),
-    Chain(["Hips"], [], Y, lambda p: TASSET(p) * smooth(0.90, 0.98, Y(p))),
-    Chain(["RightUpperLeg", "LeftUpperLeg"], [(0.0, 0.09)], X, lambda p: TASSET(p) * smooth(0.96, 0.70, Y(p)) * 0.76),
+    Chain(["Hips"], [], Y, lambda p: TASSET(p) * smooth(TALL(0.90), TALL(0.98), Y(p))),
+    Chain(["RightUpperLeg", "LeftUpperLeg"], [(0.0, 0.09)], X, lambda p: TASSET(p) * smooth(TALL(0.96), TALL(0.70), Y(p)) * 0.76),
 ]
 
 # 與 test/mason.spec.ts Rewind 測試完全對齊的背後發條柄錨點
 HANDLE_LOCAL = np.array([0.0, 1.41, -0.22], "f8")
 
 # ── 16 塊剝落骨頭（Shell0 為胸口鉛錘，Shell1..15 為無損複製之原模型石灰岩外甲片）──
+#: 位置是拉長比例之前的
 SHELL_BONES = [
     ("Shell0", "Chest", (0.0, 1.35, 0.145)),           # 胸口六角鉛錘＋懸繩
     ("Shell1", "Chest", (0.11, 1.36, 0.14)),           # 左胸石甲板
     ("Shell2", "Chest", (-0.11, 1.36, 0.14)),          # 右胸石甲板
     ("Shell3", "Neck", (0.0, 1.56, 0.11)),             # 前頸石領甲緣
-    ("Shell4", "LeftUpperArm", (0.24, 1.49, -0.01)),   # 左聖堂石柱肩甲上層
-    ("Shell5", "RightUpperArm", (-0.24, 1.49, -0.01)), # 右聖堂石柱肩甲上層
-    ("Shell6", "LeftLowerArm", (0.36, 1.11, 0.01)),    # 左前臂石護腕
-    ("Shell7", "RightLowerArm", (-0.36, 1.11, 0.01)),  # 右前臂石護腕
+    ("Shell4", "LeftUpperArm", (0.27, 1.49, -0.01)),   # 左聖堂石柱肩甲上層
+    ("Shell5", "RightUpperArm", (-0.27, 1.49, -0.01)), # 右聖堂石柱肩甲上層
+    ("Shell6", "LeftLowerArm", (0.39, 1.11, 0.01)),    # 左前臂石護腕
+    ("Shell7", "RightLowerArm", (-0.39, 1.11, 0.01)),  # 右前臂石護腕
     ("Shell8", "LeftUpperLeg", (0.16, 0.88, 0.10)),    # 左前上層板岩裙甲
     ("Shell9", "RightUpperLeg", (-0.16, 0.88, 0.10)),  # 右前上層板岩裙甲
     ("Shell10", "LeftUpperLeg", (0.17, 0.74, 0.10)),   # 左前下層板岩裙甲
     ("Shell11", "RightUpperLeg", (-0.17, 0.74, 0.10)), # 右前下層板岩裙甲
     ("Shell12", "Chest", (0.12, 1.42, -0.13)),         # 左背上石甲板
     ("Shell13", "Chest", (-0.12, 1.42, -0.13)),        # 右背上石甲板
-    ("Shell14", "LeftUpperArm", (0.28, 1.36, -0.02)),  # 左肩甲下層疊片
-    ("Shell15", "RightUpperArm", (-0.28, 1.36, -0.02)),# 右肩甲下層疊片
+    ("Shell14", "LeftUpperArm", (0.31, 1.36, -0.02)),  # 左肩甲下層疊片
+    ("Shell15", "RightUpperArm", (-0.31, 1.36, -0.02)),# 右肩甲下層疊片
 ]
 
 
@@ -241,8 +248,8 @@ class WornFrame:
     LEG = (0.092, 0.12)
     TRUNK = (0.80, 0.78)
 
-    def __init__(self, pos, tris, covered):
-        self.pos, self.tris = pos, tris
+    def __init__(self, pos, tris, covered, carved):
+        self.pos, self.tris, self.carved = pos, tris, carved
         self.inside = np.zeros(len(tris), bool)
         self.inside[covered] = True
 
@@ -270,7 +277,7 @@ class WornFrame:
         arm = self._toward(p, along([BODY.shoulder, BODY.elbow, BODY.wrist]), self.ARM)
         leg = self._toward(p, along([BODY.thigh, BODY.knee]), self.LEG)
         k = BODY.arms(p)[:, None]
-        body = np.where((y < 1.05)[:, None], leg, trunk)
+        body = np.where((self.carved[:, 1] < 1.05)[:, None], leg, trunk)
         return body * (1 - k) + arm * k
 
     def dress(self, glb):
@@ -287,7 +294,7 @@ class WornFrame:
         tris[self.inside] = inv.reshape(-1, 3) + len(self.pos)
         color = np.ones((len(self.pos) + len(own), 4), "f4")
         color[len(self.pos):, :3] = self.IRON
-        p = self.pos
+        p = self.carved
         niche = (
             smooth(0.050, 0.036, np.abs(p[:, 0]))
             * smooth(1.248, 1.272, p[:, 1])
@@ -306,12 +313,12 @@ class WornFrame:
 def plated(mid):
     """哪些三角面算石殼：軀幹、肩、前臂、裙甲。胸窗、徽記、腰帶、手肘、手、大腿留在身上"""
     x, y, z = np.abs(mid[:, 0]), mid[:, 1], mid[:, 2]
-    arm = BODY.arms(mid) > 0.5
+    arm = AS_CARVED.arms(mid) > 0.5
     window = (x < 0.088) & (y > 1.20) & (y < 1.70) & (z > 0.04)
     trunk = ~arm & (y > 1.17) & (y < 1.63) & ~window
     pauldron = arm & (y > 1.29) & (y < 1.63)
     bracer = arm & (y > 1.03) & (y < 1.21)
-    leg = np.hypot(x - BODY.thigh[0], z - BODY.thigh[2])
+    leg = np.hypot(x - AS_CARVED.thigh[0], z - AS_CARVED.thigh[2])
     skirt = ~arm & (y > 0.62) & (y < 1.04) & (leg > 0.10)
     return trunk | pauldron | bracer | skirt
 
@@ -327,7 +334,7 @@ class SculptedTamper(Gear):
 
     def build(self, glb):
         p, n, uv, t, mat = _load_uv_part(
-            self.path, glb, self.name, tint=(0.66, 0.69, 0.73), metal_mult=0.26, rough_mult=0.90, desat=0.96
+            self.path, glb, self.name, tint=(0.44, 0.46, 0.50), metal_mult=0.18, rough_mult=0.94, desat=0.96
         )
         centered = p - p.mean(0)
         _, _, vt = np.linalg.svd(centered, full_matrices=False)
@@ -352,7 +359,7 @@ class SculptedTamper(Gear):
         # 修長建築石夯比例（縮小錘頭橫截面，避免巨型魔術方塊感）
         pos[:, 0] *= 0.68 * (1.0 - head_k) + 0.68 * head_k
         pos[:, 1] *= 0.68 * (1.0 - head_k) + 0.74 * head_k
-        sc = 1.42 / max(pos[:, 2].max() - pos[:, 2].min(), 1e-6)
+        sc = 1.54 / max(pos[:, 2].max() - pos[:, 2].min(), 1e-6)
         pos *= sc
         z_mid = (pos[:, 2].min() + pos[:, 2].max()) * 0.5
         pos[:, 2] -= z_mid - 0.18
@@ -423,20 +430,22 @@ class HunyuanWindlassCrank(Gear):
         return pos, nrm, uv, tris, mat
 
 
-def build_gear(glb, crank_src, hammer_src, body_pos, body_nrm, body_uv, body_tris):
+def build_gear(glb, crank_src, hammer_src, body_pos, body_nrm, body_uv, body_tris, carved):
+    """carved：每個頂點拉長比例之前的位置。胸框、徽記與石殼的界線都是在原本的雕刻上量的"""
     grip_r = BODY.mirror(BODY.grip, -1)
     shell_mat = clone_unmodified_body_material(glb)
 
     pieces = [
         SculptedTamper("tamper", "HandR", hammer_src, grip_r),
         HunyuanWindlassCrank("back_handle", "Chest", crank_src, HANDLE_LOCAL),
-        SculptedPlumbBob("plumb_bob", "Shell0", PLUMB_GLB, (0.0, 1.335, 0.156), height=0.132),
+        SculptedPlumbBob("plumb_bob", "Shell0", PLUMB_GLB, HEROIC.spot((0.0, 1.335, 0.156)), height=0.132),
     ]
 
+    was = carved[body_tris].mean(1)
     # 無損抽取 Hunyuan 原生胸框與胸口倒梯形徽記（0.4mm 貼合，零突兀外加積木！）
     cf = extract_hunyuan_piece(
         body_pos, body_nrm, body_uv, body_tris,
-        lambda m: (np.abs(m[:, 0]) < 0.088) & (m[:, 1] > 1.21) & (m[:, 1] < 1.47) & (m[:, 2] > 0.13)
+        lambda _, m=was: (np.abs(m[:, 0]) < 0.088) & (m[:, 1] > 1.21) & (m[:, 1] < 1.47) & (m[:, 2] > 0.13)
         & ((np.abs(m[:, 0]) > 0.048) | (m[:, 1] < 1.26) | (m[:, 1] > 1.42)),
     )
     if cf is not None:
@@ -444,19 +453,18 @@ def build_gear(glb, crank_src, hammer_src, body_pos, body_nrm, body_uv, body_tri
 
     em = extract_hunyuan_piece(
         body_pos, body_nrm, body_uv, body_tris,
-        lambda m: (np.abs(m[:, 0]) < 0.055) & (m[:, 1] >= 1.47) & (m[:, 1] < 1.545) & (m[:, 2] > 0.12),
+        lambda _, m=was: (np.abs(m[:, 0]) < 0.055) & (m[:, 1] >= 1.47) & (m[:, 1] < 1.545) & (m[:, 2] > 0.12),
     )
     if em is not None:
         pieces.append(HunyuanSurfacePiece("emblem_chest", "Chest", *em[:4], shell_mat, offset=0.0004))
 
     # 石殼整片取自原本的雕刻，每一面歸給最近的那一塊（左右不互借），掛著時跟原樣一致
-    mid = body_pos[body_tris].mean(1)
-    covered = np.flatnonzero(plated(mid))
+    covered = np.flatnonzero(plated(was))
     at = np.array([p for _, _, p in SHELL_BONES[1:]])
-    gap = np.linalg.norm(mid[covered][:, None] - at[None], axis=2)
-    gap += 9.0 * (np.sign(mid[covered][:, None, 0]) * at[None, :, 0] < -0.01)
+    gap = np.linalg.norm(was[covered][:, None] - at[None], axis=2)
+    gap += 9.0 * (np.sign(was[covered][:, None, 0]) * at[None, :, 0] < -0.01)
     # 手臂上的面只歸手臂的殼，身上的面只歸身上的殼
-    on_arm = BODY.arms(mid[covered]) > 0.5
+    on_arm = AS_CARVED.arms(was[covered]) > 0.5
     arm_shell = np.array(["Arm" in parent for _, parent, _ in SHELL_BONES[1:]])
     gap += 9.0 * (on_arm[:, None] != arm_shell[None])
     owner = gap.argmin(1)
@@ -467,7 +475,7 @@ def build_gear(glb, crank_src, hammer_src, body_pos, body_nrm, body_uv, body_tri
         if ex is not None:
             pieces.append(HunyuanSurfacePiece(f"shell_{bone[5:]}", bone, *ex[:4], shell_mat, offset=0.0010))
 
-    WornFrame(body_pos, body_tris, covered).dress(glb)
+    WornFrame(body_pos, body_tris, covered, carved).dress(glb)
     return pieces
 
 
@@ -495,9 +503,16 @@ def biomechanical_holds():
 
 # ── 19 段動作（正面待機完整露出胸口鉛錘與徽記；雙手握柄手腕自然對齊）──
 FEET = {
-    "Left": Stand((0.142, 0.13, 0.03), (0.14, 0, 1), (0, 6, 0)),
-    "Right": Stand((-0.142, 0.13, -0.05), (-0.14, 0, 1), (0, -6, 0)),
+    "Left": ((0.142, 0.13, 0.03), (0.14, 0, 1), (0, 6, 0)),
+    "Right": ((-0.142, 0.13, -0.05), (-0.14, 0, 1), (0, -6, 0)),
 }
+
+
+def grounded(at, *rest):
+    """腳踝變高了多少，踩點就跟著高多少，鞋底才貼地"""
+    return Stand((at[0], at[1] + BODY.ankle[1] - AS_CARVED.ankle[1], at[2]), *rest)
+
+
 OUT_R, OUT_L = (-0.62, 1.24, 0.16), (0.50, 1.10, 0.30)
 
 
@@ -509,12 +524,12 @@ def pose(hips, spine, chest, head, right, way, span=0.26, er=OUT_R, el=OUT_L, **
         "Neck": tuple(v * 0.35 for v in head),
         "Head": tuple(v * 0.65 for v in head),
     }
-    return Pose(trunk, haft(right, er, way, span, el), hips, {**FEET, **{k: Stand(*v) for k, v in legs.items()}})
+    return Pose(trunk, haft(right, er, way, span, el), hips, {k: grounded(*v) for k, v in {**FEET, **legs}.items()})
 
 
-# 待機：長柄石夯守在右前側，左前臂壓於胸窗下方，正面 100% 無遮擋露出胸口鉛錘與議會徽記
-IDLE = pose((0, -0.01, 0), (1, 0, 0), (2, 0, 0), (2, 0, 0), (-0.26, 1.06, 0.30), (-0.05, 0.96, 0.27), 0.24, OUT_R, (0.44, 0.96, 0.32))
-TICK = pose((0, -0.016, 0.0), (1, 0, 0), (3, 0, 0), (1, 0, 0), (-0.26, 1.05, 0.31), (-0.05, 0.97, 0.25), 0.24, OUT_R, (0.44, 0.95, 0.31))
+# 待機：雙手自然共握長柄石夯斜立於身側（零肩塌、零左手懸空、零手腕超限），正面 100% 露出胸口鉛錘與議會徽記
+IDLE = pose((0, -0.015, 0), (2, 0, 0), (2, 0, 0), (1, 0, 0), (-0.19, 0.99, 0.36), (0.14, 0.96, 0.24), 0.22, (-0.60, 1.08, 0.22), (0.50, 1.18, 0.10))
+TICK = pose((0, -0.022, 0.0), (2, 0, 0), (3, 0, 0), (0, 0, 0), (-0.19, 0.98, 0.37), (0.14, 0.97, 0.22), 0.22, (-0.60, 1.07, 0.22), (0.50, 1.17, 0.10))
 
 RAGE_A = pose((0, -0.05, 0.02), (6, -5, 4), (10, -4, -3), (8, 8, -5), (-0.22, 1.10, 0.32), (-0.18, 0.88, 0.44), 0.24)
 RAGE_B = pose((0.02, -0.07, 0.04), (10, 4, -4), (12, 6, 4), (-4, -10, 6), (-0.19, 1.06, 0.34), (-0.14, 0.84, 0.52), 0.24)
@@ -523,8 +538,8 @@ RAGE_C = pose((-0.02, -0.04, 0.01), (7, -2, 2), (9, -6, -4), (12, 4, -4), (-0.25
 WIND_DEF = pose((0, -0.02, -0.08), (-6, 0, 0), (-12, 0, 0), (14, 0, 0), (-0.10, 1.64, 0.04), (0.0, 0.52, -0.85), 0.24, (-0.66, 1.58, 0.2), (0.66, 1.58, 0.2))
 HIT_DEF = pose((0, -0.24, 0.16), (18, 0, 0), (22, 0, 0), (-20, 0, 0), (-0.08, 0.80, 0.56), (0.0, -0.28, 0.96), 0.24, (-0.62, 0.98, 0.4), (0.62, 0.98, 0.4))
 
-WIND_TOLL = pose((0, 0.02, -0.02), (-4, 0, 0), (-6, 0, 0), (6, 0, 0), (-0.16, 1.54, 0.24), (0.0, 0.98, 0.18), 0.24, (-0.64, 1.48, 0.15), (0.64, 1.48, 0.15))
-HIT_TOLL = pose((0, -0.22, 0.04), (14, 0, 0), (16, 0, 0), (-10, 0, 0), (-0.14, 0.88, 0.34), (0.0, -0.96, 0.28), 0.24, (-0.64, 1.10, 0.1), (0.64, 1.10, 0.1))
+WIND_TOLL = pose((0, 0.03, -0.04), (-6, 0, 0), (-12, 0, 0), (10, 0, 0), (-0.12, 1.62, 0.20), (0.04, 0.96, 0.26), 0.24, (-0.62, 1.54, 0.14), (0.62, 1.54, 0.14))
+HIT_TOLL = pose((0, -0.28, 0.08), (18, 0, 0), (22, 0, 0), (-14, 0, 0), (-0.10, 0.80, 0.42), (0.02, -0.94, 0.34), 0.24, (-0.62, 1.06, 0.16), (0.62, 1.06, 0.16))
 
 WIND_FALL = pose(
     (0, 0.12, -0.14), (-14, -8, 0), (-18, -8, 0), (20, 8, 0),
@@ -540,9 +555,27 @@ HIT_FALL = pose(
     Right=((-0.15, 0.13, -0.24), (-0.15, 0, 1), (35, -6, 0)),
 )
 
-WIND_SWEEP = pose((0, -0.06, -0.04), (2, -18, 0), (2, -26, 0), (2, 34, 0), (-0.36, 1.10, 0.04), (-0.72, 0.24, -0.65), 0.24, (-0.74, 1.18, -0.3), (0.38, 1.10, 0.4))
-PASS_SWEEP = pose((0, -0.10, 0.08), (6, 0, 0), (6, 0, 0), (-4, 0, 0), (-0.10, 0.96, 0.54), (-0.15, -0.05, 0.98), 0.24, (-0.68, 1.12, 0.1), (0.68, 1.12, 0.1))
-HIT_SWEEP = pose((0, -0.10, 0.10), (6, 18, 0), (6, 26, 0), (-4, -32, 0), (0.28, 1.00, 0.50), (0.82, 0.0, 0.57), 0.24, (-0.45, 1.15, 0.45), (0.72, 1.08, -0.25))
+WIND_SWEEP = pose(
+    (0, -0.08, -0.06), (4, -22, 0), (4, -32, 0), (2, 36, 0),
+    (-0.34, 1.08, 0.04), (-0.70, 0.20, -0.68), 0.24,
+    (-0.74, 1.18, -0.28), (0.38, 1.08, 0.38),
+    Left=((0.16, 0.13, 0.16), (0.16, 0, 1), (0, 8, 0)),
+    Right=((-0.16, 0.13, -0.18), (-0.16, 0, 1), (18, -8, 0)),
+)
+PASS_SWEEP = pose(
+    (0, -0.12, 0.08), (8, 0, 0), (8, 0, 0), (-6, 0, 0),
+    (-0.08, 0.94, 0.54), (-0.10, -0.06, 0.99), 0.24,
+    (-0.66, 1.10, 0.12), (0.66, 1.10, 0.12),
+    Left=((0.16, 0.13, 0.20), (0.16, 0, 1), (0, 8, 0)),
+    Right=((-0.16, 0.13, -0.16), (-0.16, 0, 1), (16, -8, 0)),
+)
+HIT_SWEEP = pose(
+    (0, -0.12, 0.12), (8, 22, 0), (8, 32, 0), (-4, -34, 0),
+    (0.28, 0.98, 0.50), (0.82, -0.06, 0.57), 0.24,
+    (-0.42, 1.12, 0.44), (0.72, 1.06, -0.22),
+    Left=((0.16, 0.13, 0.24), (0.16, 0, 1), (0, 8, 0)),
+    Right=((-0.16, 0.13, -0.20), (-0.16, 0, 1), (22, -8, 0)),
+)
 
 WIND_SEAL = pose(
     (0, -0.08, -0.14), (-4, -12, 0), (-4, -14, 0), (4, 18, 0),
@@ -563,18 +596,18 @@ KNEEL = pose(
     Right=((-0.15, 0.13, -0.26), (-0.15, 0, 0.8), (65, -6, 0)),
 )
 DOWN = pose(
-    (0, -0.60, 0.12), (46, 0, 0), (36, 0, 0), (10, 0, 0),
-    (-0.22, 0.44, 0.48), (0.16, 0.22, 0.96), 0.24,
-    (-0.64, 0.66, 0.20), (0.64, 0.66, 0.20),
-    Left=((0.16, 0.13, -0.18), (0.15, -0.4, 1), (75, 6, 0)),
-    Right=((-0.16, 0.13, -0.22), (-0.15, -0.4, 1), (75, -6, 0)),
+    (0, -0.56, 0.10), (24, 0, 0), (22, 0, 0), (16, 0, 0),
+    (-0.22, 0.46, 0.44), (0.26, 0.14, 0.96), 0.24,
+    (-0.62, 0.72, 0.22), (0.62, 0.72, 0.22),
+    Left=((0.16, 0.13, -0.14), (0.15, -0.35, 1), (62, 6, 0)),
+    Right=((-0.16, 0.13, -0.18), (-0.15, -0.35, 1), (66, -6, 0)),
 )
 FEIGN_TWITCH = pose(
-    (0, -0.59, 0.12), (44, 2, 1), (34, 2, -1), (14, -3, 2),
-    (-0.22, 0.45, 0.48), (0.16, 0.24, 0.95), 0.24,
-    (-0.64, 0.66, 0.20), (0.64, 0.66, 0.20),
-    Left=((0.16, 0.13, -0.18), (0.15, -0.4, 1), (75, 6, 0)),
-    Right=((-0.16, 0.13, -0.22), (-0.15, -0.4, 1), (75, -6, 0)),
+    (0, -0.55, 0.10), (22, 2, 1), (20, 2, -1), (18, -3, 2),
+    (-0.22, 0.47, 0.44), (0.26, 0.16, 0.95), 0.24,
+    (-0.62, 0.72, 0.22), (0.62, 0.72, 0.22),
+    Left=((0.16, 0.13, -0.14), (0.15, -0.35, 1), (62, 6, 0)),
+    Right=((-0.16, 0.13, -0.18), (-0.15, -0.35, 1), (66, -6, 0)),
 )
 
 WOUND_1 = pose(
@@ -727,12 +760,14 @@ def main(*args):
         glb.json["samplers"] = [{"magFilter": 9729, "minFilter": 9987}]
 
     carve_empty_chest_niche(glb)
+    carved = HEROIC.reshape(glb)
     riser = Riser(glb, BODY.joints(), REGIONS, ())
     riser.rise("timekeeper")
+    apply_blender_heat_weights(glb, BODY.joints(), smooth_iters=3)
     smooth_wrist_skinning(glb, blend_start=0.42, blend_end=1.08, radius=0.13)
 
     for name, parent, at in SHELL_BONES:
-        glb.add_bone(name, parent, at=at)
+        glb.add_bone(name, parent, at=HEROIC.spot(at))
 
     prim = glb.json["meshes"][0]["primitives"][0]
     at = prim["attributes"]
@@ -741,7 +776,7 @@ def main(*args):
     body_uv = glb.read(at["TEXCOORD_0"]).astype("f4")
     body_tris = glb.read(prim["indices"]).reshape(-1, 3).astype("u4")
 
-    for piece in build_gear(glb, DEFAULT_CRANK, hammer_src, body_pos, body_nrm, body_uv, body_tris):
+    for piece in build_gear(glb, DEFAULT_CRANK, hammer_src, body_pos, body_nrm, body_uv, body_tris, carved):
         piece.hang(glb)
 
     rig = Rig(glb, biomechanical_holds(), bend=62, ease=0.10)
