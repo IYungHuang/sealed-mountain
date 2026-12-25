@@ -1,37 +1,11 @@
 // 沿路的燈：照到哪裡、什麼顏色。掛在哪由這一份決定，光、霧、間接光與模型都讀它。
-import { Color } from 'three/webgpu'
-import { float, positionWorld, uniform, vec3 } from 'three/tsl'
-import { cloud } from '../../../gfx/cloud.js'
+import { float, uniform } from 'three/tsl'
+import { Lamp } from '../../lamps.js'
 
-const OIL = [1, 0.7, 0.4]
 const COAL = [1, 0.36, 0.13]
 /** 第 6 層漏下來的灰綠 */
 const DAMP = [0.44, 0.72, 0.5]
 const COLD = [0.55, 0.72, 1]
-
-/** 一處光源 */
-export class Lamp {
-	/** at：燈在哪；floor：腳下的高度；r：照多遠；gain：多亮；kind：掛著、擺著，或是看不到燈本身 */
-	constructor({ at, floor, r = 4, gain = 1, tint = OIL, kind = 'hung', flicker = 0.07, away }) {
-		Object.assign(this, { at, floor, r, gain, tint, kind, flicker, away })
-		this.level = uniform(1)
-	}
-	/** p 這個點有多亮 0～1（TSL 節點）；air.js 的光柱也是這個介面 */
-	at_(p) {
-		const off = p.sub(vec3(this.at[0], this.floor + 0.6, this.at[2])).mul(vec3(1, 0.7, 1))
-		return off
-			.length()
-			.smoothstep(this.r * 0.22, this.r)
-			.oneMinus()
-			.pow(1.4)
-			.mul(this.level)
-			.mul(this.gain)
-	}
-	/** 給霧與塵當光柱用 */
-	get beam() {
-		return { at: (p) => this.at_(p) }
-	}
-}
 
 export const LAMPS = {
 	drift1: new Lamp({ at: [-1.55, 2.62, -11.9], floor: 0.42, r: 5.2, away: [0.7, 0] }),
@@ -79,12 +53,12 @@ export const LAMPS = {
 	}),
 }
 export const LIT_LAMPS = Object.values(LAMPS)
-/** 某一處有多亮，不分顏色 */
-export const lampsAt = (p) => LIT_LAMPS.reduce((sum, l) => sum.add(l.at_(p)), float(0))
 
 /** 山門開著的縫漏進來的冷光：gap 1 是開著，0 是關上 */
 export class GateGap {
 	gap = uniform(1)
+	tint = COLD
+	share = 0.7
 	/** half：門洞半寬；z：門在哪；reach：照到多深 */
 	constructor({ z, half, reach }) {
 		Object.assign(this, { z, half, reach })
@@ -100,22 +74,3 @@ export class GateGap {
 			.mul(this.gap.smoothstep(0, 0.06))
 	}
 }
-
-const tinted = (rgb, power) => vec3(...new Color(...rgb).multiplyScalar(power).toArray())
-/** 主光的形狀：每一處燈照亮自己那一塊，其他地方只剩 leak */
-export function lampShape(gate, power, leak) {
-	const p = positionWorld,
-		ragged = p.add(
-			cloud(p.xz.add(p.y.mul(0.6)).mul(1.1))
-				.sub(0.5)
-				.mul(0.8),
-		)
-	return LIT_LAMPS.reduce(
-		(sum, l) => sum.add(tinted(l.tint, power).mul(l.at_(ragged))),
-		tinted(COLD, power * 0.7)
-			.mul(gate.at(ragged))
-			.add(tinted([0.7, 0.72, 0.8], power * leak)),
-	)
-}
-/** 真的那盞燈放哪：從牆邊往路中間讓開半公尺，牆上才不會燒出一塊白 */
-export const wickOf = ({ at: [x, y, z], away = [0, 0] }) => [x + away[0], y - 0.1, z + away[1]]

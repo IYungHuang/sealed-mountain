@@ -13,17 +13,15 @@ import {
 	vec4,
 } from 'three/tsl'
 import { PASSAGE_ROOMS as R } from '../../../src/rules/walk/areas/passage.ts'
-import { inBox } from '../../../src/rules/walk/ground.ts'
 import { cloud } from '../../gfx/cloud.js'
 import { inkModel } from '../../gfx/ink.js'
 import { Bounce } from '../../gfx/matter/bounce.js'
 import { matterOf, PassageRig } from '../../gfx/matter/index.js'
-import { Swing } from '../../set/sway.js'
 import { Dust, Mist } from '../../world/air.js'
-import { flames } from '../../world/world.js'
-import { WalkWorld } from '../walkWorld.js'
+import { bank, lampBounces, TunnelView } from './tunnel.js'
+import { lampShape } from '../lamps.js'
 import { GateShuts, Knocks, LampsPass } from './passage/beats.js'
-import { GateGap, LAMPS, lampShape, LIT_LAMPS, wickOf } from './passage/lamps.js'
+import { GateGap, LIT_LAMPS } from './passage/lamps.js'
 import { PassersBy } from './passage/walkers.js'
 
 const POWER = 8.5
@@ -61,39 +59,33 @@ const airColor = Fn(([dir]) =>
 )
 const gate = new GateGap({ z: GATE.z, half: 2.3, reach: 13 })
 const BEAMS = LIT_LAMPS.map((l) => l.beam)
-const bank = (l, rise = 0.05, wide = 2.6, high = 0.5) => [
-	l.at[0],
-	l.floor + rise,
-	l.at[2],
-	wide,
-	high,
-]
 
-export class PassageView extends WalkWorld {
+export class PassageView extends TunnelView {
 	static light = new PassageRig()
 	static beats = { shut: new GateShuts(), knock: new Knocks(), above: new LampsPass() }
 
 	sky = [0xa09a92, 0x3a2f24, 1.75]
-	key = { color: 0xffffff, power: 1, at: [3, 11, -5], shape: lampShape(gate, POWER, LEAK) }
+	key = {
+		color: 0xffffff,
+		power: 1,
+		at: [3, 11, -5],
+		shape: lampShape({ lamps: LIT_LAMPS, gaps: [gate], power: POWER, leak: LEAK }),
+	}
 	fill = { color: 0x9fa6b8, power: 1.5, at: [5, 10, 13] }
 	glow = { color: 0xffb878, power: 6.5, reach: 6.5, at: [0, 2, -9] }
 	spot = 0xffd9ae
 	carry = 3.2
 	haze = [0, 0.02]
 	glows = [
-		...LIT_LAMPS.map(
-			(l) =>
-				new Bounce({
-					at: [l.at[0], l.floor + 0.25, l.at[2]],
-					r: l.r * 0.5,
-					tint: l.tint.map((c) => c * 1.5 * l.gain),
-				}),
-		),
+		...lampBounces(LIT_LAMPS),
 		new Bounce({ at: [0, 0.2, -1.5], r: 3, tint: [0.7, 0.95, 1.35] }),
 		// 坑道裡的燈反到門板上：看得出上面的抓痕
 		new Bounce({ at: [0, 0.9, -1.2], r: 3.4, tint: [2.6, 2.1, 1.5], face: [0, 0.25, 1] }),
 	]
-	wicks = LIT_LAMPS.filter((l) => l.kind !== 'none').map(wickOf)
+	lamps = LIT_LAMPS
+	rooms = R
+	lids = LIDS
+	suns = SUNS
 	airs = [
 		new Mist({
 			banks: [
@@ -144,27 +136,10 @@ export class PassageView extends WalkWorld {
 				}),
 		),
 	]
-	swings = []
-	jitters = []
-	quake = 0
 	gapNow = 1
 
 	airColor(dir) {
 		return airColor(dir)
-	}
-	sunAt(p) {
-		const out = new THREE.Vector3()
-		let sum = 0
-		for (const [x, z, dir] of SUNS) {
-			const w = Math.exp(-1.6 * Math.hypot(p.x - x, p.z - z))
-			out.addScaledVector(new THREE.Vector3(...dir), w)
-			sum += w
-		}
-		return out.divideScalar(sum || 1).setLength(14)
-	}
-	lidAt(p) {
-		for (const id in LIDS) if (inBox(R[id], p)) return LIDS[id]
-		return Infinity
 	}
 	build() {
 		gate.gap.value = 1
@@ -179,35 +154,12 @@ export class PassageView extends WalkWorld {
 			this.finds(),
 		]
 	}
-	/** 岩壁、地面、坑木、石灰記號：建模時就擺在場上的位置 */
 	async rocks_() {
-		const res = await this.load('passage.glb')
-		if (!res) return
-		const seen = attribute('color'),
-			by = {
-				floor: matterOf('ochreStone').ground(seen),
-				rock: matterOf('ochreWall').ground(seen),
-				wood: matterOf('timber').ground(seen),
-				lime: new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 1 }),
-			}
-		by.stove = by.crumbs = by.rock
+		const seen = attribute('color')
 		// 封門的石塊：縫裡是白的石灰，不是黑的
-		by.seal = matterOf('limeWall').ground(seen)
-		by.seal.colorNode = mix(
-			vec4(0.36, 0.33, 0.27, 1),
-			by.seal.colorNode,
-			seen.g.smoothstep(0.06, 0.24),
-		)
-		// 貼到鏡頭前面的坑木散開，不擋著人
-		by.wood.alphaHash = true
-		by.wood.opacityNode = positionWorld.sub(cameraPosition).length().smoothstep(0.7, 2)
-		for (const m of [...res.scene.children]) {
-			const kind = m.name.split('_')[0]
-			m.material = by[kind]
-			m.receiveShadow = true
-			m.castShadow = kind === 'wood' || kind === 'stove'
-			this.root.add(m)
-		}
+		const seal = matterOf('limeWall').ground(seen)
+		seal.colorNode = mix(vec4(0.36, 0.33, 0.27, 1), seal.colorNode, seen.g.smoothstep(0.06, 0.24))
+		await this.hewn('passage.glb', { floor: 'ochreStone', rock: 'ochreWall' }, { seal })
 	}
 	/** 門外：一片被雪雲蓋住的天光，只從門縫看得到 */
 	outside() {
@@ -290,20 +242,10 @@ export class PassageView extends WalkWorld {
 	}
 	/** 飯廳：吃到一半就起身走了；工作檯上擺著等人修的燈 */
 	async furnish() {
-		const res = await this.load('mess.glb')
-		if (!res) return
-		inkModel(res.scene, { flat: 0.4, sat: 0.7, gain: 1.5, brush: 7, rim: 0.9 })
+		const put = await this.placer('mess.glb')
+		if (!put) return
 		const mess = 2.1,
 			top = mess + 0.92
-		const put = (name, x, y, z, turn = 0, { roll = 0, size = [1, 1, 1] } = {}) => {
-			const m = res.scene.getObjectByName(name).clone()
-			m.position.set(x, y, z)
-			m.rotation.set(0, turn, roll, 'YXZ')
-			m.scale.set(...size)
-			m.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true))
-			this.root.add(m)
-			return m
-		}
 		for (const x of [-14.38, -12.02]) {
 			put('table', x, mess, -27.6, x > -13 ? Math.PI : 0, { size: [1, 0.95, 1] })
 			put('bench', x, mess, -28.42, 0, { size: [1, 0.68, 0.55] })
@@ -349,60 +291,15 @@ export class PassageView extends WalkWorld {
 		put('rope', 9.3, 0.8, -25.4, 0.7)
 		put('bucket', -1.75, 0.98, -18.6, 0.6)
 		put('crate', 1.72, 0.75, -15.7, 0.1, { size: [0.85, 0.7, 0.8] })
-		const lamp = (x, y, z, turn, hung) => {
-			const m = put('lamp', x, y, z, turn)
-			if (!hung) return m
-			// 主光從斜上方來，燈自己的影子會跑到不對的地方
-			m.traverse((o) => (o.castShadow = false))
-			const swing = new Swing(m, { loose: 0.8, limit: 0.35 })
-			this.swings.push(swing)
-			this.root.add(swing.pivot)
-			return m
-		}
-		const fires = []
-		for (const l of LIT_LAMPS) {
-			const [x, y, z] = l.at
-			if (l.kind === 'hung') lamp(x, y - 0.2, z, x, true)
-			if (l.kind === 'set') lamp(x, y - 0.24, z, 0.4)
-			if (l.kind === 'candle') put('candle', x, y - 0.17, z, 0.2)
-			if (l.kind === 'coals')
-				for (const dx of [-0.14, 0.02, 0.16])
-					fires.push({ x: x + dx, y: y - 0.02, z: z + dx * 0.6, w: 0.3, h: 0.36, gain: 0.5 })
-			else if (l.kind !== 'none')
-				fires.push({
-					x,
-					y: y - (l.kind === 'candle' ? 0.03 : 0.07),
-					z,
-					w: 0.075,
-					h: 0.17,
-					gain: 1.5,
-				})
-		}
+		this.hangLamps(put)
 		// 還沒修好的三盞，沒有火
-		lamp(-10.35, mess + 1.01, -32.6, 1)
-		lamp(-10.75, mess + 1.01, -32.45, 2.2)
-		lamp(-11.1, mess + 1.01, -32.62, 0.3)
-		this.root.add(flames(fires))
+		put('lamp', -10.35, mess + 1.01, -32.6, 1)
+		put('lamp', -10.75, mess + 1.01, -32.45, 2.2)
+		put('lamp', -11.1, mess + 1.01, -32.62, 0.3)
 	}
 	/** 撿得到的東西 */
 	async finds() {
-		const [charms, mess, flasks] = await Promise.all(
-			['charms.glb', 'mess.glb', 'flasks.glb'].map((f) => this.load(f)),
-		)
-		this.props = {}
-		const put = (id, src, name, at, { size = 1, turn = [0, 0, 0] } = {}) => {
-			const from = src?.scene.getObjectByName(name)
-			if (!from) return
-			const m = from.clone()
-			m.position.set(...at)
-			m.rotation.set(...turn)
-			m.scale.multiplyScalar(size)
-			m.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true))
-			this.root.add(m)
-			this.props[id] = m
-		}
-		for (const res of [charms, mess, flasks])
-			if (res) inkModel(res.scene, { flat: 0.35, sat: 0.8, gain: 1.7, brush: 7, rim: 1.6 })
+		const { put, charms, mess, flasks } = await this.pickups()
 		put('salve', flasks, 'wood', [1.62, 1.3, -15.6], { size: 0.9 })
 		put('chalk', charms, 'chalkStub', [11.62, 1.4, -27.62], {
 			size: 1.7,
@@ -412,29 +309,9 @@ export class PassageView extends WalkWorld {
 		put('tea', mess, 'kettle', [-16.95, 2.1, -24.9], { size: 1 })
 		put('crust', mess, 'bread', [-9.35, 3, -23], { size: 1 })
 	}
-	shake(k) {
-		this.quake = Math.max(this.quake, k)
-		for (const s of this.swings) s.kick({ x: 0, z: 3 }, 1.6 * k)
-	}
 	/** 牆後敲了一下：燈盪、碗跳 */
 	knock(k) {
 		for (const s of this.swings) s.kick({ x: -19, z: -28.2 }, 0.9 * k)
 		this.hop = k
-	}
-	flicker(t) {
-		super.flicker(t)
-		LIT_LAMPS.forEach((l, i) => {
-			l.level.value =
-				1 - l.flicker * (0.5 + 0.3 * Math.sin(t * 5.1 + i * 2) + 0.2 * Math.sin(t * 13.7 + i * 5))
-		})
-	}
-	step(dt, t) {
-		for (const s of this.swings) s.step(dt * 1000)
-		this.hop = Math.max(0, (this.hop || 0) - dt * 5)
-		this.jitters.forEach((m, i) => {
-			m.userData.y ??= m.position.y
-			m.position.y = m.userData.y + Math.abs(Math.sin(t * 60 + i * 1.7)) * 0.012 * this.hop
-		})
-		this.quake = Math.max(0, this.quake - dt * 1.4)
 	}
 }
