@@ -40,24 +40,24 @@ DEFAULT_CRANK = f"{SRC_DIR}/hunyuan/tk_crank.glb"
 DEFAULT_HAMMER = f"{SRC_DIR}/dwarven-war-hammer-uv.glb"
 PLUMB_GLB = f"{SRC_DIR}/plumb-bob-dec.glb"
 
-# ── 骨架（精確對齊 tk_base.glb 量測剖面中心；Chest 維持 (0, 1.36, -0.01) 對齊雙王 Rewind/Wound 測試）──
+# ── 骨架（對齊英雄比例變形後的 tk_base.glb；Chest 維持 (0, 1.36, -0.01) 對齊雙王 Rewind/Wound 測試）──
 BODY = APose(
     trunk=((0.98, -0.01), (1.14, -0.01), (1.36, -0.01), (1.58, -0.01), (1.72, 0.0)),
-    shoulder=(0.215, 1.48, -0.025),
-    elbow=(0.315, 1.25, -0.030),
-    wrist=(0.402, 0.992, 0.022),
+    shoulder=(0.245, 1.48, -0.025),
+    elbow=(0.352, 1.25, -0.030),
+    wrist=(0.438, 0.992, 0.022),
     thigh=(0.125, 0.90, -0.020),
     knee=(0.130, 0.52, -0.035),
     ankle=(0.142, 0.13, -0.065),
-    grip=(0.402, 0.876, 0.052),
-    # 嚴格走在裙甲（|x|<=0.23）與手腕／手掌（|x|>=0.33）之間的 11cm 真空縫中央，零拉皮！
+    grip=(0.438, 0.876, 0.052),
+    # 嚴格走在裙甲與手腕／手掌之間的真空縫中央，隨寬肩外移 +0.025，零拉皮！
     armpit=(
-        (0.68, 0.280),
-        (0.85, 0.285),
-        (1.00, 0.270),
-        (1.16, 0.215),
-        (1.32, 0.205),
-        (1.48, 0.200),
+        (0.68, 0.305),
+        (0.85, 0.310),
+        (1.00, 0.295),
+        (1.16, 0.240),
+        (1.32, 0.230),
+        (1.48, 0.225),
     ),
     soft=(0.055, 0.055, 0.045),
     crotch=(0.92, 0.76),
@@ -207,6 +207,53 @@ def clone_unmodified_body_material(glb):
     return out
 
 
+def apply_heroic_proportions(glb):
+    """不重新生成 3D 模型，直接以 C1 連續空間形變將 ~6.7 頭身重塑為 ~8.8 頭身的巍峨暗魂哨兵比例：
+    縮頭（~0.79×）、加寬聖堂石柱肩甲與胸廓、微收腰、拉長下肢，完整保留 4K/2K PBR 貼圖與法線。"""
+    prim = glb.json["meshes"][0]["primitives"][0]
+    at = prim["attributes"]
+    pos = glb.read(at["POSITION"]).astype("f8").copy()
+    tris = glb.read(prim["indices"]).reshape(-1, 3)
+
+    lo, hi = pos.min(0), pos.max(0)
+    mid = (lo + hi) * 0.5
+    orig_h = max(hi[1] - lo[1], 1e-6)
+    sc = 2.0 / orig_h
+    p = (pos - [mid[0], lo[1], mid[2]]) * sc
+    x, y, z = p[:, 0].copy(), p[:, 1].copy(), p[:, 2].copy()
+
+    # 1. 頭部與上頸平滑縮小至 ~0.79×（繞領口樞軸 y=1.60 縮放，無接縫）
+    w_head = smooth(1.56, 1.72, y)
+    s_head = 1.0 - 0.21 * w_head
+    x = x * s_head
+    z = z * s_head
+    y = 1.60 + (y - 1.60) * s_head
+
+    # 2. 聖堂石柱肩甲與胸廓加寬加厚（V 字威武倒三角）
+    w_sh = smooth(1.16, 1.48, y) * smooth(1.70, 1.56, y)
+    x = x * (1.0 + 0.16 * w_sh)
+    z = z * (1.0 + 0.12 * w_sh)
+
+    # 3. 微收腰線強化胸肩寬厚感
+    w_waist = smooth(0.84, 1.02, y) * smooth(1.22, 1.06, y)
+    x = x * (1.0 - 0.05 * w_waist)
+
+    # 4. 手臂隨寬肩平滑外移，保持手腕與裙甲間距
+    w_arm = smooth(0.22, 0.34, np.abs(x)) * smooth(0.82, 1.30, y)
+    x = x + np.sign(x) * 0.032 * w_arm
+
+    # 5. 微幅拉長下肢，整體更顯高挑震懾
+    y = y + 0.075 * np.minimum(y, 1.00)
+    y_min, y_max = y.min(), y.max()
+    y = (y - y_min) * (2.0 / max(y_max - y_min, 1e-6))
+
+    p_out = np.stack([x, y, z], axis=1)
+    pos_out = (p_out / sc + [mid[0], lo[1], mid[2]]).astype("f4")
+    at["POSITION"] = glb.add(pos_out, "VEC3")
+    if "NORMAL" in at:
+        at["NORMAL"] = glb.add(normals(pos_out.astype("f8"), tris).astype("f4"), "VEC3")
+
+
 def carve_empty_chest_niche(glb):
     """在綁定前將素體胸窗內原有的鉛錘凸起平滑內推為深邃平坦暗腔，
     讓第一階段懸掛獨立 3D 六角鉛錘（Shell0），第三階段脫落後呈現真正中空的空胸窗。"""
@@ -297,7 +344,7 @@ class SculptedTamper(Gear):
         # 修長建築石夯比例（縮小錘頭橫截面，避免巨型魔術方塊感）
         pos[:, 0] *= 0.68 * (1.0 - head_k) + 0.68 * head_k
         pos[:, 1] *= 0.68 * (1.0 - head_k) + 0.74 * head_k
-        sc = 1.42 / max(pos[:, 2].max() - pos[:, 2].min(), 1e-6)
+        sc = 1.54 / max(pos[:, 2].max() - pos[:, 2].min(), 1e-6)
         pos *= sc
         z_mid = (pos[:, 2].min() + pos[:, 2].max()) * 0.5
         pos[:, 2] -= z_mid - 0.18
@@ -396,21 +443,21 @@ def build_gear(glb, crank_src, hammer_src, body_pos, body_nrm, body_uv, body_tri
 
     # 15 片三階段剝落石甲（直接取自 Hunyuan 自身外甲表面，P1–P2 零變形，P3 脫落露出暗鐵內軀）
     shell_regions = [
-        ("shell_chest_l", "Shell1", lambda m: (m[:, 0] > 0.065) & (m[:, 0] < 0.175) & (m[:, 1] > 1.18) & (m[:, 1] < 1.49) & (m[:, 2] > 0.04)),
-        ("shell_chest_r", "Shell2", lambda m: (m[:, 0] < -0.065) & (m[:, 0] > -0.175) & (m[:, 1] > 1.18) & (m[:, 1] < 1.49) & (m[:, 2] > 0.04)),
-        ("shell_gorget", "Shell3", lambda m: (np.abs(m[:, 0]) < 0.11) & (m[:, 1] > 1.53) & (m[:, 1] < 1.63) & (m[:, 2] > 0.05)),
-        ("shell_sh_l", "Shell4", lambda m: (m[:, 0] > 0.16) & (m[:, 0] < 0.34) & (m[:, 1] > 1.42) & (m[:, 1] < 1.62)),
-        ("shell_sh_r", "Shell5", lambda m: (m[:, 0] < -0.16) & (m[:, 0] > -0.34) & (m[:, 1] > 1.42) & (m[:, 1] < 1.62)),
-        ("shell_arm_l", "Shell6", lambda m: (m[:, 0] > 0.32) & (m[:, 0] < 0.44) & (m[:, 1] > 1.00) & (m[:, 1] < 1.22)),
-        ("shell_arm_r", "Shell7", lambda m: (m[:, 0] < -0.32) & (m[:, 0] > -0.44) & (m[:, 1] > 1.00) & (m[:, 1] < 1.22)),
+        ("shell_chest_l", "Shell1", lambda m: (m[:, 0] > 0.065) & (m[:, 0] < 0.195) & (m[:, 1] > 1.18) & (m[:, 1] < 1.49) & (m[:, 2] > 0.04)),
+        ("shell_chest_r", "Shell2", lambda m: (m[:, 0] < -0.065) & (m[:, 0] > -0.195) & (m[:, 1] > 1.18) & (m[:, 1] < 1.49) & (m[:, 2] > 0.04)),
+        ("shell_gorget", "Shell3", lambda m: (np.abs(m[:, 0]) < 0.12) & (m[:, 1] > 1.53) & (m[:, 1] < 1.63) & (m[:, 2] > 0.05)),
+        ("shell_sh_l", "Shell4", lambda m: (m[:, 0] > 0.17) & (m[:, 0] < 0.40) & (m[:, 1] > 1.42) & (m[:, 1] < 1.62)),
+        ("shell_sh_r", "Shell5", lambda m: (m[:, 0] < -0.17) & (m[:, 0] > -0.40) & (m[:, 1] > 1.42) & (m[:, 1] < 1.62)),
+        ("shell_arm_l", "Shell6", lambda m: (m[:, 0] > 0.34) & (m[:, 0] < 0.50) & (m[:, 1] > 1.00) & (m[:, 1] < 1.22)),
+        ("shell_arm_r", "Shell7", lambda m: (m[:, 0] < -0.34) & (m[:, 0] > -0.50) & (m[:, 1] > 1.00) & (m[:, 1] < 1.22)),
         ("shell_tas_ul", "Shell8", lambda m: (m[:, 0] > 0.05) & (m[:, 0] < 0.24) & (m[:, 1] > 0.84) & (m[:, 1] < 1.02) & (m[:, 2] > -0.02)),
         ("shell_tas_ur", "Shell9", lambda m: (m[:, 0] < -0.05) & (m[:, 0] > -0.24) & (m[:, 1] > 0.84) & (m[:, 1] < 1.02) & (m[:, 2] > -0.02)),
         ("shell_tas_ll", "Shell10", lambda m: (m[:, 0] > 0.06) & (m[:, 0] < 0.25) & (m[:, 1] > 0.67) & (m[:, 1] < 0.84) & (m[:, 2] > -0.02)),
         ("shell_tas_lr", "Shell11", lambda m: (m[:, 0] < -0.06) & (m[:, 0] > -0.25) & (m[:, 1] > 0.67) & (m[:, 1] < 0.84) & (m[:, 2] > -0.02)),
-        ("shell_back_l", "Shell12", lambda m: (m[:, 0] > 0.05) & (m[:, 0] < 0.19) & (m[:, 1] > 1.22) & (m[:, 1] < 1.52) & (m[:, 2] < -0.04)),
-        ("shell_back_r", "Shell13", lambda m: (m[:, 0] < -0.05) & (m[:, 0] > -0.19) & (m[:, 1] > 1.22) & (m[:, 1] < 1.52) & (m[:, 2] < -0.04)),
-        ("shell_sh_low_l", "Shell14", lambda m: (m[:, 0] > 0.20) & (m[:, 0] < 0.36) & (m[:, 1] > 1.28) & (m[:, 1] < 1.42)),
-        ("shell_sh_low_r", "Shell15", lambda m: (m[:, 0] < -0.20) & (m[:, 0] > -0.36) & (m[:, 1] > 1.28) & (m[:, 1] < 1.42)),
+        ("shell_back_l", "Shell12", lambda m: (m[:, 0] > 0.05) & (m[:, 0] < 0.22) & (m[:, 1] > 1.22) & (m[:, 1] < 1.52) & (m[:, 2] < -0.04)),
+        ("shell_back_r", "Shell13", lambda m: (m[:, 0] < -0.05) & (m[:, 0] > -0.22) & (m[:, 1] > 1.22) & (m[:, 1] < 1.52) & (m[:, 2] < -0.04)),
+        ("shell_sh_low_l", "Shell14", lambda m: (m[:, 0] > 0.21) & (m[:, 0] < 0.42) & (m[:, 1] > 1.28) & (m[:, 1] < 1.42)),
+        ("shell_sh_low_r", "Shell15", lambda m: (m[:, 0] < -0.21) & (m[:, 0] > -0.42) & (m[:, 1] > 1.28) & (m[:, 1] < 1.42)),
     ]
     covered_tris = []
     for sname, sbone, mfn in shell_regions:
@@ -465,8 +512,8 @@ def pose(hips, spine, chest, head, right, way, span=0.26, er=OUT_R, el=OUT_L, **
 
 
 # 待機：雙手自然共握長柄石夯斜立於身側（零肩塌、零左手懸空、零手腕超限），正面 100% 露出胸口鉛錘與議會徽記
-IDLE = pose((0, -0.015, 0), (2, 0, 0), (2, 0, 0), (1, 0, 0), (-0.18, 0.94, 0.36), (0.20, 0.94, 0.27), 0.25, (-0.56, 1.08, 0.22), (0.42, 1.16, 0.30))
-TICK = pose((0, -0.022, 0.0), (2, 0, 0), (3, 0, 0), (0, 0, 0), (-0.18, 0.93, 0.37), (0.20, 0.95, 0.25), 0.25, (-0.56, 1.07, 0.22), (0.42, 1.15, 0.30))
+IDLE = pose((0, -0.015, 0), (2, 0, 0), (2, 0, 0), (1, 0, 0), (-0.19, 0.94, 0.36), (0.14, 0.96, 0.24), 0.25, (-0.60, 1.08, 0.22), (0.40, 1.18, 0.28))
+TICK = pose((0, -0.022, 0.0), (2, 0, 0), (3, 0, 0), (0, 0, 0), (-0.19, 0.93, 0.37), (0.14, 0.97, 0.22), 0.25, (-0.60, 1.07, 0.22), (0.40, 1.17, 0.28))
 
 RAGE_A = pose((0, -0.05, 0.02), (6, -5, 4), (10, -4, -3), (8, 8, -5), (-0.22, 1.10, 0.32), (-0.18, 0.88, 0.44), 0.24)
 RAGE_B = pose((0.02, -0.07, 0.04), (10, 4, -4), (12, 6, 4), (-4, -10, 6), (-0.19, 1.06, 0.34), (-0.14, 0.84, 0.52), 0.24)
@@ -696,6 +743,7 @@ def main(*args):
     if "samplers" not in glb.json or not glb.json["samplers"]:
         glb.json["samplers"] = [{"magFilter": 9729, "minFilter": 9987}]
 
+    apply_heroic_proportions(glb)
     carve_empty_chest_niche(glb)
     riser = Riser(glb, BODY.joints(), REGIONS, ())
     riser.rise("timekeeper")
