@@ -2995,6 +2995,7 @@ BossCine.createStage = (THREE, env) => {
 		WALK_MAX = 3400
 	function walk(i, path) {
 		const v = heroes[i]
+		if (!(v.walk instanceof Route)) v.walk = null
 		v.walk ??= new Route({
 			speed: RUN_SPEED,
 			lift,
@@ -3003,6 +3004,10 @@ BossCine.createStage = (THREE, env) => {
 			longest: WALK_MAX,
 		})
 		if (v.walk.add(v.home, path).done) v.walk = null
+	}
+	/** 被推走：沒走完的路作廢，從現在的樣子接下去 */
+	function buffet(i, way) {
+		heroes[i].walk = way
 	}
 	/** 推進一步，回傳這一刻的動作 */
 	function stepWalk(v, dv) {
@@ -3013,6 +3018,8 @@ BossCine.createStage = (THREE, env) => {
 			v.walk = null
 			return null
 		}
+		// 被風帶著走：動作由那一段自己說，見 buffet.js
+		if (now.clip) return now
 		// 爬梯的手腳由姿勢層接到梯子上，見 pose/climb.ts
 		if (now.ladder) return { clip: null, clipT: 0, yaw: now.yaw, turn: 0.02 }
 		return {
@@ -3653,6 +3660,7 @@ BossCine.createStage = (THREE, env) => {
 			ring({ x: a.x, y: a.y + 0.44, z: a.z, size: 1.8, color: 0xffd468, life: 700, ground: true })
 		},
 		walk,
+		buffet,
 		walking: (i) => !!(heroes[i] && heroes[i].walk),
 		/** 不等了：直接站到目的地 */
 		settle() {
@@ -3681,6 +3689,14 @@ BossCine.createStage = (THREE, env) => {
 		ember(i, color) {
 			const at = edgeAt(i)
 			if (at) sparks({ ...at, count: 26, speed: 1.4, dy: 2, color, size: 0.03, spread: 0.2 })
+		},
+		/** 朝那裡使一把勁：扳機關、拋鉤索 */
+		heave(seat, to) {
+			const v = heroes[seat],
+				move = v && BossCine.moveOf(v.kind, 'throw')
+			heroReact[seat] = move
+				? { kind: 'Toss', t: 0, dir: 1, from: null, to, move }
+				: { kind: 'Parry', t: 0, dir: 1, from: null }
 		},
 		/** 用藥：seat 的人做動作，好處在 to 身上。look 見 itemLooks.js */
 		dose(seat, to, look) {

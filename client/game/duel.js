@@ -183,3 +183,22 @@ export class GiantFrame extends Duel {
 		})
 	}
 }
+
+/** 對手在天上：鏡頭放低、退開、往上仰，人站在畫面下緣，把上面讓給牠 */
+export class SkyDuel extends Duel {
+	/** alt：牠離地多高 */
+	constructor(home, foe, chest, sight, alt) {
+		super(home, foe, chest, sight)
+		this.high = smooth(0.8, 4, alt)
+	}
+	lens = (g) => {
+		const k = this.high * smooth(1.7, 3, g.d)
+		return Object.assign({}, g, {
+			d: g.d + 1.1 * k,
+			fov: g.fov + 9 * k,
+			y: lerp(g.y, Math.min(g.y, 0.9), k),
+			n: [lerp(g.n[0], g.n[0] * 1.1, k), lerp(g.n[1], -0.52, k)],
+		})
+	}
+	push = 0.16
+}

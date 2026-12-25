@@ -15,6 +15,7 @@ import { lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { LIVERIES } from './livery.js'
 import { actorFor } from './foes.js'
+import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
 import { place } from './setpieces.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
@@ -88,6 +89,7 @@ import {
 	sourceFor,
 	reachOf,
 	planMove,
+	planWind,
 	planTopple,
 	threatened,
 	TOUCH,
@@ -408,6 +410,16 @@ export const ready = (async () => {
 		flare() {
 			hiss(0.9, 0.42, 'lowpass', 500, 2600, 0.7)
 			tone(70, 0.5, 0.16, 'sine', 120)
+		},
+		gust() {
+			hiss(1.5, 0.34, 'bandpass', 260, 900, 0.7)
+			hiss(1.1, 0.16, 'highpass', 1400, 2600, 0.4, 0.12)
+		},
+		/** 繩子一下子繃緊 */
+		taut() {
+			tone(190, 0.22, 0.2, 'triangle', 90)
+			hiss(0.16, 0.24, 'bandpass', 1500, 600, 1.4)
+			tone(64, 0.3, 0.2, 'sine', 40, 0.02)
 		},
 		steam() {
 			hiss(1.3, 0.24, 'highpass', 1500, 3600, 0.5)
@@ -854,7 +866,8 @@ export const ready = (async () => {
 		todo.forEach((q, i) => {
 			while (q.length && !seatBusy(i)) {
 				const x = q.shift()
-				if (x.path) stage3d.cine.walk(i, x.path)
+				if (x.blown) stage3d.blow(i, x.blown)
+				else if (x.path) stage3d.cine.walk(i, x.path)
 				else if (x.spill) playSpill(x, i)
 				else if (x.item) playItem(x.item, i)
 				else playAction(x.act, i, false)
@@ -959,6 +972,15 @@ export const ready = (async () => {
 					if (i >= (x.done || 0)) n += r.hurt[uid] || 0
 				})
 		return n
+	}
+	/** 操作機關：人留在原地出力，打人的是機關，所以不排出招 */
+	function workDevice(act, seat) {
+		const spec = devicesOf(defOf(S)).find((d) => d.id === act.device),
+			prey = foeById(S, act.foe)
+		if (stage3d && spec) stage3d.cine.heave(seat, prey || spec.hit || spec.at)
+		if (act.damage > 0)
+			flashQuality((act.shieldBroken ? '破盾 -' : '-') + act.damage, 'boss-q-perfect')
+		syncBossHp()
 	}
 	function playAction(act, seat, mine) {
 		resolving = true
@@ -2037,6 +2059,7 @@ export const ready = (async () => {
 		hover = {
 			...to,
 			plan,
+			wind: planWind(S, myUid, to),
 			tread: tread && tallyOf(tread),
 			hot: livingFoes(S).some((f) => (f.candidates || []).some((c) => threatened(f, c, to, myUid))),
 			graze: livingFoes(S).some((f) =>
@@ -2046,6 +2069,13 @@ export const ready = (async () => {
 			burn: hurt,
 			gain: !then ? '✕' : !now ? '' : Math.round((then / now - 1) * 100),
 		}
+	}
+	/** 這回合結束時，風會把自己從哪裡帶到哪裡：指著的地方，沒指就是站著的地方 */
+	function windAhead() {
+		if (!S?.gust || !isMyTurnReady()) return null
+		const from = hover?.plan ? hover : getMe(),
+			way = hover?.plan ? hover.wind : planWind(S, myUid, from)
+		return way && { from, to: way.at, fell: way.fell, held: way.held }
 	}
 	let cursorKey = ''
 	function drawCursor(x, y, on) {
@@ -2322,6 +2352,7 @@ export const ready = (async () => {
 			const seat = seatOf(act.uid)
 			if (mine) castInFlight = false
 			if (act.item) todo[seat].push({ item: act })
+			else if (act.card === 'device') workDevice(act, seat)
 			else if (mine || !stage3d) playAction(act, seat, mine)
 			else todo[seat].push({ act })
 		}
@@ -2386,7 +2417,11 @@ export const ready = (async () => {
 				const p = S.players[u]
 				if (p.steps === seenSteps[u]) return
 				const dragged = S.phase === 'player_turn' && prevPhase === 'boss_turn' && pulled.includes(u)
-				if (stage3d && seenSteps[u] !== undefined && !dragged) {
+				const blown =
+					S.phase === 'player_turn' && prevPhase === 'boss_turn' && S.lastDefense?.blown?.[u]
+				if (stage3d && seenSteps[u] !== undefined && blown)
+					todo[i].push({ blown: { ...blown, back: { x: p.x, z: p.z } } })
+				else if (stage3d && seenSteps[u] !== undefined && !dragged) {
 					// 走過去才踩到：先演走路
 					const last = todo[i].at(-1),
 						// 這一步踩到的，不是前面排著還沒演的
@@ -2866,6 +2901,19 @@ export const ready = (async () => {
 			new SetTremor((e) => terrain.tell(e)),
 			new Boom((o) => sfx.slam(o), ear),
 		])
+		/** 每個人腰上的繩，掉下去過才有 */
+		const lines = []
+		/** 機關的鏡頭要框住哪裡：砸下去的看落點，把敵人扯下來的看兩頭中間 */
+		const reachOf = ({ at, hit }, prey) => {
+			if (!prey) return { at: hit || at, r: hit?.r || 1.8 }
+			const far = Math.hypot(prey.x - at.x, prey.z - at.z)
+			return {
+				at: { x: (at.x + prey.x) / 2, y: 2, z: (at.z + prey.z) / 2 },
+				r: 2 + far * 0.4,
+			}
+		}
+		/** 射出去、還沒收回來的鉤索 */
+		let hooks = []
 		const actorOf = (id) => foes.find((a) => a.id === id) || foes[0]
 		/** 鏡頭放在這裡有多擠：岩壁、巨像、石柱與站著的人 */
 		function crowding(x, z) {
@@ -3664,6 +3712,7 @@ export const ready = (async () => {
 				restless: Math.max(0, ...(S ? S.foes.slice(1).map((x) => menace.of[x.id] || 0) : [])),
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
+				gust: windAhead(),
 				me: fighting && fieldCam.leads && !mine.walk ? mine.home : null,
 				goal:
 					fighting && fieldCam.leads && S.phase === 'player_turn' && S.lesson
@@ -3695,6 +3744,7 @@ export const ready = (async () => {
 				if (v.belt) v.belt.set(carriedBy(i, v.kind))
 			})
 			cine.carry(director.clock.dVis)
+			hooks = hooks.filter((h) => h.step(director.clock.dVis))
 			villagers.forEach(
 				(v, i) => v.worn && v.worn.step(director.clock.dVis, cine.beatOf(i, director.perfs())),
 			)
@@ -4010,10 +4060,23 @@ export const ready = (async () => {
 				}
 				if (s.lastAction?.card === 'device' && s.lastAction.seq !== seenDevice) {
 					seenDevice = s.lastAction.seq
-					const spec = devicesOf(def)[0]
+					const spec = devicesOf(def).find((d) => d.id === s.lastAction.device)
+					if (spec?.kind === 'harpoon')
+						hooks.push(
+							new HookShot({
+								line: new Lifeline(stageRig, plank, 0.05),
+								from: { ...spec.at, y: 1.25 + terrain.lift(spec.at.x, spec.at.z) },
+								prey: () => actorOf(s.lastAction.foe).coatAt(),
+								onBite: (at) => {
+									sfx.taut()
+									impacts.strike(new Shock({ at, power: 0.8, kind: 'blow' }))
+								},
+							}),
+						)
+					const prey = spec?.kind === 'harpoon' && foeById(s, s.lastAction.foe)
 					if (spec && space().aimGiant)
 						cueCam.play(
-							new ChangeCue({ at: spec.hit || spec.at, r: spec.hit?.r || 1.8, kind: 'device' }),
+							new ChangeCue({ ...reachOf(spec, prey), kind: 'device' }),
 							{
 								reduced: reducedMotion(),
 								view: cams.view,
@@ -4027,6 +4090,31 @@ export const ready = (async () => {
 					ring.flow.skip()
 				}
 			}, // 進房或重新整理：選單直接就位
+			/** 第 i 個人被推走，或掉下去再拉回來 */
+			blow(i, { from, to, fell, back }) {
+				const post = (defOf(S).moorings || [back]).reduce((a, b) =>
+					Math.hypot(b.x - to.x, b.z - to.z) < Math.hypot(a.x - to.x, a.z - to.z) ? b : a,
+				)
+				sfx.gust()
+				terrain.tell({ type: 'gust' })
+				cine.buffet(
+					i,
+					fell
+						? new Plunge({
+								from,
+								to,
+								back,
+								post,
+								lift: terrain.lift,
+								line: (lines[i] ??= new Lifeline(stageRig, plank)),
+								onTaut: (at) => {
+									sfx.taut()
+									impacts.strike(new Shock({ at, power: 0.5, kind: 'blow' }))
+								},
+							})
+						: new Skid({ from, to }),
+				)
+			},
 			menuOpen: () => ring.open,
 			/** 俯視鏡頭拉好了，可以點地面 */
 			settled: () => fieldCam.settled,

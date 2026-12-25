@@ -94,6 +94,11 @@ export class BossLook {
 	altitudes = null
 	/** 飛著的時候，模型原點比規則說的高度再高多少 */
 	hover = 0
+	/**
+	 * 在空中出手時會低掠到人面前的招式 { 招式: { alt: 掠過時離地多高, short: 停在人前幾公尺 } }
+	 * @type {Record<string, { alt: number, short: number }>}
+	 */
+	swoops = {}
 	altitudeAt(height) {
 		return this.altitudes?.[height] || this.altitudes?.air || null
 	}
@@ -433,6 +438,7 @@ class BlackWing extends BossLook {
 		},
 	}
 	/** 各招式對應的 Windup / Strike 後綴 */
+	swoops = { rake: { alt: 0.9, short: 1.7 } }
 	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter' }
 	arm(move) {
 		return this.arms[move] || ''

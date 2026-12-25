@@ -166,7 +166,7 @@ def fallen_west():
         t.plank(
             g(x0 + 0.1, TOP - drop, z),
             g(x1 - 0.05, TOP - drop - 1.4, z + 0.15),
-            Vector((1, 0, 0)),
+            Vector((0, 1, 0)),
             0.24,
             0.06,
             WOOD,
@@ -181,7 +181,7 @@ def fallen_bridge():
     t = Timber("fallenBridge")
     for i, z in enumerate((-1.6, -0.4, 0.8, 2.0, 3.2)):
         sag = 1.1 + (i % 3) * 0.25
-        t.plank(g(-1.3, TOP - sag, z), g(1.3, TOP - sag - 0.35, z + 0.1), Vector((1, 0, 0)), 0.26, 0.07, WOOD, seed=i)
+        t.plank(g(-1.3, TOP - sag, z), g(1.3, TOP - sag - 0.35, z + 0.1), Vector((0, 1, 0)), 0.26, 0.07, WOOD, seed=i)
     t.tube([g(-1.2, TOP + 0.1, 0.4), g(0, TOP - 2.4, 0.8), g(1.2, TOP - 0.2, 1.1)], 0.02, ROPE, seg=6)
     return t.mesh()
 

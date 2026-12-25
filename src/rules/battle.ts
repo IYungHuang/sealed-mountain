@@ -326,6 +326,8 @@ export interface BossActionRecord {
 	/** 用掉的道具 */
 	item?: ItemId
 	at: number
+	/** 用的是哪一個機關 */
+	device?: string
 }
 export interface Blown {
 	from: Vec
@@ -2961,7 +2963,7 @@ function executeDevice(
 			else room.props.push({ kind, x: at.x, z: at.z, standing: true })
 		},
 	})
-	record(room, uid, now, { card: 'device', damage, foe: hitId, shieldBroken })
+	record(room, uid, now, { card: 'device', device: device.id, damage, foe: hitId, shieldBroken })
 	return true
 }
 

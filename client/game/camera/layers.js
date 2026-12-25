@@ -84,18 +84,18 @@ export class FieldLayer extends OrbitLayer {
 		})
 	}
 	/** 有東西飛在天上時，退開、放平一點、往上看，人與牠才都在畫面裡 */
-	static SOAR = { back: 0.3, flat: 0.3, up: 2.9 }
+	static SOAR = { back: 0.34, flat: 0.36, up: 2.9, wide: 12 }
 	/** 現在為天上的東西讓了多少 0～1 */
 	soar = 0
 	shot(f) {
-		const { back, flat, up } = FieldLayer.SOAR,
+		const { back, flat, up, wide } = FieldLayer.SOAR,
 			k = this.soar,
 			at = this.orbit.pivot({ ...this.centre, ...space().overhead.centre }, f.hero)
 		at.y += up * k
 		return this.place(
 			this.orbit.eye(at, this.pitch - flat * k, this.far * space().overhead.near * (1 + back * k)),
 			at,
-			this.fov,
+			this.fov + wide * k,
 		)
 	}
 	step(f) {

@@ -4,7 +4,7 @@ import { createCloth } from './cloth.js'
 import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
-import { Duel, GiantFrame, STRAIGHT } from './duel.js'
+import { Duel, GiantFrame, STRAIGHT, SkyDuel } from './duel.js'
 import { space } from './camera/space.js'
 import { Route } from './route.js'
 import { Buttress } from './buttress.js'
@@ -636,6 +636,8 @@ export class Flyer extends Walker {
 		this.high = null
 		/** 正在換高度 { from, to, start, dur, clip, length, t } */
 		this.shift = null
+		/** 低掠前在哪 */
+		this.low = null
 	}
 	get airborne() {
 		return this.alt > 0.6
@@ -722,11 +724,39 @@ export class Flyer extends Walker {
 		} else {
 			this.dive = null
 			this.up = 0
+			if (this.sweep(f, D)) return this.pitchIn(f, D)
 			// 倒在天上的跟著身體一起落下
 			if (f.down) this.alt *= Math.exp(-f.dv * 0.0025)
 			else this.glide(f.dv)
 		}
 		this.pitchIn(f, D)
+	}
+	/** 低掠：每一下命中那一刻剛好掠到人面前，中間再拉起來；回傳是不是正在低掠 */
+	sweep(f, D) {
+		const how = D?.aim && this.look.swoops[D.id]
+		if (!how) {
+			// 還停在低處就收招：讓下一段換高度從這裡接上去
+			if (this.low) {
+				this.low = null
+				this.high = -1
+			}
+			return false
+		}
+		this.low ??= { x: this.at.x, z: this.at.z, alt: Math.max(this.alt, how.alt) }
+		this.shift = null
+		const { low } = this,
+			near = D.hits.reduce((n, at) => {
+				const d = f.el - at
+				return Math.max(n, d < 0 ? smooth(-460, -40, d) : 1 - smooth(60, 420, d))
+			}, 0),
+			x = D.aim.x - low.x,
+			z = D.aim.z - low.z,
+			d = Math.hypot(x, z) || 1,
+			go = Math.max(0, d - how.short) / d
+		this.at.x = low.x + x * go * near
+		this.at.z = low.z + z * go * near
+		this.alt = lerp(low.alt, how.alt, near)
+		return true
 	}
 	/** 身體的位置與轉身 */
 	pitchIn(f, D) {
@@ -760,12 +790,12 @@ export class Flyer extends Walker {
 		return this.airborne ? this.alt + this.look.hover + air.chest - air.y : ground.chest
 	}
 	frameFor(home, at) {
-		return new Duel(home, at || this.at, this.breast, this.env.sight)
+		return new SkyDuel(home, at || this.at, this.breast, this.env.sight, this.alt * (at ? 0.6 : 1))
 	}
+	/** 飛著的時候血條掛在爪子底下：頭頂常常在畫面外，也不該蓋住臉 */
 	tagAt() {
-		const { ground, air } = this.look.altitudes,
-			p = this.group.position,
-			y = this.airborne ? this.alt + this.look.hover + air.tagY - air.y : ground.tagY
+		const p = this.group.position,
+			y = this.airborne ? this.alt + this.look.hover - 0.5 : this.look.altitudes.ground.tagY
 		return { x: p.x, y: y + 0.35, z: p.z }
 	}
 	coatAt() {

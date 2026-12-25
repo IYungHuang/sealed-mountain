@@ -46,7 +46,7 @@ const VIEWS = {
 		setpieces: [],
 		stone: { floor: 'shaftStone', wall: 'shaftWall' },
 		light: new ShaftRig(),
-		cues: { broken: { at: { x: -5.6, y: 0.4, z: 0.5 }, from: { x: 1.2, y: 3.2, z: 6.4 } } },
+		cues: { broken: { at: { x: -2.8, y: -0.4, z: 0.4 }, from: { x: 3.6, y: 6.6, z: 8.4 } } },
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

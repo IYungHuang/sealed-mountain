@@ -21,6 +21,9 @@ import { additive } from './world.js'
 /** 空氣被風帶走了多遠（公尺，一直累加）；沒風的場景永遠是 0。由 set/wind.js 的 AirDrift 推 */
 export const drift = uniform(new THREE.Vector3())
 
+/** 正在吹的風：xz 是方向，y 是多強 0～1。沒風的場景是 0 */
+export const gale = uniform(new THREE.Vector3())
+
 /** 一道從 from 照到 to 的光柱（世界座標），r 是半徑 */
 export class Beam {
 	constructor({ from, to, r = 1.4, gain = 1 }) {
@@ -264,6 +267,52 @@ export class Shaft extends AirLayer {
 			.mul(strong)
 			.mul(this.gain)
 		m.fragmentNode = vec4(vec3(...this.color).mul(a.max(0)), 0)
+		return { geo, material: m }
+	}
+}
+
+/** 風的線條：一絲絲順著風掠過，吹得越強越長越亮；沒風就看不到 */
+export class Streaks extends AirLayer {
+	name = 'streaks'
+	order = 5
+	/** box：[x0, y0, z0, x1, y1, z1]；reach：吹一趟走多遠（公尺） */
+	constructor({ count, box, color, reach = 14 }) {
+		super()
+		Object.assign(this, { count, box, color, reach })
+	}
+	make() {
+		const [x0, y0, z0, x1, y1, z1] = this.box
+		const geo = sheets(this.count, 'aSeed', () => [0, 0, 0, 0].map(() => Math.random()), 4)
+		const s = attribute('aSeed', 'vec4'),
+			p = positionGeometry
+		const m = additive(new THREE.NodeMaterial())
+		const way = vec3(gale.x, 0, gale.z)
+		const life = fxTime.mul(s.w.mul(0.3).add(0.75)).add(s.x.mul(17)).fract()
+		const mid = vec3(
+			s.x.mul(x1 - x0).add(x0),
+			s.y
+				.mul(y1 - y0)
+				.add(y0)
+				.add(life.mul(5).add(s.w.mul(9)).sin().mul(0.18)),
+			s.z.mul(z1 - z0).add(z0),
+		).add(way.mul(life.sub(0.5).mul(this.reach)))
+		const long = gale.y.mul(1.1).add(0.25)
+		const spot = mid.add(way.mul(p.x.mul(long)))
+		m.vertexNode = Fn(() => {
+			const at = modelViewMatrix.mul(vec4(spot, 1)),
+				axis = modelViewMatrix.mul(vec4(way.add(vec3(0.0001, 0, 0)), 0)).xyz,
+				side = axis.cross(at.xyz).normalize()
+			return cameraProjectionMatrix.mul(vec4(at.xyz.add(side.mul(p.y.mul(0.014))), 1))
+		})()
+		const q = varying(p.xy),
+			bright = varying(life.mul(Math.PI).sin().mul(gale.y).mul(s.w.mul(0.7).add(0.3)))
+		m.fragmentNode = vec4(
+			vec3(...this.color)
+				.mul(q.x.abs().smoothstep(0.1, 1).oneMinus())
+				.mul(q.y.abs().oneMinus())
+				.mul(bright),
+			0,
+		)
 		return { geo, material: m }
 	}
 }

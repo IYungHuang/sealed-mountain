@@ -58,21 +58,26 @@ BossCine.createTerrain = (THREE, env) => {
 	const wall = kit.wall
 
 	// ── 範圍預告：一張貼著地面的網，形狀由著色器依規則畫 ──
-	const geo = new THREE.BufferGeometry(),
-		at = [],
-		idx = []
-	for (const r of FLOOR) {
-		const wide = r.x1 - r.x0
-		if (wide < 0.5) continue
-		const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
-			y = TOP + 0.035 + lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2),
-			n = at.length / 3
-		at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
-		at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
-		idx.push(n, n + 2, n + 1, n, n + 3, n + 2)
+	/** 只鋪在站得到的地面上；地塌了要重鋪，不然範圍會浮在半空 */
+	function sheet() {
+		const geo = new THREE.BufferGeometry(),
+			at = [],
+			idx = []
+		for (const r of FLOOR) {
+			const wide = r.x1 - r.x0
+			if (wide < 0.5) continue
+			const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
+				y = TOP + 0.035 + lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2),
+				n = at.length / 3
+			at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
+			at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
+			idx.push(n, n + 2, n + 1, n, n + 3, n + 2)
+		}
+		geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+		geo.setIndex(idx)
+		return geo
 	}
-	geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
-	geo.setIndex(idx)
+	const geo = sheet()
 	const ground = fxMesh(geo, 'zones', 5)
 	const { at: foeAt } = def.foes[0]
 	ground.fx.uBoss.value.set(foeAt.x, 0, foeAt.z)
@@ -95,8 +100,8 @@ BossCine.createTerrain = (THREE, env) => {
 	const shown = { a: 0, b: 0, hot: 0 }
 
 	// ── 走位標記：落點一個大圈，路線是一串小圈 ──
-	function decal(w, order) {
-		const m = fxMesh(new THREE.PlaneGeometry(w, w), 'plan', order)
+	function decal(w, order, kind = 'plan') {
+		const m = fxMesh(new THREE.PlaneGeometry(w, w), kind, order)
 		m.fx.uSize.value.set(w, w, 0)
 		m.rotation.x = -Math.PI / 2
 		stageRig.add(m)
@@ -105,7 +110,32 @@ BossCine.createTerrain = (THREE, env) => {
 	const goal = decal(1.5, 7),
 		here = decal(1.25, 7),
 		beacon = decal(2.3, 6), // 教學示範的落點
-		dots = Array.from({ length: 18 }, () => decal(0.36, 7))
+		dots = Array.from({ length: 18 }, () => decal(0.36, 7)),
+		// 風會把人帶到哪：一串往下風處流動的點，掉得下去就變紅
+		drift = Array.from({ length: 7 }, () => decal(0.42, 7, 'waft')),
+		stop = decal(1.1, 7, 'waft')
+	const CALM = new THREE.Color(0xa9d3e6),
+		PERIL = new THREE.Color(0xff4a2a)
+	/** gust：{ from, to, fell, held } 或 null */
+	function blow(gust) {
+		const far = gust ? Math.hypot(gust.to.x - gust.from.x, gust.to.z - gust.from.z) : 0,
+			on = far > 0.15,
+			tint = gust?.fell ? PERIL : CALM
+		drift.forEach((m, i) => {
+			const k = ((i + ((uTime.value * 1.4) % 1)) / drift.length) % 1
+			if (!on || far < k * 0.4) return show(m, 0)
+			m.fx.uCol.value.copy(tint)
+			lay(
+				m,
+				lerp(gust.from.x, gust.to.x, k),
+				lerp(gust.from.z, gust.to.z, k),
+				Math.sin(k * Math.PI) * 1.2,
+			)
+		})
+		stop.fx.uCol.value.copy(tint)
+		if (on) lay(stop, gust.to.x, gust.to.z, gust.fell ? 1.1 + 0.4 * Math.sin(uTime.value * 8) : 0.7)
+		else show(stop, 0)
+	}
 	function lay(m, x, z, on) {
 		m.position.set(x, TOP + 0.05 + lift(x, z), z)
 		show(m, on)
@@ -455,6 +485,7 @@ BossCine.createTerrain = (THREE, env) => {
 		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
 		others.visible = shownOthers > 0.01
 		mark(f.plan)
+		blow(f.gust)
 		if (f.goal) lay(beacon, f.goal.x, f.goal.z, 1.7 + 0.8 * Math.sin(uTime.value * 4.5))
 		else show(beacon, 0)
 		if (f.me) lay(here, f.me.x, f.me.z, 0.55)
@@ -582,6 +613,9 @@ BossCine.createTerrain = (THREE, env) => {
 			def = next
 			FLOOR = def.floor
 			kit.def = def
+			const old = ground.geometry
+			ground.geometry = others.geometry = sheet()
+			old.dispose()
 			rebuildSet(kit, env.set)
 			space().zones = def.zones
 			space().version += 1

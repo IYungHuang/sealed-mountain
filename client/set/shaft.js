@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { vec4 } from 'three/tsl'
 import { fadeable } from '../world/world.js'
 import { DeckSkin, Piece } from './piece.js'
-import { AirDrift, ClothStrip, RopeSway, nextGust } from './wind.js'
+import { AirDrift, ClothStrip, GaleLines, RopeSway, nextGust } from './wind.js'
 
 const MODEL = 'shaft.glb'
 const WHOLE = ['northW', 'northE', 'south', 'eastN', 'eastS', 'stage', 'west', 'bridge']
@@ -30,6 +30,19 @@ function lay(kit, res, name, material) {
 
 const broken = (kit) =>
 	!kit.def.floor.some((r) => r.x0 === -8 && r.x1 === -4.8 && r.z0 === -3.6 && r.z1 === 5)
+
+/** 木料材質讀頂點色：整條同色 */
+function dyed(geo, hue = [0.5, 0.42, 0.3]) {
+	const n = geo.attributes.position.count
+	geo.setAttribute(
+		'color',
+		new THREE.Float32BufferAttribute(
+			new Float32Array(n * 3).map((_, i) => hue[i % 3]),
+			3,
+		),
+	)
+	return geo
+}
 
 /** 井口天光把共用木料照得太亮；測試裡的假材質沒有 colorNode，原樣用 */
 function woodOf(kit) {
@@ -115,10 +128,9 @@ export class ShaftBreak extends Piece {
 		if (!this.left) return
 		this.left = Math.max(0, this.left - dv)
 		const k = Math.min(1, this.left / this.fall)
-		const show = this.left < this.fall
-		this.west.visible = this.span.visible = show
-		this.west.position.y = this.homeW + 2.8 * k * (2 - k)
-		this.span.position.y = this.homeS + 3.4 * k * (2 - k)
+		// 從原本的橋面高度開始往下掉，越掉越快
+		this.west.position.y = this.homeW + 1.2 * k * (2 - k)
+		this.span.position.y = this.homeS + 1.3 * k * (2 - k)
 		if (!this.left) this.land()
 	}
 	land() {
@@ -159,6 +171,8 @@ export class ShaftWind extends Piece {
 	id = 'shaftwind'
 	later = true
 	borne = []
+	/** 掛在吊橋上的：橋塌了一起不見 */
+	hung = []
 	/** 這一回合與下一陣的風 */
 	now = null
 	next = null
@@ -185,9 +199,10 @@ export class ShaftWind extends Piece {
 			strip.castShadow = false
 			kit.stageRig.add(strip)
 			this.borne.push(new ClothStrip(strip))
-			const line = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.15, 5), rope)
+			const line = new THREE.Mesh(dyed(new THREE.CylinderGeometry(0.018, 0.018, 1.15, 5)), rope)
 			line.position.set(x + 0.1, 0.58, z)
 			kit.stageRig.add(line)
+			if (Math.abs(x) < 1.4) this.hung.push(strip, line)
 			this.borne.push(new RopeSway(line, 1.15))
 		}
 		// 下一陣：井沿柱上較淡的布，只指向接下來要吹的方向
@@ -209,7 +224,8 @@ export class ShaftWind extends Piece {
 			this.nextMarks.push(piece)
 			this.borne.push(piece)
 		}
-		this.borne.push(new AirDrift())
+		this.lines = new GaleLines()
+		this.borne.push(new AirDrift(), this.lines)
 	}
 	step(dv) {
 		const dt = dv / 1000
@@ -219,6 +235,8 @@ export class ShaftWind extends Piece {
 		}
 	}
 	on(event) {
+		if (event.type === 'reshape') for (const m of this.hung) m.visible = !broken(event.kit)
+		if (event.type === 'gust') this.lines?.gust()
 		if (event.type !== 'wind') return
 		this.now = event.now
 		this.next = nextGust(event.gale, event.now)
