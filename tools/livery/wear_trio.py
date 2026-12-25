@@ -1,6 +1,6 @@
 """從 mint.gg CC0 模型製作三把新武器（封門鎚、絞繩弓、提燈杖）與橫閂大劍兩條演化，共 11 個剛體 GLB。
 
-PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/blender -b --python-exit-code 1 -P tools/livery/wear_trio.py -- /Users/appgongyong/front_end/gear-sources assets/models
+PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/blender -b --python-exit-code 1 -P tools/livery/wear_trio.py -- ../gear-sources assets/models
 """
 import math
 import os
