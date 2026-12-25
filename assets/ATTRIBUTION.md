@@ -111,4 +111,12 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 `models/quarters.glb` 由 `tools/world/build_quarters.py` 產生，沒有外部來源。
 
+## 第 11 層風井
+
+取自 [mint.gg](https://mint.gg/free-3d-models/flying-bald-eagle) 的 CC0 1.0 素材（2026-12-25 下載），原始檔不放進版控。
+
+| 用在哪裡 | 原素材 | 改了什麼 |
+| --- | --- | --- |
+| `models/boss_blackwing.glb` | mint.gg `flying-bald-eagle`（CC0 1.0） | 翼獸骨架（肩／肘／腕／翼尖／翼膜、雙腿與爪）與 20 段動作；重染深炭黑與低飽和冷灰羽毛、暗鐵灰喙爪、去元素色眼；加頸上舊鉛工牌、左腳踝斷繩、背羽折斷舊箭桿，見 `tools/livery/wing.py`、`blackwing.py` |
+
 新增任何素材都要在這裡登記來源與授權。
