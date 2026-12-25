@@ -50,6 +50,7 @@ BossCine.createTerrain = (THREE, env) => {
 		near: [],
 		cloth: env.cloth,
 		feather: env.feather,
+		glower: env.glower,
 		def,
 		load,
 		ink,

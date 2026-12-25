@@ -260,10 +260,17 @@ const onLedge = ({ wall, at, y }, along, out) => {
 	}
 }
 
+/** 井口木框的上緣 */
+const RIM = 18.1
+
 /** 井壁上的舊棧板與停在上面的小黑翼 */
 export class ShaftFlock extends Onlookers {
 	id = 'shaftflock'
 	model = 'flock_wing.glb'
+	eyes = [
+		[0.102, 1.588, 0.808],
+		[-0.088, 1.592, 0.806],
+	]
 	build(kit) {
 		const boards = kit.fetch(MODEL).then((res) => {
 			if (!res) return
@@ -272,14 +279,27 @@ export class ShaftFlock extends Onlookers {
 		})
 		return Promise.all([boards, super.build(kit)])
 	}
-	roost() {
-		const perches = LEDGES.flatMap((s) => {
+	/** 舊棧板上停得下的位置。gallery：只看不下場的那幾塊 */
+	boards(gallery) {
+		return LEDGES.filter((s) => !!s.gallery === gallery).flatMap((s) => {
 			const n = Math.floor(s.long / 0.62)
 			return Array.from({ length: n }, (_, i) =>
 				onLedge(s, ((i + 0.5) / n - 0.5) * s.long * 0.94, 0.55),
 			)
 		})
+	}
+	/** 更高的棧板與井口的木框上擠滿的，只是在看 */
+	gallery() {
+		const perches = this.boards(true)
+		for (const wall of ['N', 'W', 'E'])
+			for (const along of [-7.4, -4.6, -3.7, 0.4, 1.3, 5.2, 7.9])
+				perches.push(onLedge({ wall, at: 0, y: RIM }, along, 0.42))
+		return { ...this.roost(), perches, count: perches.length - 4 }
+	}
+	roost() {
+		const perches = this.boards(false)
 		// 離打鬥遠的幾根繫繩柱頂也停
+
 		for (const [x, z] of [
 			[-5.55, -4.4],
 			[2.65, -4.4],

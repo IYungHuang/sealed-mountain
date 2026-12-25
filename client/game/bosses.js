@@ -415,6 +415,15 @@ class BlackWing extends BossLook {
 	chest = 3.0 * this.size
 	tagY = 5.4 * this.size
 	heart = [0, 1.18, 0.34]
+	/** 發亮的眼睛：綁定姿勢下的位置（模型座標），掛在頭骨上 */
+	eyes = {
+		bone: 'Head',
+		eyes: [
+			[0.1, 1.42, 0.91],
+			[-0.1, 1.42, 0.91],
+		],
+		radius: 0.13 * this.size,
+	}
 	gaze = { ...GAZE, yaw: 0.65, down: 0.35, up: 0.3, wander: 0.2 }
 	ink = { flat: 0.25, sat: 0.55, gain: 2.3, brush: 6, rim: 2, glow: 4 }
 	anyWave = []

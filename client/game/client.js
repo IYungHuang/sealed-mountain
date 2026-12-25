@@ -23,6 +23,8 @@ import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
 import { fusesOf, mostUrgent } from './fuses.js'
 import { CssFuse } from './fuseViews.js'
 import { spreadTags } from './tags.js'
+import { boneEyes, makeLids } from '../gfx/eyeshine.js'
+import { Glower } from './glower.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
@@ -2642,7 +2644,9 @@ export const ready = (async () => {
 		const stonework = matterOf(view.stone?.floor || 'flagstone').ground(attribute('color')),
 			masonry = matterOf(view.stone?.wall || 'masonry').ground(attribute('color'))
 		const plank = matterOf('timber').ground(attribute('color'))
+		const glower = new Glower()
 		const terrain = BossCine.createTerrain(THREE, {
+			glower,
 			stageRig,
 			causeway: causeway.scene,
 			set: view.set,
@@ -2917,6 +2921,12 @@ export const ready = (async () => {
 							}
 					})
 				actor.dress(m, attachAnimRig(res.scene, res.animations))
+				if (look.eyes && actor === foes[0])
+					boneEyes(res.scene, look.eyes, {
+						shine: glower.shine,
+						lids: makeLids(),
+						near: [0.6, 1.4],
+					})
 			})
 			const { buttress } = actor
 			if (buttress)
@@ -3742,6 +3752,11 @@ export const ready = (async () => {
 				rest = fighting ? S.foes.slice(1).filter(waiting) : []
 			impacts.step(realDt)
 			rubble.step(director.clock.dVis / 1000, !!(cine.shot || cine.guard))
+			glower.step(realDt, {
+				stage: fighting ? foes[0].feeling.stage : 0,
+				late: !!S && S.foes[0].stage > 0,
+				over: !!S && S.foes[0].hp <= 0,
+			})
 			terrain.update({
 				dv: director.clock.dVis,
 				close: !!(cine.shot || cine.guard),

@@ -9,8 +9,10 @@ import {
 	mix,
 	textureLoad,
 	transformNormalToView,
+	vec3,
 	vertexIndex,
 } from 'three/tsl'
+import { EyeSocket } from './eyeshine.js'
 
 /** 用四元數轉一個向量 */
 const spin = (q, v) => v.add(q.xyz.cross(q.xyz.cross(v).add(v.mul(q.w))).mul(2))
@@ -56,15 +58,20 @@ export class FlockMesh {
 		const spot = attribute('aSpot', 'vec4'),
 			turn = attribute('aTurn', 'vec4'),
 			pose = attribute('aPose', 'vec4'),
-			at = (frame, row) =>
-				textureLoad(table, ivec2(int(vertexIndex), int(frame.add(0.5)).mul(2).add(row))).xyz,
-			held = (row) =>
+			at = (frame, row, v) =>
+				textureLoad(table, ivec2(int(v), int(frame.add(0.5)).mul(2).add(row))).xyz,
+			held = (row, v = vertexIndex) =>
 				mix(
-					at(pose.x, row),
-					mix(at(pose.y, row), at(pose.z, row), pose.w.fract()),
+					at(pose.x, row, v),
+					mix(at(pose.y, row, v), at(pose.z, row, v), pose.w.fract()),
 					// w 的整數部分是翅膀張開多少（0～8），小數是兩格之間
 					float(pose.w.floor()).div(8),
 				)
+		this.table = table.image
+		/** 第 v 個頂點現在在場上哪裡（節點） */
+		this.point = (v) => spin(turn, held(0, v)).mul(spot.w).add(spot.xyz)
+		/** 朝向（節點） */
+		this.ahead = () => spin(turn, vec3(0, 0, 1))
 		const m = material
 		m.positionNode = spin(turn, held(0)).mul(spot.w).add(spot.xyz)
 		m.normalNode = transformNormalToView(spin(turn, held(1)).normalize()).normalize()
@@ -75,6 +82,17 @@ export class FlockMesh {
 		this.q = new THREE.Quaternion()
 		this.e = new THREE.Euler(0, 0, 0, 'YXZ')
 	}
+	/** 停著的第一格裡離 p 最近的頂點編號 */
+	nearest([x, y, z]) {
+		const { data, width } = this.table
+		let best = 0,
+			least = Infinity
+		for (let i = 0; i < width; i++) {
+			const d = Math.hypot(data[i * 4] - x, data[i * 4 + 1] - y, data[i * 4 + 2] - z)
+			if (d < least) [best, least] = [i, d]
+		}
+		return best
+	}
 	/** rest：停著用第幾格；a、b、k：拍翅的兩格與中間多少；open：翅膀張開多少 0～1 */
 	put(i, { at, yaw, pitch, roll, size }, { rest, a, b, k, open }) {
 		this.q.setFromEuler(this.e.set(pitch, yaw, roll))
@@ -84,5 +102,29 @@ export class FlockMesh {
 	}
 	flush() {
 		this.spot.needsUpdate = this.turn.needsUpdate = this.pose.needsUpdate = true
+	}
+}
+
+/** 鳥群的眼睛：讀同一張姿勢表，停著、拍翅都跟著頭走 */
+export class FlockEyes extends EyeSocket {
+	radius = 0.055
+	pixels = 3.4
+	/** eyes：停著的第一格裡 [左, 右] 眼的位置（模型座標） */
+	constructor(view, eyes) {
+		super()
+		this.view = view
+		this.count = view.mesh.geometry.instanceCount
+		this.pair = eyes.map((p) => view.nearest(p))
+	}
+	slots() {
+		const { spot, turn, pose } = this.view
+		return { aSpot: spot, aTurn: turn, aPose: pose }
+	}
+	at(left) {
+		const [a, b] = this.pair
+		return this.view.point(mix(float(a), float(b), left).add(0.5))
+	}
+	ahead() {
+		return this.view.ahead()
 	}
 }
