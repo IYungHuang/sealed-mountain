@@ -15,6 +15,9 @@ CHARM = "charms.glb"
 ICONS = {
     "gateShield": ("wear_gate_shield.glb", None, 8, 24, 90),
     "gateBar": ("wear_knight_greatsword.glb", None, 45, 0, 0),
+    "sealMaul": ("wear_seal_maul.glb", None, 32, 18, 0),
+    "cordBow": ("wear_cord_bow.glb", None, 15, 25, 90),
+    "lanternStaff": ("wear_lantern_staff.glb", None, 22, 12, 0),
     **{
         n: (CHARM, n, 10, 28, 0)
         for n in ("emptyHook", "birdCage", "blackQuill", "ragDoll", "windingKey", "foremanBand", "chalkStub")

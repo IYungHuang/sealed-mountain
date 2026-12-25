@@ -172,6 +172,74 @@ describe('收藏', () => {
 	})
 })
 
+describe('三把新武器與橫閂大劍演化', () => {
+	const swing = (part = {}) => ({ moved: false, flank: false, foe: { statuses: [] }, ...part })
+	const wear = (def: Owned['def'], hero: number, path: string[] = []) =>
+		loadoutOf({ hero, gear: [{ def, path }] })
+
+	it('封門鎚隨招式份量連續加重；頂門更護隊友、楔縫抓破綻', () => {
+		const maul = wear('sealMaul', 3)
+		expect(maul.dealt(swing({ weight: 0.2 }))).toBeLessThan(maul.dealt(swing({ weight: 0.6 })))
+		expect(maul.dealt(swing({ weight: 0.6 }))).toBeLessThan(maul.dealt(swing({ weight: 1.0 })))
+		const brace = wear('sealMaul', 3, ['brace'])
+		const wedge = wear('sealMaul', 3, ['wedge'])
+		expect(brace.ward).toBeGreaterThan(maul.ward)
+		expect(wedge.ward).toBeLessThan(maul.ward)
+		const open = { statuses: [{ id: 'opened' as const, left: 1 }] }
+		expect(wedge.dealt(swing({ weight: 1, foe: open }))).toBeGreaterThan(
+			wedge.dealt(swing({ weight: 1 })),
+		)
+		expect(evolve({ def: 'sealMaul', path: ['brace'] }, 'wedge')).toBeNull()
+	})
+
+	it('絞繩弓隨走動距離與風力連續加傷；絞緊吃走位、順風吃風勢', () => {
+		const bow = wear('cordBow', 2)
+		expect(bow.dealt(swing({ walked: 0, wind: 0 }))).toBeLessThan(
+			bow.dealt(swing({ walked: 2, wind: 0 })),
+		)
+		expect(bow.dealt(swing({ walked: 0, wind: 0 }))).toBeLessThan(
+			bow.dealt(swing({ walked: 0, wind: 2 })),
+		)
+		const taut = wear('cordBow', 2, ['taut'])
+		const gust = wear('cordBow', 2, ['gust'])
+		expect(taut.stride).toBeLessThan(bow.stride)
+		expect(taut.dealt(swing({ walked: 4 }))).toBeGreaterThan(taut.dealt(swing({ walked: 0 })))
+		expect(resistOf(gust.resists, 'wind')).toBeGreaterThan(resistOf(bow.resists, 'wind'))
+		expect(gust.dealt(swing({ wind: 3 }))).toBeGreaterThan(gust.dealt(swing({ wind: 0 })))
+	})
+
+	it('提燈杖隨敵人沾上的元素層數連續加傷；殘灰與提鉤打法不同', () => {
+		const staff = wear('lanternStaff', 1)
+		const one = { statuses: [{ id: 'oiled' as const, left: 2 }] }
+		const two = {
+			statuses: [
+				{ id: 'oiled' as const, left: 2 },
+				{ id: 'burning' as const, left: 2 },
+			],
+		}
+		expect(staff.dealt(swing())).toBeLessThan(staff.dealt(swing({ foe: one })))
+		expect(staff.dealt(swing({ foe: one }))).toBeLessThan(staff.dealt(swing({ foe: two })))
+		const ash = wear('lanternStaff', 1, ['ash'])
+		const hook = wear('lanternStaff', 1, ['hook'])
+		expect(resistOf(ash.resists, 'fire')).toBeGreaterThan(resistOf(staff.resists, 'fire'))
+		expect(hook.stride).toBeGreaterThan(staff.stride)
+		expect(resistOf(hook.resists, 'wind')).toBeLessThan(resistOf(staff.resists, 'wind'))
+	})
+
+	it('橫閂大劍補上一段不可逆演化（撬縫／鐵閂）且與掉落關卡對應', () => {
+		const base = wear('gateBar', 0)
+		const pry = wear('gateBar', 0, ['pry'])
+		const bolt = wear('gateBar', 0, ['bolt'])
+		expect(pry.stride).toBeLessThan(base.stride)
+		expect(pry.dealt(swing({ flank: true }))).toBeGreaterThan(pry.dealt(swing({ flank: false })))
+		expect(bolt.riposte).toBeGreaterThan(base.riposte)
+		expect(evolve({ def: 'gateBar', path: ['pry'] }, 'bolt')).toBeNull()
+		expect(ENCOUNTERS.quarters.loot).toContain('sealMaul')
+		expect(ENCOUNTERS.shaft.loot).toContain('cordBow')
+		expect(ENCOUNTERS.cradle.loot).toContain('lanternStaff')
+	})
+})
+
 describe('大廳的裝備欄', () => {
 	const button = (dataset: Record<string, string>): any => ({ dataset })
 	it('只列這位英雄拿得動的；沒有就不出現', () => {

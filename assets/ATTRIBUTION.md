@@ -253,3 +253,15 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 `models/sealed.glb`（地面、左右岩壁與暗坑道、岩體剖面、各階段封牆與破口碎石、撐木、新砌矮牆，以及鐵鎬、飯盒、石灰桶、線與鉛錘、鑿痕與石灰刻線）全部由 `tools/world/build_sealed.py` 程式化產生，沒有外部來源。
 
 新增任何素材都要在這裡登記來源與授權。
+
+## 三位英雄的新武器與橫閂大劍演化（2026-12-25）
+
+取自 [mint.gg](https://mint.gg) 的 CC0 1.0 素材，原始檔存放於工作區外的 `gear-sources/`，不進版控。由 `tools/livery/wear_trio.py` 減面、降飽和低彩度重染（無黃銅、礦燈熄滅不發光）、塑形不同剪影並對齊握點與弓梢。
+
+| 檔案 | 原素材 | 網址 |
+| --- | --- | --- |
+| `wear_seal_maul.glb`、`wear_seal_maul_brace.glb`、`wear_seal_maul_wedge.glb` | Sledgehammer（mint.gg CC0） | https://mint.gg/free-3d-models/sledgehammer |
+| `wear_cord_bow.glb`、`wear_cord_bow_taut.glb`、`wear_cord_bow_gust.glb` | 改自 `wear_warden_bow.glb`（對齊既有 `String` 骨頭） | 專案既有城防舊弓拆件變體 |
+| `wear_lantern_staff.glb`、`wear_lantern_staff_ash.glb`、`wear_lantern_staff_hook.glb` | `wear_timer_rod.glb`＋Iron Lantern（mint.gg CC0，熄滅無發光） | https://mint.gg/free-3d-models/iron-lantern |
+| `wear_gate_bar_pry.glb`、`wear_gate_bar_bolt.glb` | 改自 `wear_knight_greatsword.glb` | 專案既有橫閂大劍塑形變體 |
+| `ui/gear_sealMaul.png`、`ui/gear_cordBow.png`、`ui/gear_lanternStaff.png` | 由上述穿戴模型算圖 | 見 `tools/livery/gear_icons.py` |

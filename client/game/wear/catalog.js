@@ -279,6 +279,173 @@ export const LOOKS = {
 					},
 				],
 			},
+			pry: {
+				name: '撬縫',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_gate_bar_pry.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 1.38, 0],
+						length: 1.62,
+					},
+				],
+			},
+			bolt: {
+				name: '鐵閂',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_gate_bar_bolt.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 1.24, 0],
+						length: 1.48,
+					},
+				],
+			},
+		},
+	}),
+	sealMaul: new Look({
+		id: 'sealMaul',
+		name: '封門鎚',
+		slot: 'weapon',
+		heroes: ['paladin'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_seal_maul.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.72, 0],
+						length: 1.24,
+					},
+				],
+			},
+			brace: {
+				name: '頂門',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_seal_maul_brace.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.72, 0],
+						length: 1.2,
+					},
+				],
+			},
+			wedge: {
+				name: '楔縫',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_seal_maul_wedge.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.78, 0],
+						length: 1.32,
+					},
+				],
+			},
+		},
+	}),
+	cordBow: new Look({
+		id: 'cordBow',
+		name: '絞繩弓',
+		slot: 'weapon',
+		heroes: ['archer'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_cord_bow.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [-0.32, -0.3, -0.12],
+						length: 0.45,
+					},
+				],
+			},
+			taut: {
+				name: '絞緊',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_cord_bow_taut.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [-0.32, -0.3, -0.12],
+						length: 0.45,
+					},
+				],
+			},
+			gust: {
+				name: '順風',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_cord_bow_gust.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [-0.32, -0.3, -0.12],
+						length: 0.45,
+					},
+				],
+			},
+		},
+	}),
+	lanternStaff: new Look({
+		id: 'lanternStaff',
+		name: '提燈杖',
+		slot: 'weapon',
+		heroes: ['mage'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_lantern_staff.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.76, 0],
+						length: 1.92,
+					},
+				],
+			},
+			ash: {
+				name: '殘灰',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_lantern_staff_ash.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.76, 0],
+						length: 1.9,
+					},
+				],
+			},
+			hook: {
+				name: '提鉤',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_lantern_staff_hook.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0.3, 0.78, 0],
+						length: 2.02,
+					},
+				],
+			},
 		},
 	}),
 	courierCape: new Look({
@@ -312,6 +479,9 @@ export const LOOKS = {
 export const GEAR_LOOKS = {
 	gateShield: LOOKS.gateShield,
 	gateBar: LOOKS.knightGreatsword,
+	sealMaul: LOOKS.sealMaul,
+	cordBow: LOOKS.cordBow,
+	lanternStaff: LOOKS.lanternStaff,
 	emptyHook: LOOKS.emptyHook,
 	birdCage: LOOKS.birdCage,
 	blackQuill: LOOKS.blackQuill,

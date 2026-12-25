@@ -7,6 +7,9 @@ import type { Element } from './surfaces.js'
 export type GearId =
 	| 'gateShield'
 	| 'gateBar'
+	| 'sealMaul'
+	| 'cordBow'
+	| 'lanternStaff'
 	| 'emptyHook'
 	| 'birdCage'
 	| 'blackQuill'
@@ -46,6 +49,12 @@ export interface Swing {
 	/** 從側面或背後 */
 	flank: boolean
 	foe: StatusHost
+	/** 招式份量 0～1（重擊為 1） */
+	weight?: number
+	/** 這回合移動距離（公尺） */
+	walked?: number
+	/** 場上的風力強度 */
+	wind?: number
 }
 /** 效果能動用的規則核心功能，都是對自己；和 ItemContext 同一種寫法 */
 export interface TraitContext {
@@ -99,6 +108,19 @@ class Opening extends Trait {
 	}
 	override dealt(swing: Swing): number {
 		return this.when(swing) ? this.boost : 1
+	}
+}
+/** 依條件連續加傷（0～1），不做全有或全無的門檻 */
+class Ramp extends Trait {
+	constructor(
+		private readonly boost: number,
+		private readonly meter: (swing: Swing) => number,
+	) {
+		super()
+	}
+	override dealt(swing: Swing): number {
+		const k = Math.max(0, Math.min(1, this.meter(swing)))
+		return 1 + this.boost * k
 	}
 }
 /** 整套格擋下來就得到一點什麼 */
@@ -208,7 +230,134 @@ class GateBar extends Gear {
 		new Plain({ might: 0.06, stride: -0.15 }),
 		new Opening(1.2, ({ foe }) => foe.statuses.some((s) => STATUSES[s.id].unguarded)),
 	]
-	readonly stages = []
+	readonly stages = [
+		[
+			{
+				id: 'pry',
+				name: '撬縫',
+				gist: '側面與抓破綻更重；更慢，正面略輕',
+				traits: [
+					new Plain({ stride: -0.12, might: -0.02 }),
+					new Ramp(
+						0.1,
+						({ flank, foe }) =>
+							(flank ? 0.5 : 0) + (foe.statuses.some((s) => STATUSES[s.id].unguarded) ? 0.5 : 0),
+					),
+				],
+			},
+			{
+				id: 'bolt',
+				name: '鐵閂',
+				gist: '反擊更重、抗風；平砍略輕',
+				traits: [new Plain({ might: -0.03, riposte: 0.25, resists: { wind: 0.15 } })],
+			},
+		],
+	]
+}
+
+/** 礦工住處領班的鎚：敲門敲到握把磨平，越重的招越沉 */
+class SealMaul extends Gear {
+	readonly id = 'sealMaul'
+	readonly name = '封門鎚'
+	readonly gist = '重擊更有份量，走得慢'
+	readonly slot = 'weapon'
+	readonly heroes = ['paladin']
+	readonly traits = [new Plain({ stride: -0.15 }), new Ramp(0.14, ({ weight = 0 }) => weight)]
+	readonly stages = [
+		[
+			{
+				id: 'brace',
+				name: '頂門',
+				gist: '護得更遠、風吹不動；走得更慢',
+				traits: [new Plain({ stride: -0.12, ward: 0.9, resists: { wind: 0.15 } })],
+			},
+			{
+				id: 'wedge',
+				name: '楔縫',
+				gist: '對破綻更痛；顧不到隊友',
+				traits: [
+					new Plain({ ward: -0.8, might: 0.03 }),
+					new Opening(1.1, ({ foe }) => foe.statuses.some((s) => STATUSES[s.id].unguarded)),
+				],
+			},
+		],
+	]
+}
+
+/** 弓臂纏著風井吊繩：走動或起風時射得越穩 */
+class CordBow extends Gear {
+	readonly id = 'cordBow'
+	readonly name = '絞繩弓'
+	readonly gist = '在風裡或走動後射得更準，原地略弱'
+	readonly slot = 'weapon'
+	readonly heroes = ['archer']
+	readonly traits = [
+		new Plain({ might: -0.04 }),
+		new Ramp(0.15, ({ walked = 0, wind = 0 }) => walked / 4 + wind / 4),
+	]
+	readonly stages = [
+		[
+			{
+				id: 'taut',
+				name: '絞緊',
+				gist: '走動後拉力更足；步幅略減',
+				traits: [new Plain({ stride: -0.12 }), new Ramp(0.08, ({ walked = 0 }) => walked / 4)],
+			},
+			{
+				id: 'gust',
+				name: '順風',
+				gist: '借風勢更強且抗風；無風略弱',
+				traits: [
+					new Plain({ might: -0.03, resists: { wind: 0.2 } }),
+					new Ramp(0.1, ({ wind = 0 }) => wind / 3),
+				],
+			},
+		],
+	]
+}
+
+/** 杖頭掛著一盞熄掉的礦燈，不發光；敵人沾上的元素越多越痛 */
+class LanternStaff extends Gear {
+	readonly id = 'lanternStaff'
+	readonly name = '提燈杖'
+	readonly gist = '對已沾元素的敵人更痛，乾打略弱'
+	readonly slot = 'weapon'
+	readonly heroes = ['mage']
+	readonly traits = [
+		new Plain({ might: -0.04 }),
+		new Ramp(
+			0.15,
+			({ foe }) =>
+				foe.statuses.reduce((n, s) => n + (STATUSES[s.id].coat ? (s.stack ?? 1) : 0), 0) / 3,
+		),
+	]
+	readonly stages = [
+		[
+			{
+				id: 'ash',
+				name: '殘灰',
+				gist: '對燒、油、眩更痛且防火；基礎略弱',
+				traits: [
+					new Plain({ might: -0.02, resists: { fire: 0.18 } }),
+					new Ramp(
+						0.06,
+						({ foe }) =>
+							foe.statuses.filter((s) => s.id === 'burning' || s.id === 'oiled' || s.id === 'dazed')
+								.length / 2,
+					),
+				],
+			},
+			{
+				id: 'hook',
+				name: '提鉤',
+				gist: '走得快、隨狀態加傷；怕風且乾打更弱',
+				traits: [
+					new Plain({ stride: 0.15, might: -0.04, resists: { wind: -0.12 } }),
+					new Ramp(0.07, ({ foe }) => foe.statuses.length / 3),
+				],
+			},
+		],
+	]
 }
 /** 腰上的配件：每一件只有一個效果，都來自某一層的人留下的東西 */
 abstract class Charm extends Gear {
@@ -270,6 +419,9 @@ class ChalkStub extends Charm {
 export const GEAR: Record<GearId, Gear> = {
 	gateShield: new GateShield(),
 	gateBar: new GateBar(),
+	sealMaul: new SealMaul(),
+	cordBow: new CordBow(),
+	lanternStaff: new LanternStaff(),
 	emptyHook: new EmptyHook(),
 	birdCage: new BirdCage(),
 	blackQuill: new BlackQuill(),

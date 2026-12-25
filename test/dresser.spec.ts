@@ -69,7 +69,8 @@ describe('更衣', () => {
 		expect(c.made[0].gone).toBe(true)
 		const on: THREE.Object3D[] = []
 		root.traverse((o: any) => o.isMesh && on.push(o))
-		expect(on).toEqual([c.made[1].mesh])
+		// 聖騎士預設還帶著鎚（wear_crier_hammer.glb），換盾不拆鎚
+		expect(on).toEqual([c.made[2].mesh, c.made[1].mesh])
 	})
 	it('連換兩次，先要的後到也蓋不掉後要的', async () => {
 		const c = closet(),
@@ -83,7 +84,10 @@ describe('更衣', () => {
 		slow()
 		await first
 		expect(d.outfit!.slots.get('armor').path).toEqual(['break'])
-		expect(c.made.filter((m) => !m.gone).map((m) => m.file)).toEqual(['wear_gate_shield_break.glb'])
+		expect(c.made.filter((m) => !m.gone).map((m) => m.file)).toEqual([
+			'wear_crier_hammer.glb',
+			'wear_gate_shield_break.glb',
+		])
 		expect(hook.log).toEqual(['before', 'after'])
 	})
 	it('載不到就留著原本那件', async () => {

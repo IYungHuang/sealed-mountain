@@ -226,7 +226,7 @@ export const MINERS: Encounter = {
 	id: 'quarters',
 	name: '礦工住處',
 	...QUARTERS,
-	loot: ['birdCage'],
+	loot: ['birdCage', 'sealMaul'],
 	packs: {
 		knight: { salve: 1, antidote: 1, venom: 1 },
 		mage: { salve: 1, antidote: 1, tea: 1, fan: 1 },

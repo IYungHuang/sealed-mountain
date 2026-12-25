@@ -906,7 +906,14 @@ export function damageFrom(
 		(melee ? 1 : (zone?.ranged ?? 1)) *
 		(zone?.out ?? 1) *
 		dealtWith(p) *
-		own.dealt({ moved: dist(at, p.from) >= SETTLED, flank: isFlank(room, at, foe), foe }) *
+		own.dealt({
+			moved: dist(at, p.from) >= SETTLED,
+			flank: isFlank(room, at, foe),
+			foe,
+			weight: BASE_DMG[card] / BASE_DMG.smash,
+			walked: dist(at, p.from),
+			wind: room.gust?.force ?? 0,
+		}) *
 		takenWith(foe) *
 		stayMult(p, at) *
 		shield *
