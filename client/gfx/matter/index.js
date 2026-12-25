@@ -88,6 +88,12 @@ export const MATTERS = {
 	chain: iron('chain', { flat: 0.3, sat: 0.4, gain: 0.5, brush: 8, rim: 1.5 }),
 	earth: new Earth(),
 	gravel: Object.assign(new Gravel(), { ink: { brush: 6, rim: 1.2 } }),
+	/** 砌死坑道塌下來的頂板：跟岩壁同樣深，白的只有石灰 */
+	limeGravel: Object.assign(new Gravel(), {
+		id: 'limeGravel',
+		ink: { brush: 6, rim: 0.7 },
+		tone: [0.4, 0.39, 0.37],
+	}),
 	cloth: Object.assign(new Cloth(), {
 		id: 'cloth',
 		ink: { flat: 0.55, sat: 0.45, gain: 1.1, brush: 5, rim: 0.6, bump: false, metal: 0 },

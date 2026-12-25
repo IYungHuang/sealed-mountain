@@ -305,7 +305,8 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1]) {
 }
 
 /** 剛崩下來的石塊：灰石帶石灰斑與深色麻點，斷口的凹處比較暗。每塊的座標是自己的，滾動時花紋跟著轉 */
-export function rubbleMaterial(ink) {
+/** tone：跟著場地的石頭深淺，沒寫就是原本的灰 */
+export function rubbleMaterial(ink, tone = [1, 1, 1]) {
 	const m = new InkMaterial(ink)
 	m.roughness = 0.94
 	m.metalness = 0
@@ -321,6 +322,7 @@ export function rubbleMaterial(ink) {
 		.mul(pits.mul(-0.4).add(1))
 		.mul(seam.mul(0.55).add(0.45))
 		.mul(p.length().smoothstep(0.5, 0.95).mul(0.5).add(0.5))
+		.mul(vec3(...tone))
 	return m
 }
 

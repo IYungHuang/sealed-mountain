@@ -12,6 +12,9 @@ const APART = 1.7
 const INSETS = [1, 1 + APART, 1 + APART * 2, 1 + APART * 3]
 const ACROSS = [0, APART, -APART]
 
+/** 場地最靠鏡頭的這一段，畫面上被底下的按鈕蓋住 */
+export const APRON = 3.6
+
 const near = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) < APART - 0.01
 /** 鏡頭在 +z 那一頭斜著往下看：東西立在前面，後面一段也會被它擋住 */
 const hidden = (at, c) =>
@@ -19,8 +22,8 @@ const hidden = (at, c) =>
 /** 往旁邊挪了還在範圍裡 */
 const within = (s, dx) => !dx || (s.type === 'slab' && Math.abs(dx) < s.hx - 0.4)
 
-/** 每一項刻在哪裡：在自己的範圍裡、互不重疊、盡量不被擋住。空位不夠時寧可被擋，也不疊在一起 */
-export function tallySpots(foe, errands, props = []) {
+/** 每一項刻在哪裡：在自己的範圍裡、互不重疊、盡量不被擋住，也不躲在按鈕底下（z 不超過 front）。空位不夠時寧可被擋，也不疊在一起 */
+export function tallySpots(foe, errands, props = [], front = Infinity) {
 	const out = []
 	for (const { shapes } of errands) {
 		const [shape] = shapes
@@ -28,7 +31,9 @@ export function tallySpots(foe, errands, props = []) {
 			const at = brinkOf(shape, foe, d)
 			return ACROSS.filter((dx) => within(shape, dx)).map((dx) => ({ x: at.x + dx, z: at.z }))
 		}).filter((at) => !out.some((q) => near(q, at)))
-		out.push(free.find((at) => !props.some((c) => hidden(at, c))) || free[0] || brinkOf(shape, foe))
+		const seen = free.filter((at) => at.z <= front),
+			clear = (at) => !props.some((c) => hidden(at, c))
+		out.push(seen.find(clear) || free.find(clear) || free[0] || brinkOf(shape, foe))
 	}
 	return out
 }
@@ -47,9 +52,9 @@ export class Tallies {
 		})
 	}
 	/** foe：照行程走的敵人，沒有就傳 null；burn：這回合的引信燒掉幾成 */
-	step(dv, foe, burn = 0, props = []) {
+	step(dv, foe, burn = 0, props = [], front = Infinity) {
 		const list = foe?.agenda || [],
-			spots = foe ? tallySpots(foe, list, props) : []
+			spots = foe ? tallySpots(foe, list, props, front) : []
 		this.marks.forEach((q, i) => {
 			const at = spots[i]
 			// 換了地方就重新刻，不要滑過去

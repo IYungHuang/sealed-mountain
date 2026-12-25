@@ -81,7 +81,7 @@ const VIEWS = {
 		looks: { brace: new BraceLook(), course: new CourseLook() },
 		causeway: false,
 		setpieces: [],
-		stone: { floor: 'limeStone', wall: 'limeWall' },
+		stone: { floor: 'limeStone', wall: 'limeWall', rubble: 'limeGravel' },
 		light: new SealedRig(),
 		cues: {
 			breached: { at: { x: 0, y: 2.1, z: -7.2 }, from: { x: -1.8, y: 2.8, z: 2.8 } },

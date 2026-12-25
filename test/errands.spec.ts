@@ -33,6 +33,12 @@ describe('行程的刻痕', () => {
 		expect(at([{ ...prop, standing: false }]).z).toBe(4)
 		expect(4 - at([prop]).z).toBeGreaterThan(1.6)
 	})
+	it('不躲在畫面底下的按鈕後面；真的沒地方才放過去', () => {
+		const errands = [{ move: 'x', shapes: [slab(-2)] }]
+		const at = (front: number) => tallySpots({ x: 0, z: -4 }, errands, [], front)[0]
+		expect(at(3).z).toBeLessThanOrEqual(3)
+		expect(at(-9).z).toBe(4)
+	})
 	it('長方形的範圍，著色器認得出來也解得回去', () => {
 		const [k, x, z, hz] = shapeVec({ type: 'slab', x: 1, z: -2, hx: 4.4, hz: 1.9 }, {})
 		expect([k - 10, x, z, hz]).toEqual([expect.closeTo(4.4), 1, -2, 1.9])

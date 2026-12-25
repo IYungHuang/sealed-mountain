@@ -18,7 +18,7 @@ import { LIVERIES } from './livery.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
 import { place } from './setpieces.js'
-import { Tallies } from './errands.js'
+import { APRON, Tallies } from './errands.js'
 import { COMBO_LOOKS } from './comboLooks.js'
 import { InterludePlayer } from './interlude.js'
 import { interludeOf } from './interludes.js'
@@ -3004,7 +3004,7 @@ export const ready = (async () => {
 		const rubble = new RubblePool({
 			THREE,
 			parent: stageRig,
-			material: matterOf('gravel').mesh(),
+			material: matterOf(view.stone?.rubble || 'gravel').mesh(),
 			floorAt: (x, z) =>
 				onFloor((S ? defOf(S) : def).floor, { x, z }) ? 0.35 + terrain.lift(x, z) : null,
 			onLand: (at, size) =>
@@ -3973,6 +3973,7 @@ export const ready = (async () => {
 				told && !cine.shot && !cine.guard && S.foes[0].agenda ? S.foes[0] : null,
 				fighting ? burntOf(S.foes[0]) : 0,
 				S ? S.props : [],
+				Math.max(...(S ? defOf(S) : def).floor.map((r) => r.z1)) - APRON,
 			)
 			const spot = (hover && hover.pour) || shoveAim(),
 				// 示範時手上拿著元素，就讓該丟的對象自己亮

@@ -71,8 +71,10 @@ export class Iron extends InkMatter {
 /** 崩下來的碎石：沒有貼圖，花紋用算的 */
 export class Gravel extends InkMatter {
 	id = 'gravel'
+	/** 比預設深或淺多少；各場地的石頭不一樣 */
+	tone = [1, 1, 1]
 	mesh() {
-		return rubbleMaterial(this.ink)
+		return rubbleMaterial(this.ink, this.tone)
 	}
 }
 
