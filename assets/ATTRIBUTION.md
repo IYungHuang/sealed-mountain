@@ -248,6 +248,13 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 `models/sealed.glb`（地面、左右岩壁與暗坑道、岩體剖面、各階段封牆與破口碎石、撐木、新砌矮牆，以及鐵鎬、飯盒、石灰桶、線與鉛錘、鑿痕與石灰刻線）全部由 `tools/world/build_sealed.py` 程式化產生，沒有外部來源。
 
+「作者自製」是專案擁有者以三向設計稿自行生成的模型；mint.gg 的素材皆為 CC0 1.0（2026-12-25 下載）。原始檔皆放在 repo 外的 `keeper-sources/`，不放進版控。
+
+| 用在哪裡 | 原素材 | 改了什麼 |
+| --- | --- | --- |
+| `models/boss_timekeeper.glb` | 身體、盲眼石雕首與背後絞柄：作者自製；石夯與鉛錘：mint.gg [dwarven-war-hammer](https://mint.gg/free-3d-models/dwarven-war-hammer)、[plumb-bob](https://mint.gg/free-3d-models/plumb-bob)（皆 CC0 1.0） | 合併身體與頭部為 2048×2048 低飽和冷灰石灰岩 PBR 圖集並無損保 UV 減面；無損抽取 15 片外層石甲（`Shell1..15`）並將底層覆蓋區壓深為氧化暗鐵內軀供第三階段脫殼；胸口凹窗懸掛六角鉛錘與麻繩（`Shell0`）、保留胸框與議會石刻徽記；背後掛載非十字八角單側絞柄；戰鎚重染延長為雙手長柄封牆石夯；綁人形骨架、手背生物力學握持校正與 19 段動作，見 `tools/livery/timekeeper.py`、`council.py` |
+| `models/boss_mason.glb` | 砌石巨像身體與未砌完石牆首：作者自製 | 保留 2048×2048 砌石與濕灰漿 PBR 貼圖並無損保 UV 減面，重擺為雙前臂與膝蓋四點著地的伏地爬行比例（背高 4m、寬約 5m、長約 9m）與坑頂磨平背脊；背板半嵌鑿刻議會石刻徽記（`emblem_back`）；綁四點爬行骨架與 18 段動作（含零滑步 `Crawl` 與對齊計時者石柄之 `Rewind`），見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
+
 ## 道具手持模型 `models/items.glb`
 
 全部 17 個節點取自 [mint.gg](https://mint.gg) 的 CC0 1.0 素材（與 `ui/item_*.png` 同一批模型），原始檔存放於工作區外的 `item-sources/`，不進版控。由 `tools/world/build_items.py` 合併網格、減面（合計 16,948 三角面）、縮貼圖至 256×256 並依 `tools/world/item_icons.py` 同一套染色參數重染、移除法線與 ORM、統一握點於原點並輸出 JPEG 貼圖（946.7 KB）。

@@ -82,9 +82,11 @@ export class BossLook {
 	wavesOf(move) {
 		return this.waves[move] || this.anyWave
 	}
+	/** 每一招各段的動作後綴；沒有的用預設 '' */
+	arms = {}
 	/** 第 i 段揮擊用哪一組動作：接在 Windup／Strike 後面的字 */
-	arm(_move, _i) {
-		return ''
+	arm(move, _i) {
+		return this.arms[move] || ''
 	}
 	/** 各階段平常站著的動作 { phase（從第幾階段開始）, clip, length（秒） }；沒有的用 Idle */
 	stances = []
@@ -527,6 +529,77 @@ class Eve extends BossLook {
 	}
 }
 
+/** 計時者：第 18～22 層議會石造執行者；三階轉換，第三階段剝落外殼與胸口鉛錘（Shell0..Shell7） */
+class Timekeeper extends BossLook {
+	walks = true
+	rooted = true
+	lunge = 1.6
+	gap = 2.4
+	rise = 1500
+	linger = 2600
+	model = 'boss_timekeeper.glb'
+	height = 3.4
+	walk = { clip: 'Walk', length: 1.4, stride: 2.15, speed: 1.8, beats: [0, 0.5] }
+	heft = { windup: 700, stick: 110, tail: 750 }
+	force = { toll: 1.25, fall: 1.35, sweep: 0.9, seal: 1.1 }
+	chest = 2.2
+	tagY = 3.7
+	heart = [0, 1.38, 0.08]
+	gaze = { ...GAZE, yaw: 0.45, down: 0.2, up: 0.2, wander: 0.1 }
+	ink = { flat: 0.28, sat: 0.3, gain: 1.6, brush: 6, rim: 1.35, glow: 3 }
+	anyWave = []
+	temper = new Vigil()
+	// 第三階段（phase >= 2）：剝落 16 塊外殼石甲與胸口鉛錘，改用抽動的 IdleRage
+	sheds = [{ phase: 2, takes: plates(0, 16) }]
+	stances = [{ phase: 2, clip: 'IdleRage', length: 2.4 }]
+	arms = { toll: 'Toll', fall: 'Fall', sweep: 'Sweep', seal: 'Seal' }
+	transitions = {
+		feignDown: { clip: 'FeignDown', length: 2.0 },
+		wound: { clip: 'Wound', length: 3.0 },
+		riseAlone: { clip: 'RiseAlone', length: 3.5 },
+		down: { clip: 'Down', length: 1.0 },
+	}
+	win = '計時者停下了'
+	again = '再入封道'
+	sinkAt() {
+		return 0
+	}
+}
+
+/** 砌石像：第 18～22 層伏地爬行巨人；背被坑頂磨平，以雙前臂與膝蓋四點爬行 */
+class Mason extends BossLook {
+	walks = true
+	rooted = true
+	lunge = 1.4
+	gap = 3.2
+	rise = 1500
+	linger = 2600
+	model = 'boss_mason.glb'
+	height = 4.0
+	walk = { clip: 'Crawl', length: 2.0, stride: 1.98, speed: 1.4, beats: [0, 0.25, 0.5, 0.75] }
+	heft = { windup: 900, stick: 140, tail: 900 }
+	force = { lay: 1.15, push: 1.35, rake: 0.9, breath: 0.35 }
+	chest = 2.6
+	tagY = 4.4
+	heart = [0, 1.38, 0.25]
+	gaze = { ...GAZE, yaw: 0.35, down: 0.2, up: 0.15, wander: 0.15 }
+	ink = { flat: 0.3, sat: 0.25, gain: 1.7, brush: 5, rim: 1.25, glow: 3 }
+	anyWave = []
+	temper = new Vigil()
+	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]
+	arms = { lay: 'Lay', push: 'Push', rake: 'Rake', breath: 'Breath' }
+	transitions = {
+		burst: { clip: 'Burst', length: 3.0 },
+		rewind: { clip: 'Rewind', length: 3.0 },
+		down: { clip: 'Down', length: 1.0 },
+	}
+	win = '砌石像垮下了'
+	again = '再入封道'
+	sinkAt() {
+		return 0
+	}
+}
+
 /** 照 shades 的一份資料改造載入好的模型。只在建立時做一次：執行中切換投影會重編著色器 */
 export function dressShade(root, { castShadow, hide = [] }) {
 	root.traverse((o) => {
@@ -544,8 +617,10 @@ const LOOKS = {
 	guard: new Guard(),
 	herlan: new Herlan(),
 	horse: new PitHorse(),
+	mason: new Mason(),
 	miner: new Miner(),
 	sentinel: new Sentinel(),
+	timekeeper: new Timekeeper(),
 	warden: new Warden(),
 }
 /** kind：敵人的種類（FoeDef.id） */
