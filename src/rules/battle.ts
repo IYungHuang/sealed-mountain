@@ -63,6 +63,7 @@ import { FREIGHT_FIGHT } from './bosses/freight.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
 import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
+import { hungGround, intact } from './strings.js'
 import { equip, type Owned, type TraitContext, wearable } from './gear.js'
 import { DEFEAT_ALL } from './goals.js'
 import { ageGround } from './ground.js'
@@ -553,6 +554,8 @@ export interface BossRoomState {
 	/** 現在這一份 Layout 鋪出來的地面；沒有 Layout 的場地不寫 */
 	ground?: Laid
 	layout?: string
+	/** 斷掉的弦；沒有弦的場地不寫 */
+	cut?: string[]
 	/** 每個機關用過幾次 */
 	spent?: Record<string, number>
 	/** 這回合敵人都出完手之後會吹的風；沒有風的場地不寫 */
@@ -1173,6 +1176,8 @@ const freshFoe = (
 function openGround(room: BossRoomState): void {
 	const base = ENCOUNTERS[room.bossId]
 	const first = layoutsOf(base)[0]
+	if (base.strings) room.cut = []
+	else delete room.cut
 	if (!first) {
 		delete room.ground
 		delete room.layout
@@ -1708,6 +1713,7 @@ function sceneFor(room: BossRoomState, foe: FoeState): Scene {
 		marks: def.marks ?? {},
 		open: (to) => inSight(def, foe, to),
 		carts: cartsFor(room, foe).map((c) => c.go.lane),
+		...(def.strings ? { strings: intact(def.strings, room.cut ?? []) } : {}),
 		rnd: (i) => roll(room, foe, 10, i),
 	}
 }
@@ -2541,7 +2547,7 @@ function reshape(room: BossRoomState, id: string): void {
 	const layout = layoutOf(ENCOUNTERS[room.bossId], id)
 	if (!layout) return
 	room.layout = id
-	room.ground = groundOf(layout)
+	room.ground = hungGround(layout, ENCOUNTERS[room.bossId].strings ?? [], room.cut ?? [])
 	const { floor, zones } = defOf(room)
 	room.cover = Object.fromEntries(zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
 	const solids = solidsOf(room)
@@ -2765,6 +2771,13 @@ function moveContext(
 			Object.assign(foe, pick(at[room.turnNo % at.length]), { y })
 		},
 		alight: () => delete foe.y,
+		hop(mark) {
+			if (foe.hp <= 0 || boundBy(foe)) return
+			const spots = (def.marks?.[mark] ?? []).filter((p) => onFloor(def.floor, p))
+			if (!spots.length) return
+			const here = spots.findIndex((p) => dist(p, foe) < 1.6)
+			Object.assign(foe, clearSpot(room, foe, spots[(here + 1) % spots.length]))
+		},
 		blow: (uid, force) => push(room, uid, { angle: angleFrom(foe, room.players[uid]), force }, rec),
 		sweep(force) {
 			const { list, reactions } = waft(
@@ -3741,7 +3754,43 @@ function executeTopple(
 	return true
 }
 
+/** 弦吊著的那塊地；斷了或沒有就是 undefined */
+const deckHung = (room: BossRoomState, id: string): Rect | undefined => {
+	const def = defOf(room)
+	const string = intact(def.strings ?? [], room.cut ?? []).find((s) => s.id === id)
+	return string && layoutOf(def, room.layout ?? '')?.decks.find((d) => d.id === string.holds)?.at
+}
+/** 割斷弦：上面的人先算摔下去，再換地面 */
+function sever(room: BossRoomState, id: string, hit: (f: FoeState) => void) {
+	const deck = deckHung(room, id)
+	if (!deck) return
+	const foes = livingFoes(room).filter((f) => !f.y && onFloor([deck], f))
+	const heroes = activeSeats(room).filter((u) => onFloor([deck], room.players[u]))
+	room.cut = [...(room.cut ?? []), id]
+	reshape(room, room.layout!)
+	for (const f of foes) {
+		Object.assign(f, clearSpot(room, f, f))
+		addStatus(f, 'opened')
+		hit(f)
+	}
+	for (const u of heroes) {
+		harm(room, room.players[u], FALL_DMG)
+		room.players[u].stagger += FALL_TAX
+	}
+}
 export const deviceView = (room: BossRoomState): DeviceView => ({
+	hung(string) {
+		const deck = deckHung(room, string)
+		return (
+			(deck && {
+				foeHp: livingFoes(room)
+					.filter((f) => !f.y && onFloor([deck], f))
+					.reduce((n, f) => n + f.maxHp, 0),
+				heroes: activeSeats(room).filter((u) => onFloor([deck], room.players[u])).length,
+			}) ??
+			null
+		)
+	},
 	aloft: livingFoes(room).some((f) => !!f.y),
 	melee: activeSeats(room).filter((u) => loadoutOf(room.players[u]).melee).length,
 })
@@ -3783,6 +3832,14 @@ function executeDevice(
 			}
 		},
 		breakShield() {},
+		sever(string, share) {
+			sever(room, string, (foe) => {
+				const dmg = Math.round(foe.maxHp * share)
+				deal(room, foe, uid, dmg)
+				damage += dmg
+				hitId = foe.id
+			})
+		},
 		bringDown(dmg) {
 			for (const foe of livingFoes(room)) {
 				if (!foe.y) continue

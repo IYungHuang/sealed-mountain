@@ -15,6 +15,10 @@ export interface DeviceSpot {
 	hit?: { x: number; z: number; r: number }
 	dmg?: number
 	leftover?: number
+	/** 傷害是對方滿血的幾成 */
+	share?: number
+	/** 割的是哪一條弦 */
+	string?: string
 }
 
 /** 一盞燈：照得到的範圍裡看得出誰有影子 */

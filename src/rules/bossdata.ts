@@ -15,6 +15,7 @@ import type { Rail } from './rails.js'
 import type { Resists } from './resist.js'
 import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
+import type { TautString } from './strings.js'
 import type { Throng } from './throng.js'
 import type { GaleSpec } from './wind.js'
 
@@ -34,6 +35,8 @@ export interface Scene {
 	open?: (to: Vec) => boolean
 	/** 手邊推得動的車會輾過哪些地方，近的在前；沒寫就是沒有 */
 	carts?: readonly Shape[]
+	/** 還沒斷的弦；沒寫就是沒有 */
+	strings?: readonly TautString[]
 	/** 這回合的亂數，同一個 i 每次相同 */
 	rnd: (i: number) => number
 }
@@ -181,6 +184,8 @@ export interface ArenaDef {
 	layouts?: readonly Layout[]
 	/** 軌道：車只在上面跑，見 rails.ts */
 	rails?: readonly Rail[]
+	/** 繃緊的弦，見 strings.ts；有弦的場地要有 layouts */
+	strings?: readonly TautString[]
 	/** 玩家能操作的機關 */
 	devices?: readonly DeviceSpot[]
 }

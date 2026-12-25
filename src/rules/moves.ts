@@ -23,6 +23,8 @@ export interface MoveContext {
 	suffer(status: StatusId): void
 	/** 飛到場地上叫這個名字的地方、多高；飛不起來就留在地上 */
 	soar(mark: string, y: number): void
+	/** 跳到場地上叫這個名字的其中一處站定；照順序輪，已經垮掉的跳過 */
+	hop(mark: string): void
 	/** 落到地上 */
 	alight(): void
 	/** 從自己身上往外把人推開 */
@@ -128,6 +130,15 @@ export class Soar extends MoveEffect {
 	}
 	override onSwung(ctx: MoveContext): void {
 		ctx.soar(this.mark, this.y)
+	}
+}
+/** 出完手盪到下一個落腳處；下一站是固定順序，看得出來 */
+export class Hop extends MoveEffect {
+	constructor(readonly mark: string) {
+		super()
+	}
+	override onDone(ctx: MoveContext): void {
+		ctx.hop(this.mark)
 	}
 }
 /** 沒擋住的人被吹開，和場地的風同一套規則 */
