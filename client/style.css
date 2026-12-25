@@ -942,6 +942,9 @@ body {
 .boss-element.venom {
 	--c: #c3d048;
 }
+.boss-element.shade {
+	--c: #b4a9c9;
+}
 .boss-element.frostSalt {
 	--c: #c4f0ff;
 }

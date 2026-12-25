@@ -1,10 +1,11 @@
 // 帶在身上的藥與油脂。每一種是一個類別：現在能不能用、用了會怎樣、值不值得用。
 // 效果一律變成 status.ts 的狀態或回血，規則、AI 與畫面只問 Item，不認得任何一種。
+import type { DecoyKind } from './decoys.js'
 import type { StatusHost, StatusId } from './status.js'
 import { hasStatus, STATUSES } from './status.js'
 import type { Element } from './surfaces.js'
 
-export type ItemId = 'salve' | 'warmth' | 'pitch' | 'frostSalt' | 'antidote' | 'venom'
+export type ItemId = 'salve' | 'warmth' | 'pitch' | 'frostSalt' | 'antidote' | 'venom' | 'shade'
 export type Pack = Partial<Record<ItemId, number>>
 
 /** 用在誰身上 */
@@ -19,11 +20,15 @@ export interface ItemContext {
 	give(status: StatusId): void
 	/** 把沾在身上的這種元素去掉 */
 	cure(element: Element): void
+	/** 在他站的地方留下一個假人 */
+	mimic(kind: DecoyKind): void
 }
 
 /** 這場的敵人會把哪些元素弄到人身上 */
 export interface Threat {
 	readonly soaks: ReadonlySet<Element>
+	/** 他站的地方被幾個預告範圍蓋住；已經有假人在場就是 0 */
+	readonly beset?: number
 }
 
 export abstract class Item {
@@ -122,6 +127,22 @@ class Venom extends Grease {
 	readonly status = 'envenomed'
 }
 
+/** 影灰：在原地留下一個自己，趁牠看錯走開 */
+class Shade extends Item {
+	readonly id = 'shade'
+	readonly name = '影灰'
+	override readonly own = true
+	helps(): boolean {
+		return true
+	}
+	use(ctx: ItemContext): void {
+		ctx.mimic('likeness')
+	}
+	worth(_who: Patient, { beset = 0 }: Threat): number {
+		return 7 * Math.min(beset, 2)
+	}
+}
+
 export const ITEMS: Record<ItemId, Item> = {
 	salve: new Salve(),
 	warmth: new Warmth(),
@@ -129,6 +150,7 @@ export const ITEMS: Record<ItemId, Item> = {
 	frostSalt: new FrostSalt(),
 	antidote: new Antidote(),
 	venom: new Venom(),
+	shade: new Shade(),
 }
 /** 帶著的每一種，用完的也在；順序就是按鈕的順序 */
 export const itemsOf = (p: { items: Pack }): readonly Item[] =>

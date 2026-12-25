@@ -45,6 +45,7 @@ import {
 	deviceView,
 	applied,
 	strideOf,
+	threatened,
 	type PourPlan,
 	rollBossSlot,
 	submitBossBeat,
@@ -358,6 +359,16 @@ function bestCast(
 	return best
 }
 
+/** 他站的地方被幾個預告範圍蓋住；已經留了假人就不必再留 */
+const beset = (room: BossRoomState, uid: string): number =>
+	room.decoys?.some((d) => d.by === uid)
+		? 0
+		: livingFoes(room)
+				.filter((f) => !f.echo)
+				.flatMap((f) =>
+					(f.candidates ?? []).filter((c) => threatened(f, c, room.players[uid], uid)),
+				).length
+
 /** 包裡最值得現在用的一樣，用在自己或搆得到的隊友身上 */
 function bestItem(
 	room: BossRoomState,
@@ -372,7 +383,7 @@ function bestItem(
 	for (const item of itemsOf(room.players[uid]))
 		for (const target of activeSeats(room)) {
 			if (!canUse(room, uid, item.id, target)) continue
-			const value = item.worth(room.players[target], { soaks }) - THRIFT
+			const value = item.worth(room.players[target], { soaks, beset: beset(room, target) }) - THRIFT
 			if (value > (best?.value ?? 0))
 				best = { value, cost: item.cost, act: { kind: 'item', item: item.id, target } }
 		}

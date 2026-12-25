@@ -16,7 +16,7 @@ export const EVE: FoeDef = {
 	id: 'eve',
 	name: '伊芙',
 	hp: [360, 900, 1350, 1800],
-	power: [1.05, 1.5, 1.85, 2.1],
+	power: [1.1, 1.75, 2, 2.15],
 	turn: Math.PI / 3,
 	body: 0.5,
 	near: 2.6,
@@ -96,6 +96,13 @@ export const CHILDREN: Encounter = {
 	name: '孩子坑道',
 	...CRADLE,
 	goal: new DefeatLeader('eve'),
+	// 她用幻影騙人，這裡的灰也騙得了她
+	packs: {
+		knight: { salve: 1, shade: 1 },
+		mage: { salve: 1, shade: 2 },
+		archer: { salve: 1, shade: 1 },
+		paladin: { salve: 1, shade: 1 },
+	},
 	foes: [
 		{ id: 'eve', foe: EVE, at: AT_CRADLE[0], shade: 'real' },
 		{ id: 'echo1', foe: EVE, at: AT_CRADLE[1], shade: 'decoy', echo: 'eve' },

@@ -108,6 +108,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `models/trinkets.glb` | mint.gg mine-cart、iron-lantern、medieval-wooden-bucket | 減面、縮貼圖，見 `tools/world/trinkets.py` |
 | `ui/item_antidote.png` | mint.gg garlic-bulb | 染色後算圖，見 `tools/world/item_icons.py` |
 | `ui/item_venom.png` | mint.gg medieval-war-horn | 同上 |
+| `ui/item_shade.png` | mint.gg gold-coin-pouch | 同上 |
 
 `models/quarters.glb` 由 `tools/world/build_quarters.py`（屋頂擺設在 `rooftop.py`）產生，沒有外部來源。
 

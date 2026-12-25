@@ -39,6 +39,15 @@ import type {
 import { GATE_HALL } from './bosses/brann.js'
 import { WIND_SHAFT } from './bosses/blackwing.js'
 import { CHILDREN } from './bosses/eve.js'
+import {
+	agedDecoys,
+	DECOY_GRASP,
+	DECOYS,
+	decoyUid,
+	type DecoyKind,
+	type DecoyState,
+	placed,
+} from './decoys.js'
 import { CHILL, ECHO_REST, lightsOf, litAt } from './echoes.js'
 import { MINERS } from './bosses/miners.js'
 import { COURT } from './bosses/court.js'
@@ -467,6 +476,8 @@ export interface BossRoomState {
 	strikeSeq: number
 	props: PropState[]
 	surfaces: Surface[]
+	/** 我方留下的假人；沒有就不寫 */
+	decoys?: DecoyState[]
 	spill: Spill | null
 	/** 各區剩下的掩護次數 */
 	cover: Record<string, number>
@@ -918,7 +929,26 @@ function stayIn(room: BossRoomState, foe: FoeState, shapes: readonly Shape[]): n
 export function oddsOfFirst(room: BossRoomState, foe: FoeState): number {
 	if (!foe.candidates) return 0.5
 	const [a, b] = foe.candidates
-	return clamp(0.55 + 0.075 * (stayIn(room, foe, a) - stayIn(room, foe, b)), 0.3, 0.7)
+	const base = clamp(0.55 + 0.075 * (stayIn(room, foe, a) - stayIn(room, foe, b)), 0.3, 0.7)
+	return room.decoys?.length ? clamp(base + swayOf(room, foe, a, b), 0.1, 0.9) : base
+}
+/** 牠有幾成把這個假人當真 */
+export const beliefOf = (room: BossRoomState, foe: FoeState, d: DecoyState): number =>
+	DECOYS[d.kind].belief(
+		resistOf(soakedFoe(room, foe).resists, 'magic'),
+		litAt(d, { lamps: defOf(room).lamps, surfaces: room.surfaces }),
+	)
+/** 假人站在哪一個候選裡，就把牠往那邊推；兩邊都有或都沒有就不影響 */
+function swayOf(
+	room: BossRoomState,
+	foe: FoeState,
+	a: readonly Shape[],
+	b: readonly Shape[],
+): number {
+	return (room.decoys ?? []).reduce((n, d) => {
+		const side = +threatened(foe, a, d) - +threatened(foe, b, d)
+		return n + side * DECOYS[d.kind].sway * beliefOf(room, foe, d)
+	}, 0)
 }
 
 /** 每個敵人各抽各的；第一個維持原本的號碼 */
@@ -1042,6 +1072,7 @@ function clearMatch(room: BossRoomState): void {
 	room.strikeSeq = 0
 	room.props = []
 	room.surfaces = []
+	delete room.decoys
 	room.spill = null
 	room.cover = Object.fromEntries(def.zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
 	room.actionSeq = 0
@@ -1194,6 +1225,7 @@ export function leaveBossRoom(room: BossRoomState, uid: string, now = Date.now()
 	delete room.pendingDefenses[uid]
 	delete room.pendingHits[uid]
 	for (const f of room.foes) delete f.threat[uid]
+	keepDecoys(room, (d) => d.by !== uid)
 	// 沒有真人就不留 AI 自己打
 	if (humanSeats(room).length === 0) for (const b of botSeats(room)) dropBot(room, b)
 	if (room.hostUid === uid) room.hostUid = humanSeats(room)[0] ?? null
@@ -1202,6 +1234,13 @@ export function leaveBossRoom(room: BossRoomState, uid: string, now = Date.now()
 	if (room.status !== 'playing') return
 	syncPartyHp(room)
 	if (!checkEnd(room)) advanceIfReady(room, now)
+}
+
+/** 只留下符合的假人；一個都不剩就不寫 */
+function keepDecoys(room: BossRoomState, keep: (d: DecoyState) => boolean): void {
+	const list = room.decoys?.filter(keep) ?? []
+	if (list.length) room.decoys = list
+	else delete room.decoys
 }
 
 export function resetBossToLobby(room: BossRoomState): void {
@@ -1373,13 +1412,21 @@ function openerOf(room: BossRoomState, foe: FoeState): BossMove | undefined {
 }
 function sceneFor(room: BossRoomState, foe: FoeState): Scene {
 	const def = defOf(room)
+	// 分身照本尊信的來：兩邊瞄得不一樣，誰是真的就露餡了
+	const mind = trueSelf(room, foe)
+	const fooled = (room.decoys ?? []).filter(
+		(d) => roll(room, mind, 14, d.id) < beliefOf(room, mind, d),
+	)
 	return {
 		boss: { x: foe.x, z: foe.z },
 		facing: foe.facing,
-		heroes: activeSeats(room).map((u) => {
-			const { x, z, stay } = room.players[u]
-			return { uid: u, x, z, stay }
-		}),
+		heroes: [
+			...activeSeats(room).map((u) => {
+				const { x, z, stay } = room.players[u]
+				return { uid: u, x, z, stay }
+			}),
+			...fooled.map((d) => ({ uid: decoyUid(d), x: d.x, z: d.z, stay: 0 })),
+		],
 		marks: def.marks ?? {},
 		open: (to) => inSight(def, foe, to),
 		rnd: (i) => roll(room, foe, 10, i),
@@ -1882,6 +1929,8 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		effects((e) => e.onStruck(ctx, uid))
 	}
 	chill(room, foe, rec)
+	// 真的打到才散；分身掃過去，假人動也不動
+	for (const d of room.decoys ?? []) if (threatened(foe, shapes, d)) d.struck ??= foe.id
 	effects((e) => e.onSwung(ctx))
 	// 這一擊也會毀掉替人擋刀的東西。先讓他衝完：撞上的就是那一根
 	for (const { prop } of room.strike?.breaks ?? []) room.props[prop].standing = false
@@ -1943,6 +1992,7 @@ function closeRound(
 		const ctx = moveContext(room, foe, shapes, rec, now)
 		moveOf(room, foe).effects?.forEach((e) => e.onDone(ctx))
 	}
+	scatter(room, now)
 	if (gust) blowAll(room, gust, rec)
 	settleWings(room)
 	const graded =
@@ -2098,6 +2148,7 @@ function reshape(room: BossRoomState, id: string): void {
 		if (!onFloor(floor, foe)) Object.assign(foe, nearestSpot(floor, solids, taken, foe))
 	}
 	room.surfaces = room.surfaces.filter((s) => onFloor(floor, s))
+	keepDecoys(room, (d) => onFloor(floor, d))
 	room.props = room.props.map((c) =>
 		c.standing && !onFloor(floor, c) ? { ...c, standing: false } : c,
 	)
@@ -2422,6 +2473,8 @@ export interface PourPlan {
 	statuses: Record<string, StatusState[]>
 	/** 因此身上狀態變了的自己人 */
 	heroes: Record<string, StatusState[]>
+	/** 沾到假人身上時才有 */
+	decoys?: DecoyState[]
 }
 /** 在某處放下元素會變成什麼樣子、炸到誰；只推算不改狀態，前端拿來預覽 */
 export function planPour(room: BossRoomState, by: string, element: Element, at: Vec): PourPlan {
@@ -2610,8 +2663,44 @@ export function foresee(
 	const blown = tread?.reactions.reduce((n, e) => n + (e.hurt[uid] ?? 0), 0) ?? 0
 	return { hurt: blown + burnAt(after, after.players[uid], to), tread }
 }
+/** 打散的假人把帶著的元素放出來：打散它的還貼在旁邊就潑在牠身上，不然落在原地 */
+function scatter(room: BossRoomState, now: number): void {
+	if (!room.decoys) return
+	const { list, broken } = agedDecoys(room.decoys)
+	room.decoys = list
+	keepDecoys(room, (d) => !!room.players[d.by] && !room.players[d.by].downed)
+	for (const { carry: element, struck, ...d } of broken) {
+		if (!element) continue
+		const foe = foeById(room, struck)
+		const at = { x: d.x, z: d.z }
+		const splashed = !!foe && foe.hp > 0 && !foe.y && !d.high && edgeGap(room, foe, d) < BODY_BLAST
+		publish(
+			room,
+			splashed ? { by: '', element, at: foe, foe: foe.id } : { by: '', element, at },
+			now,
+			splashed ? planDouse(room, [element], foe) : planPour(room, '', element, at),
+		)
+	}
+}
+/** 丟在假人身上：他帶著，地上不留東西。沒丟中或他沾不住就是 null */
+export function planCoat(room: BossRoomState, element: Element, at: Vec): PourPlan | null {
+	const high = isHigh(defOf(room), at)
+	const on = room.decoys?.find(
+		(d) => d.high === high && dist(d, at) < DECOY_GRASP && DECOYS[d.kind].holds(d, element),
+	)
+	if (!on) return null
+	return {
+		surfaces: room.surfaces,
+		props: room.props,
+		reactions: [],
+		statuses: {},
+		heroes: {},
+		decoys: room.decoys!.map((d) => (d === on ? { ...d, carry: element } : d)),
+	}
+}
 /** 照推算換上新的地面與狀態 */
 function apply(room: BossRoomState, plan: PourPlan): void {
+	if (plan.decoys) room.decoys = plan.decoys
 	room.surfaces = plan.surfaces
 	room.props = plan.props
 	for (const id in plan.statuses) foeById(room, id)!.statuses = plan.statuses[id]
@@ -2619,13 +2708,14 @@ function apply(room: BossRoomState, plan: PourPlan): void {
 }
 /** 照推算換上新的地面與狀態之後的樣子；不改傳入的房間，也不扣血 */
 export function applied(room: BossRoomState, plan: PourPlan): BossRoomState {
-	const { surfaces, props, statuses, heroes } = plan
+	const { surfaces, props, statuses, heroes, decoys = room.decoys } = plan
 	const players = { ...room.players }
 	for (const u in heroes) players[u] = { ...players[u], statuses: heroes[u] }
 	return {
 		...room,
 		surfaces,
 		props,
+		...(decoys ? { decoys } : {}),
 		players,
 		foes: room.foes.map((f) => (statuses[f.id] ? { ...f, statuses: statuses[f.id] } : f)),
 	}
@@ -2924,6 +3014,12 @@ export function canUse(
 	if (!who || who.downed || !p.items[item.id] || p.ap < item.cost || !item.helps(who)) return null
 	return who === p || (!item.own && dist(p, who) <= TOUCH) ? item : null
 }
+/** 在他站的地方留下一個假人 */
+function leaveDecoy(room: BossRoomState, who: BossPlayerState, kind: DecoyKind): void {
+	const { uid: by, hero, x, z } = who
+	const high = isHigh(defOf(room), who)
+	room.decoys = placed(room.decoys ?? [], { kind, by, hero, x, z, high })
+}
 function executeItem(
 	room: BossRoomState,
 	uid: string,
@@ -2942,6 +3038,7 @@ function executeItem(
 			give: (status) => addStatus(who, status),
 			cure: (element) =>
 				(who.statuses = who.statuses.filter((s) => STATUSES[s.id].coat !== element)),
+			mimic: (kind) => leaveDecoy(room, who, kind),
 		},
 		who,
 	)

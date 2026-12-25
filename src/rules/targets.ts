@@ -8,6 +8,7 @@ import {
 	edgeGap,
 	foeById,
 	type FoeState,
+	planCoat,
 	planDouse,
 	planPour,
 	type PourPlan,
@@ -89,7 +90,7 @@ export class Floor extends Target {
 		return dist(from, this.at)
 	}
 	plan(by: string, element: Element): PourPlan {
-		return planPour(this.room, by, element, this.at)
+		return planCoat(this.room, element, this.at) ?? planPour(this.room, by, element, this.at)
 	}
 }
 

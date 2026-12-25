@@ -18,6 +18,7 @@ ICONS = {
     "pitch": ("burning-wooden-torch", None, 1, 10, 0.5),
     "frostSalt": ("gold-coin-pouch", (0.72, 0.88, 1.0), 0.12, 15, 0),
     "antidote": ("garlic-bulb", (0.93, 0.9, 0.76), 0.5, 10, 0),
+    "shade": ("gold-coin-pouch", (0.5, 0.44, 0.6), 0.08, 200, 0.1),
     "venom": ("medieval-war-horn", (0.78, 0.85, 0.26), 0.35, 20, 0),
 }
 

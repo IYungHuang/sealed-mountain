@@ -13,6 +13,7 @@ import { ClimbLayer as ClimbPose, HERO_STOWS } from './pose/climb.js'
 import { PoseStack } from './pose/layer.js'
 import { dressShade, lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
+import { Troupe } from './decoys.js'
 import { LIVERIES } from './livery.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
@@ -2766,6 +2767,12 @@ export const ready = (async () => {
 			fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
 		})
 		loadGlb('flasks.glb').then((res) => vessels.load(res && res.scene))
+		const troupe = new Troupe({
+			parent: stageRig,
+			lift: terrain.lift,
+			fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
+			bodyOf: (uid) => villagers[seatOf(uid)],
+		})
 		/** 把某個座位換成指定角色。每個座位各自解析一份模型，骨架才不會共用 */
 		function setHero(i, kind) {
 			const vEntry = villagers[i],
@@ -3755,7 +3762,11 @@ export const ready = (async () => {
 				},
 				won,
 			})
-			if (S && !director.pendingImpact() && !qteActive && !spilling()) terrain.sync(S, false)
+			if (S && !director.pendingImpact() && !qteActive && !spilling()) {
+				terrain.sync(S, false)
+				troupe.sync(S.status === 'playing' ? S.decoys : [])
+			}
+			troupe.step(director.clock.dVis)
 			const fighting = !!(S && S.status === 'playing'),
 				told = fighting && !defSession && defended !== swingKey() ? S.foes[0].candidates : null,
 				waiting = (x) =>
