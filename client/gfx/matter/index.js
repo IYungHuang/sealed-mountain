@@ -133,6 +133,7 @@ export {
 	DampRig,
 	FlueRig,
 	DaylightRig,
+	NaveRig,
 	LampRig,
 	GATE_LIGHT,
 	HeatRig,

@@ -14,6 +14,7 @@ import {
 import {
 	DampRig,
 	DaylightRig,
+	NaveRig,
 	DimmingRig,
 	HeatRig,
 	LampRig,
@@ -60,7 +61,7 @@ const VIEWS = {
 		causeway: false,
 		setpieces: [],
 		looks: { pillar: new ColumnLook(), boulder: new BlockLook() },
-		light: new DaylightRig(),
+		light: new NaveRig(),
 		cues: { fallen: { at: { x: 6, y: 1.9, z: -0.6 }, from: { x: -2.6, y: 2.7, z: 5.2 } } },
 	},
 	quarters: {

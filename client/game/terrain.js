@@ -257,9 +257,12 @@ BossCine.createTerrain = (THREE, env) => {
 			)
 		}),
 	).then((models) => {
-		def.props.forEach(({ kind, count }, n) => {
-			for (let i = 0; i < count; i++)
+		def.props.forEach(({ kind, count, spots, opening = count }, n) => {
+			const sure = !looks[kind].drops && opening === count && spots.length === count
+			for (let i = 0; i < count; i++) {
 				addProp(kind, models[n]?.whole || new THREE.Group(), models[n]?.ruin)
+				if (sure) pillars.at(-1).spot = spots[i]
+			}
 		})
 		blaze = flames(
 			pillars.flatMap((P0) =>
@@ -589,6 +592,11 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.state = 'none'
 				P0.group.visible = false
 				if (P0.ruin) P0.ruin.visible = false
+				// 開打前就知道會立在哪的（柱子），先立給人看：沒有柱子的拱廊會懸在半空
+				if (!P0.spot) continue
+				P0.group.scale.setScalar(1)
+				P0.group.position.set(P0.spot.x, TOP - 0.06, P0.spot.z)
+				P0.group.visible = true
 			}
 		const up = !S.cover || S.cover.wall !== 0
 		if (wall.visible && !up && !instant) {

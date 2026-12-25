@@ -24,6 +24,14 @@ export class DaylightRig extends LightRig {
 	ray = [0.42, 0.58, 0.74]
 }
 
+/** 山門大廳：天光從西側拱頂的破洞斜進來；地面貼著看時不能整片反白 */
+export class NaveRig extends DaylightRig {
+	fireDir = [-0.62, 0.5, -0.6]
+	fireRim = [0.3, 0.34, 0.37]
+	coldRim = [0.08, 0.12, 0.18]
+	ray = [0.58, 0.64, 0.68]
+}
+
 /** 地底的住處：光從岩縫漏下來，濾成灰綠 */
 export class DampRig extends DaylightRig {
 	fireDir = [0.38, 0.4, -0.83]

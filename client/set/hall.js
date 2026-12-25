@@ -1,9 +1,15 @@
-// 第 5 層山門大廳的布景：砌好的地面與哨台，東側柱廊塌下來的石堆。模型在 tools/world/build_hall.py 做，座標就是場上的位置
-import { fadeable } from '../world/world.js'
+// 第 5 層山門大廳的布景：砌好的地面與哨台、拱頂與走道屋頂、門下等人的行李、東側柱廊塌下來的石堆。模型在 tools/world/build_hall.py 做，座標就是場上的位置
+import { openBreach } from '../world/hall.js'
+import { copy, mess } from './goods.js'
+import { VIGIL_GOODS } from './hallGoods.js'
+import { Overhead } from './overhead.js'
 import { DeckSkin, Piece } from './piece.js'
 
 /** 大廳的一份模型，裡面每個節點是一件 */
 const HALL = 'hall.glb'
+const WOOD = 'hall_wood.glb'
+/** 地面在舞台裡的高度 */
+const FLOOR = 0.35
 const FLOORS = ['nave', 'west', 'east', 'postL', 'postR', 'endL', 'endR']
 
 /** 從模型裡拿一件出來，換上會吃地面元素的石頭 */
@@ -92,28 +98,53 @@ export class FallenAisle extends Piece {
 	}
 }
 
-/** 柱頭上的石樑，兩側各一組；東側那組跟著柱廊一起垮 */
-export class HallBeams extends Piece {
-	id = 'beams'
+/** 柱廊的拱、拱頂與走道的木屋頂；東邊那一半跟著柱廊一起垮，破口照進來一道天光 */
+export class HallRoof extends Overhead {
+	id = 'hallroof'
+	wait = 420
+	get parts() {
+		const stone = (name, when) => ({ file: HALL, name, matter: 'masonry', when }),
+			wood = (name, when) => ({ file: WOOD, name, matter: 'plank', when })
+		return [
+			...['arcL', 'pierL', 'pierR', 'vaultL'].map((n) => stone(n)),
+			stone('arcR', 'whole'),
+			stone('vaultR', 'whole'),
+			stone('arcTorn', 'torn'),
+			stone('vaultTorn', 'torn'),
+			wood('roofL'),
+			wood('roofR', 'whole'),
+			wood('roofTorn', 'torn'),
+		]
+	}
+	torn(kit) {
+		return !FallenAisle.open(kit)
+	}
+	show() {
+		super.show()
+		this.day = this.now ? 0 : null
+		openBreach(0)
+	}
+	step(dv) {
+		super.step(dv)
+		if (this.day === null || this.day >= 1) return
+		// 塵土先揚起來，光才透得進來
+		this.day = Math.min(1, this.day + dv / 1600)
+		openBreach(this.day * this.day * (3 - 2 * this.day))
+	}
+}
+
+/** 門底下：等開門的人留下的東西。撞過門的坑木斷了頭，人就在旁邊坐著等 */
+export class GateVigil extends Piece {
+	id = 'vigil'
 	later = true
 	build(kit) {
-		return kit.fetch(HALL).then((res) => {
-			if (!res) return
-			const [left, right] = ['beamL', 'beamR'].map((name) => {
-				const m = lay(kit, res, name, kit.masonry)
-				if (m) kit.above?.push({ object: m, mats: fadeable(m) })
-				return m
-			})
-			this.left = left
-			this.right = right
-			this.settle(kit)
+		return Promise.all([kit.fetch(WOOD), mess(kit)]).then(([wood, goods]) => {
+			for (const name of ['ram', 'bench']) {
+				const m = wood && lay(kit, wood, name, kit.plank)
+				if (m) m.position.y += FLOOR
+			}
+			for (const [name, x, y, z, turn, size] of goods ? VIGIL_GOODS : [])
+				kit.stageRig.add(copy(goods, name, x, FLOOR + y, z, turn, size))
 		})
-	}
-	/** 垮了就沉到地板下：看不看得見由鏡頭高度管，這裡只管在不在 */
-	settle(kit) {
-		if (this.right) this.right.position.y = FallenAisle.open(kit) ? 0 : -40
-	}
-	on(event) {
-		if (event.type === 'reshape') this.settle(event.kit)
 	}
 }

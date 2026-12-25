@@ -12,7 +12,7 @@ import {
 } from './corner.js'
 import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
 import { FreightFire, FreightFloor, FreightGoods, FreightWorks } from './freight.js'
-import { FallenAisle, HallBeams, HallFloor } from './hall.js'
+import { FallenAisle, GateVigil, HallFloor, HallRoof } from './hall.js'
 import { laySet } from './lay.js'
 import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
@@ -40,7 +40,8 @@ export const PIECES = {
 	blend: GroundBlend,
 	hallfloor: HallFloor,
 	fallen: FallenAisle,
-	beams: HallBeams,
+	hallroof: HallRoof,
+	vigil: GateVigil,
 	street: StreetFloor,
 	housing: Housing,
 	vents: VentCracks,
@@ -113,7 +114,7 @@ export const FIELD_SET = {
 /** 山門大廳。live：零件自己處理換地形，不整批重鋪 */
 export const HALL_SET = {
 	live: true,
-	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }, { type: 'beams' }],
+	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }, { type: 'hallroof' }, { type: 'vigil' }],
 }
 
 /** 礦工住處 */

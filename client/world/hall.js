@@ -1,9 +1,12 @@
 // 第 5 層，山門內側：門從裡面鎖著，門板上全是抓痕；兩側牆上釘著 4,112 支空的鐵鉤。
-// 冷灰藍的天光從門楣上方與門縫進來，這一層沒有火。
+// 冷灰藍的天光從拱頂的破洞與門縫進來，這一層沒有火。
 import * as THREE from 'three/webgpu'
-import { Fn, mix, positionGeometry, smoothstep, vec3 } from 'three/tsl'
+import { Fn, mix, positionGeometry, positionWorld, smoothstep, uniform, vec3 } from 'three/tsl'
+import { cloud } from '../gfx/cloud.js'
 import { inkModel } from '../gfx/ink.js'
-import { fadeable, motes, World } from './world.js'
+import { Bounce, useBounces } from '../gfx/matter/bounce.js'
+import { Beam, Dust, leaking, Mist, Shaft } from './air.js'
+import { fadeable, World } from './world.js'
 
 /** 場地根節點離世界原點的高度 */
 const BASE = 0.45
@@ -12,25 +15,123 @@ export const HOOKS = 4112
 const GATE = { x: 0, y: 0.3, z: -7.35 }
 const WALL_X = 8.66
 
-/** 朝門是灰藍的天光，頭頂與來路是暗的石室 */
+/** 天光斜斜地從西邊上方進來：不從北邊，光柱才不會糊在布倫身上：(x, 高, z)，指向光源 */
+const SUN = [-5.2, 9.2, -1.1]
+/** 光從拱頂的破洞落到地上的位置：[x, z, 半徑, 多亮]。洞在 tools/world/build_hall.py 的 HOLES */
+const POOLS = [
+	[1.9, 2.9, 1.8, 1],
+	// 打在他身後的門前，人才從背景裡浮出來
+	[0.2, -4.9, 1.5, 0.8],
+	[0.7, 7.6, 1.6, 0.8],
+]
+const beam = ([x, z, r, gain]) =>
+	new Beam({
+		from: [x + SUN[0], BASE + 0.35 + SUN[1], z + SUN[2]],
+		to: [x, BASE + 0.35, z],
+		r,
+		gain,
+	})
+const BEAMS = POOLS.map(beam)
+/** 東側垮掉之後，破口照在石堆上的那一片 */
+const BREACH = [6.3, -1, 2.4, 1.2]
+const GAP = beam(BREACH)
+/** 破口開了多少 0～1。布景在石頭落地後推；只改數值，不重編著色器 */
+const breach = uniform(0)
+
+const [KEY, POWER, DARK] = [0xece6d6, 14, 0.12]
+/** 主光：完好時只有三個洞，破口打開後多一片 */
+function daylight() {
+	const p = positionWorld
+	const ragged = cloud(p.xz.add(p.y.mul(0.6)).mul(1.3)).mul(0.6)
+	const c = new THREE.Color(KEY).multiplyScalar(POWER)
+	return leaking(KEY, POWER, BEAMS, DARK).add(
+		vec3(c.r, c.g, c.b).mul(
+			GAP.at(p.add(ragged))
+				.mul(breach)
+				.mul(1 - DARK),
+		),
+	)
+}
+
+const cool = (k) => [1.9 * k, 2 * k, 2.05 * k]
+const BOUNCES = POOLS.map(
+	([x, z, r, k]) => new Bounce({ at: [x, 0.8, z], r: r * 1.6, tint: cool(k) }),
+)
+/** 門縫的光貼著門檻漫出來 */
+const SILL = new Bounce({ at: [0, 0.9, -6.6], r: 1.6, tint: cool(1.1), face: [0, 0.3, 1] })
+/** 破口開到 k（0～1） */
+export function openBreach(k) {
+	breach.value = k
+	const [x, z, r] = BREACH
+	useBounces([
+		...BOUNCES,
+		SILL,
+		new Bounce({ at: [x, 1.7, z], r: r * 1.5, tint: cool(k * 1.2), face: [-0.5, 0.8, 0.2] }),
+	])
+}
+
+/** 頭頂破洞外面是陰天；往兩頭看是暗的石室 */
 const airColor = Fn(([dir]) => {
-	const toGate = smoothstep(0.55, 1, dir.dot(vec3(0, 0.3, -1).normalize())).pow(1.5)
 	const dark = mix(
 		vec3(0.008, 0.011, 0.016),
-		vec3(0.024, 0.034, 0.048),
+		vec3(0.02, 0.028, 0.039),
 		smoothstep(-0.4, 0.6, dir.y),
 	)
-	return dark.add(vec3(0.09, 0.125, 0.165).mul(toGate))
+	// 南邊是伸進山裡的坑道，再高也沒有天
+	const open = smoothstep(0.2, 0.7, dir.y).mul(smoothstep(0.25, 0.6, dir.z).oneMinus())
+	return dark.add(vec3(0.34, 0.45, 0.56).mul(open))
 })
 
+/** 破口的光柱：亮度跟著破口走 */
+class BreachShaft extends Shaft {
+	make() {
+		const { geo, material } = super.make()
+		material.fragmentNode = material.fragmentNode.mul(breach)
+		return { geo, material }
+	}
+}
+
 export class HallWorld extends World {
-	rock = { ...this.rock, tint: 0x6f7c8a, sat: 0.2, gain: 0.8, rim: 0.6 }
-	sky = [0xa9b6bf, 0x24272d, 1.15]
-	key = { color: 0xd2dce2, power: 4.8, at: [-8, 17, -13] }
-	fill = { color: 0xb4bcc2, power: 2.8, at: [5, 9, 14] }
-	glow = { color: 0xa9cdec, power: 34, reach: 13, at: [0, 4.4, -5.4] }
-	haze = [0.01, 0.013]
+	rock = { ...this.rock, tint: 0x6f7c8a, sat: 0.2, gain: 0.55, rim: 0.4 }
+	sky = [0x9db2c6, 0x1d232c, 0.72]
+	key = { color: KEY, power: POWER, at: SUN.map((v) => v * 1.9), shape: daylight() }
+	fill = { color: 0xa9b6c2, power: 1.15, at: [5, 9, 14] }
+	glow = { color: 0xa9cdec, power: 13, reach: 9, at: [0, 3.2, -5.6] }
+	spot = 0xd3e0ea
+	haze = [0.012, 0.012]
 	aloft = 6.5
+	bounces = [...BOUNCES, SILL]
+	airs = [
+		new Mist({
+			banks: [
+				[-2.6, 0.4, -5.6, 3.6, 0.7],
+				[2.4, 0.4, -5.4, 3.4, 0.65],
+				[0.4, 0.4, 0.8, 3, 0.55],
+				[-6.6, 0.4, -1.6, 2.4, 0.9],
+				[6.6, 0.4, 0.4, 2.4, 0.9],
+				[0.6, 0.4, 6.6, 3.4, 0.6],
+				// 走道深處與拱底，把遠近分開
+				[-6.6, 2.6, -5.4, 2.4, 1.4],
+				[6.6, 2.6, -5.4, 2.4, 1.4],
+				[0, 0.6, 13.6, 6, 1.8],
+			],
+			color: [0.05, 0.064, 0.08],
+			glow: [0.13, 0.17, 0.21],
+			beams: BEAMS,
+			thick: 0.4,
+			flow: 0.03,
+		}),
+		new Dust({
+			count: 760,
+			box: [-8, 0.5, -6.8, 8, 7.5, 11],
+			color: [0.66, 0.8, 0.95],
+			beams: BEAMS,
+			gain: 3.4,
+			faint: 0.1,
+		}),
+		new Shaft({ beams: BEAMS, color: [0.19, 0.208, 0.216], tall: 11.5 }),
+		new BreachShaft({ beams: [GAP], color: [0.42, 0.45, 0.46], tall: 10.5 }),
+	]
 	constructor(env) {
 		super(env)
 		this.masonry = env.masonry
@@ -39,7 +140,7 @@ export class HallWorld extends World {
 		return airColor(dir)
 	}
 	build() {
-		this.root.add(motes(170, [0.5, 0.62, 0.75], 1.5, 0.12))
+		openBreach(0)
 		// 來路：伊芙那條坑道的缺口，被落石收窄
 		const cave = this.rocks(
 			[
@@ -124,9 +225,9 @@ export class HallWorld extends World {
 		inkModel(door, {
 			flat: 0.35,
 			sat: 0.55,
-			tint: 0x8794a4,
-			tintBy: 0.35,
-			gain: 0.95,
+			tint: 0x8b8f93,
+			tintBy: 0.4,
+			gain: 0.7,
 			brush: 6,
 			rim: 0.7,
 			bump: false,
