@@ -305,6 +305,8 @@ export interface FoeState extends Vec {
 	candidates: [Shape[], Shape[]] | null
 	/** 公布的行程：第一項就是這回合。只有照行程走的敵人才有 */
 	agenda?: Errand[]
+	/** 一共排過幾項。一回合可能劃掉兩項，所以不能照回合數排 */
+	planned?: number
 	/** 照行程走了幾回合：越久越快 */
 	beats?: number
 	/** 這回合已經蓄力多久（毫秒） */
@@ -1400,10 +1402,11 @@ function keepAgenda(room: BossRoomState, foe: FoeState): void {
 	const scene = sceneFor(room, foe)
 	while (list.length < agenda.ahead) {
 		const i = list.length
+		foe.planned = (foe.planned ?? 0) + 1
 		const { id, aim } = moveAtTurn(
 			kindOf(room, foe),
 			room.seed,
-			room.turnNo + i,
+			foe.planned,
 			foe.stage,
 			list.at(-1)?.move,
 			foe.slot,

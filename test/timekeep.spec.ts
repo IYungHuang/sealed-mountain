@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { fromAbove, inAny } from '../src/rules/arena.js'
 import { settleArena } from '../src/rules/battle.js'
 import {
+	announce,
 	type BossRoomState,
 	coverAt,
 	damageFrom,
@@ -95,12 +96,18 @@ describe('公布的行程', () => {
 				const near = move.aim({ ...scene, heroes: [{ uid: 'a', x: 3, z: 2, stay: 3 }] })
 				expect(near).toEqual(move.aim({ ...scene, heroes: [] }))
 			}
-		const room = open('p1')
-		for (let k = 1; k <= 6; k++) {
-			const [a, b, c] = room.foes[0].agenda!.map((e) => JSON.stringify(e.shapes))
-			expect(a).not.toBe(b)
-			expect(b).not.toBe(c)
-			pass(room, T0 + k * 60_000)
+		// 併打會一次劃掉兩項，種子不同走法就不同：多試幾場
+		for (let seed = 1; seed <= 40; seed++) {
+			const room = open('p1')
+			room.seed = seed
+			delete room.foes[0].agenda
+			announce(room)
+			for (let k = 1; k <= 10; k++) {
+				const [a, b, c] = room.foes[0].agenda!.map((e) => JSON.stringify(e.shapes))
+				expect(a).not.toBe(b)
+				expect(b).not.toBe(c)
+				pass(room, T0 + k * 60_000)
+			}
 		}
 	})
 })
