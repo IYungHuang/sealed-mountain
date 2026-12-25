@@ -15,11 +15,25 @@ export class PropLook {
 	fires = []
 	/** 著火時冒煙的間隔（毫秒）；0 是不冒 */
 	smoke = 0
+	/** 有輪子的：換位置是滾過去，不是重新掉下來。數字是輪子的半徑；輪子的節點名以 wheel 開頭 */
+	wheel = 0
 	/** 第 i 個要轉幾度，才不會每個都一樣 */
 	turn(i) {
 		return 0.6 + i * 1.9
 	}
-	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry } */
+	/** 從地裡長出來要多久（毫秒）；0 是一下就立好 */
+	grows = 0
+	/** 長到 q（0～1）成時的樣子。y：立好之後的高度；tall：有多高 */
+	grow(group, q, _y, _tall) {
+		// 先往上竄，再往旁邊撐開，尾巴稍微過頭再縮回來
+		const out = q + Math.sin(q * Math.PI) * 0.14
+		group.scale.set(0.3 + 0.7 * out, Math.max(0.02, 1 - (1 - q) ** 3), 0.3 + 0.7 * out)
+	}
+	/** 倒下之後留在原地的殘骸；沒有是 null */
+	ruin(_scene, _tools) {
+		return null
+	}
+	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry, living, matters } */
 	dress(scene, tools) {
 		return tools.rock(scene)
 	}
@@ -83,6 +97,17 @@ class RackLook extends TimberLook {
 		return ((i * 37) % 9) * 0.05 - 0.2
 	}
 }
+/** 藤蔓：活的，保留自己的顏色；燒起來跟木架一樣 */
+class VineLook extends RackLook {
+	file = 'vine.glb'
+	dust = 0x8fae52
+	grows = 900
+	size = [2, 2, 2]
+	drops = false
+	dress(scene, tools) {
+		return tools.living(scene)
+	}
+}
 class BarrelLook extends TimberLook {
 	file = 'barrel.glb'
 	spread = 0.3
@@ -96,10 +121,28 @@ class BarrelLook extends TimberLook {
 class LoadLook extends BoulderLook {
 	size = [1.7, 1.15, 1.7]
 }
+/** 礦車：在軌道上滾，煤燒起來從口上冒火 */
+class CartLook extends TimberLook {
+	file = 'cart.glb'
+	drops = false
+	wheel = 0.2
+	fires = [
+		{ x: -0.16, y: 0.98, z: -0.36, w: 0.6, h: 0.95 },
+		{ x: 0.18, y: 1.02, z: -0.08, w: 0.66, h: 1.2 },
+		{ x: -0.12, y: 1.02, z: 0.2, w: 0.6, h: 1.05 },
+		{ x: 0.12, y: 0.96, z: 0.44, w: 0.5, h: 0.8 },
+	]
+	smoke = 260
+	turn() {
+		return 0
+	}
+}
 export const PROP_LOOKS = {
 	pillar: new PillarLook(),
 	boulder: new BoulderLook(),
 	rack: new RackLook(),
 	barrel: new BarrelLook(),
 	load: new LoadLook(),
+	vine: new VineLook(),
+	cart: new CartLook(),
 }

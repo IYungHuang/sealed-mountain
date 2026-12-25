@@ -15,9 +15,12 @@ const strict = (marks: Marks = {}): Marks =>
 		},
 	})
 
-describe.each(Object.values(ENCOUNTERS))('$name（$id）的場地', (def) => {
-	const bodies = def.foes.flatMap(({ foe, at }) =>
-		foe.body ? [{ ...at, body: foe.body, standing: true as const }] : [],
+const ALL = Object.values(ENCOUNTERS)
+
+describe.each(ALL)('$name（$id）的場地', (def) => {
+	// 還沒進場的不佔位置
+	const bodies = def.foes.flatMap(({ foe, at, absent }) =>
+		foe.body && !absent ? [{ ...at, body: foe.body, standing: true as const }] : [],
 	)
 	/** 每一塊地的中央 */
 	const middles = def.floor.map((r) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }))

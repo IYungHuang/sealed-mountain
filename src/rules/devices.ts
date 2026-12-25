@@ -22,6 +22,8 @@ export interface DeviceContext {
 	leave(kind: 'load', at: Vec): void
 	/** 把飛在空中的敵人扯到地上，順便傷牠 */
 	bringDown(dmg: number): void
+	/** 割斷弦：吊著的地塊垮掉，站在上面的敵人摔下去，扣掉滿血的 share 成 */
+	sever(string: string, share: number): void
 }
 /** 用之前看得到的局勢 */
 export interface DeviceView {
@@ -29,6 +31,8 @@ export interface DeviceView {
 	aloft: boolean
 	/** 還站著、只打得到近處的有幾人 */
 	melee: number
+	/** 這條弦還繃著：吊著的地上敵人滿血加起來多少、有幾個自己人；斷了就是 null */
+	hung(string: string): { foeHp: number; heroes: number } | null
 }
 
 export abstract class Device {
@@ -89,9 +93,25 @@ export class Harpoon extends Device {
 	}
 }
 
+/** 割弦。他跳到那塊地上時割，連人帶地一起掉下去 */
+export class CutString extends Device {
+	override wanted(view: DeviceView): boolean {
+		return !!view.hung(this.spec.string ?? '')
+	}
+	override worth(view: DeviceView): number {
+		const on = view.hung(this.spec.string ?? '')
+		// 上面沒有敵人時留著：板子斷了自己也少一條路
+		return on && !on.heroes ? (this.spec.share ?? 0) * on.foeHp : 0
+	}
+	apply(ctx: DeviceContext): void {
+		ctx.sever(this.spec.string ?? '', this.spec.share ?? 0)
+	}
+}
+
 const KINDS: Record<string, new (spec: DeviceSpot) => Device> = {
 	dropLoad: DropLoad,
 	harpoon: Harpoon,
+	cutString: CutString,
 }
 
 export function deviceOf(spec: DeviceSpot): Device {

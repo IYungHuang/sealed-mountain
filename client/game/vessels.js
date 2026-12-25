@@ -89,11 +89,31 @@ class SkinVessel extends Vessel {
 		})
 	}
 }
+/** 種子袋：掀開之後剩一張麻布，種子撒出來 */
+class SeedVessel extends SkinVessel {
+	burst(at, { sparks, smoke }) {
+		sparks({ ...at, count: 30, speed: 2.6, dy: 2.2, color: 0xc9b57a, life: 0.7, size: 0.034 })
+		smoke({ ...at, size: 0.8, color: 0x5d5236, vy: 0.4, life: 520 })
+	}
+	trail(at, { sparks }) {
+		sparks({
+			...at,
+			count: 2,
+			speed: 0.3,
+			dy: -1,
+			color: 0xc9b57a,
+			life: 0.5,
+			size: 0.03,
+			spread: 0.1,
+		})
+	}
+}
 /** 元素 → 裝它的東西。冰沒有瓶子，只能施法 */
 export const VESSELS = {
 	fire: new GlassVessel('fire'),
 	oil: new ClayVessel('oil'),
 	water: new SkinVessel('water'),
+	wood: new SeedVessel('wood'),
 }
 
 /** 掛著的東西：往下垂，移動時拖在後面 */
@@ -271,7 +291,7 @@ export const BELTS = [
 ]
 const WAIST = /^(Hips|Spine|Cloth\w*|\w+UpperLeg)$/
 
-/** 沿角度往外找到衣服表面，回傳骨盆座標裡的掛點 */
+/** 沿角度往外找到衣服表面，回傳骨盆座標裡的掛點。belt.drop：掛的東西有多長，衣襬往外撐也要讓開 */
 export function hooksOn(skinned, belt) {
 	const bones = skinned.flatMap((m) => m.skeleton.bones),
 		hips = bones.find((b) => b.name === 'Hips')
@@ -294,7 +314,7 @@ export function hooksOn(skinned, belt) {
 		}
 		for (let i = 0; i < position.count; i++) {
 			p.fromBufferAttribute(position, i).applyMatrix4(m.bindMatrix)
-			if (Math.abs(p.y - belt.y) > 0.05) continue
+			if (p.y > belt.y + 0.05 || p.y < belt.y - 0.05 - (belt.drop || 0)) continue
 			let top = 0
 			for (let k = 1; k < 4; k++)
 				if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, top)) top = k

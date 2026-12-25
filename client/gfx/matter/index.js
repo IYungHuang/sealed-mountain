@@ -1,5 +1,5 @@
 // 材料登記表。新材料＝新的子類別，加上這裡一筆
-import { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Rock, Timber } from './matter.js'
+import { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Rock, Timber, Wrought } from './matter.js'
 
 const rock = (id, ink) => Object.assign(new Rock(), { id, ink })
 const timber = (id, ink) => Object.assign(new Timber(), { id, ink })
@@ -9,6 +9,21 @@ const iron = (id, ink) => Object.assign(new Iron(), { id, ink })
 const MOSS = [1.12, 1.2, 0.92]
 /** 風井：青灰的冷石，天光從井口下來 */
 const SHAFT_TONE = [0.92, 1.02, 1.08]
+/** 孩子坑道：燻過的褐灰岩盤，暖光底下才有顏色 */
+const SOOT = [1.06, 0.98, 0.9]
+/** 門後的坑道：帶一點赭的褐灰 */
+const OCHRE = [1.16, 1.08, 0.94]
+/** 漸暗：青灰的板岩，沒有燈的時候只剩冷色 */
+const SLATE = [1.02, 1.05, 1.02]
+/** 砌死坑道：覆了石灰粉的低飽和冷灰白岩盤（#5C5E63） */
+const LIME_FLOOR = [1.36, 1.26, 0.95]
+const LIME_ROCK = [1.18, 1.1, 0.85]
+
+/** 卸貨場往上：被火門烤過的石頭，鐵鏽與乾掉的血之間 */
+const RUST = [1.3, 1, 0.86]
+
+/** 門後的豎井：沒有見過天光的暗藍灰 */
+const WELL_TONE = [0.86, 0.94, 0.98]
 
 export const MATTERS = {
 	flagstone: new Flagstone(),
@@ -17,6 +32,18 @@ export const MATTERS = {
 	mossWall: Object.assign(new Masonry(), { id: 'mossWall', tone: MOSS }),
 	shaftStone: Object.assign(new Flagstone(), { id: 'shaftStone', tone: SHAFT_TONE }),
 	shaftWall: Object.assign(new Masonry(), { id: 'shaftWall', tone: SHAFT_TONE }),
+	sootStone: Object.assign(new Flagstone(), { id: 'sootStone', tone: SOOT }),
+	sootWall: Object.assign(new Masonry(), { id: 'sootWall', tone: SOOT }),
+	ochreStone: Object.assign(new Flagstone(), { id: 'ochreStone', tone: OCHRE }),
+	ochreWall: Object.assign(new Masonry(), { id: 'ochreWall', tone: OCHRE }),
+	slateStone: Object.assign(new Flagstone(), { id: 'slateStone', tone: SLATE }),
+	slateWall: Object.assign(new Masonry(), { id: 'slateWall', tone: SLATE }),
+	limeStone: Object.assign(new Flagstone(), { id: 'limeStone', tone: LIME_FLOOR }),
+	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
+	rustStone: Object.assign(new Flagstone(), { id: 'rustStone', tone: RUST }),
+	rustWall: Object.assign(new Masonry(), { id: 'rustWall', tone: RUST }),
+	wellStone: Object.assign(new Flagstone(), { id: 'wellStone', tone: WELL_TONE }),
+	wellWall: Object.assign(new Masonry(), { id: 'wellWall', tone: WELL_TONE }),
 	bridgeRock: rock('bridgeRock', {
 		flat: 0.5,
 		sat: 0.25,
@@ -79,6 +106,14 @@ export const MATTERS = {
 	chain: iron('chain', { flat: 0.3, sat: 0.4, gain: 0.5, brush: 8, rim: 1.5 }),
 	earth: new Earth(),
 	gravel: Object.assign(new Gravel(), { ink: { brush: 6, rim: 1.2 } }),
+	/** 砌死坑道塌下來的頂板：跟岩壁同樣深，白的只有石灰 */
+	limeGravel: Object.assign(new Gravel(), {
+		id: 'limeGravel',
+		ink: { brush: 6, rim: 0.7 },
+		tone: [0.4, 0.39, 0.37],
+	}),
+	wrought: new Wrought(),
+	wroughtTread: Object.assign(new Wrought(), { id: 'wroughtTread', tread: true }),
 	cloth: Object.assign(new Cloth(), {
 		id: 'cloth',
 		ink: { flat: 0.55, sat: 0.45, gain: 1.1, brush: 5, rim: 0.6, bump: false, metal: 0 },
@@ -96,11 +131,18 @@ export { Blend } from './blend.js'
 export {
 	DampRig,
 	DaylightRig,
+	LampRig,
 	GATE_LIGHT,
+	HeatRig,
 	LightRig,
 	lightRig,
 	LIT,
+	DimmingRig,
+	PassageRig,
+	SealedRig,
 	ShaftRig,
+	WellRig,
 	useLight,
 } from './light.js'
+export { hotSeams } from './hot.js'
 export { MatterSource, Painted, Trim } from './source.js'

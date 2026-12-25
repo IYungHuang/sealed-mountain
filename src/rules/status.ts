@@ -19,6 +19,18 @@ export type StatusId =
 	| 'poisoned'
 	| 'proofed'
 	| 'envenomed'
+	| 'snared'
+	| 'mending'
+	| 'fleet'
+	| 'crusted'
+	| 'keen'
+	| 'mortared'
+	| 'dusted'
+	| 'rattled'
+	| 'daunted'
+	| 'limber'
+	| 'caked'
+	| 'dazed'
 /** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
@@ -74,6 +86,10 @@ export abstract class StatusEffect {
 	readonly slows: boolean = false
 	/** 1 點走得到的距離變成幾成 */
 	readonly pace: number = 1
+	/** 腳被纏住：敵人轉不了身，也走不過來 */
+	readonly binds: boolean = false
+	/** 每次輪到我方時回多少血 */
+	readonly mends: number = 0
 	/** 輪到自己行動時少幾點，扣完就解除 */
 	readonly tax: number = 0
 	/** 帶著它的時候，不會再染上哪些狀態 */
@@ -88,10 +104,18 @@ export abstract class StatusEffect {
 	readonly edge: Element | null = null
 	/** 打中一次就用掉 */
 	readonly once: boolean = false
+	/** 替自己挨過一下就碎了 */
+	readonly brittle: boolean = false
 	/** 有方向的防護舉不起來，見 guards.ts */
 	readonly unguarded: boolean = false
 	/** 翅膀太沉，飛不起來 */
 	readonly grounds: boolean = false
+	/** 每回合第一次走動省幾點 */
+	readonly glide: number = 0
+	/** 看錯人：把「打哪一邊」往人少的那邊推多少 */
+	readonly confuse: number = 0
+	/** 不是沾上去的東西碰到元素：洗掉，或多撐幾回合（最多到 cap）。敵我都一樣 */
+	readonly touched: Partial<Record<Element, 'rinsed' | { more: number; cap: number }>> = {}
 	/** 格擋的時機寬多少毫秒 */
 	readonly slack: number = 0
 	/** 下一次出手打幾段 */
@@ -238,6 +262,118 @@ class Envenomed extends StatusEffect {
 	override readonly edge = 'poison'
 }
 
+/** 根鬚纏住腳：敵人不能轉身，人走不遠；碰到火就燒起來 */
+class Snared extends StatusEffect {
+	readonly id = 'snared'
+	readonly mark = '纏'
+	override readonly turns = 2
+	override readonly coat = 'wood'
+	override readonly pace = 0.6
+	override readonly binds = true
+}
+/** 敷了青苔 */
+class Mending extends StatusEffect {
+	readonly id = 'mending'
+	readonly mark = '癒'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly mends = 14
+	/** 青苔喝了水，多撐一回合 */
+	override readonly touched = { water: { more: 1, cap: 4 } } as const
+}
+
+/** 抹了羽粉：腳步輕，走得遠 */
+class Fleet extends StatusEffect {
+	readonly id = 'fleet'
+	readonly mark = '輕'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly pace = 1.35
+}
+/** 身上結了一層鹽殼：下一次挨打輕一半，挨過就碎 */
+class Crusted extends StatusEffect {
+	readonly id = 'crusted'
+	readonly mark = '殼'
+	override readonly shelf = 'potion'
+	override readonly taken = 0.5
+	override readonly brittle = true
+	override readonly touched = { water: 'rinsed' } as const
+}
+/** 喝了濃茶：看得清刀怎麼來 */
+class Keen extends StatusEffect {
+	readonly id = 'keen'
+	readonly mark = '醒'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly slack = 35
+}
+/** 糊了灰漿：打不痛也推不動，但走不遠 */
+class Mortared extends StatusEffect {
+	readonly id = 'mortared'
+	readonly mark = '漿'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly taken = 0.8
+	override readonly pace = 0.75
+	override readonly source = { origin: 'potion', resists: { wind: 0.3 } } as const
+	override readonly touched = { water: 'rinsed' } as const
+}
+/** 沾了滿身石灰：哪裡有縫看得一清二楚 */
+class Dusted extends StatusEffect {
+	readonly id = 'dusted'
+	readonly mark = '灰'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly taken = 1.2
+	override readonly touched = { water: 'rinsed' } as const
+}
+/** 耳鳴：格擋與閃避的時機變窄。出手時染上的撐到下一次挨打 */
+class Rattled extends StatusEffect {
+	readonly id = 'rattled'
+	readonly mark = '鳴'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly slack = -30
+	override readonly touched = { water: 'rinsed' } as const
+}
+/** 手在抖：下一回合打不重 */
+class Daunted extends StatusEffect {
+	readonly id = 'daunted'
+	readonly mark = '懼'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly dealt = 0.82
+	override readonly touched = { water: 'rinsed' } as const
+}
+
+/** 靴子上了油：每回合第一步省力，但油怕火 */
+class Limber extends StatusEffect {
+	readonly id = 'limber'
+	readonly mark = '滑'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly glide = 1
+	override readonly source = { origin: 'potion', resists: { fire: -0.25 } } as const
+}
+/** 糊了一身耐火泥：不怕火，水一沖就沒了 */
+class Caked extends StatusEffect {
+	readonly id = 'caked'
+	readonly mark = '泥'
+	override readonly shelf = 'potion'
+	override readonly turns = 4
+	override readonly source = { origin: 'potion', resists: { fire: 0.45, oil: 0.15 } } as const
+	override readonly touched = { water: 'rinsed' } as const
+}
+/** 吸進迷菇粉：看見不在那裡的人 */
+class Dazed extends StatusEffect {
+	readonly id = 'dazed'
+	readonly mark = '眩'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly confuse = 0.35
+	override readonly touched = { water: 'rinsed' } as const
+}
+
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
@@ -255,6 +391,18 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	poisoned: new Poisoned(),
 	proofed: new Proofed(),
 	envenomed: new Envenomed(),
+	snared: new Snared(),
+	mending: new Mending(),
+	fleet: new Fleet(),
+	crusted: new Crusted(),
+	keen: new Keen(),
+	mortared: new Mortared(),
+	dusted: new Dusted(),
+	rattled: new Rattled(),
+	daunted: new Daunted(),
+	limber: new Limber(),
+	caked: new Caked(),
+	dazed: new Dazed(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
@@ -300,6 +448,12 @@ const clings = (s: StatusState): boolean => SOILS.includes(STATUSES[s.id].shelf)
 export const soiled = (h: StatusHost): boolean => h.statuses.some(clings)
 /** 沾上的全部拿掉，只留增益與減益 */
 export const cleansed = (h: StatusHost): StatusState[] => h.statuses.filter((s) => !clings(s))
+/** 身上有沒有減益 */
+export const ailing = (h: StatusHost): boolean =>
+	h.statuses.some((s) => STATUSES[s.id].shelf === 'bane')
+/** 減益全部退掉 */
+export const soothed = (h: StatusHost): StatusState[] =>
+	h.statuses.filter((s) => STATUSES[s.id].shelf !== 'bane')
 /** 全部狀態乘起來的倍率 */
 export const dealtWith = (h: StatusHost): number =>
 	h.statuses.reduce((k, s) => k * STATUSES[s.id].dealt, 1)
@@ -313,11 +467,35 @@ export const sourcesWith = (h: StatusHost): ResistSource[] =>
 /** 兵器上帶著的元素 */
 export const edgeOn = (h: StatusHost): StatusEffect | undefined =>
 	h.statuses.map((s) => STATUSES[s.id]).find((s) => s.edge)
+/** 身上原本就有的藥、粉與泥，被這種元素碰到之後剩下什麼 */
+export const touchedBy = (list: readonly StatusState[], element: Element): StatusState[] =>
+	list.flatMap((s) => {
+		const fate = STATUSES[s.id].touched[element]
+		if (!fate) return [s]
+		if (fate === 'rinsed') return []
+		if (s.left === null || s.left >= fate.cap) return [s]
+		return [{ ...s, left: Math.min(fate.cap, s.left + fate.more) }]
+	})
+/** 每回合第一次走動省幾點 */
+export const glideWith = (h: StatusHost): number =>
+	h.statuses.reduce((n, s) => Math.max(n, STATUSES[s.id].glide), 0)
+/** 看錯人的程度，0 是看得清楚 */
+export const confusedBy = (h: StatusHost): number =>
+	h.statuses.reduce((n, s) => Math.max(n, STATUSES[s.id].confuse * heftOf(s)), 0)
+/** 挨了一下：脆的狀態碎掉 */
+export function shatter(h: StatusHost): void {
+	for (const s of [...h.statuses]) if (STATUSES[s.id].brittle) endStatus(h, s.id)
+}
 export const unguarded = (h: StatusHost): boolean =>
 	h.statuses.some((s) => STATUSES[s.id].unguarded)
 /** 飛不起來 */
 export const weighedDown = (h: StatusHost): boolean =>
 	h.statuses.some((s) => STATUSES[s.id].grounds)
+/** 腳被纏住 */
+export const boundBy = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].binds)
+/** 這次輪到我方時回多少血 */
+export const mendingOf = (h: StatusHost): number =>
+	Math.round(h.statuses.reduce((n, s) => n + STATUSES[s.id].mends * heftOf(s), 0) * 10) / 10
 /** 帶著會變慢的狀態 */
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 1 點走得到的距離還剩幾成 */

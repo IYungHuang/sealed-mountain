@@ -53,6 +53,43 @@ export class Reach {
 	}
 }
 
+/** 推出去的車：身體先推到底，車才衝過來；命中的時刻是車到人面前的時刻 */
+export class Trundled extends Reach {
+	/** 車頭離人中心多遠就算撞到 */
+	static NOSE = 1.3
+	early(D) {
+		if (!D.rolled) return 0
+		const { prop, to } = D.rolled,
+			all = this.env.carts.trip(prop, to)
+		// 車已經在跑了就沿用出手時算好的
+		if (this.lead === undefined) {
+			const it = this.env.carts.at(prop),
+				far = Math.hypot(to.x - it.x, to.z - it.z) || 1,
+				along = D.aim
+					? ((D.aim.x - it.x) * (to.x - it.x) + (D.aim.z - it.z) * (to.z - it.z)) / far
+					: far
+			this.total = all
+			this.lead = (all * clamp(along - Trundled.NOSE, 0.4, far)) / far
+		}
+		return this.lead
+	}
+	begin() {
+		this.lead = undefined
+		this.gone = false
+	}
+	step(D, el) {
+		if (this.gone || !D.rolled || D.hits[0] - el > this.early(D)) return
+		this.gone = true
+		const { prop, to, foe } = D.rolled
+		this.env.carts.roll(prop, to, {
+			ms: this.total,
+			hits: foe,
+			// 命中的範圍比車身寬：是車上的貨甩出來的
+			spill: D.shapes?.length > 1,
+		})
+	}
+}
+
 /** 把手上的東西丟出去：從手裡接著飛，翻著跟斗砸到人，彈開後落地 */
 export class Hurled extends Reach {
 	/** part：模型裡哪一個零件；turns：一路翻幾圈 */

@@ -23,10 +23,12 @@ body {
 }
 .row {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
 	align-items: center;
 }
 .btn {
+	white-space: nowrap;
 	padding: 7px 14px;
 	border-radius: 9px;
 	border: 1px solid rgba(255, 255, 255, 0.2);
@@ -578,6 +580,79 @@ body {
 		sans-serif;
 	color: #c6d0e4;
 }
+.boss-gear {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 10px 14px 0;
+}
+.boss-gear button {
+	min-height: 44px;
+	padding: 6px 12px;
+	border: 1px solid rgba(233, 226, 211, 0.3);
+	border-radius: 2px;
+	background: rgba(8, 12, 26, 0.6);
+	color: #e8edf8;
+	font: 600 14px/1.4 var(--serif);
+	text-align: left;
+	cursor: pointer;
+}
+.boss-gear-item {
+	flex: 1 0 40%;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.boss-gear-item:has(+ .boss-gear-way) {
+	flex-basis: 100%;
+}
+.boss-gear-item img,
+.boss-res-found img {
+	width: 34px;
+	height: 34px;
+	object-fit: contain;
+	pointer-events: none;
+}
+.boss-gear-item :is(b, small) {
+	display: block;
+}
+.boss-gear-item small {
+	font-weight: 400;
+	font-size: 12px;
+	color: #c6d0e4;
+}
+.boss-gear-item.on {
+	border-color: #ffd66b;
+	color: #ffd66b;
+}
+.boss-gear-way {
+	flex: 1 1 0;
+}
+.boss-gear-way b,
+.boss-gear-way span {
+	display: block;
+}
+.boss-gear-way span {
+	font-weight: 400;
+	font-size: 12px;
+	color: #c6d0e4;
+}
+.boss-gear-way.sure {
+	border-color: var(--ember);
+}
+.boss-gear-way.sure span {
+	color: #ffc65c;
+}
+.boss-res-found {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	margin-bottom: 8px;
+	color: #ffd66b;
+	font-size: 14px;
+	font-weight: 700;
+}
 .boss-bots {
 	display: flex;
 	align-items: center;
@@ -706,6 +781,7 @@ body {
 }
 .boss-res-actions {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 	justify-content: center;
 	margin-top: 12px;
@@ -790,7 +866,7 @@ body {
 	border-color: rgba(170, 196, 255, 0.6);
 	background: rgba(18, 30, 62, 0.62);
 }
-.boss-playing :is(#boss-start, #boss-reset) {
+:is(.boss-playing, .boss-onward) :is(#boss-start, #boss-reset) {
 	display: none;
 }
 
@@ -848,6 +924,9 @@ body {
 	.boss-turnbar:not(.aside) {
 		bottom: 62px;
 	}
+}
+.boss-turnbar.lift:not(.aside) {
+	bottom: 62px;
 }
 /* 選招時讓開中間，環狀選單的最後一類才不會被蓋住 */
 .boss-turnbar.aside {
@@ -918,6 +997,13 @@ body {
 .boss-element.fire {
 	--c: #ff8a4a;
 }
+/* 換幕：只留下畫面 */
+.boss-stage.hush :is(.boss-tags, .boss-turnbar, .boss-ring-panel, .boss-cursor) {
+	visibility: hidden;
+}
+.boss-element.wood {
+	--c: #a3c069;
+}
 .boss-element.water {
 	--c: #6db9f2;
 }
@@ -941,6 +1027,39 @@ body {
 }
 .boss-element.venom {
 	--c: #c3d048;
+}
+.boss-element.shade {
+	--c: #b4a9c9;
+}
+.boss-element.moss {
+	--c: #a9bd84;
+}
+.boss-element.quill {
+	--c: #dfe8f2;
+}
+.boss-element.crust {
+	--c: #f1e6da;
+}
+.boss-element.tea {
+	--c: #e0a06c;
+}
+.boss-element.mortar {
+	--c: #bdb7aa;
+}
+.boss-element.lime {
+	--c: #efe9da;
+}
+.boss-element.fan {
+	--c: #cfdadb;
+}
+.boss-element.dubbin {
+	--c: #d2a869;
+}
+.boss-element.clay {
+	--c: #c39c79;
+}
+.boss-element.spore {
+	--c: #c0abdf;
 }
 .boss-element.frostSalt {
 	--c: #c4f0ff;
@@ -1055,6 +1174,9 @@ body {
 .boss-tag.on {
 	opacity: 1;
 }
+.boss-tag.quiet:not(.pick) {
+	opacity: 0;
+}
 .boss-tag b {
 	font: 700 11px/1.1 var(--serif);
 	white-space: nowrap;
@@ -1137,6 +1259,26 @@ body {
 	font: 700 9px/9px var(--serif);
 	margin-left: 1px;
 	vertical-align: super;
+}
+.boss-tag q.fleet,
+.boss-tag q.crusted {
+	color: #e9e2d3;
+}
+.boss-tag q.keen {
+	color: #e0a06c;
+}
+.boss-tag q.mortared,
+.boss-tag q.dusted {
+	color: #c9c2b3;
+}
+.boss-tag q.limber,
+.boss-tag q.caked {
+	color: #d2a869;
+}
+.boss-tag q.dazed,
+.boss-tag q.rattled,
+.boss-tag q.daunted {
+	color: #b4a9c9;
 }
 .boss-tag q.warmed {
 	color: #f0c48a;
@@ -1255,4 +1397,104 @@ body {
 .no-act #boss-act,
 .no-cast #boss-elements {
 	display: none;
+}
+
+/* ── 走路的場景：畫面上只有搆得到的東西與坐下來整理的一塊 ── */
+.walk-prompt,
+.walk-kit {
+	display: none;
+}
+body.walking :is(.boss-hud-center, .boss-tags, .boss-turnbar, .boss-ring-panel, .boss-heroes),
+body.walking
+	#party-bar
+	:is(
+		#boss-st,
+		#boss-round-lbl,
+		#boss-start,
+		#boss-stage-link,
+		#boss-calm,
+		#boss-music,
+		#boss-reset
+	) {
+	display: none !important;
+}
+body.walking .boss-stage {
+	touch-action: none;
+	cursor: grab;
+}
+body.walking .boss-stage:active {
+	cursor: grabbing;
+}
+body.walking .walk-prompt.on {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	transform: translate(-50%, -100%);
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+}
+.walk-prompt kbd {
+	min-width: 26px;
+	padding: 3px 7px;
+	border: 1px solid var(--bone);
+	border-radius: 3px;
+	background: rgba(7, 5, 11, 0.72);
+	color: var(--bone);
+	font: 700 14px/1.3 var(--serif);
+}
+.walk-prompt img {
+	width: 38px;
+	height: 38px;
+	object-fit: contain;
+	filter: drop-shadow(0 2px 6px #000);
+}
+.walk-kit.on {
+	position: absolute;
+	right: clamp(16px, 4vw, 64px);
+	top: 50%;
+	display: block;
+	width: min(430px, 86vw);
+	max-height: 82vh;
+	overflow: auto;
+	transform: translateY(-50%);
+	padding: 8px 0 14px;
+	background: linear-gradient(90deg, rgba(7, 5, 11, 0), rgba(7, 5, 11, 0.86) 14%);
+	cursor: default;
+}
+.walk-kit > .btn {
+	margin: 14px 14px 0;
+}
+.walk-bag {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 16px;
+	margin: 14px 14px 0;
+	padding: 12px 0 0;
+	border-top: 1px solid rgba(233, 226, 211, 0.22);
+	list-style: none;
+}
+.walk-bag li {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font: 600 14px/1.3 var(--serif);
+}
+.walk-bag img {
+	width: 28px;
+	height: 28px;
+	object-fit: contain;
+}
+.walk-bag i {
+	color: #ffd66b;
+	font-style: normal;
+}
+/* 走完：慢慢暗掉，下一場接著亮起來 */
+body.walking #boss-cv {
+	transition: opacity 0.8s;
+}
+body.walking.leaving #boss-cv {
+	opacity: 0;
 }

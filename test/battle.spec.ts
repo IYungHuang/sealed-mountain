@@ -486,6 +486,6 @@ it('同一個人越救越虛弱，換人倒地重新算', () => {
 		put(r, uid, { x: 2, z: 7 })
 		return r.players[uid].hp
 	}
-	expect([save('p1'), save('p1'), save('p1'), save('p1')]).toEqual([23, 15, 8, 8])
+	expect([save('p1'), save('p1'), save('p1'), save('p1')]).toEqual([25, 16, 8, 8])
 	expect(save('p2')).toBe(26)
 })

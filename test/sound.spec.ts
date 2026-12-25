@@ -82,10 +82,25 @@ describe('sampler', () => {
 	it('has every sample on disk and leaves the parry cues synthesised', () => {
 		for (const n of SAMPLES)
 			expect(existsSync(new URL(`../assets/sfx/${n}.wav`, import.meta.url)), n).toBe(true)
-		for (const n of new Set(Object.values(MOODS).map((m) => (m as string[])[0])))
+		for (const n of new Set(
+			(Object.values(MOODS) as [string | null][]).flatMap(([name]) => name ?? []),
+		))
 			expect(existsSync(new URL(`../assets/bgm/${n}.m4a`, import.meta.url)), n).toBe(true)
+		// 刻意的安靜：不放任何曲子
+		expect(MOODS.hush).toEqual([null, 0])
 		expect(RECIPES.windup).toBeUndefined()
 		expect(RECIPES.gleam).toBeUndefined()
+	})
+
+	it('supports lazy extra sample loading via playLayers without altering base SAMPLES', async () => {
+		const h = sampler()
+		const custom = [sound.layer('shield', 2, 0.5)]
+		expect(SAMPLES).not.toContain('shield_1')
+		expect(h.bank.playLayers('brann_bash', custom)).toBe(false)
+		await h.bank.loadSamples(['shield_1', 'shield_2'])
+		expect(h.bank.playLayers('brann_bash', custom)).toBe(true)
+		expect(h.started).toHaveLength(1)
+		expect(h.started[0]).toMatch(/^\/sfx\/shield_[12]\.wav$/)
 	})
 })
 

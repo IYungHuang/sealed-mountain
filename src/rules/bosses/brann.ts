@@ -33,7 +33,7 @@ export const BRANN: FoeDef = {
 	id: 'brann',
 	name: '布倫',
 	hp: [320, 600, 870, 1130],
-	power: [1.42, 1.6, 2, 2.1],
+	power: [1.36, 1.64, 1.88, 2.22],
 	turn: 1,
 	body: 1.25,
 	reel: 2600,
@@ -119,14 +119,14 @@ export const BRANN: FoeDef = {
 
 export const GATE_HALL: Encounter = {
 	id: 'hall',
-	loot: ['gateShield'],
+	loot: ['gateShield', 'gateBar', 'emptyHook'],
 	name: '山門',
 	...HALL,
 	packs: {
-		knight: { salve: 1, pitch: 1 },
-		mage: { salve: 1, warmth: 1 },
-		archer: { salve: 1, frostSalt: 1 },
-		paladin: { salve: 2, warmth: 1 },
+		knight: { salve: 1, pitch: 1, fan: 1 },
+		mage: { salve: 1, warmth: 1, crust: 1 },
+		archer: { salve: 1, frostSalt: 1, quill: 1 },
+		paladin: { salve: 2, mortar: 1 },
 	},
 	foes: [{ id: 'brann', foe: BRANN, at: AT_HALL }],
 }

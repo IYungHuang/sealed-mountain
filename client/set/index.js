@@ -10,10 +10,15 @@ import {
 	YardLadders,
 	rebuildYard,
 } from './corner.js'
+import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
+import { FreightFire, FreightFloor, FreightGoods, FreightWorks } from './freight.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
+import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
-import { ShaftBreak, ShaftGear, ShaftWalk, ShaftWind } from './shaft.js'
+import { SealedFloor, SealedRelics, SealedTraces, SealedWalls } from './sealed.js'
+import { ShaftBreak, ShaftFlock, ShaftGear, ShaftMoult, ShaftWalk, ShaftWind } from './shaft.js'
+import { WellFloor, WellLadder, WellStrings, WellWorks } from './well.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
 export const PIECES = {
@@ -44,6 +49,27 @@ export const PIECES = {
 	shaftbreak: ShaftBreak,
 	shaftgear: ShaftGear,
 	shaftwind: ShaftWind,
+	shaftflock: ShaftFlock,
+	shaftmoult: ShaftMoult,
+	cradlefloor: CradleFloor,
+	cradletimber: CradleTimber,
+	lamps: CradleLamps,
+	queuefloor: QueueFloor,
+	queuetimber: QueueTimber,
+	queuegoods: QueueGoods,
+	queuelamps: QueueLamps,
+	freightfloor: FreightFloor,
+	freightworks: FreightWorks,
+	freightgoods: FreightGoods,
+	freightfire: FreightFire,
+	sealedfloor: SealedFloor,
+	sealedwalls: SealedWalls,
+	sealedtraces: SealedTraces,
+	sealedrelics: SealedRelics,
+	wellfloor: WellFloor,
+	wellworks: WellWorks,
+	wellstrings: WellStrings,
+	wellladder: WellLadder,
 }
 
 export function pieceOf(type) {
@@ -110,7 +136,60 @@ export const SHAFT_SET = {
 		{ type: 'shaftbreak' },
 		{ type: 'shaftgear' },
 		{ type: 'shaftwind' },
+		{ type: 'shaftmoult' },
+		{ type: 'shaftflock' },
 		{ type: 'ladders' },
+	],
+}
+
+/** 孩子坑道 */
+export const CRADLE_SET = {
+	live: true,
+	pieces: [{ type: 'cradlefloor' }, { type: 'cradletimber' }, { type: 'lamps' }],
+}
+
+/** 封牆前面的矮廳 */
+export const QUEUE_SET = {
+	live: true,
+	pieces: [
+		{ type: 'queuefloor' },
+		{ type: 'queuetimber' },
+		{ type: 'queuegoods' },
+		{ type: 'queuelamps' },
+	],
+}
+
+/** 卸貨場 */
+export const FREIGHT_SET = {
+	live: true,
+	pieces: [
+		{ type: 'freightfloor' },
+		{ type: 'freightworks' },
+		{ type: 'ladders' },
+		{ type: 'freightgoods' },
+		{ type: 'freightfire' },
+	],
+}
+
+/** 砌死坑道 */
+export const SEALED_SET = {
+	live: true,
+	pieces: [
+		{ type: 'sealedfloor' },
+		{ type: 'sealedwalls' },
+		{ type: 'sealedtraces' },
+		{ type: 'sealedrelics' },
+	],
+}
+
+/** 門後的豎井 */
+export const WELL_SET = {
+	live: true,
+	pieces: [
+		{ type: 'wellfloor' },
+		{ type: 'wellworks' },
+		{ type: 'wellstrings' },
+		{ type: 'wellladder' },
 	],
 }
 

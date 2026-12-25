@@ -8,6 +8,7 @@ import numpy as np
 from gear import Gear
 from glb import Glb
 from parts import normals, shell, tube
+from plumage import Plumage, Scale, Tract, Vane
 from riser import Chain, Joint, Riser
 from stance import Clip, perform
 from steps import rgb, smooth
@@ -97,6 +98,83 @@ EYE = lambda p: (
     * smooth(0.96, 0.93, Z(p))
 )
 
+# ── 羽區 ──
+SPAN = [0.2, 0.5, 0.8, 1.1, 1.4, 1.7, 2.0, 2.15]
+WRIST = 1.32
+lead = lambda p: np.interp(np.abs(X(p)), SPAN, [0.58, 0.52, 0.60, 0.82, 1.02, 1.15, 1.33, 1.24])
+trail = lambda p: np.interp(np.abs(X(p)), SPAN, [-0.42, -0.44, -0.44, -0.36, -0.24, -0.11, 0.23, 0.49])
+#: 從翅膀前緣往後緣走了幾成
+chord = lambda p: ((lead(p) - Z(p)) / (lead(p) - trail(p))).clip(0, 1)
+
+
+def fan(wide, turns):
+    """腕以內一根根朝後並排，腕以外繞著腕展開成扇形。wide：一根多寬；turns：扇形裡每弧度幾根"""
+
+    def across(p):
+        out = np.abs(X(p)) - WRIST
+        ang = np.arctan2(np.maximum(out, 0), np.maximum(0.92 - Z(p), 0.02) + 0.12)
+        return np.minimum(np.abs(X(p)), WRIST) / wide + ang * turns
+
+    return across
+
+
+#: 頭 → 尾的背脊，(z, y)
+RIDGE = np.array([[1.0, 1.42], [0.78, 1.42], [0.5, 1.30], [0.1, 1.04], [-0.3, 0.80], [-1.25, 0.34]])
+
+
+def along_ridge(p):
+    """→ (沿背脊走了多遠, 繞著身體轉到哪 -π～π，0 在背上)"""
+    q, best, far, turn_ = np.stack([Z(p), Y(p)], 1), np.full(len(p), 9.0), np.zeros(len(p)), np.zeros(len(p))
+    gone = 0.0
+    for a, b in zip(RIDGE[:-1], RIDGE[1:]):
+        d = b - a
+        size = np.linalg.norm(d)
+        t = ((q - a) @ d / size**2).clip(0, 1)
+        off = q - (a + t[:, None] * d)
+        miss = np.linalg.norm(off, axis=1)
+        near = miss < best
+        up = off @ (np.array([d[1], -d[0]]) / size)
+        best = np.where(near, miss, best)
+        far = np.where(near, gone + t * size, far)
+        turn_ = np.where(near, np.arctan2(X(p), up), turn_)
+        gone += size
+    return far, turn_
+
+
+def body_lay(p):
+    """頭上細密，越往背越大片"""
+    far, turn_ = along_ridge(p)
+    rows = np.interp(far, [0, 0.25, 0.6, 1.1, 2.4], [0, 7, 14.5, 21, 36])
+    return rows, turn_ / (2 * np.pi) * 26
+
+
+def leg_lay(p):
+    a = np.arctan2(np.abs(X(p)) - 0.2, Z(p) - 0.14)
+    return (0.95 - Y(p)) / 0.05, a / (2 * np.pi) * 14
+
+
+def tail_lay(p):
+    back = np.maximum(-0.35 - Z(p), 0)
+    return back * 3, X(p) / (0.16 + 0.24 * back) * 4.5 + 20
+
+
+COAL, SLATE, NIGHT = rgb("#1c2026"), rgb("#262c34"), rgb("#15181d")
+WINGS = lambda p: smooth(0.30, 0.42, np.abs(X(p))) * smooth(0.70, 0.80, Y(p))
+PLUMAGE = Plumage(
+    [
+        Tract(ALL, body_lay, Scale(), COAL, deep=0.016, seed=31),
+        Tract(lambda p: smooth(0.62, 0.5, Y(p)) * smooth(-0.22, -0.08, Z(p)), leg_lay, Scale(), NIGHT, deep=0.010, seed=37),
+        Tract(tail_mask, tail_lay, Vane(), SLATE, deep=0.018, seed=41),
+        Tract(WINGS, lambda p: (chord(p), fan(0.10, 7.5)(p)), Vane(), SLATE, deep=0.020, seed=43),
+        # 覆羽從後往前一層壓一層
+        Tract(WINGS, lambda p: (chord(p) / 0.145, fan(0.088, 8)(p)), Scale(3), COAL, deep=0.020, seed=47),
+        Tract(WINGS, lambda p: (chord(p) / 0.05, fan(0.050, 13)(p)), Scale(5), COAL, deep=0.012, seed=53),
+    ],
+    fringe=rgb("#5d6771"),
+    sheen=rgb("#2c3a4c"),
+    bare=lambda p: np.maximum(BEAK(p), np.maximum(FEET(p), EYE(p))),
+)
+
 BENDS = [
     # 主體深炭黑：壓低塊狀 dust 斑點，保留乾淨羽毛層次
     Dye(ALL, rgb("#1b1e23"), keep=0.04, rough=0.88, gain=1.02, dust=(rgb("#4b535b"), 0.12), seed=7),
@@ -104,6 +182,7 @@ BENDS = [
     Dye(HEAD_FEATHERS, rgb("#14171c"), keep=0.0, rough=0.92, gain=0.62, seed=11),
     # 翼尖飛羽微帶冷灰，在青白風井背景上讀出羽毛鋸齒層次
     Dye(WING_EDGES, rgb("#282e36"), keep=0.04, rough=0.84, gain=1.08, dust=(rgb("#586168"), 0.14), seed=13),
+    PLUMAGE,
     # 喙與爪子：暗鐵灰，微微反光
     Dye(BEAK, rgb("#2e3136"), keep=0.08, rough=0.62, gain=1.02, seed=17),
     Dye(FEET, rgb("#2a2c30"), keep=0.08, rough=0.66, gain=1.0, seed=19),

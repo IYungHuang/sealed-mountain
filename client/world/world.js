@@ -209,7 +209,8 @@ export class World {
 	}
 	light() {
 		const { scene, sky, key, fill, glow } = this
-		scene.add(new THREE.HemisphereLight(...sky))
+		const dome = new THREE.HemisphereLight(...sky)
+		scene.add(dome)
 		const fire = new THREE.DirectionalLight(key.color, key.power)
 		if (key.shape) fire.colorNode = key.shape
 		fire.position.set(...key.at)
@@ -230,13 +231,15 @@ export class World {
 		// 主角的補光：跟著特寫的人走，從鏡頭那側打
 		const star = new THREE.PointLight(this.spot, 0, 9, 1.4)
 		scene.add(star)
-		return { fire, cold, ember, star }
+		return { fire, cold, ember, star, dome }
 	}
 	/** 每幀：火光閃爍。heat 是魔王此刻多激動，0～1 以上 */
 	flicker(t, heat) {
 		this.lights.ember.intensity =
 			this.glow.power * (1 + heat * 0.65) + Math.sin(t * 2.4) * 6 + Math.sin(t * 7.1) * 3
 	}
+	/** 有人提著走的燈現在在哪（世界座標）、多亮 0～1；場上有這種燈的世界自己接 */
+	carry(_at, _k) {}
 	/** 鏡頭離地 y：越過上空的東西之前先讓它們消失。預設俯視時它們本來就在畫面外 */
 	clearAbove(y) {
 		const seen = aboveSeen(y, this.aloft)

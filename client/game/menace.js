@@ -43,7 +43,9 @@ export class Inhale extends Cue {
 		this.drawn = new Set()
 	}
 	step({ foes }) {
-		for (const { id, k, left } of foes) {
+		for (const { id, k, left, echo } of foes) {
+			// 分身不出聲，不然好幾口氣疊在一起
+			if (echo) continue
 			if (k < 0.5) this.drawn.delete(id)
 			else if (left <= INHALE_MS && !this.drawn.has(id)) {
 				this.drawn.add(id)

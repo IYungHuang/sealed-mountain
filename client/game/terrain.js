@@ -8,11 +8,16 @@ import { PROP_LOOKS } from './propLooks.js'
 import { buildSet, rebuildSet, SetKit } from '../set/index.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
+const SLAB = 10
+/** 同時最多幾個敵人的預告，主角不算；規則那邊的上限見 test/throng.spec.ts */
+export const MOST_RIVALS = 6
 export function shapeVec(s, heroes) {
 	if (!s) return [0, 0, 0, 0]
 	if (s.type === 'ring') return [1, s.from, s.to, 0]
 	if (s.type === 'beam') return [2, s.angle, s.half, s.far || 0]
 	if (s.type === 'disc') return [3, s.x, s.z, s.r]
+	// 第一個數放不下種類以外的東西：長方形的半寬加在種類上
+	if (s.type === 'slab') return [SLAB + s.hx, s.x, s.z, s.hz]
 	const at = heroes[s.uid]
 	return at ? [3, at.x, at.z, 0.95] : [0, 0, 0, 0]
 }
@@ -49,6 +54,8 @@ BossCine.createTerrain = (THREE, env) => {
 		/** 立在場中、擋到自己時要淡出的東西：[{ object, mats }] */
 		near: [],
 		cloth: env.cloth,
+		feather: env.feather,
+		glower: env.glower,
 		def,
 		load,
 		ink,
@@ -58,30 +65,57 @@ BossCine.createTerrain = (THREE, env) => {
 	const wall = kit.wall
 
 	// ── 範圍預告：一張貼著地面的網，形狀由著色器依規則畫 ──
-	const geo = new THREE.BufferGeometry(),
-		at = [],
-		idx = []
-	for (const r of FLOOR) {
-		const wide = r.x1 - r.x0
-		if (wide < 0.5) continue
-		const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
-			y = TOP + 0.035 + lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2),
-			n = at.length / 3
-		at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
-		at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
-		idx.push(n, n + 2, n + 1, n, n + 3, n + 2)
+	/** 只鋪在站得到的地面上；地塌了要重鋪，不然範圍會浮在半空 */
+	function sheet() {
+		const geo = new THREE.BufferGeometry(),
+			at = [],
+			idx = []
+		for (const r of FLOOR) {
+			const wide = r.x1 - r.x0
+			if (wide < 0.5) continue
+			const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
+				y = TOP + 0.035 + lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2),
+				n = at.length / 3
+			at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
+			at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
+			idx.push(n, n + 2, n + 1, n, n + 3, n + 2)
+		}
+		geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+		geo.setIndex(idx)
+		return geo
 	}
-	geo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
-	geo.setIndex(idx)
+	const geo = sheet()
 	const ground = fxMesh(geo, 'zones', 5)
 	const { at: foeAt } = def.foes[0]
 	ground.fx.uBoss.value.set(foeAt.x, 0, foeAt.z)
 	stageRig.add(ground)
-	// 其他敵人的預告：同一張網，只畫圓形範圍
-	const others = fxMesh(geo, 'zones', 5)
-	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
-	stageRig.add(others)
-	let shownOthers = 0
+	/** 其他敵人的預告：一個敵人一張網，兩種可能都畫，圓環與直線從他自己站的地方量 */
+	const rivals = Array.from(
+		{ length: Math.min(MOST_RIVALS, def.foes.filter((q) => !q.echo).length - 1) },
+		() => {
+			const mesh = fxMesh(geo, 'zones', 5)
+			mesh.visible = false
+			stageRig.add(mesh)
+			return { id: null, mesh, on: 0, odds: 0.5 }
+		},
+	)
+	/** 排在後面的行程：已經公布、還沒輪到，畫得很淡 */
+	const later = fxMesh(geo, 'zones', 4)
+	later.visible = false
+	stageRig.add(later)
+	let shownLater = 0
+	/** 好幾組疊在一起時各畫淡一點，地面與影子才看得見 */
+	const SHARE = 0.6
+	let crowd = 1
+	// 分身的預告：和本尊同一種畫法、同一個亮度，看不出差別。被照穿的由 update 的呼叫端拿掉
+	const ghosts = def.foes
+		.filter((q) => q.echo)
+		.map(({ id }) => {
+			const mesh = fxMesh(geo, 'zones', 5)
+			mesh.visible = false
+			stageRig.add(mesh)
+			return { id, mesh, on: 0 }
+		})
 	/** 地上範圍的呼吸：越快出手越急越亮。各組敵人各有一個，才看得出是誰要來了 */
 	class Pulse {
 		at = 0
@@ -95,8 +129,8 @@ BossCine.createTerrain = (THREE, env) => {
 	const shown = { a: 0, b: 0, hot: 0 }
 
 	// ── 走位標記：落點一個大圈，路線是一串小圈 ──
-	function decal(w, order) {
-		const m = fxMesh(new THREE.PlaneGeometry(w, w), 'plan', order)
+	function decal(w, order, kind = 'plan') {
+		const m = fxMesh(new THREE.PlaneGeometry(w, w), kind, order)
 		m.fx.uSize.value.set(w, w, 0)
 		m.rotation.x = -Math.PI / 2
 		stageRig.add(m)
@@ -105,7 +139,34 @@ BossCine.createTerrain = (THREE, env) => {
 	const goal = decal(1.5, 7),
 		here = decal(1.25, 7),
 		beacon = decal(2.3, 6), // 教學示範的落點
-		dots = Array.from({ length: 18 }, () => decal(0.36, 7))
+		dots = Array.from({ length: 18 }, () => decal(0.36, 7)),
+		// 風會把人帶到哪：一串往下風處流動的點，掉得下去就變紅
+		drift = Array.from({ length: 7 }, () => decal(0.42, 7, 'waft')),
+		stop = decal(1.1, 7, 'waft')
+	const CALM = new THREE.Color(0xa9d3e6),
+		PERIL = new THREE.Color(0xff4a2a)
+	/** gust：{ from, to, fell, held, strong（自己搧的，畫得明顯些） } 或 null */
+	function blow(gust) {
+		const far = gust ? Math.hypot(gust.to.x - gust.from.x, gust.to.z - gust.from.z) : 0,
+			on = far > 0.15,
+			tint = gust?.fell ? PERIL : CALM,
+			bold = gust?.strong ? 2.4 : 1
+		drift.forEach((m, i) => {
+			const k = ((i + ((uTime.value * 1.4) % 1)) / drift.length) % 1
+			if (!on || far < k * 0.4) return show(m, 0)
+			m.fx.uCol.value.copy(tint)
+			m.scale.setScalar(bold)
+			lay(
+				m,
+				lerp(gust.from.x, gust.to.x, k),
+				lerp(gust.from.z, gust.to.z, k),
+				Math.sin(k * Math.PI) * 1.2 * bold,
+			)
+		})
+		stop.fx.uCol.value.copy(tint)
+		if (on) lay(stop, gust.to.x, gust.to.z, gust.fell ? 1.1 + 0.4 * Math.sin(uTime.value * 8) : 0.7)
+		else show(stop, 0)
+	}
 	function lay(m, x, z, on) {
 		m.position.set(x, TOP + 0.05 + lift(x, z), z)
 		show(m, on)
@@ -139,12 +200,28 @@ BossCine.createTerrain = (THREE, env) => {
 		tipFoe = null
 	/** 場地可以換掉某一種的長相，規則不變 */
 	const looks = { ...PROP_LOOKS, ...env.looks }
-	function addProp(kind, proto) {
+	/** 長到一半的樣子 */
+	function raise(P0) {
+		const { look } = P0
+		look.grow(P0.group, 1 - P0.grow / look.grows, TOP - 0.06, P0.tall * look.size[1])
+	}
+	function addProp(kind, proto, ruin) {
 		const look = looks[kind]
 		const g = new THREE.Group()
 		g.visible = false
 		stageRig.add(g)
-		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1, look, fall: 0 }
+		const P0 = {
+			group: g,
+			chunks: [],
+			mats: [],
+			x: 0,
+			z: 0,
+			state: 'none',
+			seen: 1,
+			look,
+			fall: 0,
+			grow: 0,
+		}
 		P0.burn = P0.heat = P0.puff = 0
 		pillars.push(P0)
 		const p = proto.clone(true)
@@ -159,19 +236,30 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.mats.push(o.material)
 			}
 		})
+		P0.wheels = []
+		p.traverse((o) => o.name.startsWith('wheel') && P0.wheels.push(o))
 		P0.tall = new THREE.Box3().setFromObject(proto).max.y || 1
-		fracture(P0, p)
+		if (!look.wheel) fracture(P0, p)
+		if (ruin) {
+			P0.ruin = ruin.clone(true)
+			P0.ruin.rotation.y = p.rotation.y
+			P0.ruin.visible = false
+			stageRig.add(P0.ruin)
+		}
 		return P0
 	}
 	/** 全部模型到齊才照規則的順序建：畫面的第 i 個就是 room.props[i] */
 	const ready = Promise.all(
 		def.props.map(({ kind }) => {
 			const look = looks[kind]
-			return load(look.file).then((res) => res && look.dress(res.scene, tools))
+			return load(look.file).then(
+				(res) => res && { whole: look.dress(res.scene, tools), ruin: look.ruin(res.scene, tools) },
+			)
 		}),
 	).then((models) => {
 		def.props.forEach(({ kind, count }, n) => {
-			for (let i = 0; i < count; i++) addProp(kind, models[n] || new THREE.Group())
+			for (let i = 0; i < count; i++)
+				addProp(kind, models[n]?.whole || new THREE.Group(), models[n]?.ruin)
 		})
 		blaze = flames(
 			pillars.flatMap((P0) =>
@@ -195,7 +283,8 @@ BossCine.createTerrain = (THREE, env) => {
 				for (const m of P0.mats) m.color.setScalar(1 - 0.72 * P0.heat * (P0.burn > 1 ? 0.6 : 1))
 			for (const f of P0.look.fires) {
 				const lit = P0.state === 'intact' ? P0.heat : 0
-				at.setXYZ(n, P0.x + f.x, lit > 0.02 ? P0.group.position.y + f.y : -50, P0.z + f.z)
+				const { x, y, z } = P0.group.position
+				at.setXYZ(n, x + f.x, lit > 0.02 ? y + f.y : -50, z + f.z)
 				size.setXYZW(n, f.w * lit, f.h * lit * (close ? 0.6 : 1), n * 3.71, 0.8)
 				n++
 			}
@@ -357,10 +446,105 @@ BossCine.createTerrain = (THREE, env) => {
 			size: 0.034,
 		})
 		hooks.sound(P0.look.sound)
+		if (P0.ruin) {
+			P0.ruin.position.set(x, TOP - 0.06, z)
+			P0.ruin.visible = onFloor({ x, z })
+		}
 		if (to) {
 			tipT = 500
 			tipFoe = to.id
 		}
+	}
+
+	// ── 有輪子的：沿著軌道滾到新的地方 ──
+	/** 每毫秒幾公尺 */
+	const ROLL = 0.0125
+	/** 停在 at 的車頭朝哪：順著它底下那條軌道 */
+	function heading(at) {
+		const rail = (def.rails || []).find(
+			({ from, to }) =>
+				Math.abs((at.x - from.x) * (to.z - from.z) - (at.z - from.z) * (to.x - from.x)) <
+				0.3 * Math.hypot(to.x - from.x, to.z - from.z),
+		)
+		return rail ? Math.atan2(rail.to.x - rail.from.x, rail.to.z - rail.from.z) : 0
+	}
+	/** 第 i 個滾到 to，要花 ms 毫秒；hits：撞停在誰身上；spill：一路把貨甩到兩旁 */
+	function roll(i, to, ms, hits, spill) {
+		const P0 = pillars[i]
+		if (!P0?.look.wheel || P0.state !== 'intact') return
+		if (P0.x === to.x && P0.z === to.z) return
+		const from = { x: P0.group.position.x, z: P0.group.position.z },
+			far = Math.hypot(to.x - from.x, to.z - from.z)
+		P0.x = to.x
+		P0.z = to.z
+		P0.run = { from, to, far, ms: ms || far / ROLL, t: 0, hits, spill }
+		// 伺服器還沒回覆前，舊的現況不能把它拉回去
+		P0.hold = P0.run.ms + 1500
+		hooks.sound('trundle')
+	}
+	function stepRoll(P0, dv) {
+		const { run, group, look } = P0
+		if (!run) return
+		run.t += dv
+		const k = Math.min(1, run.t / run.ms),
+			// 一推就衝出去，路上不減速
+			q = k < 0.2 ? (k * k) / 0.4 / 0.9 : (k - 0.1) / 0.9,
+			gone = run.far * q,
+			way =
+				Math.sign(
+					(run.to.x - run.from.x) * Math.sin(heading(run.to)) +
+						(run.to.z - run.from.z) * Math.cos(heading(run.to)),
+				) || 1
+		group.position.x = lerp(run.from.x, run.to.x, q)
+		group.position.z = lerp(run.from.z, run.to.z, q)
+		// 接縫一節一節，車身跟著跳
+		group.position.y = TOP - 0.06 + Math.abs(Math.sin(gone * 2.6)) * 0.022
+		for (const w of P0.wheels) w.rotation.x = (P0.spun || 0) + (way * gone) / look.wheel
+		run.puff = (run.puff || 0) - dv
+		if (run.puff <= 0) {
+			run.puff = 45
+			const h = heading(run.to)
+			for (const s of [-0.42, 0.42])
+				hooks.sparks({
+					x: group.position.x + Math.cos(h) * s,
+					y: TOP + 0.12,
+					z: group.position.z - Math.sin(h) * s,
+					count: 5,
+					speed: 2.4,
+					dy: 1.2,
+					color: 0xffb060,
+					life: 0.35,
+					spread: 0.2,
+					size: 0.014,
+				})
+		}
+		if (run.spill && run.puff === 45) {
+			// 車上的煤一路往兩旁甩出去
+			const h = heading(run.to)
+			for (const s of [-1, 1])
+				hooks.smoke({
+					x: group.position.x + Math.cos(h) * s * 0.9,
+					y: TOP + 0.5,
+					z: group.position.z - Math.sin(h) * s * 0.9,
+					vx: Math.cos(h) * s * 3.4,
+					vz: -Math.sin(h) * s * 3.4,
+					vy: 0.3,
+					size: 0.9,
+					color: 0x2c2421,
+					life: 900,
+				})
+		}
+		if (k < 1) return
+		P0.spun = P0.wheels[0]?.rotation.x || 0
+		P0.run = null
+		P0.jolt = 1
+		hooks.onCrash(run.to, run.hits)
+	}
+	/** 急停：車尾翹一下再落回去 */
+	function settleCart(P0, dv) {
+		if (!P0.jolt) return
+		P0.jolt = Math.max(0, P0.jolt - dv / 420)
+		P0.group.rotation.x = Math.sin(P0.jolt * Math.PI) * 0.09 * P0.jolt
 	}
 
 	/** 對齊伺服器狀態。instant：剛載入或重開，不播演出 */
@@ -373,13 +557,21 @@ BossCine.createTerrain = (THREE, env) => {
 			P0.burn = c.standing ? c.burn || 0 : 0
 			if (instant) P0.heat = P0.burn ? 1 : 0
 			if (c.standing) {
+				if (P0.hold > 0 && !instant && P0.look.wheel) return
 				if (P0.hold > 0 && !instant && P0.x === c.x && P0.z === c.z) return
 				if (P0.state === 'intact' && P0.x === c.x && P0.z === c.z) return
+				if (P0.state === 'intact' && P0.look.wheel && !instant) return roll(i, c)
+				P0.run = null
+				if (P0.look.wheel) P0.group.rotation.y = heading(c)
 				P0.x = c.x
 				P0.z = c.z
 				P0.state = 'intact'
 				P0.fall = instant || !P0.look.drops ? 0 : FALL + FALL_GAP * falling++
+				P0.grow = instant ? 0 : P0.look.grows
+				P0.group.scale.setScalar(1)
 				P0.group.position.set(c.x, TOP - 0.06 + (P0.fall ? 9 : 0), c.z)
+				if (P0.grow) raise(P0)
+				if (P0.ruin) P0.ruin.visible = false
 				P0.group.visible = true
 				for (const k of P0.chunks) {
 					k.g.visible = false
@@ -396,6 +588,7 @@ BossCine.createTerrain = (THREE, env) => {
 			for (const P0 of pillars) {
 				P0.state = 'none'
 				P0.group.visible = false
+				if (P0.ruin) P0.ruin.visible = false
 			}
 		const up = !S.cover || S.cover.wall !== 0
 		if (wall.visible && !up && !instant) {
@@ -419,17 +612,44 @@ BossCine.createTerrain = (THREE, env) => {
 		wall.visible = up
 	}
 
-	/** f: { close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, othersBurn（others 每個範圍各自燒掉幾成）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
+	/** 其他敵人各自的範圍；同一個人一直用同一張網，換人才重新淡入 */
+	function stepRivals(f, beat, strong, put, k) {
+		const list = f.rivals || [],
+			// 人一多，每一組都畫淡一點，不然整片地都是紅的
+			calm = 0.85 / Math.max(1, list.length * 0.55)
+		for (const x of list) {
+			if (rivals.some((r) => r.id === x.id)) continue
+			const free = rivals.find((r) => !list.some((q) => q.id === r.id))
+			if (free) Object.assign(free, { id: x.id, on: 0 })
+		}
+		for (const r of rivals) {
+			const x = list.find((q) => q.id === r.id),
+				w = r.mesh.fx
+			r.on += ((x ? 1 : 0) - r.on) * k
+			r.mesh.visible = r.on > 0.01
+			if (x) {
+				w.uBoss.value.set(x.x, 0, x.z)
+				put(x.a, w.uA0, w.uA1)
+				put(x.b, w.uB0, w.uB1)
+				w.uBurn.value.setScalar(x.burn || 0)
+				r.odds = x.odds
+			}
+			w.uOnA.value = r.on * calm * beat * strong(r.odds)
+			w.uOnB.value = r.on * calm * beat * strong(1 - r.odds)
+		}
+	}
+	/** f: { move（主角亮出來的招）, close（特寫中）, dv, a, b（兩組範圍）, burn（主角的引信燒掉幾成）, at（主角站在哪）, rivals（其他敵人的預告 { id, x, z, a, b, burn, odds }）, odds（a 的機率）, hot, menace／restless（主角／其他敵人多快要出手 0～1）, heroes（uid → 位置）, plan, me } */
 	function update(f) {
 		const dv = f.dv,
 			dt = dv / 1000,
 			k = 1 - Math.exp(-dv * 0.01)
-		for (const piece of kit.pieces) piece.step(dv)
+		for (const piece of kit.pieces) piece.step(dv, f)
 		const u = ground.fx
 		const put = (list, x, y) => {
 			x.value.fromArray(shapeVec(list[0], f.heroes))
 			y.value.fromArray(shapeVec(list[1], f.heroes))
 		}
+		if (f.at) u.uBoss.value.set(f.at.x, 0, f.at.z)
 		if (f.a) put(f.a, u.uA0, u.uA1)
 		if (f.b) put(f.b, u.uB0, u.uB1)
 		// 越快出手，地上的範圍閃得越急越亮
@@ -439,22 +659,39 @@ BossCine.createTerrain = (THREE, env) => {
 		shown.a += ((f.a ? (f.hot ? 1.2 : strong(f.odds) * beat) : 0) - shown.a) * k
 		shown.b += ((f.b ? strong(1 - f.odds) * beat : 0) - shown.b) * k
 		shown.hot += ((f.hot ? 1 : 0) - shown.hot) * k
-		u.uOnA.value = shown.a
-		u.uOnB.value = shown.b
+		crowd += ((f.ghosts?.length ? SHARE : 1) - crowd) * k
+		u.uOnA.value = shown.a * crowd
+		u.uOnB.value = shown.b * crowd
 		u.uHot.value = shown.hot
 		ground.visible = shown.a > 0.01 || shown.b > 0.01
-		const rest = f.others || []
+		for (const g of ghosts) {
+			const x = f.ghosts?.find((q) => q.id === g.id),
+				w = g.mesh.fx
+			g.on += ((x ? 1 : 0) - g.on) * k
+			g.mesh.visible = g.on > 0.01
+			if (x) {
+				w.uBoss.value.set(x.x, 0, x.z)
+				put(x.a, w.uA0, w.uA1)
+				if (x.b) put(x.b, w.uB0, w.uB1)
+			}
+			w.uOnA.value = shown.a * g.on * crowd
+			w.uOnB.value = shown.b * g.on * crowd
+			w.uHot.value = shown.hot
+			w.uBurn.value.setScalar(f.hot ? 0 : f.burn || 0)
+		}
+		stepRivals(f, beatOther, strong, put, k)
 		// 火線從源頭往外燒，燒到邊就是出手的時候
 		const burn = f.hot ? 0 : f.burn || 0
 		u.uBurn.value.set(burn, burn, burn, burn)
-		if (rest.length) {
-			OTHERS.forEach((n, i) => others.fx[n].value.fromArray(shapeVec(rest[i], f.heroes)))
-			others.fx.uBurn.value.fromArray(OTHERS.map((_, i) => f.othersBurn[i] || 0))
+		if (f.later) {
+			later.fx.uBoss.value.copy(u.uBoss.value)
+			put(f.later, later.fx.uA0, later.fx.uA1)
 		}
-		shownOthers += ((rest.length ? 0.85 * beatOther : 0) - shownOthers) * k
-		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
-		others.visible = shownOthers > 0.01
+		shownLater += ((f.later ? 0.2 : 0) - shownLater) * k
+		later.fx.uOnA.value = shownLater
+		later.visible = shownLater > 0.01
 		mark(f.plan)
+		blow(f.gust)
 		if (f.goal) lay(beacon, f.goal.x, f.goal.z, 1.7 + 0.8 * Math.sin(uTime.value * 4.5))
 		else show(beacon, 0)
 		if (f.me) lay(here, f.me.x, f.me.z, 0.55)
@@ -482,6 +719,15 @@ BossCine.createTerrain = (THREE, env) => {
 				size: 0.03,
 			})
 			hooks.sound(P0.look.sound)
+		}
+		for (const P0 of pillars) {
+			if (!P0.grow) continue
+			P0.grow = Math.max(0, P0.grow - dv)
+			raise(P0)
+		}
+		for (const P0 of pillars) {
+			stepRoll(P0, dv)
+			settleCart(P0, dv)
 		}
 		for (const P0 of pillars) P0.hold = Math.max(0, (P0.hold || 0) - dv)
 		burnProps(dv, f.close)
@@ -550,6 +796,16 @@ BossCine.createTerrain = (THREE, env) => {
 					c.g.layers.mask = chunkHidden(cam, star, c.g.position, c.fling) ? 0 : 1
 				}
 		},
+		/** 推出去的車，見 roll。回傳幾毫秒之後到 */
+		roll(i, to, { ms, hits, spill } = {}) {
+			roll(i, to, ms, hits, spill)
+			return pillars[i]?.run?.ms || 0
+		},
+		/** 車從現在的地方跑到 to 要多久（毫秒） */
+		trip(i, to) {
+			const at = pillars[i]?.group.position
+			return at ? Math.hypot(to.x - at.x, to.z - at.z) / ROLL : 0
+		},
 		/** 推倒第 i 根：碎塊飛向 to */
 		topple(i, to) {
 			if (!pillars[i]) return
@@ -582,6 +838,12 @@ BossCine.createTerrain = (THREE, env) => {
 			def = next
 			FLOOR = def.floor
 			kit.def = def
+			const old = ground.geometry
+			// 腳下的地被砌掉了，躺在那裡的殘骸也跟著不見
+			for (const { ruin } of pillars) if (ruin?.visible) ruin.visible = onFloor(ruin.position)
+			ground.geometry = later.geometry = sheet()
+			for (const r of [...rivals, ...ghosts]) r.mesh.geometry = ground.geometry
+			old.dispose()
 			rebuildSet(kit, env.set)
 			space().zones = def.zones
 			space().version += 1

@@ -3,10 +3,12 @@ import { Group } from 'three/webgpu'
 import { Fn, mix, smoothstep, vec3 } from 'three/tsl'
 import { SHAFT } from '../../src/rules/arenas/shaft.ts'
 import { Bounce } from '../gfx/matter/bounce.js'
-import { Beam, Dust, leaking, Mist, Shaft } from './air.js'
+import { Beam, Dust, leaking, Mist, Shaft, Streaks } from './air.js'
 import { fadeable, flames, World } from './world.js'
 
 const BASE = 0.45
+/** 一節井壁多高；往上再接一節，仰頭看才像在山肚子裡，不是沒蓋的盒子 */
+const STOREY = 30.6
 /** 天光從井口斜斜落下照到的地方：[x, z, 半徑, 多亮]。最大的一道落在吊橋上，牠飛起來時正好在光裡 */
 const POOLS = [
 	[0.2, 0.2, 3.1, 1],
@@ -33,11 +35,11 @@ export class ShaftWorld extends World {
 	sky = [0xd2e4ea, 0x152028, 1.28]
 	key = {
 		color: 0xd4e8ee,
-		power: 6.6,
+		power: 11,
 		at: [-3.2, 24, -5],
-		shape: leaking(0xd4e8ee, 6.6, BEAMS, 0.3),
+		shape: leaking(0xd4e8ee, 11, BEAMS, 0.32),
 	}
-	fill = { color: 0xb7cdd4, power: 1.9, at: [-6, 10, 12] }
+	fill = { color: 0xb7cdd4, power: 3, at: [-6, 10, 12] }
 	glow = { color: 0xff8a40, power: 22, reach: 8, at: [7, 1.6, 7.9] }
 	spot = 0xd5e2e8
 	haze = [0.022, 0.014]
@@ -62,6 +64,10 @@ export class ShaftWorld extends World {
 				// 貼著後面的井壁，把遠近分開
 				[-5, 3, -9.6, 6, 2.4],
 				[5, 4, -9.8, 6, 2.6],
+				// 高處的光霧：井壁往上慢慢化進天光裡
+				[-4, 15, -8.5, 9, 4.5],
+				[5, 18, -8, 9, 5],
+				[0, 24, 2, 11, 5],
 			],
 			color: [0.07, 0.1, 0.115],
 			glow: [0.14, 0.2, 0.22],
@@ -75,6 +81,7 @@ export class ShaftWorld extends World {
 			beams: BEAMS,
 			gain: 3.6,
 		}),
+		new Streaks({ count: 150, box: [-8, 0.7, -7, 8, 4.5, 9], color: [0.5, 0.62, 0.68] }),
 		new Shaft({ beams: BEAMS, color: [0.085, 0.118, 0.13], tall: 15 }),
 	]
 	constructor(env) {
@@ -106,6 +113,20 @@ export class ShaftWorld extends World {
 			face.castShadow = name.startsWith('wall')
 			const row = new Group()
 			row.add(face)
+			if (name === 'mouth') face.position.y += STOREY
+			else {
+				const above = face.clone()
+				above.position.y += STOREY
+				// 天光從井裡往下照，上面那節不必投影
+				above.castShadow = false
+				row.add(above)
+				const collar = res.scene.getObjectByName(name.replace('wall', 'collar'))
+				if (collar) {
+					collar.material = this.plank
+					collar.position.y += BASE
+					row.add(collar)
+				}
+			}
 			this.root.add(row)
 			if (name.startsWith('wall')) this.near.push({ object: row, mats: fadeable(row) })
 		}

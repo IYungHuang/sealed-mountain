@@ -15,14 +15,16 @@ const HIGH = 4.6
 export const BLACKWING: FoeDef = {
 	id: 'blackwing',
 	name: '黑翼',
-	hp: [380, 740, 1110, 1500],
-	power: [2.2, 2.35, 2.6, 2.9],
+	hp: [420, 890, 1380, 1920],
+	power: [2.26, 2.5, 2.85, 3],
 	turn: 1,
-	body: 1.3,
+	body: 1.6,
+	// 頭與喙伸出去很長，太近會整個蓋住人
+	berth: 3.5,
 	reel: 2300,
-	near: 3.6,
-	foot: 1.3,
-	reach: 3.6,
+	near: 4.2,
+	foot: 1.9,
+	reach: 4.2,
 	resists: { fire: -0.15, ice: -0.2, water: 0.1, oil: -0.05, poison: 0.15 },
 	phases: [
 		{
@@ -43,6 +45,7 @@ export const BLACKWING: FoeDef = {
 			quick: 0.3,
 			patience: 18_000,
 			enter: [new Reshape('broken')],
+			opener: 'mob',
 		},
 	],
 	moves: [
@@ -102,6 +105,21 @@ export const BLACKWING: FoeDef = {
 				return [near, behind]
 			},
 		},
+		{
+			// 看熱鬧的小黑翼被叫下來，全撲上去一次：每一下都輕，沒擋住的人手忙腳亂，下回合少做一點事
+			id: 'mob',
+			name: '群襲',
+			hitOffsetsMs: [900, 1250, 1600, 1950],
+			dmg: 4,
+			effects: [new Stagger(1), new Soar('high', HIGH)],
+			aim: (s) => {
+				const all = byGap(s)
+				const near = all.slice(0, 2).map((h) => disc(h, 2.2))
+				const far = all.slice(-2).map((h) => disc(h, 2.2))
+				const behind = all.length === 1 ? [disc({ x: all[0].x, z: all[0].z + 2 }, 2.2)] : far
+				return [near, behind]
+			},
+		},
 	],
 }
 
@@ -109,11 +127,12 @@ export const WIND_SHAFT: Encounter = {
 	id: 'shaft',
 	name: '黑翼',
 	...SHAFT,
+	loot: ['blackQuill', 'cordBow'],
 	packs: {
-		knight: { salve: 1, pitch: 1 },
-		mage: { salve: 1, warmth: 1 },
-		archer: { salve: 1, frostSalt: 1 },
-		paladin: { salve: 2 },
+		knight: { salve: 1, quill: 1 },
+		mage: { salve: 1, mortar: 1, dubbin: 1 },
+		archer: { salve: 1, frostSalt: 1, spore: 1 },
+		paladin: { salve: 2, lime: 1 },
 	},
 	foes: [{ id: 'blackwing', foe: BLACKWING, at: AT_SHAFT }],
 }

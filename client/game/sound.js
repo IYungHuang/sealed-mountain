@@ -3,10 +3,12 @@
 // 抬手與刀光提示、判定音、勝負樂句不在此表，維持合成音，格擋時機才好認。
 
 // pick_1..pick_n 為變體；gain 音量、at 延遲秒數、rate 基準音高
-const L = (pick, n, gain, at = 0, rate = 1) => ({ pick, n, gain, at, rate })
+export const layer = (pick, n, gain, at = 0, rate = 1) => ({ pick, n, gain, at, rate })
+const L = layer
 export const RECIPES = {
 	slash: [L('swing', 3, 0.42), L('swing', 3, 0.16, 0.04, 1.3)],
 	clash: [L('clang', 3, 0.3), L('slam', 3, 0.3)],
+	knock: [L('wall_knock', 2, 0.6), L('grit', 2, 0.2, 0.05)],
 	parry: [L('clang', 3, 0.5), L('clang', 3, 0.18, 0.015, 1.35), L('slam', 3, 0.22)],
 	dodge: [L('swing', 3, 0.35, 0, 0.82)],
 	slam: [L('slam', 3, 0.55), L('rockfall', 3, 0.25, 0.04, 0.85)],
@@ -37,11 +39,43 @@ export const RECIPES = {
 	break_clay: [L('rockbreak', 2, 0.34, 0, 1.9), L('frost', 2, 0.12, 0, 0.7)],
 	pour_fire: [L('fire', 2, 0.42, 0, 0.9), L('burst', 1, 0.12, 0, 1.4)],
 	pour_ice: [L('frost', 2, 0.42, 0, 1.1)],
+	pour_wood: [L('rockfall', 3, 0.26, 0, 1.9), L('swing', 3, 0.16, 0.05, 0.7)],
+	wildfire: [
+		L('fire', 2, 0.5, 0, 0.7),
+		L('rockbreak', 2, 0.12, 0.06, 2),
+		L('fire', 2, 0.3, 0.16, 1.1),
+	],
+	uproot: [
+		L('rockbreak', 2, 0.4, 0, 1.2),
+		L('rockfall', 3, 0.34, 0.05, 1.3),
+		L('swing', 3, 0.3, 0, 0.6),
+	],
+	pincer: [L('swing', 3, 0.36, 0, 1.25), L('swing', 3, 0.36, 0.07, 0.95)],
+	/** 頂板塌下來 */
+	cavein: [
+		L('rockbreak', 2, 0.6, 0, 0.7),
+		L('rockfall', 3, 0.6, 0.06, 0.75),
+		L('rockfall', 3, 0.4, 0.3, 0.9),
+	],
+	bloom: [
+		L('rockfall', 3, 0.3, 0, 1.5),
+		L('charge', 2, 0.16, 0.04, 0.7),
+		L('swing', 3, 0.14, 0.1, 0.6),
+	],
 	burn: [L('fire', 2, 0.34, 0, 1.15)],
 	flare: [L('fire', 2, 0.5, 0, 0.8), L('fire', 2, 0.34, 0.09, 1.2)],
 	freeze: [L('frost', 2, 0.55, 0, 0.7), L('rockbreak', 2, 0.16, 0.05, 1.5)],
+	// 冰面被風掀起來：一陣風，後面跟著碎冰
+	squall: [L('swing', 3, 0.4, 0, 0.5), L('frost', 2, 0.5, 0.05, 1.2), L('frost', 2, 0.3, 0.2, 0.8)],
+	fanned: [L('swing', 3, 0.44, 0, 0.55), L('swing', 3, 0.26, 0.12, 0.75)],
 	rally: [L('gong', 1, 0.3), L('charge', 2, 0.2, 0.05, 0.8)],
 	roar: [L('roar', 2, 0.4, 0, 0.78), L('roar', 2, 0.2, 0.03, 0.55)],
+	trundle: [
+		L('rig_strain', 2, 0.42, 0, 0.62),
+		...[0.02, 0.15, 0.27, 0.38, 0.49, 0.6].map((t) => L('plank', 2, 0.34, t, 0.55)),
+		L('grit', 2, 0.3, 0.05, 0.6),
+	],
+	buffer: [L('slam', 3, 0.5, 0, 0.75), L('clang', 3, 0.26, 0, 0.55), L('plank', 2, 0.5, 0.02, 0.5)],
 	crumble: [
 		L('rockbreak', 2, 0.55),
 		L('rockfall', 3, 0.35, 0.12),
@@ -82,23 +116,33 @@ export function createSampler(env) {
 	const random = env.random || Math.random
 	const buffers = {},
 		last = {},
-		played = {}
+		played = {},
+		fetching = {}
 	let bus = null,
 		loading = null
+	function fetchSample(ctx, n) {
+		if (buffers[n]) return Promise.resolve()
+		if (fetching[n]) return fetching[n]
+		fetching[n] = (async () => {
+			try {
+				const r = await env.fetch('/sfx/' + n + '.wav')
+				if (r.ok) buffers[n] = await ctx.decodeAudioData(await r.arrayBuffer())
+			} catch {
+				// 少一個取樣時，用到它的事件會退回合成音
+			}
+		})()
+		return fetching[n]
+	}
+	function loadSamples(names) {
+		const ctx = env.getCtx()
+		if (!ctx) return Promise.resolve()
+		return Promise.all(names.map((n) => fetchSample(ctx, n))).then(() => {})
+	}
 	function load() {
 		if (loading) return loading
 		const ctx = env.getCtx()
 		if (!ctx) return Promise.resolve()
-		loading = Promise.all(
-			SAMPLES.map(async (n) => {
-				try {
-					const r = await env.fetch('/sfx/' + n + '.wav')
-					if (r.ok) buffers[n] = await ctx.decodeAudioData(await r.arrayBuffer())
-				} catch {
-					// 少一個取樣時，用到它的事件會退回合成音
-				}
-			}),
-		)
+		loading = loadSamples(SAMPLES)
 		return loading
 	}
 	function output(ctx) {
@@ -116,19 +160,17 @@ export function createSampler(env) {
 		last[key] = i
 		return l.pick + '_' + (i + 1)
 	}
-	/** 回傳 false 代表素材還沒好，呼叫端改用合成音。mix：這一次的音量與音高倍率 */
-	function play(name, { gain = 1, rate = 1 } = {}) {
-		const recipe = RECIPES[name]
-		if (!recipe) return false
+	/** 依任意分層表播放；素材未齊回傳 false */
+	function playLayers(key, recipe, { gain = 1, rate = 1, delay = 0 } = {}) {
+		if (!recipe || !recipe.length) return false
 		if (!env.enabled()) return true
 		const ctx = env.getCtx()
 		if (!ctx) return false
-		load()
-		const picks = recipe.map((l, i) => variant(name + i, l))
+		const picks = recipe.map((l, i) => variant(key + i, l))
 		if (picks.some((n) => !buffers[n])) return false
-		const now = ctx.currentTime
-		if (played[name] !== undefined && now - played[name] < GAP) return true
-		played[name] = now
+		const now = ctx.currentTime + delay
+		if (delay === 0 && played[key] !== undefined && now - played[key] < GAP) return true
+		if (delay === 0) played[key] = now
 		recipe.forEach((l, i) => {
 			const src = ctx.createBufferSource(),
 				g = ctx.createGain()
@@ -141,12 +183,21 @@ export function createSampler(env) {
 		})
 		return true
 	}
-	return { load, play }
+	/** 回傳 false 代表素材還沒好，呼叫端改用合成音。mix：這一次的音量與音高倍率 */
+	function play(name, mix = {}) {
+		const recipe = RECIPES[name]
+		if (!recipe) return false
+		if (env.enabled() && env.getCtx()) load()
+		return playLayers(name, recipe, mix)
+	}
+	return { load, loadSamples, play, playLayers, output }
 }
 
 /** 各段戰況放哪一首、多大聲。防守時壓低，刀光提示音才聽得清楚 */
 export const MOODS = {
 	lobby: ['theme', 0.8],
+	/** 換幕前的安靜：什麼曲子都不放 */
+	hush: [null, 0],
 	fight: ['boss', 1],
 	defend: ['boss', 0.5],
 	end: ['boss', 0.375],

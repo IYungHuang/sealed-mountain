@@ -14,7 +14,7 @@ import { loadHero } from '../../test/helpers.js'
 const HEROES = ['hero_knight_courier', 'hero_mage_timer', 'hero_archer_warden', 'hero_paladin_crier']
 const HZ = 60
 const RAD = Math.PI / 180
-const LOOPS = ['Idle', 'Run']
+const LOOPS = ['Idle', 'Run', 'Walk']
 
 type Arm = ReturnType<WristLayer['arms']>[number]
 interface Option {

@@ -10,9 +10,8 @@
   python3 tools/livery/mason.py [ms_base.glb] [assets/models/boss_mason.glb] [tk_handle_track.json]
 """
 import json
-import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -26,8 +25,8 @@ from steps import smooth
 
 X, Y, Z = (lambda p, i=i: p[:, i] for i in range(3))
 
-SRC_DIR = os.environ.get("KEEPER_SOURCES") or str(Path(__file__).resolve().parents[3] / "keeper-sources")
-DEFAULT_MS_BASE = f"{SRC_DIR}/hunyuan/ms_base.glb"
+# 原始檔放在 repo 旁邊的資料夾，不進版控
+DEFAULT_MS_BASE = str(Path(__file__).resolve().parents[3] / "keeper-sources/hunyuan/ms_base.glb")
 
 # ── 骨架（精確貼合 ms_base.glb 量測剖面：+X 左手，+Z 朝前，靜置高 2.0 → 4.0m，寬 4.96m，長 8.96m）──
 JOINTS = {

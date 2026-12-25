@@ -2,7 +2,7 @@
 // @ts-expect-error three 沒有附型別宣告
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { BossLook, lookOf } from '../client/game/bosses.js'
+import { BossLook, dressShade, lookOf } from '../client/game/bosses.js'
 import { bonesByName } from '../client/game/pose/layer.js'
 import { loadHero } from './helpers.js'
 
@@ -42,6 +42,33 @@ describe('BossLook 分身 shades 與步幅介面', () => {
 		expect(p.shadeOf('decoy')?.castShadow).toBe(false)
 		expect(p.shadeOf('decoy')?.hide).toEqual(['crest'])
 		expect(p.shadeOf('unknown')?.castShadow).toBe(true)
+	})
+})
+
+describe('分身的外觀', () => {
+	it('照資料改造模型：分身沒有影子也沒有手印，本尊原樣', () => {
+		const root = () => {
+			const g = new THREE.Group()
+			for (const name of ['body', 'handprints']) {
+				const m = new THREE.Mesh()
+				m.name = name
+				m.castShadow = true
+				g.add(m)
+			}
+			return g
+		}
+		const real = root(),
+			decoy = root()
+		dressShade(real, look.shadeOf('real'))
+		dressShade(decoy, look.shadeOf('decoy'))
+		expect(real.children.map((m: any) => [m.castShadow, m.visible])).toEqual([
+			[true, true],
+			[true, true],
+		])
+		expect(decoy.children.map((m: any) => [m.castShadow, m.visible])).toEqual([
+			[false, true],
+			[false, false],
+		])
 	})
 })
 

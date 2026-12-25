@@ -2,12 +2,12 @@
 import * as THREE from 'three/webgpu'
 import { mx_noise_float, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { cell } from '../gfx/fx.tsl.js'
-import { inkModel } from '../gfx/ink.js'
 import { fadeable } from '../world/world.js'
 import { host } from './kit.js'
 import { shakenAt } from '../game/impact.js'
 import { DeckSkin, Piece } from './piece.js'
 import { Swing } from './sway.js'
+import { trinket, trinkets } from './trinkets.js'
 
 const MODEL = 'quarters.glb'
 const STREETS = ['north', 'middle', 'square', 'south']
@@ -37,24 +37,6 @@ function lay(kit, res, name, material) {
 	if (!m) throw new Error(`${MODEL} 裡沒有「${name}」`)
 	m.material = material
 	m.castShadow = m.receiveShadow = true
-	return m
-}
-
-/** 小擺設的模型；材質只換一次，誰要用都從這裡拿 */
-const dressed = new WeakSet()
-const trinkets = (kit) =>
-	kit.fetch('trinkets.glb').then((res) => {
-		if (res && !dressed.has(res)) {
-			dressed.add(res)
-			inkModel(res.scene, { flat: 0.35, sat: 0.6, gain: 1.5, brush: 7, rim: 1.1 })
-		}
-		return res
-	})
-function trinket(res, [name, x, y, z, turn]) {
-	const m = res.scene.getObjectByName(name).clone()
-	m.position.set(x, y, z)
-	m.rotation.y = turn
-	m.traverse((o) => o.isMesh && (o.castShadow = o.receiveShadow = true))
 	return m
 }
 

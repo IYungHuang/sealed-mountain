@@ -166,6 +166,24 @@ const KINDS = {
 	crack: decal('crack', {}, 2.6),
 	rune: decal('rune', {}, 1.6),
 	plan: decal('plan', {}, 1.6),
+	// 跟走位標記同一個圖樣，換成別的顏色
+	waft: {
+		init: { uOn: 0, uSize: () => new THREE.Vector3(1, 1, 0), uCol: C },
+		make: () => {
+			const mark = shade.plan(uv(), v3('uSize').xy, fxTime, num('uOn'))
+			return {
+				fragment: glow(vec4(col().mul(mark.r.max(mark.g).max(mark.b)), mark.a), 1.7),
+				...FLAT,
+			}
+		},
+	},
+	tally: {
+		init: { uOn: 0, uCount: 1, uBurn: 0 },
+		make: () => ({
+			fragment: glow(shade.tally(uv(), fxTime, num('uOn'), num('uCount'), num('uBurn')), 1.6),
+			...FLAT,
+		}),
+	},
 	pour: {
 		init: { uHot: 0, uCol: C },
 		make: () => ({ fragment: glow(shade.pour(uv(), fxTime, num('uHot'), col()), 1.8), ...FLAT }),

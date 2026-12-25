@@ -1,7 +1,9 @@
 // 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
+import type { Act } from './acts.js'
+import type { Agenda } from './agenda.js'
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
-import type { DeviceSpot, Layout } from './layout.js'
+import type { Lamp, DeviceSpot, Layout } from './layout.js'
 import type { GearId } from './gear.js'
 import type { Goal } from './goals.js'
 import type { Pack } from './items.js'
@@ -9,8 +11,12 @@ import type { Lesson } from './lessons.js'
 import type { FoeGuard } from './guards.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
+import type { Rail } from './rails.js'
 import type { Resists } from './resist.js'
+import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
+import type { TautString } from './strings.js'
+import type { Throng } from './throng.js'
 import type { GaleSpec } from './wind.js'
 
 /** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
@@ -27,6 +33,10 @@ export interface Scene {
 	marks: Marks
 	/** 牠站的地方和那裡之間有沒有屋子擋著；沒寫就當作都看得到 */
 	open?: (to: Vec) => boolean
+	/** 手邊推得動的車會輾過哪些地方，近的在前；沒寫就是沒有 */
+	carts?: readonly Shape[]
+	/** 還沒斷的弦；沒寫就是沒有 */
+	strings?: readonly TautString[]
 	/** 這回合的亂數，同一個 i 每次相同 */
 	rnd: (i: number) => number
 }
@@ -76,12 +86,18 @@ export interface BossPhase {
 	moves: readonly string[]
 	/** 固定的節奏：第幾回合從哪幾招裡挑，輪完重來。沒寫就是把 moves 洗牌輪替 */
 	cycle?: readonly (readonly string[])[]
+	/** 提前公布行程的敵人；這一階段每招的 aim 不可以看人站在哪，也只有第一個候選算數 */
+	agenda?: Agenda
+	/** 進入這個階段後的第一招，只出一次；平常輪不到 */
+	opener?: string
 	/** 每招最後幾段掃過全場，站在範圍外也要擋 */
 	reach: number
 	/** 出快刀的機率 */
 	quick: number
 	/** 玩家想太久時，蓄力多久就先出手（毫秒）；沒寫就一直等 */
 	patience?: number
+	/** 血打不進來，只有換幕（Rise）才會到這一階段；below 從這一幕滿血算起 */
+	gated?: boolean
 	/** 進入這個階段時場地怎麼變 */
 	enter?: readonly ArenaChange[]
 }
@@ -117,6 +133,10 @@ export interface FoeDef {
 	turn: number
 	/** 站在地上、會佔位置的敵人佔多大（公尺），牠會真的轉身；沒寫就是嵌在場景裡的魔王 */
 	body?: number
+	/** 撲到人面前時，中心離他多遠；沒寫就是貼著身體 */
+	berth?: number
+	/** 卡在場地邊緣外面：站的地方本來就不在地上，不會被挪回來 */
+	wedged?: boolean
 	/** 會用走的靠過來；沒寫就只靠招式移動 */
 	gait?: Gait
 	/** 反擊牠的演出多長（毫秒），也是下一個敵人要等多久 */
@@ -156,8 +176,16 @@ export interface ArenaDef {
 	gale?: GaleSpec
 	/** 在這裡打的敵人用得到的落點；少了哪個，test/arenas.spec.ts 會擋下來 */
 	marks?: Marks
+	/** 燈：照得到的地方看得出分身 */
+	lamps?: readonly Lamp[]
+	/** 全黑的地方看不清楚，站在那裡的不管敵我挨打都少幾成；燈或火照著就照亮多少算多少 */
+	murk?: number
 	/** 每個階段一份；沒寫就是地面從頭到尾不變 */
 	layouts?: readonly Layout[]
+	/** 軌道：車只在上面跑，見 rails.ts */
+	rails?: readonly Rail[]
+	/** 繃緊的弦，見 strings.ts；有弦的場地要有 layouts */
+	strings?: readonly TautString[]
 	/** 玩家能操作的機關 */
 	devices?: readonly DeviceSpot[]
 }
@@ -169,6 +197,14 @@ export interface FoePlacement {
 	at: Vec
 	/** 比同類多忍多久（毫秒），才不會一起出手 */
 	lag?: number
+	/** 長得和同類哪裡不同，見前端 BossLook.shades；沒寫就是本尊 */
+	shade?: string
+	/** 是哪一個（編號）的分身 */
+	echo?: string
+	/** 幾個人以上才來；沒寫就是一定在 */
+	crew?: number
+	/** 開場還沒到，等換幕叫牠進來 */
+	absent?: boolean
 	/** 傷兵：開場與被叫起來時都只有這個比例的血；沒寫就是滿血進場 */
 	share?: number
 }
@@ -181,10 +217,16 @@ export interface Encounter extends ArenaDef {
 	foes: readonly [FoePlacement, ...FoePlacement[]]
 	/** 沒寫就是全部打倒 */
 	goal?: Goal
+	/** 一大群人，輪流提燈、輪流動手 */
+	throng?: Throng
+	/** 分成幾幕；有寫就不看 goal */
+	acts?: readonly [Act, ...Act[]]
 	/** 最多幾人，含 AI；沒寫就是滿隊 */
 	seats?: number
 	/** 進場時每位英雄帶著什麼，照英雄的 id；沒寫就是空的 */
 	packs?: Readonly<Record<string, Pack>>
+	/** 這一場多給的瓶子，加在角色自己的上面 */
+	flasks?: Readonly<Record<string, Flasks>>
 	/** 第一次打贏拿到的裝備 */
 	loot?: readonly GearId[]
 	/** 教學裡倒在場上等人救的隊友 */

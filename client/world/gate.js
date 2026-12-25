@@ -1,20 +1,9 @@
 // 赫蘭的門前：被封住的山門、兩側岩壁、垂下的鐵鍊、門縫與深淵的火
 import * as THREE from 'three/webgpu'
-import {
-	Fn,
-	luminance,
-	mix,
-	mx_noise_float,
-	positionGeometry,
-	smoothstep,
-	texture,
-	uv,
-	vec3,
-	vec4,
-} from 'three/tsl'
+import { Fn, mix, smoothstep, uv, vec3, vec4 } from 'three/tsl'
 import { fxTime } from '../gfx/fx.js'
 import { blaze } from '../gfx/fx.tsl.js'
-import { matterOf } from '../gfx/matter/index.js'
+import { fireGate } from './fireGate.js'
 import { GATE as ARENA } from '../../src/rules/arenas/gate.ts'
 import { fadeable, additive, flames, motes, World } from './world.js'
 
@@ -29,36 +18,6 @@ const airColor = Fn(([dir]) => {
 	const below = vec3(0.26, 0.05, 0.01).mul(smoothstep(-0.7, -0.08, dir.y).oneMinus())
 	return cold.add(warm).add(below)
 })
-
-/** 山門：門板的紋路裡透出火光，中縫與四邊最亮 */
-function lightDoor(root) {
-	root.traverse((o) => {
-		if (!o.isMesh) return
-		const m = o.material
-		const p = positionGeometry
-		const x = p.x.sub(0.01).abs()
-		const door = x
-			.smoothstep(0.285, 0.305)
-			.oneMinus()
-			.mul(p.y.smoothstep(-0.8, -0.76))
-			.mul(p.y.smoothstep(0.25, 0.27).oneMinus())
-		const dark = luminance(texture(m.map, uv()).bias(3).rgb).smoothstep(0.012, 0.06).oneMinus()
-		const boil = mx_noise_float(vec3(p.x.mul(9), p.y.mul(6).sub(fxTime.mul(0.35)), fxTime.mul(0.2)))
-			.mul(0.5)
-			.add(0.5)
-		const wob = mx_noise_float(vec3(0, p.y.mul(26), 2)).mul(0.006)
-		const seam = p.x.sub(0.01).add(wob).abs().smoothstep(0.004, 0.022).oneMinus()
-		const frame = x
-			.smoothstep(0.255, 0.29)
-			.max(p.y.smoothstep(0.2, 0.25))
-			.max(p.y.smoothstep(-0.77, -0.68).oneMinus())
-		const heat = dark.mul(boil).mul(0.55).add(seam.mul(1.5)).add(frame.mul(boil).mul(0.9)).mul(door)
-		m.emissiveNode = mix(vec3(0.9, 0.1, 0.012), vec3(1, 0.5, 0.13), heat.smoothstep(0.3, 1.7))
-			.mul(heat)
-			.mul(4.2)
-		m.name = 'gate'
-	})
-}
 
 export class GateWorld extends World {
 	airColor(dir) {
@@ -96,16 +55,7 @@ export class GateWorld extends World {
 			fires.push({ x, y, z, w, h, gain })
 		root.add(flames(fires), motes(260))
 
-		const gate = this.load('gate.glb').then((res) => {
-			if (!res) return
-			matterOf('gate').paint(res.scene)
-			lightDoor(res.scene)
-			res.scene.position.set(GATE.x, GATE.y + 0.884 * GATE.scale, GATE.z)
-			res.scene.scale.setScalar(GATE.scale)
-			// 門本身不投影：火光要能從門縫穿出來
-			res.scene.traverse((o) => (o.castShadow = false))
-			root.add(res.scene)
-		})
+		const gate = fireGate(this.load, GATE).then((door) => door && root.add(door))
 
 		const cliffs = this.rocks([
 			[-10.8, 4.5, 17, 0.4],

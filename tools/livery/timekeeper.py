@@ -9,9 +9,8 @@
 """
 import io
 import json
-import os
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -34,7 +33,8 @@ from riser import Chain, Riser
 from stance import Clip, Pose, Rig, Stand, Stride, haft, perform, walking
 from steps import smooth
 
-SRC_DIR = os.environ.get("KEEPER_SOURCES") or str(Path(__file__).resolve().parents[3] / "keeper-sources")
+# 原始檔放在 repo 旁邊的資料夾，不進版控
+SRC_DIR = str(Path(__file__).resolve().parents[3] / "keeper-sources")
 DEFAULT_TK_BASE = f"{SRC_DIR}/hunyuan/tk_base.glb"
 DEFAULT_CRANK = f"{SRC_DIR}/hunyuan/tk_crank.glb"
 DEFAULT_HAMMER = f"{SRC_DIR}/dwarven-war-hammer-uv.glb"
@@ -80,18 +80,18 @@ SHELL_BONES = [
     ("Shell1", "Chest", (0.11, 1.36, 0.14)),           # 左胸石甲板
     ("Shell2", "Chest", (-0.11, 1.36, 0.14)),          # 右胸石甲板
     ("Shell3", "Neck", (0.0, 1.56, 0.11)),             # 前頸石領甲緣
-    ("Shell4", "LeftUpperArm", (0.24, 1.49, -0.01)),   # 左聖堂石柱肩甲上層
-    ("Shell5", "RightUpperArm", (-0.24, 1.49, -0.01)), # 右聖堂石柱肩甲上層
-    ("Shell6", "LeftLowerArm", (0.36, 1.11, 0.01)),    # 左前臂石護腕
-    ("Shell7", "RightLowerArm", (-0.36, 1.11, 0.01)),  # 右前臂石護腕
+    ("Shell4", "LeftUpperArm", (0.27, 1.49, -0.01)),   # 左聖堂石柱肩甲上層
+    ("Shell5", "RightUpperArm", (-0.27, 1.49, -0.01)), # 右聖堂石柱肩甲上層
+    ("Shell6", "LeftLowerArm", (0.39, 1.11, 0.01)),    # 左前臂石護腕
+    ("Shell7", "RightLowerArm", (-0.39, 1.11, 0.01)),  # 右前臂石護腕
     ("Shell8", "LeftUpperLeg", (0.16, 0.88, 0.10)),    # 左前上層板岩裙甲
     ("Shell9", "RightUpperLeg", (-0.16, 0.88, 0.10)),  # 右前上層板岩裙甲
     ("Shell10", "LeftUpperLeg", (0.17, 0.74, 0.10)),   # 左前下層板岩裙甲
     ("Shell11", "RightUpperLeg", (-0.17, 0.74, 0.10)), # 右前下層板岩裙甲
     ("Shell12", "Chest", (0.12, 1.42, -0.13)),         # 左背上石甲板
     ("Shell13", "Chest", (-0.12, 1.42, -0.13)),        # 右背上石甲板
-    ("Shell14", "LeftUpperArm", (0.28, 1.36, -0.02)),  # 左肩甲下層疊片
-    ("Shell15", "RightUpperArm", (-0.28, 1.36, -0.02)),# 右肩甲下層疊片
+    ("Shell14", "LeftUpperArm", (0.31, 1.36, -0.02)),  # 左肩甲下層疊片
+    ("Shell15", "RightUpperArm", (-0.31, 1.36, -0.02)),# 右肩甲下層疊片
 ]
 
 
@@ -276,36 +276,92 @@ def carve_empty_chest_niche(glb):
     at["POSITION"] = glb.add(pos_out.astype("f4"), "VEC3")
 
 
-def apply_under_shell_vertex_color(glb, body_pos, body_tris, covered_tris):
-    """完全不改動原始 2048 PBR 貼圖（徹底杜絕共享／鏡射 UV 鄰島溢色與三角網格白縫）！
-    改對素體網格寫入頂點色 COLOR_0：僅「所有相鄰三角面皆被 Shell1..15 覆蓋」的純內部頂點與胸窗凹腔內壁壓深為平滑氧化暗鐵色，
-    邊界頂點保持 1.0 自然過渡；確保 P1–P2 外觀與 Hunyuan 原雕 100% 無瑕一致，P3 脫殼後露出平滑無接縫的暗鐵內軀與空胸窗。"""
-    n_verts = len(body_pos)
-    v_col = np.ones((n_verts, 4), dtype="f4")
-    if covered_tris:
-        all_sel = np.concatenate(covered_tris, axis=0)
-        total_inc = np.zeros(n_verts, dtype="i4")
-        cov_inc = np.zeros(n_verts, dtype="i4")
-        np.add.at(total_inc, body_tris.ravel(), 1)
-        np.add.at(cov_inc, all_sel.ravel(), 1)
-        # 僅純內部被覆蓋頂點為 1.0，邊界頂點為 0.0（由硬體雙線性插值出平滑暗鐵邊緣，P1 絕不外露黑邊，P3 絕無三角白線！）
-        interior = (total_inc > 0) & (cov_inc >= total_inc)
-        w_shell = interior.astype("f4")
-        iron_rgb = np.array([0.24, 0.26, 0.31], dtype="f4")
-        v_col[:, :3] = v_col[:, :3] * (1.0 - w_shell[:, None]) + iron_rgb[None, :] * w_shell[:, None]
+class WornFrame:
+    """石殼底下的軀架：殼蓋住的地方往骨頭收細、染成舊鐵色。殼掛著時完全看不到，脫落後人瘦一圈。
 
-    # 胸窗凹腔內壁壓深為深邃暗腔色
-    w_niche = (
-        smooth(0.050, 0.036, np.abs(body_pos[:, 0]))
-        * smooth(1.248, 1.272, body_pos[:, 1])
-        * smooth(1.432, 1.408, body_pos[:, 1])
-        * smooth(0.09, 0.118, body_pos[:, 2])
-    ).astype("f4")
-    cavity_rgb = np.array([0.12, 0.13, 0.16], dtype="f4")
-    v_col[:, :3] = v_col[:, :3] * (1.0 - w_niche[:, None]) + cavity_rgb[None, :] * w_niche[:, None]
+    蓋住的三角面另有自己的一份頂點，顏色才不會滲到旁邊沒蓋住的面；只有四周都被蓋住的點會往裡收，邊緣接得回去。
+    """
 
-    prim = glb.json["meshes"][0]["primitives"][0]
-    prim["attributes"]["COLOR_0"] = glb.add(v_col, "VEC4")
+    IRON = (0.30, 0.31, 0.34)
+    NICHE = (0.12, 0.13, 0.16)
+    #: 收到離骨頭多近、超出的部分留多少
+    ARM = (0.045, 0.30)
+    LEG = (0.092, 0.12)
+    TRUNK = (0.80, 0.78)
+
+    def __init__(self, pos, tris, covered):
+        self.pos, self.tris = pos, tris
+        self.inside = np.zeros(len(tris), bool)
+        self.inside[covered] = True
+
+    @staticmethod
+    def _toward(p, axis, keep):
+        """往骨頭的方向收"""
+        core, rest = keep
+        out = p - axis
+        r = np.linalg.norm(out, axis=1, keepdims=True)
+        want = np.where(r > core, core + (r - core) * rest, r)
+        return axis + out * want / np.maximum(r, 1e-6)
+
+    def shrunk(self):
+        p, y = self.pos, self.pos[:, 1]
+        side = np.where(p[:, 0] < 0, -1.0, 1.0)
+
+        def along(knots):
+            k = np.array(knots, "f8")
+            k = k[np.argsort(k[:, 1])]
+            return np.stack([np.interp(y, k[:, 1], k[:, 0]) * side, y, np.interp(y, k[:, 1], k[:, 2])], 1)
+
+        trunk = p.copy()
+        trunk[:, 0] *= self.TRUNK[0]
+        trunk[:, 2] = -0.01 + (p[:, 2] + 0.01) * self.TRUNK[1]
+        arm = self._toward(p, along([BODY.shoulder, BODY.elbow, BODY.wrist]), self.ARM)
+        leg = self._toward(p, along([BODY.thigh, BODY.knee]), self.LEG)
+        k = BODY.arms(p)[:, None]
+        body = np.where((y < 1.05)[:, None], leg, trunk)
+        return body * (1 - k) + arm * k
+
+    def dress(self, glb):
+        attrs = glb.json["meshes"][0]["primitives"][0]["attributes"]
+        # 同一個位置可能因為貼圖接縫有好幾個頂點，要一起動才不會裂開
+        _, spot = np.unique(self.pos.round(5), axis=0, return_inverse=True)
+        spot = spot.ravel()
+        open_ = np.zeros(spot.max() + 1, bool)
+        open_[spot[self.tris[~self.inside]].ravel()] = True
+        moved = np.where(open_[spot][:, None], self.pos, self.shrunk())
+
+        own, inv = np.unique(self.tris[self.inside], return_inverse=True)
+        tris = self.tris.copy()
+        tris[self.inside] = inv.reshape(-1, 3) + len(self.pos)
+        color = np.ones((len(self.pos) + len(own), 4), "f4")
+        color[len(self.pos):, :3] = self.IRON
+        p = self.pos
+        niche = (
+            smooth(0.050, 0.036, np.abs(p[:, 0]))
+            * smooth(1.248, 1.272, p[:, 1])
+            * smooth(1.432, 1.408, p[:, 1])
+            * smooth(0.09, 0.118, p[:, 2])
+        )[:, None]
+        color[: len(p), :3] = color[: len(p), :3] * (1 - niche) + np.array(self.NICHE) * niche
+        for name, kind in (("NORMAL", "VEC3"), ("TEXCOORD_0", "VEC2"), ("JOINTS_0", "VEC4"), ("WEIGHTS_0", "VEC4")):
+            v = glb.read(attrs[name])
+            attrs[name] = glb.add(np.concatenate([v, v[own]]), kind)
+        attrs["POSITION"] = glb.add(np.concatenate([self.pos, moved[own]]).astype("f4"), "VEC3", True)
+        attrs["COLOR_0"] = glb.add(color, "VEC4")
+        glb.json["meshes"][0]["primitives"][0]["indices"] = glb.add(tris.ravel().astype("u4"), "SCALAR")
+
+
+def plated(mid):
+    """哪些三角面算石殼：軀幹、肩、前臂、裙甲。胸窗、徽記、腰帶、手肘、手、大腿留在身上"""
+    x, y, z = np.abs(mid[:, 0]), mid[:, 1], mid[:, 2]
+    arm = BODY.arms(mid) > 0.5
+    window = (x < 0.088) & (y > 1.20) & (y < 1.70) & (z > 0.04)
+    trunk = ~arm & (y > 1.17) & (y < 1.63) & ~window
+    pauldron = arm & (y > 1.29) & (y < 1.63)
+    bracer = arm & (y > 1.03) & (y < 1.21)
+    leg = np.hypot(x - BODY.thigh[0], z - BODY.thigh[2])
+    skirt = ~arm & (y > 0.62) & (y < 1.04) & (leg > 0.10)
+    return trunk | pauldron | bracer | skirt
 
 
 class SculptedTamper(Gear):
@@ -441,32 +497,25 @@ def build_gear(glb, crank_src, hammer_src, body_pos, body_nrm, body_uv, body_tri
     if em is not None:
         pieces.append(HunyuanSurfacePiece("emblem_chest", "Chest", *em[:4], shell_mat, offset=0.0004))
 
-    # 15 片三階段剝落石甲（直接取自 Hunyuan 自身外甲表面，P1–P2 零變形，P3 脫落露出暗鐵內軀）
-    shell_regions = [
-        ("shell_chest_l", "Shell1", lambda m: (m[:, 0] > 0.065) & (m[:, 0] < 0.195) & (m[:, 1] > 1.18) & (m[:, 1] < 1.49) & (m[:, 2] > 0.04)),
-        ("shell_chest_r", "Shell2", lambda m: (m[:, 0] < -0.065) & (m[:, 0] > -0.195) & (m[:, 1] > 1.18) & (m[:, 1] < 1.49) & (m[:, 2] > 0.04)),
-        ("shell_gorget", "Shell3", lambda m: (np.abs(m[:, 0]) < 0.12) & (m[:, 1] > 1.53) & (m[:, 1] < 1.63) & (m[:, 2] > 0.05)),
-        ("shell_sh_l", "Shell4", lambda m: (m[:, 0] > 0.17) & (m[:, 0] < 0.40) & (m[:, 1] > 1.42) & (m[:, 1] < 1.62)),
-        ("shell_sh_r", "Shell5", lambda m: (m[:, 0] < -0.17) & (m[:, 0] > -0.40) & (m[:, 1] > 1.42) & (m[:, 1] < 1.62)),
-        ("shell_arm_l", "Shell6", lambda m: (m[:, 0] > 0.34) & (m[:, 0] < 0.50) & (m[:, 1] > 1.00) & (m[:, 1] < 1.22)),
-        ("shell_arm_r", "Shell7", lambda m: (m[:, 0] < -0.34) & (m[:, 0] > -0.50) & (m[:, 1] > 1.00) & (m[:, 1] < 1.22)),
-        ("shell_tas_ul", "Shell8", lambda m: (m[:, 0] > 0.05) & (m[:, 0] < 0.24) & (m[:, 1] > 0.84) & (m[:, 1] < 1.02) & (m[:, 2] > -0.02)),
-        ("shell_tas_ur", "Shell9", lambda m: (m[:, 0] < -0.05) & (m[:, 0] > -0.24) & (m[:, 1] > 0.84) & (m[:, 1] < 1.02) & (m[:, 2] > -0.02)),
-        ("shell_tas_ll", "Shell10", lambda m: (m[:, 0] > 0.06) & (m[:, 0] < 0.25) & (m[:, 1] > 0.67) & (m[:, 1] < 0.84) & (m[:, 2] > -0.02)),
-        ("shell_tas_lr", "Shell11", lambda m: (m[:, 0] < -0.06) & (m[:, 0] > -0.25) & (m[:, 1] > 0.67) & (m[:, 1] < 0.84) & (m[:, 2] > -0.02)),
-        ("shell_back_l", "Shell12", lambda m: (m[:, 0] > 0.05) & (m[:, 0] < 0.22) & (m[:, 1] > 1.22) & (m[:, 1] < 1.52) & (m[:, 2] < -0.04)),
-        ("shell_back_r", "Shell13", lambda m: (m[:, 0] < -0.05) & (m[:, 0] > -0.22) & (m[:, 1] > 1.22) & (m[:, 1] < 1.52) & (m[:, 2] < -0.04)),
-        ("shell_sh_low_l", "Shell14", lambda m: (m[:, 0] > 0.21) & (m[:, 0] < 0.42) & (m[:, 1] > 1.28) & (m[:, 1] < 1.42)),
-        ("shell_sh_low_r", "Shell15", lambda m: (m[:, 0] < -0.21) & (m[:, 0] > -0.42) & (m[:, 1] > 1.28) & (m[:, 1] < 1.42)),
-    ]
-    covered_tris = []
-    for sname, sbone, mfn in shell_regions:
-        ex = extract_hunyuan_piece(body_pos, body_nrm, body_uv, body_tris, mfn)
+    # 石殼整片取自原本的雕刻，每一面歸給最近的那一塊（左右不互借），掛著時跟原樣一致
+    mid = body_pos[body_tris].mean(1)
+    covered = np.flatnonzero(plated(mid))
+    at = np.array([p for _, _, p in SHELL_BONES[1:]])
+    gap = np.linalg.norm(mid[covered][:, None] - at[None], axis=2)
+    gap += 9.0 * (np.sign(mid[covered][:, None, 0]) * at[None, :, 0] < -0.01)
+    # 手臂上的面只歸手臂的殼，身上的面只歸身上的殼
+    on_arm = BODY.arms(mid[covered]) > 0.5
+    arm_shell = np.array(["Arm" in parent for _, parent, _ in SHELL_BONES[1:]])
+    gap += 9.0 * (on_arm[:, None] != arm_shell[None])
+    owner = gap.argmin(1)
+    for k, (bone, _, _) in enumerate(SHELL_BONES[1:]):
+        mine = np.zeros(len(body_tris), bool)
+        mine[covered[owner == k]] = True
+        ex = extract_hunyuan_piece(body_pos, body_nrm, body_uv, body_tris, lambda _, mine=mine: mine)
         if ex is not None:
-            pieces.append(HunyuanSurfacePiece(sname, sbone, *ex[:4], shell_mat, offset=0.0010))
-            covered_tris.append(ex[4])
+            pieces.append(HunyuanSurfacePiece(f"shell_{bone[5:]}", bone, *ex[:4], shell_mat, offset=0.0010))
 
-    apply_under_shell_vertex_color(glb, body_pos, body_tris, covered_tris)
+    WornFrame(body_pos, body_tris, covered).dress(glb)
     return pieces
 
 

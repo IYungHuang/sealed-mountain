@@ -28,7 +28,10 @@ export function chunkHidden(cam, star, at, fling) {
 	)
 }
 
-/** 石柱要收到多少：0.06 藏、0.35 觀戰留輪廓、1 完整 */
+/**
+ * 石柱要收到多少：0.06 藏、0.35 觀戰留輪廓、1 完整
+ * @param {Record<string, any>} q subject：換幕鏡頭正在拍的人站哪；acting：它自己就是這一鏡的主角（正被推出去的車）
+ */
 export function pillarWant({
 	close,
 	star,
@@ -41,7 +44,13 @@ export function pillarWant({
 	observe,
 	mineY,
 	mine,
+	subject = null,
+	acting = false,
 }) {
+	if (acting) return 1
+	const cut =
+		subject &&
+		(BossCine.segDist(cam, subject, post) < 1.3 || Math.hypot(cam.x - post.x, cam.z - post.z) < 2.4)
 	const hide =
 		close &&
 		star &&
@@ -66,7 +75,7 @@ export function pillarWant({
 				)
 			))
 	const dim = observe && !mineY && BossCine.segDist(cam, mine, post) < 0.75
-	return hide ? 0.06 : dim ? 0.35 : 1
+	return hide || cut ? 0.06 : dim ? 0.35 : 1
 }
 
 export class Occluder {
@@ -85,7 +94,7 @@ export class Clearance {
 	}
 	step(f) {
 		const { terrain, gate, walls } = this
-		terrain.clearView(f.cam, f.close && f.star ? f.star.group.position : null)
+		terrain.clearView(f.cam, f.close && f.star ? f.star.group.position : f.subject)
 		gate.clearAbove(f.camY)
 		if (walls) {
 			walls.step(f.eyes, f.hero, f.overview, f.cutWalls, f.dt, f.foes, f.focus)
@@ -108,6 +117,8 @@ export class Clearance {
 				observe: f.observe,
 				mineY: f.mineY,
 				mine: f.mine,
+				subject: f.subject,
+				acting: !!post.run || post === terrain.pillars[f.held],
 			})
 			post.seen = f.cutNow ? to : post.seen + (to - post.seen) * (1 - Math.exp(-f.dt * 10))
 			terrain.seePillar(terrain.pillars.indexOf(post), post.seen)

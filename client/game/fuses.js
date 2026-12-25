@@ -18,14 +18,14 @@ export function stageOf(charge, left) {
 /** 每個敵人的引信：{ id, k（燒掉幾成 0～1）, left（剩幾毫秒）, stage } */
 export function fusesOf(room, now) {
 	const grace = graceOf(room, now)
-	return livingFoes(room).map(({ id }, i, foes) => {
+	return livingFoes(room).map(({ id, echo }, i, foes) => {
 		if (grace !== null) {
 			const k = Math.max(0, Math.min(1, 1 - grace / GRACE_SHOWN_MS))
-			return { id, k, left: grace, stage: k > 0 ? (grace <= BRINK_MS ? 3 : 2) : 0 }
+			return { id, echo, k, left: grace, stage: k > 0 ? (grace <= BRINK_MS ? 3 : 2) : 0 }
 		}
 		const k = chargeOf(room, foes[i], now),
 			left = fuseOf(room, foes[i], now)
-		return { id, k, left, stage: stageOf(k, left) }
+		return { id, echo, k, left, stage: stageOf(k, left) }
 	})
 }
 

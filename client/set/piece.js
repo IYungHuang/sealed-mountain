@@ -13,8 +13,8 @@ export class Piece {
 	}
 	stamp(_kit) {}
 	on(_event) {}
-	/** 每幀（毫秒）：會動的零件才需要 */
-	step(_dv) {}
+	/** 每幀（毫秒）：會動的零件才需要。scene：terrain.update 收到的那一包 */
+	step(_dv, _scene) {}
 }
 
 /** 面：這塊地鋪什麼 */

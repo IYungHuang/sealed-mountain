@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="zh-Hant">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>閉山 — 音效試聽台（開發專用）</title>
+		<link rel="icon" href="data:," />
+		<style>
+			:root {
+				color-scheme: dark;
+				--bg: #17181b;
+				--card: #222429;
+				--line: #363940;
+				--fg: #e8e3d9;
+				--muted: #9f998e;
+				--accent: #b08a3c;
+				--old: #5c6473;
+				--on: #376b4c;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				background: var(--bg);
+				color: var(--fg);
+				font:
+					14px/1.5 system-ui,
+					-apple-system,
+					sans-serif;
+				padding: 16px 20px 48px;
+			}
+			header {
+				position: sticky;
+				top: 0;
+				z-index: 10;
+				background: rgba(23, 24, 27, 0.95);
+				backdrop-filter: blur(6px);
+				border-bottom: 1px solid var(--line);
+				padding: 10px 0 12px;
+				margin-bottom: 18px;
+				display: flex;
+				flex-wrap: wrap;
+				gap: 10px 16px;
+				align-items: center;
+				justify-content: space-between;
+			}
+			h1 {
+				font-size: 18px;
+				margin: 0;
+			}
+			h2 {
+				font-size: 16px;
+				margin: 24px 0 10px;
+				border-left: 3px solid var(--accent);
+				padding-left: 10px;
+			}
+			h3 {
+				font-size: 15px;
+				margin: 0 0 6px;
+			}
+			.toolbar,
+			.row {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px;
+				align-items: center;
+			}
+			.badge {
+				font-size: 12px;
+				padding: 2px 8px;
+				border-radius: 4px;
+				background: #2c2f36;
+				color: var(--muted);
+				border: 1px solid var(--line);
+			}
+			.badge.live {
+				background: var(--on);
+				color: #fff;
+				border-color: #4d9168;
+			}
+			button {
+				background: #2d3037;
+				color: var(--fg);
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				padding: 5px 10px;
+				font-size: 13px;
+				cursor: pointer;
+			}
+			button:hover {
+				border-color: var(--accent);
+			}
+			button.pri {
+				background: #3d3320;
+				border-color: var(--accent);
+			}
+			button.old {
+				background: #262a32;
+				border-color: var(--old);
+				color: #c8d0df;
+			}
+			button.active {
+				background: var(--on);
+				border-color: #5ca87a;
+				color: #fff;
+			}
+			.grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+				gap: 12px;
+			}
+			.card {
+				background: var(--card);
+				border: 1px solid var(--line);
+				border-radius: 6px;
+				padding: 12px 14px;
+			}
+			.meta {
+				font-size: 12px;
+				color: var(--muted);
+				margin-bottom: 8px;
+			}
+			.move-list {
+				display: flex;
+				flex-direction: column;
+				gap: 8px;
+				margin-top: 10px;
+			}
+			.move {
+				border-top: 1px solid var(--line);
+				padding-top: 8px;
+			}
+			.move-head {
+				display: flex;
+				justify-content: space-between;
+				align-items: baseline;
+				margin-bottom: 5px;
+			}
+			.code {
+				font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+				font-size: 12px;
+				color: var(--muted);
+			}
+			input[type='range'] {
+				width: 130px;
+			}
+			.log {
+				margin-top: 16px;
+				padding: 8px 12px;
+				background: #121316;
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+				font-size: 12px;
+				color: var(--muted);
+				max-height: 130px;
+				overflow: auto;
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<div>
+				<h1>《閉山》環境聲與魔王音效試聽台</h1>
+				<div class="meta">開發驗收專用（不進正式建置）。點擊任一按鈕後解鎖瀏覽器音訊。</div>
+			</div>
+			<div class="toolbar">
+				<span class="badge" id="ctx-state">音訊：待解鎖</span>
+				<span class="badge" id="voice-count">同時發聲：0 / 24</span>
+				<span class="badge" id="loaded-count">已載入音檔：0</span>
+				<button id="btn-mode" class="pri" type="button">目前模式：新版專屬音效</button>
+				<button id="btn-mute" type="button">音效：開</button>
+				<button id="btn-stop" type="button">全部停止／釋放</button>
+			</div>
+		</header>
+
+		<h2>場景環境聲（Ambience — 雙段交疊循環＋零星聲音＋換階段）</h2>
+		<div class="grid" id="amb-grid"></div>
+
+		<h2>魔王專屬音效（Voice — 蓄力／出手／落地／受擊／換階段／倒下）</h2>
+		<div class="grid" id="voice-grid"></div>
+
+		<div class="log" id="log">等待操作…</div>
+
+		<script type="module">
+			import { BLACKWING } from '../src/rules/bosses/blackwing.ts'
+			import { BRANN } from '../src/rules/bosses/brann.ts'
+			import { GUARD } from '../src/rules/bosses/court.ts'
+			import { EVE } from '../src/rules/bosses/eve.ts'
+			import { HERLAN } from '../src/rules/bosses/herlan.ts'
+			import { GAFFER, HORSE, MINER } from '../src/rules/bosses/miners.ts'
+			import { SENTINEL } from '../src/rules/bosses/sentinel.ts'
+			import { MASON, TIMEKEEPER } from '../src/rules/bosses/timekeeper.ts'
+			import { WARDEN } from '../src/rules/bosses/warden.ts'
+			import {
+				createAmbience,
+				createVoice,
+				FoeSounds,
+				SampledVoice,
+				StageAudio,
+			} from './game/audio/index.ts'
+
+			let ctx = null
+			function getCtx() {
+				if (!ctx) {
+					const AC = window.AudioContext || window.webkitAudioContext
+					ctx = new AC()
+				}
+				if (ctx.state === 'suspended') ctx.resume().catch(() => {})
+				return ctx
+			}
+
+			const stageAudio = new StageAudio({
+				getCtx,
+				enabled: () => true,
+				fetch: (u) => fetch(u),
+				doc: document,
+			})
+
+			let useFallback = false
+			const logEl = document.getElementById('log')
+			function writeLog(msg) {
+				const t = new Date().toLocaleTimeString('zh-Hant', { hour12: false })
+				logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent.slice(0, 2400)
+			}
+
+			const STAGES = [
+				{
+					id: 'hall',
+					foes: ['brann'],
+					desc: '厚門外悶住的風、石頭受力的低響、偶爾掉碎屑',
+				},
+				{
+					id: 'quarters',
+					foes: ['gaffer', 'miner', 'horse'],
+					desc: '岩縫滴水、木板吱嘎、遠處低鳴',
+				},
+				{
+					id: 'shaft',
+					foes: ['blackwing'],
+					desc: '一直在動的風（強弱跟風力數值連動）、繩索與木頭繃緊聲、小黑翼振翅',
+					hasWind: true,
+				},
+				{
+					id: 'cradle',
+					foes: ['eve'],
+					desc: '幾乎全靜。燈芯細響、遠處三下敲牆；熄燈（lit → dim）後更靜',
+				},
+				{
+					id: 'sealed',
+					foes: ['timekeeper', 'mason'],
+					desc: '牆後的悶響、撐木吃力、石灰粉落下；封牆推開後透進風，砌死後什麼都悶住',
+				},
+				{
+					id: 'yard',
+					foes: ['herlan'],
+					desc: '火門卸貨場（共用山門石砌底層，驗證全遭遇戰覆蓋）',
+				},
+			]
+
+			const BOSSES = [
+				{ def: BRANN, stageId: 'hall', note: '盾與石門的重量' },
+				{ def: GAFFER, stageId: 'quarters', note: '領班：大錘、鐵鏈與點名' },
+				{ def: MINER, stageId: 'quarters', note: '礦工：十字鎬與悶咳吐息' },
+				{ def: HORSE, stageId: 'quarters', note: '坑馬：馬蹄、鼻息與頸圈鐵鏈' },
+				{ def: BLACKWING, stageId: 'shaft', note: '巨大翅膀、爪、俯衝風切、群鳥撲來' },
+				{
+					def: EVE,
+					stageId: 'cradle',
+					note: '三下敲牆對齊 hitOffsetsMs、提燈鐵環、布料吸氣、噓後抽空環境聲；分身無差別',
+					decoyTest: true,
+				},
+				{ def: TIMEKEEPER, stageId: 'sealed', note: '石頭裡的發條；前兩幕身上滴答響，第三幕沒有' },
+				{ def: MASON, stageId: 'sealed', note: '塞滿坑道的石頭在地上拖' },
+				{ def: HERLAN, stageId: 'herlan', note: '既有魔王（退回 RECIPES 對照）' },
+				{ def: GUARD, stageId: 'court', note: '既有石衛（退回 RECIPES 對照）' },
+				{ def: SENTINEL, stageId: 'sentinel', note: '教學石像（退回 RECIPES 對照）' },
+				{ def: WARDEN, stageId: 'warden', note: '封道石像（退回 RECIPES 對照）' },
+			]
+
+			// ── 建立環境聲卡片 ──
+			const ambGrid = document.getElementById('amb-grid')
+			const stageBtns = new Map()
+
+			for (const st of STAGES) {
+				const probe = createAmbience(
+					st.id,
+					{ getCtx, enabled: () => false, fetch },
+					stageAudio.bank,
+					stageAudio.pool,
+				)
+				const card = document.createElement('div')
+				card.className = 'card'
+				const stages = probe.stageList()
+				const cues = probe.cueList()
+
+				card.innerHTML = `
+					<h3>${probe.label} <span class="code">?stage=${st.id}</span></h3>
+					<div class="meta">${st.desc}</div>
+					<div class="meta code">檔案：${probe.files().join(', ')}</div>
+					<div class="row" style="margin-bottom:8px">
+						<button type="button" class="pri" data-play="${st.id}">淡入環境聲</button>
+						<button type="button" data-fadeout="${st.id}">淡出停止</button>
+						<button type="button" class="old" data-old-amb="${st.id}">現有版本（無環境聲）</button>
+						<button type="button" data-vacuum="${st.id}">抽空 3 秒</button>
+					</div>
+					<div class="row" style="margin-bottom:8px">
+						<span class="code">階段／Layout：</span>
+						${stages.map((s, i) => `<button type="button" data-stage-mode="${s}" class="${i === 0 ? 'active' : ''}">${s}</button>`).join('')}
+					</div>
+					${
+						st.hasWind
+							? `<div class="row" style="margin-bottom:8px">
+								<span class="code">風力 force：</span>
+								<input type="range" min="0" max="3.5" step="0.1" value="2.6" data-wind />
+								<span class="code" data-wind-val>2.6</span>
+								<button type="button" data-wind-set="0">無風 0</button>
+								<button type="button" data-wind-set="2.6">陣風 2.6</button>
+								<button type="button" data-wind-set="3.2">暴風 3.2</button>
+							</div>`
+							: ''
+					}
+					<div class="row">
+						<span class="code">單播零星聲：</span>
+						${cues.map((c) => `<button type="button" data-cue="${c.id}">${c.label}</button>`).join('')}
+					</div>
+				`
+
+				const playBtn = card.querySelector(`[data-play="${st.id}"]`)
+				stageBtns.set(st.id, playBtn)
+
+				playBtn.addEventListener('click', async () => {
+					getCtx()
+					await stageAudio.enter({
+						stageId: st.id,
+						foeIds: st.foes,
+						initialSignals: st.hasWind
+							? { wind: Number(card.querySelector('[data-wind]').value) }
+							: undefined,
+					})
+					updateStageButtons()
+					writeLog(`開始播放環境聲：${probe.label} (${st.id})`)
+				})
+
+				card.querySelector(`[data-fadeout="${st.id}"]`).addEventListener('click', () => {
+					if (stageAudio.stageId === st.id) {
+						stageAudio.currentAmbience?.fadeOut(0.9)
+						writeLog(`淡出環境聲：${probe.label}`)
+						setTimeout(updateStageButtons, 950)
+					}
+				})
+
+				card.querySelector(`[data-old-amb="${st.id}"]`).addEventListener('click', () => {
+					stageAudio.leave()
+					updateStageButtons()
+					writeLog(`切換至現有版本基準：${probe.label}（現有版本無環境聲，保持靜音）`)
+				})
+
+				card.querySelector(`[data-vacuum="${st.id}"]`).addEventListener('click', async () => {
+					getCtx()
+					if (stageAudio.stageId !== st.id) {
+						await stageAudio.enter({ stageId: st.id, foeIds: st.foes })
+						updateStageButtons()
+					}
+					stageAudio.currentAmbience?.vacuum(3000, 3500)
+					writeLog(`環境聲瞬間抽空 3 秒後緩慢回升：${probe.label}`)
+				})
+
+				card.querySelectorAll('[data-stage-mode]').forEach((btn) => {
+					btn.addEventListener('click', async () => {
+						getCtx()
+						const m = btn.dataset.stageMode
+						card
+							.querySelectorAll('[data-stage-mode]')
+							.forEach((b) => b.classList.toggle('active', b === btn))
+						if (stageAudio.stageId !== st.id) {
+							await stageAudio.enter({
+								stageId: st.id,
+								foeIds: st.foes,
+								initialSignals: { stage: m },
+							})
+							updateStageButtons()
+						} else {
+							stageAudio.setStage(m)
+						}
+						writeLog(`${probe.label} 切換階段 Layout → ${m}`)
+					})
+				})
+
+				if (st.hasWind) {
+					const slider = card.querySelector('[data-wind]')
+					const lbl = card.querySelector('[data-wind-val]')
+					const applyWind = (val) => {
+						slider.value = String(val)
+						lbl.textContent = Number(val).toFixed(1)
+						if (stageAudio.stageId === st.id) {
+							stageAudio.setSignal({ wind: Number(val) })
+							writeLog(`風井風力更新 → ${Number(val).toFixed(1)}`)
+						}
+					}
+					slider.addEventListener('input', () => applyWind(slider.value))
+					card.querySelectorAll('[data-wind-set]').forEach((b) => {
+						b.addEventListener('click', () => applyWind(b.dataset.windSet))
+					})
+				}
+
+				card.querySelectorAll('[data-cue]').forEach((btn) => {
+					btn.addEventListener('click', async () => {
+						getCtx()
+						if (stageAudio.stageId !== st.id) {
+							await stageAudio.enter({ stageId: st.id, foeIds: st.foes, fadeSec: 0.4 })
+							updateStageButtons()
+						}
+						const ok = stageAudio.currentAmbience?.triggerCue(btn.dataset.cue)
+						writeLog(
+							`單播零星環境音：${probe.label} / ${btn.textContent} (${ok ? '已觸發' : '靜音或未就緒'})`,
+						)
+					})
+				})
+
+				probe.dispose()
+				ambGrid.appendChild(card)
+			}
+
+			function updateStageButtons() {
+				for (const [id, btn] of stageBtns) {
+					const on = stageAudio.stageId === id && stageAudio.currentAmbience?.isPlaying
+					btn.classList.toggle('active', !!on)
+				}
+			}
+
+			// ── 建立魔王音效卡片 ──
+			const voiceGrid = document.getElementById('voice-grid')
+			const standaloneVoices = new Map()
+
+			async function ensureBossVoice(foeId, stageId, needFallback) {
+				getCtx()
+				// 若目前已進入該魔王所在場景，直接使用場景內的 Voice（可連動抽空環境聲）
+				const inStage = stageAudio.voiceOf(foeId)
+				if (inStage) {
+					if (needFallback && inStage instanceof SampledVoice) await inStage.loadFallbackRecipes()
+					return inStage
+				}
+				let v = standaloneVoices.get(foeId)
+				if (!v) {
+					v = createVoice(
+						foeId,
+						{
+							getCtx,
+							enabled: () => !stageAudio.isMuted,
+							fetch: (u) => fetch(u),
+						},
+						stageAudio.bank,
+						stageAudio.pool,
+					)
+					v.bindAmbienceEffect((eff) => {
+						if (eff.vacuum)
+							stageAudio.currentAmbience?.vacuum(eff.vacuum.holdMs, eff.vacuum.recoverMs)
+					})
+					standaloneVoices.set(foeId, v)
+				}
+				await v.load()
+				if (needFallback && v instanceof SampledVoice) await v.loadFallbackRecipes()
+				return v
+			}
+
+			for (const item of BOSSES) {
+				const { def, stageId, note, decoyTest } = item
+				const probe = createVoice(
+					def.id,
+					{ getCtx, enabled: () => false, fetch },
+					stageAudio.bank,
+					stageAudio.pool,
+				)
+				const card = document.createElement('div')
+				card.className = 'card'
+
+				const movesHtml = def.moves
+					.map((mv) => {
+						const cMode = probe.resolveMove(mv.id, 'charge').mode
+						const rMode = probe.resolveMove(mv.id, 'release').mode
+						const lMode = probe.resolveMove(mv.id, 'land').mode
+						return `
+						<div class="move" data-move="${mv.id}">
+							<div class="move-head">
+								<strong>${mv.name} <span class="code">${mv.id}</span></strong>
+								<span class="code">hitOffsetsMs: [${mv.hitOffsetsMs.join(', ')}] · ${cMode}/${rMode}/${lMode}</span>
+							</div>
+							<div class="row">
+								<button type="button" class="pri" data-full="${mv.id}">整招連播</button>
+								<button type="button" class="old" data-full-old="${mv.id}">現有 RECIPES 對照</button>
+								<button type="button" data-phase="charge" data-m="${mv.id}">蓄力</button>
+								<button type="button" data-phase="release" data-m="${mv.id}">出手</button>
+								<button type="button" data-phase="land" data-m="${mv.id}">落地</button>
+							</div>
+						</div>`
+					})
+					.join('')
+
+				card.innerHTML = `
+					<h3>${def.name} <span class="code">${def.id}</span></h3>
+					<div class="meta">${note}</div>
+					<div class="meta code">專屬新檔：${probe.customFiles().length ? probe.customFiles().join(', ') : '（全部退回現有 RECIPES）'}</div>
+					<div class="row">
+						<span class="code">狀態事件：</span>
+						<button type="button" data-ev="hurt">受擊</button>
+						<button type="button" data-ev="phase">換階段</button>
+						<button type="button" data-ev="down">倒下</button>
+						<button type="button" class="old" data-ev-old="phase">舊版換階段 (roar)</button>
+						${probe.pulseAt(0) ? '<button type="button" class="pri" data-pulse>倒數聲（十秒，越來越密）</button>' : ''}
+					</div>
+					${
+						decoyTest
+							? `<div class="row" style="margin-top:8px">
+								<span class="code">分身無差別檢驗：</span>
+								<button type="button" data-decoy="real">本尊 knock（輸入 pan=-0.9, dist=1.0）</button>
+								<button type="button" data-decoy="decoy">分身 knock（輸入 pan=+0.9, dist=0.35）</button>
+							</div>`
+							: ''
+					}
+					<div class="move-list">${movesHtml}</div>
+				`
+
+				for (const mv of def.moves) {
+					card.querySelector(`[data-full="${mv.id}"]`).addEventListener('click', async () => {
+						const v = await ensureBossVoice(def.id, stageId, useFallback)
+						if (v instanceof SampledVoice) v.playFullMove(mv.id, mv.hitOffsetsMs, useFallback)
+						writeLog(
+							`${def.name} → ${mv.name} (${mv.id}) [${useFallback ? '現有 RECIPES' : '新版專屬'}]`,
+						)
+					})
+					card.querySelector(`[data-full-old="${mv.id}"]`).addEventListener('click', async () => {
+						const v = await ensureBossVoice(def.id, stageId, true)
+						if (v instanceof SampledVoice) v.playFullMove(mv.id, mv.hitOffsetsMs, true)
+						writeLog(`${def.name} → ${mv.name} (${mv.id}) [強制現有 RECIPES 對照]`)
+					})
+				}
+
+				card.querySelectorAll('[data-phase]').forEach((btn) => {
+					btn.addEventListener('click', async () => {
+						const mvId = btn.dataset.m
+						const ph = btn.dataset.phase
+						const mv = def.moves.find((x) => x.id === mvId)
+						const v = await ensureBossVoice(def.id, stageId, useFallback)
+						v.playMovePhase(mvId, ph, { hitOffsetsMs: mv.hitOffsetsMs, useFallback })
+						const res = v.resolveMove(mvId, ph, useFallback)
+						writeLog(
+							`${def.name} ${mv.name} [${ph}] → ${res.mode === 'custom' ? '自訂分層' : '退回 RECIPES.' + res.recipe}`,
+						)
+					})
+				})
+
+				card.querySelectorAll('[data-ev]').forEach((btn) => {
+					btn.addEventListener('click', async () => {
+						const ev = btn.dataset.ev
+						const v = await ensureBossVoice(def.id, stageId, useFallback)
+						v.playEvent(ev, { useFallback })
+						const res = v.resolveEvent(ev, useFallback)
+						writeLog(
+							`${def.name} [${ev}] → ${res.mode === 'custom' ? '自訂分層' : '退回 RECIPES.' + res.recipe}`,
+						)
+					})
+				})
+
+				card.querySelector('[data-ev-old="phase"]').addEventListener('click', async () => {
+					const v = await ensureBossVoice(def.id, stageId, true)
+					v.playEvent('phase', { useFallback: true })
+					writeLog(`${def.name} [phase] → 退回 RECIPES.roar`)
+				})
+
+				card.querySelector('[data-pulse]')?.addEventListener('click', async () => {
+					const v = await ensureBossVoice(def.id, stageId, false)
+					const foes = new FoeSounds({ voiceOf: () => v }, () => def.id)
+					const from = performance.now()
+					let last = from
+					const timer = setInterval(() => {
+						const now = performance.now()
+						const burn = (now - from) / 10000
+						if (burn > 1) return clearInterval(timer)
+						foes.step(now - last, [{ foe: def.id, stage: 0, burn }])
+						last = now
+					}, 16)
+					writeLog(`${def.name} 倒數聲`)
+				})
+
+				if (decoyTest) {
+					card.querySelector('[data-decoy="real"]').addEventListener('click', async () => {
+						const v = await ensureBossVoice(def.id, stageId, false)
+						const mv = def.moves.find((x) => x.id === 'knock')
+						v.release('knock', {
+							hitOffsetsMs: mv.hitOffsetsMs,
+							shade: 'real',
+							pan: -0.9,
+							distanceGain: 1.0,
+						})
+						writeLog(`伊芙本尊 knock（輸入 pan=-0.9, dist=1.0 → 實際強制 pan=0, gain=1）`)
+					})
+					card.querySelector('[data-decoy="decoy"]').addEventListener('click', async () => {
+						const v = await ensureBossVoice(def.id, stageId, false)
+						const mv = def.moves.find((x) => x.id === 'knock')
+						v.release('knock', {
+							hitOffsetsMs: mv.hitOffsetsMs,
+							shade: 'decoy',
+							echo: 'eve',
+							pan: 0.9,
+							distanceGain: 0.35,
+						})
+						writeLog(`伊芙分身 knock（輸入 pan=+0.9, dist=0.35 → 實際強制 pan=0, gain=1）`)
+					})
+				}
+
+				probe.dispose()
+				voiceGrid.appendChild(card)
+			}
+
+			// ── 頂部工具列 ──
+			const btnMode = document.getElementById('btn-mode')
+			btnMode.addEventListener('click', () => {
+				useFallback = !useFallback
+				btnMode.textContent = useFallback
+					? '目前模式：現有版本 (RECIPES)'
+					: '目前模式：新版專屬音效'
+				btnMode.className = useFallback ? 'old' : 'pri'
+				writeLog(`切換全域試聽模式 → ${btnMode.textContent}`)
+			})
+
+			const btnMute = document.getElementById('btn-mute')
+			btnMute.addEventListener('click', () => {
+				stageAudio.setMuted(!stageAudio.isMuted)
+				btnMute.textContent = stageAudio.isMuted ? '音效：關' : '音效：開'
+				writeLog(stageAudio.isMuted ? '全部靜音' : '解除靜音')
+			})
+
+			document.getElementById('btn-stop').addEventListener('click', () => {
+				stageAudio.leave()
+				for (const v of standaloneVoices.values()) v.dispose()
+				standaloneVoices.clear()
+				updateStageButtons()
+				writeLog('已停止所有聲音並釋放音訊節點')
+			})
+
+			setInterval(() => {
+				const stEl = document.getElementById('ctx-state')
+				const running = ctx && ctx.state === 'running'
+				stEl.textContent = running ? '音訊：已解鎖' : '音訊：待解鎖'
+				stEl.className = running ? 'badge live' : 'badge'
+				document.getElementById('voice-count').textContent =
+					`同時發聲：${stageAudio.pool.activeCount} / ${stageAudio.pool.maxVoices}`
+				document.getElementById('loaded-count').textContent =
+					`已載入音檔：${stageAudio.bank.loadedUrls().length}`
+			}, 200)
+		</script>
+	</body>
+</html>

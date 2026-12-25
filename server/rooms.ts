@@ -1,11 +1,15 @@
 import {
+	awaitLoading,
 	ENCOUNTERS,
 	type BossRoomState,
+	carryBossBag,
 	type BossSubmitInput,
 	chooseBossHero,
+	climbBossRoom,
 	joinBossRoom,
 	leaveBossRoom,
 	newBossRoom,
+	nextStop,
 	publicBossView,
 	resetBossToLobby,
 	setBossBots,
@@ -14,8 +18,10 @@ import {
 	humanSeats,
 	startBossMatch,
 	submitBossBeat,
+	travelBossRoom,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
+import { areaOf, Walk } from '../src/rules/walk/index.js'
 import { MemoryVault, type Vault } from './vault.js'
 
 export interface Client {
@@ -25,8 +31,12 @@ export interface Client {
 }
 export interface Room {
 	boss: BossRoomState
+	/** 正走在哪一段路上；走完才到 boss 的大廳 */
+	walk: Walk | null
 	clients: Set<Client>
 	leaving: Map<string, ReturnType<typeof setTimeout>>
+	/** 上一次整包送出去時發生過幾段劇情 */
+	told?: number
 }
 export type Reply = { ok: boolean; error?: string }
 
@@ -34,7 +44,9 @@ export type Reply = { ok: boolean; error?: string }
 const LEAVE_MS = 15_000
 const MAX_ROOMS = 200
 const rooms = new Map<string, Room>()
-export const vault: Vault = new MemoryVault()
+export let vault: Vault = new MemoryVault()
+/** 啟動時換成會存檔的 */
+export const useVault = (v: Vault): void => void (vault = v)
 /** 打贏的人各得一份；重送不會重複給 */
 function award({ boss }: Room): void {
 	const { loot } = ENCOUNTERS[boss.bossId]
@@ -63,14 +75,66 @@ export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 	}
 }
 
+/** 開一段路，隊伍裡的真人都站到入口 */
+function setOut(room: Room, id: unknown, now = Date.now()): void {
+	const area = areaOf(id)
+	room.walk = area && new Walk(area, (uid, find, what) => vault.collect(uid, find, what))
+	for (const uid of humanSeats(room.boss)) room.walk?.join(uid, now)
+}
+/** 走完了就到下一場的大廳 */
+function arrive(room: Room): boolean {
+	if (!room.walk?.over) return false
+	room.walk = null
+	return true
+}
+/** 正在走，不是停下來打 */
+const afoot = (room: Room): boolean => !!room.walk && !room.walk.battle
+/** 每個人背著自己撿來的東西開打 */
+function begin({ boss }: Room, by: Client, now: number): boolean {
+	for (const uid of humanSeats(boss)) carryBossBag(boss, uid, vault.of(uid).bag)
+	return startBossMatch(boss, by, now)
+}
+/** 路上被攔下來：整隊換到那一場，不經過大廳直接開打 */
+function waylay(room: Room, by: Client, now: number): void {
+	const { battle } = room.walk ?? {}
+	if (!battle || room.boss.bossId === battle.stage) return
+	travelBossRoom(room.boss, battle.stage)
+	if (begin(room, by, now)) awaitLoading(room.boss, now)
+}
+/** 路上那一場已經打贏了：除了繼續走，沒有別的事可做，勝利不能被重來洗掉 */
+const wonDetour = ({ boss, walk }: Room): boolean =>
+	!!walk?.battle && boss.status === 'finished' && boss.winner === 'village'
+/** 路上那一場打贏了：回到停下來的地方，前面等著的還是原來那一場 */
+function goOn(room: Room, by: Client): boolean {
+	const { boss, walk } = room
+	if (!walk || !wonDetour(room) || !boss.players[by.uid]) return false
+	travelBossRoom(boss, walk.area.def.leads)
+	walk.resume()
+	arrive(room)
+	return true
+}
+/** 只送位置，不帶整場的狀態 */
+function pushSteps(room: Room): void {
+	if (!room.walk || !afoot(room)) return
+	const msg = JSON.stringify({ type: 'steps', people: room.walk.where() })
+	for (const c of room.clients) c.send(msg)
+}
+
 export function push(room: Room, now = Date.now()): void {
 	award(room)
-	const msg = JSON.stringify({
+	const shared = {
 		type: 'tugboss',
 		serverNow: now,
 		tugBoss: publicBossView(room.boss),
-	})
-	for (const c of room.clients) c.send(msg)
+		walk: afoot(room) ? room.walk!.view() : null,
+		/** 打完要回去的那段路 */
+		detour: room.walk?.battle ? room.walk.area.id : null,
+	}
+	// 收藏只給本人
+	for (const c of room.clients) {
+		const { gear, bag, found } = vault.of(c.uid)
+		c.send(JSON.stringify({ ...shared, own: gear, bag, ...(afoot(room) ? { found } : {}) }))
+	}
 }
 
 /** stage 只在開新房時有用；房間已經在了，就照房間的 */
@@ -78,11 +142,15 @@ export function enter(id: string, client: Client, stage = ''): Room | null {
 	let room = rooms.get(id)
 	if (!room) {
 		if (rooms.size >= MAX_ROOMS) return null
+		const area = areaOf(stage),
+			to = area?.def.leads ?? stage
 		room = {
-			boss: newBossRoom(Object.hasOwn(ENCOUNTERS, stage) ? stage : undefined),
+			boss: newBossRoom(Object.hasOwn(ENCOUNTERS, to) ? to : undefined),
+			walk: null,
 			clients: new Set(),
 			leaving: new Map(),
 		}
+		setOut(room, area?.id)
 		rooms.set(id, room)
 	}
 	clearTimeout(room.leaving.get(client.uid))
@@ -102,6 +170,8 @@ export function exit(id: string, room: Room, client: Client, delay = LEAVE_MS): 
 		setTimeout(() => {
 			room.leaving.delete(client.uid)
 			leaveBossRoom(room.boss, client.uid)
+			room.walk?.drop(client.uid)
+			arrive(room)
 			push(room)
 			if (!room.clients.size && !room.leaving.size) rooms.delete(id)
 		}, delay),
@@ -121,11 +191,14 @@ export function act(
 		return ok ? { ok } : { ok, error }
 	}
 	switch (action) {
-		case 'join':
+		case 'join': {
+			const ok = joinBossRoom(boss, client)
+			if (ok) room.walk?.join(client.uid, now)
 			return done(
-				joinBossRoom(boss, client),
+				ok,
 				boss.status === 'playing' ? '戰鬥進行中，結束後才能加入' : '隊伍已滿（上限 4 人）',
 			)
+		}
 		case 'hero':
 			return done(chooseBossHero(boss, client.uid, body.hero), '現在不能換角色')
 		case 'bots':
@@ -144,18 +217,45 @@ export function act(
 			if (next && p.gear?.some((o) => o.def === next.def)) wearBossGear(boss, client.uid, next)
 			return done(!!next, '不能這樣演化')
 		}
+		case 'step': {
+			const ok = !!room.walk?.move(client.uid, { x: body.x, z: body.z, turn: body.turn }, now)
+			const past = room.walk?.past.length
+			waylay(room, client, now)
+			if (arrive(room) || !afoot(room) || past !== room.told) push(room, now)
+			else pushSteps(room)
+			room.told = past
+			return { ok }
+		}
+		case 'touch':
+			return done(!!room.walk?.touch(client.uid, body.id), '')
 		case 'start':
-			return done(startBossMatch(boss, client, now), '戰鬥進行中，或人數不足')
+			if (afoot(room)) return done(false, '還沒走到')
+			if (wonDetour(room)) return done(goOn(room, client), '你不在隊伍裡')
+			return done(begin(room, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':
 			leaveBossRoom(boss, client.uid)
+			room.walk?.drop(client.uid)
+			arrive(room)
 			return done(true, '')
 		case 'reset':
 			// 旁觀的人不能中斷別人的戰鬥
 			if (!boss.players[client.uid]) return done(false, '你不在隊伍裡')
+			if (wonDetour(room)) return done(goOn(room, client), '')
 			resetBossToLobby(boss)
 			return done(true, '')
+		case 'climb': {
+			if (room.walk?.battle) return done(goOn(room, client), '打贏了才能繼續走')
+			const stop = nextStop(boss),
+				ok = climbBossRoom(boss, client.uid)
+			if (ok) setOut(room, stop?.way, now)
+			return done(ok, '打贏這一層才能往上走')
+		}
 		case 'beat':
 			submitBossBeat(boss, client.uid, parseBeat(body), now)
+			if (body.kind === 'item') {
+				const left = boss.players[client.uid]?.bag
+				if (left) vault.spend(client.uid, left)
+			}
 			tickBossRoom(boss, now)
 			return done(true, '')
 		default:

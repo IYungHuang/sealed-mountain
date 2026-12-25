@@ -6,6 +6,7 @@ import {
 	rubbleMaterial,
 	stoneMaterial,
 	timberMaterial,
+	wroughtMaterial,
 } from '../ink.js'
 import { Painted } from './source.js'
 
@@ -68,11 +69,25 @@ export class Iron extends InkMatter {
 	id = 'iron'
 }
 
+/** 工匠打的鐵件：鐵、黃銅、鏽與木板混在同一個模型裡，照頂點色分。tread：給人踩的，會吃地上的元素 */
+export class Wrought extends Matter {
+	id = 'wrought'
+	tread = false
+	ground(seen) {
+		return wroughtMaterial(seen, this.tread)
+	}
+	paint(root) {
+		return root
+	}
+}
+
 /** 崩下來的碎石：沒有貼圖，花紋用算的 */
 export class Gravel extends InkMatter {
 	id = 'gravel'
+	/** 比預設深或淺多少；各場地的石頭不一樣 */
+	tone = [1, 1, 1]
 	mesh() {
-		return rubbleMaterial(this.ink)
+		return rubbleMaterial(this.ink, this.tone)
 	}
 }
 

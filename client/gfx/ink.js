@@ -215,7 +215,10 @@ export function toInk(
 	// 拉開明暗：暗處更暗，中間調留住
 	let c = mix(vec3(lum), paint, sat).mul(smoothstep(-0.05, 0.3, lum).mul(0.6).add(0.55))
 	if (tint) c = mix(c, vec3(new THREE.Color(tint)).mul(lum.mul(1.5)), tintBy)
-	m.colorNode = vec4(c.max(0).mul(gain), 1)
+	// 貼花：透明的地方要照樣透明，不然會變成一整塊黑
+	const decal = src.transparent || src.alphaTest > 0
+	m.colorNode = vec4(c.max(0).mul(gain), decal ? sharp.a : 1)
+	if (decal) m.alphaHash = true
 	if (glow) {
 		// 有發光貼圖的模型照貼圖：r 是受熱才亮的裂紋，g 是一直亮著的眼睛；沒有的看哪裡是藍的
 		const mask = ember && src.emissiveMap ? texture(src.emissiveMap, uv()) : null
@@ -301,8 +304,38 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1]) {
 	return m
 }
 
+/**
+ * 工匠打的鐵件：同一個模型裡有鐵、黃銅、鏽與木板，全照頂點色走，不另外切材質。
+ * 偏冷的是鐵、很黃的是黃銅，這兩種才有金屬的反光；鏽與木頭是霧的。soaks：能踩的面要吃地上的元素
+ */
+export function wroughtMaterial(seen, soaks = false) {
+	const m = new InkMaterial({ brush: 5, rim: 1.1 })
+	const p = positionGeometry
+	const wash = mx_noise_float(p.mul(1.7)).mul(0.5).add(0.5)
+	const fine = mx_noise_float(p.mul(vec3(13, 9, 13)))
+	const warmth = seen.r.div(seen.b.max(0.004))
+	const brass = smoothstep(3.9, 4.6, warmth)
+	const steel = smoothstep(1.25, 1.05, warmth)
+	const metal = brass.max(steel)
+	// 黃銅的凹處發黑，凸處磨亮
+	const tarnish = mix(0.42, 1.25, wash.smoothstep(0.25, 0.75))
+	const base = seen.rgb
+		.mul(mix(float(1), tarnish, brass))
+		.mul(fine.mul(0.16).add(wash.mul(0.24)).add(0.86))
+	const rough = mix(float(0.84), mix(float(0.62), float(0.34), brass), metal)
+	m.metalness = 0
+	if (soaks) soakStone(m, base, rough)
+	else {
+		m.colorNode = vec4(base, 1)
+		m.roughnessNode = rough
+	}
+	m.metalnessNode = metal.mul(0.62)
+	return m
+}
+
 /** 剛崩下來的石塊：灰石帶石灰斑與深色麻點，斷口的凹處比較暗。每塊的座標是自己的，滾動時花紋跟著轉 */
-export function rubbleMaterial(ink) {
+/** tone：跟著場地的石頭深淺，沒寫就是原本的灰 */
+export function rubbleMaterial(ink, tone = [1, 1, 1]) {
 	const m = new InkMaterial(ink)
 	m.roughness = 0.94
 	m.metalness = 0
@@ -318,6 +351,7 @@ export function rubbleMaterial(ink) {
 		.mul(pits.mul(-0.4).add(1))
 		.mul(seam.mul(0.55).add(0.45))
 		.mul(p.length().smoothstep(0.5, 0.95).mul(0.5).add(0.5))
+		.mul(vec3(...tone))
 	return m
 }
 

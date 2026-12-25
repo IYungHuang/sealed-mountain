@@ -180,6 +180,14 @@
 
 ### 進度
 
+第 6 步先做了走路的部分（2026-12-25）：第 5 層「山門」打贏後，走過「門後」到第 6 層。還沒有原地開打。
+
+- 規則在 `src/rules/walk/`：地面、觸發、範圍各是抽象類別；一段路是一份資料（`areas/passage.ts`），登記在 `index.ts`。哪兩層之間要走路，寫在 `journey.ts` 的 `way`。
+- 畫面在 `client/walk/`：誰決定往哪走是 `Pilot`（自己、連線的隊友、AI 同伴），一段劇情是一個 `Moment`，一段路的場景是 `WalkWorld` 的子類別，登記在 `views/index.js`。
+- 劇情沒有說明文字，關掉聲音也看得懂：山門在背後關上、封死的門後有人敲、上一層有人提著鎬走過去。
+- 撿到的東西各人記在自己的存檔，隊友撿走不影響自己。
+- 尺寸在規則與 `tools/world/build_passage.py` 各有一份，`test/passage.spec.ts` 會對。
+
 第 1～3 步已做（2026-12-24），等使用者試玩。
 
 - 錄製與比對：`tools/camera/record.ts`、`tools/camera/compare.ts`。六場固定戰鬥，同一份程式錄兩次差距為 0；搬成分層時也是 0。

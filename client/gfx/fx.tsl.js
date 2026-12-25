@@ -633,6 +633,41 @@ export const plan = /*@__PURE__*/ Fn(
 	{ vUv: 'vec2', uSize: 'vec2', uTime: 'float', uOn: 'float', return: 'vec4' },
 )
 
+/** 地上刻的幾道痕：還剩幾回合。uBurn 是第一道燒掉幾成 */
+export const tally = /*@__PURE__*/ Fn(
+	([vUv, uTime, uOn, uCount, uBurn]) => {
+		const p = vUv.sub(0.5).mul(2.0)
+		const gap = float(0.42)
+		const first = uCount.sub(1.0).mul(gap).mul(-0.5)
+		const near = clamp(floor(p.x.sub(first).div(gap).add(0.5)), 0.0, uCount.sub(1.0))
+		// 鑿出來的：上寬下窄，邊緣不齊，最後一筆略斜
+		const lean = near.sub(1.0).mul(0.05).mul(p.y)
+		const x = abs(p.x.sub(first).sub(near.mul(gap)).add(lean))
+		const rough = fbm(p.mul(7.0).add(near.mul(3.1)))
+			.sub(0.5)
+			.mul(0.07)
+		const wide = mix(0.075, 0.13, p.y.mul(0.5).add(0.5))
+		const cut = min(wide.sub(x), sub(0.72, abs(p.y))).add(rough)
+		const body = ss(0.0, 0.035, cut)
+		const edge = exp(sq(cut.div(0.03)).negate())
+		// 只剩一道的時候由下往上燒亮
+		const lit = step(uCount, 1.5).mul(ss(uBurn.mul(1.5).sub(0.7), uBurn.mul(1.5).sub(0.8), p.y))
+		const beat = add(0.85, mul(0.15, sin(uTime.mul(mix(2.0, 9.0, uBurn)))))
+		// 石灰抹的，人留下的記號；輪到了才燒紅
+		const c = mix(vec3(0.86, 0.83, 0.74), vec3(1.0, 0.62, 0.26), lit)
+		// 周圍壓暗一圈，落在紅光上也數得清
+		const ditch = ss(-0.16, 0.0, cut).mul(0.75)
+		return vec4(
+			c
+				.mul(body.mul(mix(0.8, 1.2, lit)).add(edge.mul(lit).mul(0.4)))
+				.mul(beat)
+				.mul(uOn),
+			max(body.mul(0.95), ditch).mul(uOn),
+		)
+	},
+	{ vUv: 'vec2', uTime: 'float', uOn: 'float', uCount: 'float', uBurn: 'float', return: 'vec4' },
+)
+
 export const pour = /*@__PURE__*/ Fn(
 	([vUv, uTime, uHot, uCol]) => {
 		const p = vUv.sub(0.5).mul(2.0)
@@ -905,11 +940,16 @@ export const inside = /*@__PURE__*/ Fn(
 		const len = select(s.w.greaterThan(0.0), s.w, 999.0)
 		const strip = min(s.z.sub(abs(d.x.mul(co).sub(d.y.mul(si)))), min(along, len.sub(along)))
 		const disc = s.w.sub(length(p.sub(vec2(s.y, s.z))))
+		const slab = min(s.x.sub(10.0).sub(abs(p.x.sub(s.y))), s.w.sub(abs(p.y.sub(s.z))))
 
 		return select(
 			s.x.lessThan(0.5),
 			-99.0,
-			select(s.x.lessThan(1.5), band, select(s.x.lessThan(2.5), strip, disc)),
+			select(
+				s.x.lessThan(1.5),
+				band,
+				select(s.x.lessThan(2.5), strip, select(s.x.lessThan(9.5), disc, slab)),
+			),
 		)
 	},
 	{ s: 'vec4', p: 'vec2', boss: 'vec2', return: 'float' },
@@ -926,7 +966,16 @@ export const fuse = /*@__PURE__*/ Fn(
 			.mul(sin(s.y))
 			.add(d.y.mul(cos(s.y)))
 			.div(select(s.w.greaterThan(0.0), s.w, 15.0))
-		const t = select(s.x.lessThan(1.5), band, select(s.x.lessThan(2.5), strip, disc))
+		// 長方形從中央往四邊燒
+		const slab = max(
+			abs(p.x.sub(s.y)).div(max(s.x.sub(10.0), 0.01)),
+			abs(p.y.sub(s.z)).div(max(s.w, 0.01)),
+		)
+		const t = select(
+			s.x.lessThan(1.5),
+			band,
+			select(s.x.lessThan(2.5), strip, select(s.x.lessThan(9.5), disc, slab)),
+		)
 		const on = ss(0.0, 0.08, inside(s, p, boss)).mul(step(0.001, burn))
 
 		return vec2(

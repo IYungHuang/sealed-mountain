@@ -1,11 +1,18 @@
 // 元素沾到身上。會沾上元素的都是一個 Soaked，走同一份規則；這裡不問他站哪一邊。
 // 反應規則先算出原本會怎樣，抗性在這裡最後才套上去。
 import { dist, type Vec } from './arena.js'
-import { coatsOf, douse } from './body.js'
+import { coatsOf, douse, hasCoat } from './body.js'
 import { GROUND } from './ground.js'
 import { ruleOf } from './reactions.js'
 import { eased, lasting, resistAll, type ResistKind, type ResistSource, roundHp } from './resist.js'
-import { heftOf, STATUSES, type StatusId, type StatusState, withStatus } from './status.js'
+import {
+	heftOf,
+	STATUSES,
+	type StatusId,
+	type StatusState,
+	touchedBy,
+	withStatus,
+} from './status.js'
 import { type Element, type Flash, type ReactionType, type Surface } from './surfaces.js'
 
 export interface Soaked extends Vec {
@@ -50,7 +57,8 @@ export function soak(
 	let statuses = [...who.statuses]
 	const reactions: Flash[] = []
 	for (const element of elements) {
-		const before = statuses
+		// 已經沾著同一種的，再潑一次沒有新的好處
+		const before = hasCoat(statuses, element) ? statuses : touchedBy(statuses, element)
 		const next = douse(before, [element])
 		reactions.push(...next.reactions)
 		statuses = next.statuses

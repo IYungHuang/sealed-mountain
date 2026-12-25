@@ -16,6 +16,10 @@ export interface ArenaContext {
 	leave(element: Element, at: Vec): void
 	/** 倒下的這種敵人重新站起來，帶著幾成血量 */
 	rouse(kind: string, share: number): void
+	/** 這一個敵人進場或重新站起來：到第幾階段、血條多長、站在哪個落點 */
+	rise(id: string, stage: number, share: number, mark?: string): void
+	/** 倒著的群眾全部站起來，燈交到這一個人手上，不再往下傳；他滿血進入第 stage 階段 */
+	muster(bearer: string, stage: number): void
 	/** 換到另一個 Layout：人移到最近空位，懸空的東西清掉 */
 	reshape(layout: string): void
 }
@@ -98,5 +102,34 @@ export class Rouse extends ArenaChange {
 	}
 	apply(ctx: ArenaContext): void {
 		ctx.rouse(this.kind, this.share)
+	}
+}
+/** 還沒到場的走進來，或倒下的重新站起來。share 是開場血量的幾成，會變成新的滿血 */
+export class Rise extends ArenaChange {
+	constructor(
+		readonly id: string,
+		private readonly stage: number,
+		private readonly share = 1,
+		private readonly mark?: string,
+	) {
+		super()
+	}
+	override get marks(): readonly string[] {
+		return this.mark ? [this.mark] : []
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.rise(this.id, this.stage, this.share, this.mark)
+	}
+}
+/** 群眾全部站起來，最後一個人接過燈 */
+export class Muster extends ArenaChange {
+	constructor(
+		readonly bearer: string,
+		private readonly stage: number,
+	) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.muster(this.bearer, this.stage)
 	}
 }

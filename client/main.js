@@ -1,4 +1,6 @@
 // 入口：建立本機身分與連線，再載入對戰主體
+import { whoAmI } from './identity.js'
+
 const params = new URLSearchParams(location.search)
 const randomId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 
@@ -9,7 +11,11 @@ if (!room) {
 	params.set('room', room)
 	history.replaceState(null, '', '?' + params)
 }
-const uid = (sessionStorage.uid ||= 'g' + randomId())
+const { key, uid } = await whoAmI({
+	locks: navigator.locks,
+	local: localStorage,
+	session: sessionStorage,
+})
 const name = params.get('name') || (localStorage.playerName ||= '旅人' + uid.slice(-3))
 
 let ws = null
@@ -19,9 +25,10 @@ const waiting = new Map()
 const listeners = new Set()
 
 function connect() {
-	const query = new URLSearchParams({ room, uid, name, stage: params.get('stage') || '' })
+	const query = new URLSearchParams({ room, name, stage: params.get('stage') || '' })
 	ws = new WebSocket(
 		`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${query}`,
+		'key.' + key,
 	)
 	ws.onmessage = (e) => {
 		const msg = JSON.parse(e.data)
@@ -30,7 +37,8 @@ function connect() {
 			waiting.delete(msg.id)
 			return
 		}
-		state = msg
+		// 只有位置的那種小包不是整場的狀態
+		if (msg.type === 'tugboss') state = msg
 		for (const fn of listeners) fn(msg)
 	}
 	ws.onclose = () => {
@@ -85,6 +93,11 @@ window.__ARCADE_BRIDGE__ = {
 		} else if (params.get('back')) to.set('room', params.get('back'))
 		location.search = to
 	},
+	/** 整隊換到另一層：同一個房間，重新載入那一層的場景。離線寬限內座位都還在 */
+	followStage(stage) {
+		params.set('stage', stage)
+		location.search = params
+	},
 	getAudioCtx: () => audio,
 	isWsOpen: isOpen,
 	sendWs: (action, body) =>
@@ -99,7 +112,10 @@ window.__ARCADE_BRIDGE__ = {
 	},
 }
 
+/** 正在走路還是在戰場上，兩邊各有自己的畫面；換過去時整頁重新載入 */
+const first = new Promise((resolve) => listeners.add(resolve))
 connect()
-const { ready } = await import('./game/client.js')
+await first
+const { ready } = state.walk ? await import('./walk/client.js') : await import('./game/client.js')
 await ready
 document.getElementById('loading').classList.add('done')

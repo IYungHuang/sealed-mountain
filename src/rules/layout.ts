@@ -15,6 +15,17 @@ export interface DeviceSpot {
 	hit?: { x: number; z: number; r: number }
 	dmg?: number
 	leftover?: number
+	/** 傷害是對方滿血的幾成 */
+	share?: number
+	/** 割的是哪一條弦 */
+	string?: string
+}
+
+/** 一盞燈：照得到的範圍裡看得出誰有影子 */
+export interface Lamp extends Vec {
+	r: number
+	/** 會被提著走的才有：畫面靠它認出是同一盞 */
+	id?: string
 }
 
 export interface Layout {
@@ -27,6 +38,7 @@ export interface Layout {
 	moorings?: ArenaDef['moorings']
 	gale?: ArenaDef['gale']
 	devices?: readonly DeviceSpot[]
+	lamps?: readonly Lamp[]
 }
 
 export const layoutsOf = (def: ArenaDef): readonly Layout[] => def.layouts ?? []
@@ -37,10 +49,19 @@ export const layoutOf = (def: ArenaDef, id: string): Layout | undefined =>
 /** 把一份 Layout 鋪成規則用的地面與區域 */
 export type Laid = Pick<
 	ArenaDef,
-	'floor' | 'zones' | 'flames' | 'marks' | 'springs' | 'devices' | 'drops' | 'moorings' | 'gale'
+	| 'floor'
+	| 'zones'
+	| 'flames'
+	| 'marks'
+	| 'springs'
+	| 'devices'
+	| 'drops'
+	| 'moorings'
+	| 'gale'
+	| 'lamps'
 >
 export function groundOf(layout: Layout): Laid {
-	const { flames, marks, springs, devices, drops, moorings, gale } = layout
+	const { flames, marks, springs, devices, drops, moorings, gale, lamps } = layout
 	return {
 		...lay(layout.decks),
 		// 沒寫的沿用場地原本的，不會被蓋成空的
@@ -51,5 +72,6 @@ export function groundOf(layout: Layout): Laid {
 		...(drops ? { drops } : {}),
 		...(moorings ? { moorings } : {}),
 		...(gale ? { gale } : {}),
+		...(lamps ? { lamps } : {}),
 	}
 }

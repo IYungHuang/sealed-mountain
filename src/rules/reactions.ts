@@ -1,5 +1,6 @@
 // 元素相遇的反應。每條規則是一個類別，放下元素時依序詢問；新增元素就是多幾條規則。
-import { GROUND, oilFire } from './ground.js'
+import { BLOOM_MAX, BLOOM_STEP, BLOOM_TURNS, GROUND, oilFire } from './ground.js'
+import type { PropKind } from './props.js'
 import type { StatusId } from './status.js'
 import {
 	type Element,
@@ -34,6 +35,10 @@ export abstract class ReactionRule {
 	}
 	/** 發生在魔王腳邊時，替他加上的狀態 */
 	readonly status: StatusId | null = null
+	/** 範圍內的人與敵人都沾上這種元素，照平常的規則反應 */
+	readonly coat: Element | null = null
+	/** 在發生的地方長出這種東西；場地沒準備就不長 */
+	readonly grows: PropKind | null = null
 	/** 剛放下 now。回傳 true 代表它已經用掉，不會留在地上；可以直接改 now.kind */
 	abstract react(now: Surface, pool: Pool): boolean
 }
@@ -41,16 +46,16 @@ export abstract class ReactionRule {
 export const BLAST_HERO = 16
 export const BLAST_BOSS = 30
 
-/** 從這幾塊油開始，相連的油全部燒起來。油每燒一塊就少一塊，一定會停 */
-function ignite(oils: Surface[], type: ReactionType, pool: Pool): void {
-	pool.remove(oils)
-	const queue = [...oils]
-	for (let oil = queue.shift(); oil; oil = queue.shift()) {
-		pool.note(type, oil)
-		const next = pool.near(oil, 'oil')
+/** 從這幾塊油（或根鬚）開始，相連的同一種全部燒起來。每燒一塊就少一塊，一定會停 */
+function ignite(fuel: Surface[], type: ReactionType, pool: Pool): void {
+	pool.remove(fuel)
+	const queue = [...fuel]
+	for (let s = queue.shift(); s; s = queue.shift()) {
+		pool.note(type, s)
+		const next = pool.near(s, s.kind)
 		pool.remove(next)
 		queue.push(...next)
-		pool.settle(oilFire(oil))
+		pool.settle(oilFire(s))
 	}
 }
 /** 火丟到油上：每塊油炸一次，然後整片燒成油火 */
@@ -148,13 +153,56 @@ class Freeze extends ReactionRule {
 	}
 }
 
+/** 火＋木：不爆炸，相連的根鬚整片燒成大火，燒得更久。先放哪個都一樣 */
+class Wildfire extends ReactionRule {
+	readonly type = 'wildfire'
+	override readonly kins = ['fire', 'wood'] as const
+	react(now: Surface, pool: Pool): boolean {
+		if (now.kind !== 'fire' && now.kind !== 'wood') return false
+		const met = pool.near(now, now.kind === 'fire' ? 'wood' : 'fire')
+		if (!met.length) return false
+		if (now.kind === 'fire') ignite(met, this.type, pool)
+		else ignite([now], this.type, pool)
+		return true
+	}
+}
+/** 水＋木：根鬚把水喝掉，長得更大、纏得更久，中間竄出一叢藤蔓 */
+class Bloom extends ReactionRule {
+	readonly type = 'bloom'
+	override readonly kins = ['water', 'wood'] as const
+	override readonly grows = 'vine'
+	react(now: Surface, pool: Pool): boolean {
+		if (now.kind !== 'water' && now.kind !== 'wood') return false
+		const met = pool.near(now, now.kind === 'water' ? 'wood' : 'water')
+		if (!met.length) return false
+		pool.remove(met)
+		for (const s of now.kind === 'water' ? met : [now]) {
+			pool.note(this.type, s)
+			pool.settle({ ...s, r: Math.min(BLOOM_MAX, s.r + BLOOM_STEP), left: BLOOM_TURNS })
+		}
+		return true
+	}
+}
+
+/** 冰＋風：不是放下元素引起的，由風觸發，見 wind.ts 的 waft */
+class Squall extends ReactionRule {
+	readonly type = 'squall'
+	override readonly coat = 'ice'
+	react(): boolean {
+		return false
+	}
+}
+
 /** 依序詢問 */
 export const REACTIONS: readonly ReactionRule[] = [
 	new Burst(),
 	new Blast(),
 	new Flare(),
+	new Wildfire(),
 	new Steam(),
+	new Bloom(),
 	new Freeze(),
+	new Squall(),
 ]
 export const ruleOf = (type: ReactionType): ReactionRule => REACTIONS.find((r) => r.type === type)!
 

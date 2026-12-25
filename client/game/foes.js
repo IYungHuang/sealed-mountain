@@ -1,10 +1,11 @@
 // 場上的敵人：各自的模型、受力、命中光、倒下與轉身。舞台只認得 FoeActor，不管牠是山一樣大還是跟人一樣高。
+import { Leaning } from './leaning.js'
 import { Color, Vector3 } from 'three/webgpu'
 import { createCloth } from './cloth.js'
 import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
-import { Duel, GiantFrame, STRAIGHT } from './duel.js'
+import { Duel, GiantFrame, STRAIGHT, SkyDuel, SwarmDuel } from './duel.js'
 import { space } from './camera/space.js'
 import { Route } from './route.js'
 import { Buttress } from './buttress.js'
@@ -22,6 +23,10 @@ export class FoeActor {
 	constructor(env) {
 		this.env = env
 		this.id = env.id
+		/** 誰的分身；沒有就是本尊 */
+		this.echo = env.echo
+		/** 看得見多少 0～1：分身散掉、換位置時化進黑暗裡 */
+		this.veil = 1
 		this.look = env.look
 		this.hit = env.hit
 		/** 腳下的位置；會移動的敵人每幀更新 */
@@ -47,6 +52,10 @@ export class FoeActor {
 		/** 正被瞄著：對方手上元素的顏色，null 是沒有 */
 		this.aimed = null
 		this.coats = new CoatLayer(env.fx)
+		/** 正在演的一段過場動作 { clip, length, t（秒）, hold }；due：演完要走到哪 */
+		this.scene = this.due = this.mark = null
+		/** 有沒有上過場：一開始就不在的，不必先亮著再淡掉 */
+		this.met = false
 		/** 蓄力時兵器舉到哪（動作時間）與後收多少，揮擊從這裡接 */
 		this.raised = this.raisedRear = 0
 		/** 站姿播到哪（秒），見 BossLook.stances */
@@ -72,6 +81,9 @@ export class FoeActor {
 				},
 				buttress,
 			)
+		/** 手上的東西舉得多高 0～1，見 lantern.js */
+		this.lifting = 0
+		this.leaning = env.look.leans && new Leaning(env.look.leans)
 		/** 哪一招隔著距離打過去、中間看得見什麼，見 reach.js */
 		this.reaches = Object.fromEntries(
 			Object.entries(env.look.reaches).map(([move, make]) => [move, make(this)]),
@@ -110,9 +122,24 @@ export class FoeActor {
 					target: () => this.buttress.wrist(),
 					weight: () => this.buttress.held * (1 - this.sink),
 				}),
+			this.look.lifts &&
+				PressLayer.create(THREE, model, this.look.lifts.limb, {
+					target: () => this.group.localToWorld(AT.fromArray(this.look.lifts.at)),
+					// 動手時放下來，不擋著揮擊
+					weight: () => this.lifting * this.free,
+				}),
+			this.look.leans &&
+				PressLayer.create(THREE, model, this.look.leans.limb, {
+					target: () => this.env.parent.localToWorld(this.leaning.wrist(AT)),
+					weight: () => this.leaning.k,
+				}),
 			this.shell,
 			this.look.drapes ? createCloth(THREE, model) : null,
 		])
+	}
+	/** 撐在牆上的手敲一下 */
+	rap() {
+		this.leaning?.rap()
 	}
 	/** 身上一塊石頭鬆脫：灰塵與碎屑。rocks：另外掉幾塊看得見的石頭 */
 	crumble(at, rocks = 1) {
@@ -140,6 +167,17 @@ export class FoeActor {
 	frameFor(home, at) {
 		if (!space().aimGiant) return STRAIGHT
 		return new GiantFrame(home, at || this.at, this.look.chest, this.env.sight)
+	}
+	/** 代打的招：主角是被圍住的人，敵人留在後面看。鏡頭只跟人身前那一團轉 */
+	helpedFrame(home) {
+		const x = this.at.x - home.x,
+			z = this.at.z - home.z,
+			k = Math.min(1, 3 / (Math.hypot(x, z) || 1))
+		return new SwarmDuel(home, { x: home.x + x * k, z: home.z + z * k }, 2.1, this.env.sight)
+	}
+	/** 看全場的鏡頭要當牠有多高（公尺）：規則說的高度，加上比一般大出來的部分 */
+	get towers() {
+		return (this.high || 0) + (this.look.size - 1) * 7
 	}
 	/** 推一把。a：後仰的幅度；side：往側；stop：先頂住多久 */
 	rock(a, side, stop) {
@@ -171,6 +209,28 @@ export class FoeActor {
 			b.x += b.vx * h
 		}
 	}
+	/** 演一段過場動作（造型的 transitions）。造型沒有這一段回傳 false，照平常的方式起身或倒下 */
+	perform(name, { hold = false, to = null } = {}) {
+		const show = name && this.look.transitions[name]
+		this.scene = show ? { clip: show.clip, length: show.length, t: 0, hold } : null
+		this.due = to
+		return !!show
+	}
+	/** 過場裡站到指定的位置、朝指定的方向，演完那一段才回到規則說的地方。mark：{ x, z, facing } */
+	stand(mark) {
+		if (this.scene) this.mark = mark
+	}
+	/** 過場走多久了；演的時候不算倒下，姿勢都由它決定 */
+	stepScene(f) {
+		const s = this.scene
+		if (!s) return
+		s.t += f.dv / 1000
+		if (f.strike || (s.t >= s.length && !s.hold)) this.scene = this.mark = null
+		else {
+			f.down = false
+			if (this.mark) Object.assign(f, { spot: this.mark, facing: this.mark.facing })
+		}
+	}
 	calm() {
 		const b = this.body
 		b.z = b.x = b.vz = b.vx = b.pz = b.px = b.wait = 0
@@ -182,7 +242,10 @@ export class FoeActor {
 	 *      stage（忍到第幾段，見 temper.js）, phase（打到第幾階段，規則說的）, watch（盯著誰，舞台座標）, move（預告的招式） }
 	 */
 	step(f) {
+		this.fade(f)
+		this.stepScene(f)
 		this.follow(f)
+		this.leaning?.step(f.dv, !f.down && !f.strike && (f.phase || 0) < this.look.leans.until)
 		const D = f.strike,
 			reach = (D && this.reaches[D.id]) || null
 		if (reach !== this.reach) {
@@ -296,6 +359,11 @@ export class FoeActor {
 			clip = stance.clip
 			t = this.breath
 		}
+		if (this.scene) {
+			clip = this.scene.clip
+			t = Math.min(this.scene.t, this.scene.length)
+			snap = false
+		}
 		if (this.anim) this.anim.drive(clip, t, snap)
 		// 揮下去的時候手才離開
 		this.buttress?.step({
@@ -306,6 +374,28 @@ export class FoeActor {
 		})
 		this.place(f)
 		reach?.step(D, f.el, f.dv)
+	}
+	/** 換了位置的不用走的，熄一下再從別處亮起來；散掉的分身就此不見。走過去會讓人一路盯著本尊 */
+	fade(f) {
+		const gone = f.absent || (this.echo && f.down),
+			{ spot } = f
+		if (f.absent && !this.met) this.veil = 0
+		this.met = true
+		if (gone && this.veil === 1 && !f.absent) this.crumble({ ...this.at, y: 1.6 }, 0)
+		if (this.echo) f.down = false
+		const moved =
+			this.look.blinks &&
+			!f.strike &&
+			spot &&
+			Math.hypot(spot.x - this.at.x, spot.z - this.at.z) > 0.8
+		this.veil = clamp(this.veil + (gone || moved ? -f.dv / 340 : f.dv / 480), 0, 1)
+		if (!moved) return
+		if (this.veil > 0) f.spot = { ...this.at }
+		else {
+			Object.assign(this.at, spot)
+			if (this.home) Object.assign(this.home, spot)
+			this.facing = f.facing
+		}
 	}
 	place(_f) {}
 	/** 沒事的時候擺什麼姿勢 { clip, length } */
@@ -438,6 +528,11 @@ export class Walker extends FoeActor {
 	travel(f) {
 		const { route } = this
 		if (!route) return
+		// 站穩了才走到規則說的地方
+		if (this.due && !this.scene && !f.down && this.sink === 0) {
+			if (Math.hypot(this.due.x - this.at.x, this.due.z - this.at.z) > 0.3) this.next = [this.due]
+			this.due = null
+		}
 		if (this.seen0 !== null && f.steps !== this.seen0 && f.path?.length && !f.down)
 			this.next = f.path
 		this.seen0 = f.steps ?? 0
@@ -608,7 +703,7 @@ export class Walker extends FoeActor {
 			this.at.z - c * back - s * (jit + body.x * 0.12),
 		)
 		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
-		this.group.visible = sk < 1
+		this.group.visible = sk < 1 && this.veil > 0.02
 	}
 	tagAt() {
 		const p = this.group.position
@@ -636,6 +731,8 @@ export class Flyer extends Walker {
 		this.high = null
 		/** 正在換高度 { from, to, start, dur, clip, length, t } */
 		this.shift = null
+		/** 低掠前在哪 */
+		this.low = null
 	}
 	get airborne() {
 		return this.alt > 0.6
@@ -722,11 +819,39 @@ export class Flyer extends Walker {
 		} else {
 			this.dive = null
 			this.up = 0
+			if (this.sweep(f, D)) return this.pitchIn(f, D)
 			// 倒在天上的跟著身體一起落下
 			if (f.down) this.alt *= Math.exp(-f.dv * 0.0025)
 			else this.glide(f.dv)
 		}
 		this.pitchIn(f, D)
+	}
+	/** 低掠：每一下命中那一刻剛好掠到人面前，中間再拉起來；回傳是不是正在低掠 */
+	sweep(f, D) {
+		const how = D?.aim && this.look.swoops[D.id]
+		if (!how) {
+			// 還停在低處就收招：讓下一段換高度從這裡接上去
+			if (this.low) {
+				this.low = null
+				this.high = -1
+			}
+			return false
+		}
+		this.low ??= { x: this.at.x, z: this.at.z, alt: Math.max(this.alt, how.alt) }
+		this.shift = null
+		const { low } = this,
+			near = D.hits.reduce((n, at) => {
+				const d = f.el - at
+				return Math.max(n, d < 0 ? smooth(-460, -40, d) : 1 - smooth(60, 420, d))
+			}, 0),
+			x = D.aim.x - low.x,
+			z = D.aim.z - low.z,
+			d = Math.hypot(x, z) || 1,
+			go = Math.max(0, d - how.short) / d
+		this.at.x = low.x + x * go * near
+		this.at.z = low.z + z * go * near
+		this.alt = lerp(low.alt, how.alt, near)
+		return true
 	}
 	/** 身體的位置與轉身 */
 	pitchIn(f, D) {
@@ -752,7 +877,7 @@ export class Flyer extends Walker {
 			this.at.z - c * back - s * body.x * 0.12,
 		)
 		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
-		this.group.visible = sk < 1
+		this.group.visible = sk < 1 && this.veil > 0.02
 	}
 	/** 胸口離地多高：鏡頭與命中的火花跟著飛上去 */
 	get breast() {
@@ -760,12 +885,19 @@ export class Flyer extends Walker {
 		return this.airborne ? this.alt + this.look.hover + air.chest - air.y : ground.chest
 	}
 	frameFor(home, at) {
-		return new Duel(home, at || this.at, this.breast, this.env.sight)
+		return new SkyDuel(
+			home,
+			at || this.at,
+			this.breast,
+			this.env.sight,
+			this.alt * (at ? 0.6 : 1),
+			this.look.size,
+		)
 	}
+	/** 飛著的時候血條掛在爪子底下：頭頂常常在畫面外，也不該蓋住臉 */
 	tagAt() {
-		const { ground, air } = this.look.altitudes,
-			p = this.group.position,
-			y = this.airborne ? this.alt + this.look.hover + air.tagY - air.y : ground.tagY
+		const p = this.group.position,
+			y = this.airborne ? this.alt + this.look.hover - 0.5 : this.look.altitudes.ground.tagY
 		return { x: p.x, y: y + 0.35, z: p.z }
 	}
 	coatAt() {

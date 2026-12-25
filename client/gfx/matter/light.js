@@ -41,6 +41,61 @@ export class ShaftRig extends DaylightRig {
 	ray = [0.62, 0.74, 0.8]
 }
 
+/** 孩子坑道：低低的暖燈從側面來，暗處只剩一點冷灰的輪廓 */
+export class LampRig extends DaylightRig {
+	fireDir = [-0.55, 0.5, -0.65]
+	fireRim = [0.34, 0.22, 0.12]
+	coldDir = [0.5, 0.7, -0.4]
+	coldRim = [0.12, 0.13, 0.17]
+	ray = [0.7, 0.45, 0.22]
+}
+
+/** 砌死坑道：灰白的光從牆縫斜斜漏進來，空氣裡是石灰粉 */
+export class SealedRig extends DaylightRig {
+	fireDir = [-0.26, 0.58, -0.77]
+	fireRim = [0.46, 0.45, 0.41]
+	coldDir = [0.42, 0.72, 0.55]
+	coldRim = [0.16, 0.17, 0.18]
+	ray = [0.68, 0.66, 0.59]
+}
+
+/** 門後的坑道：油燈的赭黃從頭上來，背後留一點門外的冷 */
+export class PassageRig extends DaylightRig {
+	fireDir = [-0.35, 0.72, -0.55]
+	fireRim = [0.42, 0.29, 0.14]
+	coldDir = [0.3, 0.6, 0.74]
+	coldRim = [0.12, 0.17, 0.22]
+	ray = [0.72, 0.52, 0.28]
+}
+
+/** 漸暗：快熄的燈是橘紅的，其餘是井底帶進來的冷藍灰 */
+export class DimmingRig extends DaylightRig {
+	fireDir = [-0.4, 0.68, -0.6]
+	fireRim = [0.4, 0.2, 0.09]
+	coldDir = [0.35, 0.62, 0.7]
+	coldRim = [0.13, 0.18, 0.25]
+	ray = [0.36, 0.22, 0.13]
+}
+
+/** 卸貨場：熱從北邊的路口貼著地漫過來，暗紅；背後是坑道帶來的灰 */
+export class HeatRig extends DaylightRig {
+	fireDir = [-0.42, 0.34, -0.84]
+	fireRim = [0.62, 0.2, 0.08]
+	coldDir = [0.4, 0.68, 0.6]
+	coldRim = [0.17, 0.16, 0.17]
+	ray = [0.6, 0.24, 0.11]
+}
+
+/** 門後的豎井：黃銅色的光從東牆的長縫橫掃進來，背後是鐵的冷藍 */
+export class WellRig extends DaylightRig {
+	fireDir = [0.84, 0.42, -0.34]
+	fireRim = [0.62, 0.42, 0.16]
+	coldDir = [-0.55, 0.6, 0.55]
+	coldRim = [0.12, 0.19, 0.27]
+	gateDir = [0.9, 0.3, -0.2]
+	ray = [0.72, 0.5, 0.2]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

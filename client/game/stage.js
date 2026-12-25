@@ -1,5 +1,6 @@
 // 特效池、殘影、鏡位混合、暗角與黑邊疊層
 import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/fx.js'
+import { Afterimage } from './afterimage.js'
 import { BossCine } from './core.js'
 import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
@@ -8,6 +9,7 @@ import { guardPicker, smashPicker } from './camera/shot.js'
 import { Route } from './route.js'
 import { DELIVERIES, holdAt } from './delivery.js'
 import { Belt, FLY_SCALE, VESSELS } from './vessels.js'
+import { ITEM_ACTS, ItemKit, ItemStage } from './itemActs/index.js'
 
 BossCine.createStage = (THREE, env) => {
 	'use strict'
@@ -410,17 +412,18 @@ BossCine.createStage = (THREE, env) => {
 		for (const at of [sPos, sVel, sMeta, sCol]) at.needsUpdate = true
 	}
 
-	// ── 殘影：與英雄共用幾何，凍結當下骨骼矩陣，菲涅耳薄殼 ──
+	// ── 殘影（afterimage.js） ──
 	const ghosts = []
 	/** 換角色時先拿掉舊模型的殘影 */
 	function dropHero(i) {
+		itemStage?.stopSeat(i)
 		heroes[i].skinned = null
 		heroReact[i] = null
 		for (let n = ghosts.length - 1; n >= 0; n--)
 			if (ghosts[n].userData.hero === i) {
 				const g = ghosts[n]
 				scene.remove(g)
-				g.skeleton.dispose()
+				g.dispose()
 				ghosts.splice(n, 1)
 			}
 	}
@@ -434,24 +437,12 @@ BossCine.createStage = (THREE, env) => {
 		if (!sm) return
 		v.skinned = sm
 		for (let n = 0; n < 2; n++) {
-			const g = dress(new THREE.SkinnedMesh(sm.geometry), 'ghost')
-			const sk = new THREE.Skeleton(sm.skeleton.bones, sm.skeleton.boneInverses)
-			sk.computeBoneTexture()
-			sk.update = () => {}
-			g.bind(sk, sm.bindMatrix)
-			g.castShadow = false
-			g.receiveShadow = false
-			g.frustumCulled = false
-			g.visible = false
-			g.renderOrder = 18
-			g.userData = { age: -1, life: 300, hero: i, a: 1 }
+			const g = new Afterimage(v.body, i)
 			scene.add(g)
 			ghosts.push(g)
 		}
 	}
 	function ghost(i, color, life, alpha) {
-		const src = heroes[i] && heroes[i].skinned
-		if (!src || !src.skeleton.boneMatrices) return
 		let best = null
 		for (const g of ghosts)
 			if (
@@ -462,21 +453,10 @@ BossCine.createStage = (THREE, env) => {
 			)
 				best = g
 		if (!best) return
-		// 直接取「這一刻」的骨骼世界矩陣，殘影不受之後的動作影響
-		heroes[i].group.updateWorldMatrix(true, true)
-		const sk = best.skeleton,
-			m = new THREE.Matrix4()
-		for (let b = 0; b < sk.bones.length; b++)
-			m.multiplyMatrices(sk.bones[b].matrixWorld, sk.boneInverses[b]).toArray(
-				sk.boneMatrices,
-				b * 16,
-			)
-		sk.boneTexture.needsUpdate = true
 		best.userData.age = 0
 		best.userData.life = life || 300
 		best.userData.a = alpha || 0.9
-		setCol(best.fx.uCol, color)
-		best.visible = true
+		best.freeze((uCol) => setCol(uCol, color))
 	}
 	const lastGhost = heroes.map(() => -999)
 	function trail(i, color, gap, life, alpha) {
@@ -915,6 +895,32 @@ BossCine.createStage = (THREE, env) => {
 			? chestIn(o.foe)
 			: new THREE.Vector3(o.x, (o.body ? 1.1 : 0.45) + lift(o.x, o.z), o.z)
 	}
+	/** 敵人頭頂高度（迷菇粉炸在頭頂）：有 Head 骨頭就用骨頭，否則依模型身高估算 */
+	function headAt(id) {
+		const a = foeOf(id)
+		const sk = a?.skinned?.skeleton
+		const head = sk && sk.bones.find((b) => b.name === 'Head')
+		if (head) {
+			head.updateWorldMatrix(true, false)
+			const pt = new THREE.Vector3().setFromMatrixPosition(head.matrixWorld)
+			stageRig.worldToLocal(pt)
+			return { x: pt.x, y: pt.y - (pt.y < 2 ? lift(pt.x, pt.z) : 0), z: pt.z + 0.2 }
+		}
+		const c = chestIn(id)
+		const top = a.look.walks ? a.look.height * 0.86 + lift(a.at.x, a.at.z) : c.y + 1.8
+		return { x: c.x, y: Math.max(c.y + 0.7, top), z: c.z + 0.25 }
+	}
+	const itemStage = new ItemStage({
+		kit: env.itemKit || new ItemKit(null),
+		heroes,
+		stageRig,
+		bodyAt,
+		headAt,
+		ring,
+		sparks,
+		smoke,
+		glowFoe: (id, amount, color) => foeOf(id).glow(amount, color),
+	})
 	/** 打在身上：濺在胸口。y 低於 2 的特效會自己加上地面高度 */
 	function bodyAt(id) {
 		const c = chestIn(id)
@@ -1018,7 +1024,41 @@ BossCine.createStage = (THREE, env) => {
 		const at = { x, y: 0.5 + up, z },
 			ground = !up
 		if (BLASTS[type]) explode(BLASTS[type], { x, z, r }, up)
-		else if (type === 'flare') {
+		else if (type === 'bloom') {
+			// 喝到水：碎土被頂開，嫩芽往上竄
+			sparks({
+				...at,
+				count: 46,
+				speed: 2.4,
+				dy: 4.2,
+				color: 0xa9c766,
+				life: 1,
+				size: 0.038,
+				spread: r,
+			})
+			sparks({
+				...at,
+				count: 26,
+				speed: 3,
+				dy: 2.4,
+				color: 0x7a6448,
+				life: 0.7,
+				size: 0.045,
+				spread: r * 0.7,
+			})
+			for (let i = 0; i < 5; i++) {
+				const a = i * 1.26 + z
+				smoke({
+					x: x + Math.cos(a) * r * 0.6,
+					y: 0.35 + up,
+					z: z + Math.sin(a) * r * 0.6,
+					size: 1.1,
+					color: 0x6a5c44,
+					vy: 0.7,
+					life: 900,
+				})
+			}
+		} else if (type === 'flare' || type === 'wildfire') {
 			// 油倒進火裡：火舌往上竄，沒有衝擊波
 			star({ x, y: 1.2 + up, z, size: 3.4, color: 0xffa040, life: 320 })
 			sparks({
@@ -1043,6 +1083,36 @@ BossCine.createStage = (THREE, env) => {
 					life: 560,
 				})
 			}
+		} else if (type === 'squall') {
+			// 冰屑被整片掀起來，打著轉往外撒
+			frost({ ...at, y: 0.42 + up, size: r + 0.5, life: 700 })
+			for (let i = 0; i < 10; i++) {
+				const a = i * 0.63 + x,
+					d = r * (0.35 + (i % 3) * 0.25)
+				smoke({
+					x: x + Math.cos(a) * d,
+					y: 0.5 + up + (i % 4) * 0.45,
+					z: z + Math.sin(a) * d,
+					size: 1.7,
+					color: i % 3 ? 0xcfeaf5 : 0x9fc8dc,
+					vx: -Math.sin(a) * 2.4,
+					vy: 0.7,
+					vz: Math.cos(a) * 2.4,
+					life: 950,
+				})
+			}
+			for (const lift of [0.4, 1.1, 1.8])
+				sparks({
+					...at,
+					y: lift + up,
+					count: 34,
+					speed: 4.6,
+					dy: 1.1,
+					color: 0xe2f7ff,
+					life: 0.9,
+					size: 0.032,
+					spread: r,
+				})
 		} else if (type === 'freeze') {
 			// 結霜的圓片是貼地的；凍在身上就由寒氣和冰屑包住
 			if (ground) frost({ ...at, y: 0.42, size: r + 0.6, life: 1300 })
@@ -1094,7 +1164,8 @@ BossCine.createStage = (THREE, env) => {
 						const back = p.at.clone().sub(p.from).normalize().multiplyScalar(-6)
 						vessels.smash(o.element, body || { x: o.x, y: 0.5, z: o.z }, back)
 					}
-					body ? splashOn(o.foe, o.element, o.color) : splash(o)
+					// 風只是把本來就在的東西捲過來，沒有新的潑濺
+					if (o.via !== 'gust') body ? splashOn(o.foe, o.element, o.color) : splash(o)
 				} else if (body) react({ ...e, x: body.x, z: body.z }, Math.max(0.1, body.y - 0.9))
 				else react(e, o.body ? 0.5 : 0)
 				p.land(p.step++)
@@ -1178,7 +1249,10 @@ BossCine.createStage = (THREE, env) => {
 	const edgeAt = (i) => {
 		const at = arrowTip(i)
 		if (at) return at
-		const tip = new THREE.Vector3()
+		const tip = new THREE.Vector3(),
+			blade = heroes[i]?.dresser?.weapon()
+		// 手上的兵器自己知道尖端在哪
+		if (blade) return toStage(blade.tipWorld(tip))
 		return muzzle(i, tip) ? tip : null
 	}
 	function arrowTip(i) {
@@ -1194,6 +1268,11 @@ BossCine.createStage = (THREE, env) => {
 		stageRig.worldToLocal(tip)
 		return { x: tip.x, y: tip.y - (tip.y < 2 ? lift(tip.x, tip.z) : 0), z: tip.z }
 	}
+	/** 世界座標換到舞台；正在演招式時再換回這一招的座標 */
+	function toStage(p) {
+		stageRig.worldToLocal(p)
+		return view.duel ? p.copy(view.into(p)) : p
+	}
 	/** 光束起點：直接取杖頭、弓握把的骨頭位置（舞台座標） */
 	function muzzle(i, to, at) {
 		const tip = at || BossCine.moveOf(kindAt(i), 'tip'),
@@ -1202,9 +1281,7 @@ BossCine.createStage = (THREE, env) => {
 		if (!bone) return false
 		bone.updateWorldMatrix(true, false)
 		to.set(0, tip[1], 0).applyMatrix4(bone.matrixWorld)
-		stageRig.worldToLocal(to)
-		// 骨頭的位置是場上的，換回這一招的座標
-		if (view.duel) to.copy(view.into(to))
+		toStage(to)
 		return true
 	}
 	// 命中當下骨架還停在前一幀；遠程要等動作貼到接觸格，下一幀才開火
@@ -2647,7 +2724,16 @@ BossCine.createStage = (THREE, env) => {
 		}
 		for (const s of shapes) {
 			if (s.type === 'disc') burst(s.x, s.z, s.r * 1.15, 70)
-			else if (s.type === 'beam')
+			else if (s.type === 'slab') {
+				// 長的那一邊排開幾處，整塊地才都有揚塵
+				const wide = s.hx > s.hz,
+					n = Math.max(1, Math.round(Math.max(s.hx, s.hz) / 1.8)),
+					small = Math.min(s.hx, s.hz)
+				for (let i = 0; i < n; i++) {
+					const k = n > 1 ? ((i / (n - 1)) * 2 - 1) * (Math.max(s.hx, s.hz) - small * 0.6) : 0
+					burst(s.x + (wide ? k : 0), s.z + (wide ? 0 : k), small * 1.1, Math.round(90 / n))
+				}
+			} else if (s.type === 'beam')
 				for (const d of [4.4, 7.6, 10.8])
 					burst(boss.x + Math.sin(s.angle) * d, boss.z + Math.cos(s.angle) * d, s.half * 1.4, 34)
 			else if (s.type === 'ring' && s.to < 20)
@@ -2995,6 +3081,7 @@ BossCine.createStage = (THREE, env) => {
 		WALK_MAX = 3400
 	function walk(i, path) {
 		const v = heroes[i]
+		if (!(v.walk instanceof Route)) v.walk = null
 		v.walk ??= new Route({
 			speed: RUN_SPEED,
 			lift,
@@ -3003,6 +3090,10 @@ BossCine.createStage = (THREE, env) => {
 			longest: WALK_MAX,
 		})
 		if (v.walk.add(v.home, path).done) v.walk = null
+	}
+	/** 被推走：沒走完的路作廢，從現在的樣子接下去 */
+	function buffet(i, way) {
+		heroes[i].walk = way
 	}
 	/** 推進一步，回傳這一刻的動作 */
 	function stepWalk(v, dv) {
@@ -3013,6 +3104,8 @@ BossCine.createStage = (THREE, env) => {
 			v.walk = null
 			return null
 		}
+		// 被風帶著走：動作由那一段自己說，見 buffet.js
+		if (now.clip) return now
 		// 爬梯的手腳由姿勢層接到梯子上，見 pose/climb.ts
 		if (now.ladder) return { clip: null, clipT: 0, yaw: now.yaw, turn: 0.02 }
 		return {
@@ -3138,7 +3231,7 @@ BossCine.createStage = (THREE, env) => {
 			if (k >= 1) {
 				g.visible = false
 				g.userData.age = -1
-			} else g.fx.uA.value = g.userData.a * (1 - k) * (1 - k)
+			} else g.alpha = g.userData.a * (1 - k) * (1 - k)
 		}
 
 		// 英雄
@@ -3236,7 +3329,9 @@ BossCine.createStage = (THREE, env) => {
 				const dur =
 					r.kind === 'Dodge'
 						? BossCine.DODGE_MS
-						: { Parry: 420, Toss: r.move && r.move.end * 1000 }[r.kind] || 640
+						: r.kind === 'Item'
+							? r.dur || r.run?.act.duration || 820
+							: { Parry: 420, Toss: r.move && r.move.end * 1000 }[r.kind] || 640
 				if (r.t >= dur) heroReact[i] = null
 				else if (r.kind === 'Dodge') {
 					const d = BossCine.dodgePose(v.kind, r.t, r.dir)
@@ -3267,6 +3362,21 @@ BossCine.createStage = (THREE, env) => {
 					clip = r.move.clip
 					clipT = Math.max(0.02, r.t / 1000)
 					turnTo(v, Math.atan2(r.to.x - v.home.x, r.to.z - v.home.z), 1 - Math.exp(-dv * 0.02))
+				} else if (r.kind === 'Item' && r.run) {
+					const k = clamp(r.t / dur, 0, 1)
+					const bc = r.run.act.baseClip(v.kind, r.run)
+					clip = bc.clip
+					clipT = bc.clipT(k)
+					const off = r.run.act.stepOffset(r.run, k, heroes)
+					x += off.x
+					z += off.z
+					if (r.run.foeId) {
+						const at = bodyAt(r.run.foeId)
+						turnTo(v, Math.atan2(at.x - v.home.x, at.z - v.home.z), 1 - Math.exp(-dv * 0.02))
+					} else if (r.run.toSeat !== i && heroes[r.run.toSeat]) {
+						const mate = heroes[r.run.toSeat].home
+						turnTo(v, Math.atan2(mate.x - v.home.x, mate.z - v.home.z), 1 - Math.exp(-dv * 0.02))
+					}
 				} else {
 					// 一瞬間被打退、停在最疼的那一格，再慢慢站回來
 					const s = smooth(0, 45, r.t) * (1 - smooth(210, dur, r.t))
@@ -3381,7 +3491,8 @@ BossCine.createStage = (THREE, env) => {
 				time: uTime.value,
 				shakeT,
 				red,
-				strike: D0 && foeOf(D0.foe) === a ? D0 : null,
+				// 分身跟著本尊做一樣的動作
+				strike: D0 && (foeOf(D0.foe) === a || a.echo === D0.foe) ? D0 : null,
 				el: f.defElapsed,
 				since,
 				reel,
@@ -3469,7 +3580,9 @@ BossCine.createStage = (THREE, env) => {
 		const from = f.defending && f.attacker ? foeOf(f.attacker.id) : null
 		if (!f.defending && defW < 0.02) guard = null
 		else if (from && (!guard || guard.key !== f.attacker.seq)) {
-			const frame = from.frameFor(me0.home, f.attacker.land),
+			const frame = f.attacker.helped
+					? from.helpedFrame(me0.home)
+					: from.frameFor(me0.home, f.attacker.land),
 				at = (n) =>
 					BossCine.guardCam(frame.into(me0.home), camera.aspect, me0.kind, n, frame.lens).pos
 			guard = {
@@ -3581,6 +3694,7 @@ BossCine.createStage = (THREE, env) => {
 		for (const p of pours) Belt.drop(p.flask)
 		pours.length = 0
 		vessels.clear()
+		itemStage.clear()
 		for (let i = 0; i < heroReact.length; i++) heroReact[i] = null
 		for (let i = 0; i < SN; i++) sMeta.setX(i, -100)
 		sMeta.needsUpdate = true
@@ -3653,9 +3767,11 @@ BossCine.createStage = (THREE, env) => {
 			ring({ x: a.x, y: a.y + 0.44, z: a.z, size: 1.8, color: 0xffd468, life: 700, ground: true })
 		},
 		walk,
+		buffet,
 		walking: (i) => !!(heroes[i] && heroes[i].walk),
 		/** 不等了：直接站到目的地 */
 		settle() {
+			itemStage.clear()
 			for (const v of heroes) {
 				v.walk = v.climb = null
 				if (v.goal) Object.assign(v.home, v.goal)
@@ -3663,18 +3779,26 @@ BossCine.createStage = (THREE, env) => {
 		},
 		sparks,
 		smoke,
+		/** 一閃的星芒；star 是特寫主角的座位 */
+		glint: star,
 		pour,
 		/** 還在丟或施法，身體還沒收回來 */
 		tossing(i) {
 			const r = heroReact[i]
-			return !!r && r.kind === 'Toss' && r.t < r.move.end * 800
+			if (!r) return false
+			if (r.kind === 'Item' && r.run?.act.blocksTurn) return r.t < r.dur * 0.85
+			return r.kind === 'Toss' && r.t < r.move.end * 800
 		},
 		/** 丟出去的還沒落地 */
 		aloft: (i) => pours.some((p) => p.way && p.o.seat === i && p.step === 0),
-		/** 骨架算完之後：腰上的瓶子、手上與飛行中的元素、碎片 */
+		/** 骨架算完之後：腰上的瓶子、手上與飛行中的元素、道具、碎片 */
 		carry(dv) {
-			for (const v of heroes) if (v.belt) v.belt.step(dv / 1000, v.group.visible, stageRig)
+			for (const v of heroes) {
+				if (v.belt) v.belt.step(dv / 1000, v.group.visible, stageRig)
+				v.dresser?.sway(dv / 1000)
+			}
 			stepPours(dv)
+			itemStage.step(dv, heroReact)
 			vessels.step(dv / 1000)
 		},
 		/** 箭尖剛點著 */
@@ -3682,8 +3806,25 @@ BossCine.createStage = (THREE, env) => {
 			const at = edgeAt(i)
 			if (at) sparks({ ...at, count: 26, speed: 1.4, dy: 2, color, size: 0.03, spread: 0.2 })
 		},
-		/** 用藥：seat 的人做動作，好處在 to 身上。look 見 itemLooks.js */
+		/** 朝那裡使一把勁：扳機關、拋鉤索 */
+		heave(seat, to) {
+			const v = heroes[seat],
+				move = v && BossCine.moveOf(v.kind, 'throw')
+			heroReact[seat] = move
+				? { kind: 'Toss', t: 0, dir: 1, from: null, to, move }
+				: { kind: 'Parry', t: 0, dir: 1, from: null }
+		},
+		/** 統一入口：依道具 ID 交給 ItemStage 演出 */
+		useItem(seat, { item, target = seat, foe = null }) {
+			const act = ITEM_ACTS[item]
+			if (!act) return null
+			return itemStage.start(act, { seat, toSeat: target, foeId: foe, heroReact })
+		},
+		itemStage,
+		/** 用藥：seat 的人做動作，好處在 to 身上。look 見 itemActs/ */
 		dose(seat, to, look) {
+			if (look && look.id && ITEM_ACTS[look.id])
+				return itemStage.start(look, { seat, toSeat: to, foeId: null, heroReact })
 			heroReact[seat] = { kind: 'Parry', t: 0, dir: 1, from: null }
 			const v = heroes[to]
 			if (!v || !v.group.visible) return
@@ -3700,6 +3841,106 @@ BossCine.createStage = (THREE, env) => {
 				life: 1,
 				size: 0.026,
 				spread: 0.5,
+			})
+		},
+		/** 朝敵人搧一陣風：一道道氣流貼著地面捲過去，牠身上的塵土揚起來 */
+		gust(seat, id, look) {
+			if (look && look.id && ITEM_ACTS[look.id])
+				return itemStage.start(look, { seat, toSeat: seat, foeId: id, heroReact })
+			const v = heroes[seat],
+				to = bodyAt(id)
+			if (!v) return
+			heroReact[seat] = {
+				kind: 'Toss',
+				t: 0,
+				dir: 1,
+				from: null,
+				to,
+				move: BossCine.moveOf(v.kind, 'throw'),
+			}
+			const o = v.group.position,
+				far = Math.hypot(to.x - o.x, to.z - o.z) || 1,
+				s = (to.x - o.x) / far,
+				c = (to.z - o.z) / far
+			for (let i = 0; i < 14; i++) {
+				const k = 0.25 + (i / 14) * far * 0.8,
+					off = Math.sin(i * 2.4) * 0.75,
+					fast = 5 + (i % 3)
+				smoke({
+					x: o.x + s * k + c * off,
+					y: 0.5 + (i % 4) * 0.4,
+					z: o.z + c * k - s * off,
+					size: 1.15,
+					color: look.color,
+					vx: s * fast,
+					vy: 0.25,
+					vz: c * fast,
+					life: 620,
+				})
+			}
+			sparks({
+				...to,
+				count: 40,
+				speed: 2.6,
+				dy: look.rise,
+				color: look.color,
+				life: 0.7,
+				size: 0.024,
+				spread: 0.8,
+			})
+			foeOf(id).glow(0.2, look.color)
+		},
+		/** 把一把粉撒在敵人身上：從手上潑出去，罩住他，慢慢落下來 */
+		dust(seat, id, look) {
+			if (look && look.id && ITEM_ACTS[look.id])
+				return itemStage.start(look, { seat, toSeat: seat, foeId: id, heroReact })
+			heroReact[seat] = { kind: 'Parry', t: 0, dir: 1, from: null }
+			const v = heroes[seat],
+				at = bodyAt(id)
+			if (v && v.group.visible) {
+				const { x, z } = v.group.position
+				sparks({
+					x,
+					y: 1.2,
+					z,
+					count: 18,
+					speed: 1.2,
+					dy: 0.6,
+					color: look.color,
+					life: 0.5,
+					size: 0.024,
+					spread: 0.2,
+				})
+			}
+			// 罩在他靠撒粉的人這一側，才不會被身體擋住
+			const o = v ? v.group.position : at,
+				d = Math.hypot(o.x - at.x, o.z - at.z) || 1,
+				near = { x: at.x + ((o.x - at.x) / d) * 0.7, z: at.z + ((o.z - at.z) / d) * 0.7 }
+			for (const [side, up] of [
+				[0, 0.5],
+				[-0.5, 0],
+				[0.5, 0.1],
+				[0, -0.5],
+			])
+				smoke({
+					x: near.x + side,
+					y: at.y + up,
+					z: near.z,
+					size: 2.4,
+					color: look.color,
+					vy: -0.3,
+					life: 1500,
+				})
+			sparks({
+				...at,
+				...near,
+				count: 54,
+				speed: 1.4,
+				dy: look.rise,
+				color: look.color,
+				life: 1.3,
+				size: 0.026,
+				spread: 0.9,
 			})
 		},
 		/** 兵器砍在舉著的盾上：火花往砍的人那邊噴，盾整個震一下 */
@@ -3724,13 +3965,37 @@ BossCine.createStage = (THREE, env) => {
 			})
 			a.rock(0.12, 0, 70)
 		},
-		/** 兵器上帶著元素：火一直竄，冰往下落寒氣 */
+		/** 兵器上帶著元素：火一直竄，冰往下落寒氣，毒滴著酸霧；正在抹時只冒在手走過的那一段 */
 		brand(i, dv, element = 'fire') {
 			brandT[i] = (brandT[i] || 0) - dv
 			if (brandT[i] > 0) return
 			brandT[i] = 40
-			const at = edgeAt(i)
+			const wipe = itemStage.wipeState(i)
+			let at
+			if (wipe && wipe.progress < 1) {
+				if (wipe.progress < 0.06) return
+				const p = wipe.base.clone().lerp(wipe.tip, Math.random() * wipe.progress)
+				toStage(p)
+				at = { x: p.x, y: p.y, z: p.z }
+			} else {
+				at = edgeAt(i)
+			}
 			if (!at) return
+			if (element === 'poison') {
+				brandT[i] = 75
+				sparks({
+					...at,
+					count: 2,
+					speed: 0.25,
+					dy: -0.35,
+					color: 0xb9c83e,
+					life: 0.55,
+					size: 0.016,
+					spread: 0.14,
+				})
+				smoke({ ...at, size: 0.18, color: 0x6f8222, vy: 0.25, life: 260 })
+				return
+			}
 			if (element !== 'fire') {
 				brandT[i] = 90
 				sparks({

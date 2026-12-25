@@ -18,6 +18,8 @@ export abstract class Hero {
 	abstract readonly flasks: Flasks
 	/** 不靠瓶子就會的 */
 	readonly spells: readonly ElementSource[] = []
+	/** 普通出招也是魔力：會被魔力抗性減輕 */
+	readonly arcane: boolean = false
 	/** 能把箭尖探進火裡，下一箭帶火 */
 	readonly kindles: boolean = false
 	readonly maxHp: number = 100
@@ -72,9 +74,11 @@ class Mage extends Hero {
 	readonly id = 'mage'
 	readonly name = '法師'
 	readonly melee = false
+	override readonly arcane = true
 	readonly flasks = { fire: 1 }
 	override readonly spells = [new Spell('ice', 10, 2), new Spell('water', 10, 2)]
-	override readonly maxHp = 75
+	override readonly maxHp = 82
+	override readonly might = 1.1
 	override readonly resists = {
 		fire: -0.2,
 		ice: 0.25,
@@ -130,7 +134,7 @@ class Paladin extends Hero {
 export const HEROES: readonly Hero[] = [new Knight(), new Mage(), new Archer(), new Paladin()]
 export const heroOf = (p: { hero: number }): Hero => HEROES[p.hero]
 
-const ORDER: readonly Element[] = ['oil', 'fire', 'water', 'ice', 'poison']
+const ORDER: readonly Element[] = ['oil', 'fire', 'water', 'ice', 'poison', 'wood']
 const FLASKS = new Map(ORDER.map((e) => [e, new Flask(e)]))
 /** 這個人身上全部的元素來源，用完的也在；順序就是按鈕的順序 */
 export const sourcesOf = (p: { hero: number; flasks: Flasks }): readonly ElementSource[] => [

@@ -6,9 +6,10 @@ export class Orbit {
 	static REACH = 6
 	/** 轉到底還能再拉一點，放手彈回來 */
 	static GIVE = 0.07
-	/** yaw：正面；sweep：左右各能轉多少；zoom：[最近, 最遠]；tilt：俯仰能加減多少 */
-	constructor({ yaw = 0, sweep, zoom, tilt }) {
-		Object.assign(this, { home: yaw, sweep, zooms: zoom, tilts: tilt })
+	/** yaw：正面；sweep：左右各能轉多少；zoom：[最近, 最遠]；tilt：俯仰能加減多少；pan：平移另外限在 { x: [小, 大], z: [小, 大] }，沒有就只看 REACH */
+	/** @param {{ yaw?: number, sweep: number, zoom: number[], tilt: number[], pan?: { x: number[], z: number[] } | null }} spec */
+	constructor({ yaw = 0, sweep, zoom, tilt, pan = null }) {
+		Object.assign(this, { home: yaw, sweep, zooms: zoom, tilts: tilt, pan })
 		this.want = { yaw, tilt: 0, zoom: 1, x: 0, z: 0 }
 		this.now = { ...this.want }
 		/** 按著的平移鍵，-1～1 */
@@ -59,6 +60,10 @@ export class Orbit {
 			if (far > 1) {
 				want.x /= far
 				want.z /= far
+			}
+			if (this.pan) {
+				want.x = clamp(want.x, ...this.pan.x)
+				want.z = clamp(want.z, ...this.pan.z)
 			}
 		}
 		const k = instant ? 1 : 1 - Math.exp(-dt * 14)

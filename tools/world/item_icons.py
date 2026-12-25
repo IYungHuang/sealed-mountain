@@ -18,7 +18,18 @@ ICONS = {
     "pitch": ("burning-wooden-torch", None, 1, 10, 0.5),
     "frostSalt": ("gold-coin-pouch", (0.72, 0.88, 1.0), 0.12, 15, 0),
     "antidote": ("garlic-bulb", (0.93, 0.9, 0.76), 0.5, 10, 0),
+    "shade": ("gold-coin-pouch", (0.5, 0.44, 0.6), 0.08, 200, 0.1),
+    "moss": ("kokedama-moss-plant", (0.72, 0.8, 0.5), 0.6, 20, 0),
     "venom": ("medieval-war-horn", (0.78, 0.85, 0.26), 0.35, 20, 0),
+    "quill": ("white-bird-feather", (0.86, 0.92, 1.0), 0.5, 30, 0.35),
+    "crust": ("quartz-crystal-cluster", (0.96, 0.9, 0.86), 0.3, 20, 0),
+    "tea": ("enamel-camping-kettle", (0.6, 0.34, 0.2), 0.45, 25, 0),
+    "mortar": ("masonry-trowel", (0.72, 0.72, 0.72), 0.55, 25, 0.5),
+    "fan": ("folding-hand-fan", (0.66, 0.52, 0.36), 0.0, 0, 0.25),
+    "dubbin": ("brown-leather-boot", (0.62, 0.44, 0.26), 0.45, 35, 0),
+    "clay": ("medieval-wooden-bucket", (0.72, 0.5, 0.36), 0.35, 20, 0),
+    "spore": ("oyster-mushroom", (0.68, 0.58, 0.8), 0.3, 20, 0),
+    "lime": ("climbing-chalk-bag", (0.95, 0.93, 0.88), 0.3, 20, 0),
 }
 
 

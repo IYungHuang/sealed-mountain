@@ -84,10 +84,12 @@ describe('抗性加總', () => {
 
 describe('沾上元素', () => {
 	it('沒有抗性時，和原本的反應完全一樣', () => {
+		// 碰到水會被洗掉、會多撐一回合的藥與粉不算，見 eightElements.spec.ts
+		const plain = IDS.filter((id) => !Object.keys(STATUSES[id].touched).length)
 		const bodies = [
 			[],
-			...IDS.map((a) => [worn(a)]),
-			...IDS.flatMap((a) => IDS.filter((b) => b !== a).map((b) => [worn(a), worn(b)])),
+			...plain.map((a) => [worn(a)]),
+			...plain.flatMap((a) => plain.filter((b) => b !== a).map((b) => [worn(a), worn(b)])),
 			[{ id: 'burning', left: 3, fed: true }],
 			[{ id: 'oiled', left: null }],
 		] as StatusState[][]

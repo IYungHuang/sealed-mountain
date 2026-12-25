@@ -1,6 +1,6 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
 import { ButtressLook } from './buttress.js'
-import { Breath, Fissure, Hurled, Quake } from './reach.js'
+import { Breath, Fissure, Hurled, Quake, Trundled } from './reach.js'
 import { Weathering } from './rubble.js'
 import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
@@ -30,6 +30,8 @@ export class BossLook {
 	walk = null
 	/** 兵器很重的才有，見 core.js 的 bossPose */
 	heft = null
+	/** 哪些招是場上別的東西代打的，見 set/onlookers.js */
+	helpers = []
 	/** 打在地上不震的招，或特別重的：{ 招式: 倍數 } */
 	force = {}
 	/** 多有份量：1 是一個站起來兩人高的人掄著大鎚 */
@@ -41,6 +43,8 @@ export class BossLook {
 	}
 	/** 倒下後重新站起來要多久（毫秒） */
 	rise = 300
+	/** 體型倍率：外觀的長度與鏡頭退多開都看它 */
+	size = 1
 	/** 腳底的位置與前傾 */
 	at = [0, 0, -5.8]
 	pitch = 0
@@ -69,6 +73,10 @@ export class BossLook {
 	sheds = []
 	/** 隔著距離打過去的招：{ 招式: (actor) => Reach }，見 reach.js */
 	reaches = {}
+	/** 提著東西時手舉在哪：{ at（從腳底算，面朝 +z）, limb }；沒有就不舉 */
+	lifts = null
+	/** 站著時手撐在牆上：{ at（手腕，舞台座標）, until（第幾階段以前）, limb }，見 leaning.js；沒有是 null */
+	leans = null
 	/** 頂著、靠著的大東西，見 buttress.js；沒有是 null */
 	buttress = null
 	win = ''
@@ -96,6 +104,11 @@ export class BossLook {
 	altitudes = null
 	/** 飛著的時候，模型原點比規則說的高度再高多少 */
 	hover = 0
+	/**
+	 * 在空中出手時會低掠到人面前的招式 { 招式: { alt: 掠過時離地多高, short: 停在人前幾公尺 } }
+	 * @type {Record<string, { alt: number, short: number }>}
+	 */
+	swoops = {}
 	altitudeAt(height) {
 		return this.altitudes?.[height] || this.altitudes?.air || null
 	}
@@ -107,6 +120,12 @@ export class BossLook {
 	/**
 	 * 分身／幻影外觀差異資料；建立實例時一次決定 castShadow 與隱藏子網格，不可在執行中切換。
 	 * @type {Record<string, { castShadow: boolean, hide?: string[], rim?: number, [k: string]: any }> | null}
+	 */
+	/** 換位置不用走的 */
+	blinks = false
+	/**
+	 * size：身高倍率，gain：明暗倍率
+	 * @type {Record<string, { castShadow?: boolean, hide?: string[], rim?: number, size?: number, gain?: number }> | null}
 	 */
 	shades = null
 	shadeOf(kind = 'real') {
@@ -281,6 +300,20 @@ class Guard extends Sentinel {
 	}
 }
 
+/** 搬石衛：同一種石衛，會走路，會推車 */
+class Hauler extends Guard {
+	model = 'foe_hauler.glb'
+	lunge = 1.1
+	gap = 1.9
+	walk = { clip: 'Walk', length: 1.5, stride: 1.2, speed: 1.9, beats: [0, 0.5] }
+	reaches = { heave: (a) => new Trundled(a) }
+	win = '石衛散了'
+	again = '再闖卸貨場'
+	arm(move) {
+		return move === 'heave' ? 'Haul' : super.arm(move)
+	}
+}
+
 /** 門衛隊長：盾舉在身前的死人，會走、會衝。倒下時跪著，不沉進地裡：他守到最後 */
 class Brann extends BossLook {
 	walks = true
@@ -328,6 +361,14 @@ class Digger extends BossLook {
 		return 0
 	}
 }
+/** 礦工的左手，見 pose/limb.ts */
+const MINER_ARM = {
+	upper: 'LeftUpperArm',
+	lower: 'LeftLowerArm',
+	hand: 'HandL',
+	lowerLength: 0.305,
+	lowerEnd: [0.125, -0.275, 0.045],
+}
 class Miner extends Digger {
 	model = 'foe_miner.glb'
 	height = 2.1
@@ -341,11 +382,37 @@ class Miner extends Digger {
 	temper = new Vigil()
 	arms = { hurl: 'Hurl', cough: 'Cough' }
 	force = { hurl: 0, cough: 0 }
+	lifts = { at: [0.5, 1.72, 0.3], limb: MINER_ARM }
 	walk = { clip: 'Walk', length: 1.25, stride: 1.38, speed: 2.7, beats: [0, 0.5] }
 	reaches = {
 		hurl: (a) => new Hurled(a, { part: 'pick' }),
 		cough: (a) => new Breath(a, { color: GAS }),
 	}
+}
+/** 排隊的人：一來就是一群，用減過面的模型，高矮深淺各差一點 */
+class Waiting extends Miner {
+	model = 'foe_waiting.glb'
+	height = 1.98
+	shades = {
+		s0: {},
+		s1: { size: 0.95, gain: 0.8 },
+		s2: { size: 1.04, gain: 1.12 },
+		s3: { size: 0.98, gain: 0.68, hide: ['tailL', 'tailR'] },
+		s4: { size: 1.01, gain: 0.92, hide: ['knot', 'tailL', 'tailR'] },
+	}
+}
+/** 排第一的人：在牆上敲了很久 */
+class FrontOfLine extends Miner {
+	height = 2.25
+	tagY = 2.5
+	leans = {
+		at: { x: 0.02, y: 2.02, z: -6.16 },
+		until: 1,
+		limb: MINER_ARM,
+	}
+	linger = 2600
+	win = '隊伍散了'
+	again = '再去排隊'
 }
 /** 坑馬：頭低著拉車拉到死，韁繩還在 */
 class PitHorse extends Digger {
@@ -393,19 +460,30 @@ class Gaffer extends Digger {
 
 /** 黑翼：第 11 層風井的巨型飛獸；三種高度各用哪個待機、特殊演出動作都寫成資料，不寫死在 foes.js */
 class BlackWing extends BossLook {
+	/** 體型倍率（使用者 2026-12-25 要求放大五成）；底下的長度都乘上它 */
+	size = 1.5
 	walks = true
 	rooted = true
 	lunge = 2.0
-	gap = 4.0
+	gap = 4.0 * this.size
 	jump = 2.6
 	rise = 1500
 	linger = 2200
 	model = 'boss_blackwing.glb'
-	// 依展翅總高縮放：5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸約 3.4m）
-	height = 5.085
-	chest = 3.0
-	tagY = 5.4
+	// 依展翅總高縮放：倍率 1 時 5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸約 3.4m）
+	height = 5.085 * this.size
+	chest = 3.0 * this.size
+	tagY = 5.4 * this.size
 	heart = [0, 1.18, 0.34]
+	/** 發亮的眼睛：綁定姿勢下的位置（模型座標），掛在頭骨上 */
+	eyes = {
+		bone: 'Head',
+		eyes: [
+			[0.1, 1.42, 0.91],
+			[-0.1, 1.42, 0.91],
+		],
+		radius: 0.13 * this.size,
+	}
 	gaze = { ...GAZE, yaw: 0.65, down: 0.35, up: 0.3, wander: 0.2 }
 	ink = { flat: 0.25, sat: 0.55, gain: 2.3, brush: 6, rim: 2, glow: 4 }
 	anyWave = []
@@ -413,29 +491,41 @@ class BlackWing extends BossLook {
 	hover = 0.2
 	/** 三種高度各對應哪個待機動作、高度偏移、命中點、血條高度與受擊／倒下版本 */
 	altitudes = {
-		air: { clip: 'Idle', length: 2.4, y: 2.6, chest: 3.4, tagY: 5.8, hit: 'Hit', fall: 'Fall' },
+		air: {
+			clip: 'Idle',
+			length: 2.4,
+			y: 2.6 * this.size,
+			chest: 3.4 * this.size,
+			tagY: 5.8 * this.size,
+			hit: 'Hit',
+			fall: 'Fall',
+		},
 		perch: {
 			clip: 'IdlePerch',
 			length: 2.8,
-			y: 3.2,
-			chest: 3.2,
-			tagY: 5.2,
-			perchOffset: [0, -0.3, -0.8],
+			y: 3.2 * this.size,
+			chest: 3.2 * this.size,
+			tagY: 5.2 * this.size,
+			perchOffset: [0, -0.3, -0.8].map((v) => v * this.size),
 			hit: 'Hit',
 			fall: 'Fall',
 		},
 		ground: {
 			clip: 'IdleGround',
 			length: 2.8,
-			y: -0.35,
-			chest: 2.6,
-			tagY: 4.5,
+			y: -0.35 * this.size,
+			chest: 2.6 * this.size,
+			tagY: 4.5 * this.size,
 			hit: 'HitGround',
 			fall: 'FallGround',
 		},
 	}
 	/** 各招式對應的 Windup / Strike 後綴 */
-	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter' }
+	swoops = { rake: { alt: 0.9, short: 1.7 * this.size } }
+	helpers = ['mob']
+	// 羽毛落下來不震，風與爪子其次，撞下來最重
+	force = { stoop: 1, gale: 0.8, rake: 0.7, scatter: 0.3, mob: 0 }
+	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter', mob: 'Scatter' }
 	arm(move) {
 		return this.arms[move] || ''
 	}
@@ -462,6 +552,8 @@ class Eve extends BossLook {
 	gap = 2.2
 	rise = 1500
 	linger = 2400
+	/** 換位置時熄一下，從別處再亮起來 */
+	blinks = true
 	model = 'boss_eve.glb'
 	height = 4.0
 	walk = { clip: 'Walk', length: 1.2, stride: 2.0, speed: 2.2, beats: [0, 0.5] }
@@ -469,7 +561,7 @@ class Eve extends BossLook {
 	tagY = 4.3
 	heart = [0, 1.38, 0.08]
 	gaze = { ...GAZE, yaw: 0.55, down: 0.25, up: 0.25, wander: 0.25 }
-	ink = { flat: 0.22, sat: 0.4, gain: 1.35, brush: 6, rim: 1.3, glow: 3 }
+	ink = { flat: 0.22, sat: 0.4, gain: 0.82, brush: 6, rim: 0.9, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
 	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]
@@ -492,7 +584,7 @@ class Eve extends BossLook {
 	}
 }
 
-/** 計時者：第 18～22 層議會石造執行者；三階轉換，第三階段剝落外殼與胸口鉛錘（Shell0..Shell7） */
+/** 計時者：第 18～22 層議會石造執行者；三階轉換，第三階段剝落外殼與胸口鉛錘（Shell0..Shell15） */
 class Timekeeper extends BossLook {
 	walks = true
 	rooted = true
@@ -509,7 +601,7 @@ class Timekeeper extends BossLook {
 	tagY = 3.7
 	heart = [0, 1.38, 0.08]
 	gaze = { ...GAZE, yaw: 0.45, down: 0.2, up: 0.2, wander: 0.1 }
-	ink = { flat: 0.28, sat: 0.3, gain: 1.6, brush: 6, rim: 1.35, glow: 3 }
+	ink = { flat: 0.28, sat: 0.3, gain: 0.72, brush: 6, rim: 1.1, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
 	// 第三階段（phase >= 2）：剝落 16 塊外殼石甲與胸口鉛錘，改用抽動的 IdleRage
@@ -546,7 +638,7 @@ class Mason extends BossLook {
 	tagY = 4.4
 	heart = [0, 1.38, 0.25]
 	gaze = { ...GAZE, yaw: 0.35, down: 0.2, up: 0.15, wander: 0.15 }
-	ink = { flat: 0.3, sat: 0.25, gain: 1.7, brush: 5, rim: 1.25, glow: 3 }
+	ink = { flat: 0.3, sat: 0.25, gain: 0.72, brush: 5, rim: 1.05, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
 	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]
@@ -563,18 +655,30 @@ class Mason extends BossLook {
 	}
 }
 
+/** 照 shades 的一份資料改造載入好的模型。只在建立時做一次：執行中切換投影會重編著色器 */
+export function dressShade(root, { castShadow = true, hide = [] }) {
+	root.traverse((o) => {
+		if (!o.isMesh) return
+		o.castShadow = castShadow
+		if (hide.includes(o.name)) o.visible = false
+	})
+}
+
 const LOOKS = {
 	blackwing: new BlackWing(),
 	brann: new Brann(),
 	eve: new Eve(),
+	front: new FrontOfLine(),
 	gaffer: new Gaffer(),
 	guard: new Guard(),
+	hauler: new Hauler(),
 	herlan: new Herlan(),
 	horse: new PitHorse(),
 	mason: new Mason(),
 	miner: new Miner(),
 	sentinel: new Sentinel(),
 	timekeeper: new Timekeeper(),
+	waiting: new Waiting(),
 	warden: new Warden(),
 }
 /** kind：敵人的種類（FoeDef.id） */

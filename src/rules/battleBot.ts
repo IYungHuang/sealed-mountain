@@ -1,4 +1,5 @@
 // AI 隊友：看局勢選位、出手節奏。席位的增減在 battle.ts。
+import { CHILL } from './echoes.js'
 import { dist, landOf, moveCost, onFloor, type Rect, type Vec } from './arena.js'
 import {
 	activeSeats,
@@ -20,29 +21,35 @@ import {
 	counterFrom,
 	type FoeState,
 	hitsAt,
-	hurtShare,
+	hurtShareAt,
 	kindOf,
+	discerns,
 	livingFoes,
+	meritOf,
 	swingingFoe,
 	PARRY_AP,
 	REACH_SCALE,
+	comboWith,
 	damageFrom,
 	type DefenseInput,
 	defOf,
 	MAX_AP,
 	moveOf,
 	oddsOfFirst,
+	patientsFor,
 	powerOf,
 	treads,
 	propNear,
 	planMove,
 	planDouse,
+	planGust,
 	planTopple,
 	planTread,
 	planWind,
 	deviceView,
 	applied,
 	strideOf,
+	threatened,
 	type PourPlan,
 	rollBossSlot,
 	submitBossBeat,
@@ -55,8 +62,8 @@ import { deviceOf, devicesOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
-import { itemsOf } from './items.js'
+import { glideWith, hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
+import { type Item, itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { loadoutOf } from './loadout.js'
 import { CAST_COST } from './sources.js'
@@ -138,12 +145,20 @@ function brace(
 ): number {
 	const p = room.players[uid]
 	const move = moveOf(room, foe)
+	// 分得出真假的分身不必躲；分不出就都有可能是真的
+	const sure = discerns(room, foe)
+	if (sure && foe.echo) return sum
+	const pack = room.foes.filter((f) => f.hp > 0 && !discerns(room, f)).length
+	// 猜錯了也不是沒事：分身掃過身上還是會痛一下
+	const odds = 1 / Math.max(1, pack)
+	const real = sure ? 1 : odds + (1 - odds) * CHILL
 	const pa = oddsOfFirst(room, foe)
 	foe.candidates?.forEach((shapes, i) => {
 		const { count: n, inside, cover } = hitsAt(room, foe, shapes, at, uid)
 		// 掩護只能用一次，用掉也算一點代價
 		const spent = cover && !('steam' in cover) ? 2 : 0
-		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * hurtShare(p) * powerOf(room, foe)
+		const dmg =
+			move.dmg * (inside ? 1 : REACH_SCALE) * hurtShareAt(room, p, at) * powerOf(room, foe)
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
@@ -153,7 +168,7 @@ function brace(
 				: 0
 		// 擋下任何一段就多一點行動
 		const gain = counter + (1 - (1 - t.parry) ** n) * PARRY_AP * 4
-		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear - spent)
+		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear - spent) * real
 	})
 	return sum
 }
@@ -171,11 +186,17 @@ function bestStrike(room: BossRoomState, uid: string, at: Vec, ap: number): Blow
 	const offer = (card: BossActId, value: number, foe?: string) => {
 		if (COST[card] <= ap && value > 0 && (!best || value > best.value)) best = { card, value, foe }
 	}
-	for (const foe of livingFoes(room)) {
+	const foes = livingFoes(room)
+	// 分不出真假時不能照編號挑（本尊永遠排第一），改挑最近的；值得打的程度也照機率打折
+	const blurred = foes.filter((f) => !discerns(room, f))
+	const guess = [...blurred].sort((a, b) => dist(a, at) - dist(b, at))
+	for (const foe of [...foes.filter((f) => !blurred.includes(f) && !f.echo), ...guess]) {
+		const sure = !blurred.includes(foe)
 		const lost = foe.shieldActive ? 12 : 0
-		offer('steady', damageFrom(room, uid, 'steady', at, foe), foe.id)
-		offer('power', damageFrom(room, uid, 'power', at, foe), foe.id)
-		offer('smash', damageFrom(room, uid, 'smash', at, foe) + lost, foe.id)
+		const k = (sure ? 1 : 1 / blurred.length) * meritOf(room, foe)
+		offer('steady', k * damageFrom(room, uid, 'steady', at, foe), foe.id)
+		offer('power', k * damageFrom(room, uid, 'power', at, foe), foe.id)
+		offer('smash', k * damageFrom(room, uid, 'smash', at, foe) + lost, foe.id)
 	}
 	const hurt = activeSeats(room)
 		.map((u) => room.players[u])
@@ -201,7 +222,7 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 			const p = room.players[u]
 			return (foe.candidates ?? []).some((c) => {
 				const now = hitsAt(room, foe, c, p, u)
-				const one = dmg * (now.inside ? 1 : REACH_SCALE) * hurtShare(p)
+				const one = dmg * (now.inside ? 1 : REACH_SCALE) * hurtShareAt(room, p)
 				return now.count > 0 && one >= p.hp && hitsAt(next, foe, c, p, u).count < now.count
 			})
 		})
@@ -209,7 +230,15 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 }
 
 /** 自己人身上沾著這些，之後會吃多少虧。這回合的火已經算在 hold 裡 */
-const BURDEN: Partial<Record<StatusId, number>> = { frozen: 9, chilled: 3, oiled: 3, wet: 1 }
+const BURDEN: Partial<Record<StatusId, number>> = {
+	frozen: 9,
+	chilled: 3,
+	oiled: 3,
+	wet: 1,
+	snared: 4,
+	rattled: 3,
+	daunted: 3,
+}
 /** 每回合都會咬人的，一回合多少 */
 const GNAW: Partial<Record<StatusId, (s: StatusState) => number>> = {
 	burning: () => 5,
@@ -256,6 +285,7 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 					(dose && next('fire') ? 5 * dose : 0) +
 					(has('water') && next('ice') ? 5 : 0) +
 					(has('ice') ? 3 : 0) +
+					(has('wood') ? (next('fire') ? 9 : 5) : 0) +
 					(hasStatus(foe, 'frozen') ? 9 * Math.min(2, seats.length) : 0)
 				)
 			},
@@ -281,16 +311,38 @@ function toppler(room: BossRoomState, uid: string, taste: Taste): (at: Vec) => n
 	return (at) => {
 		const i = propNear(room, at)
 		if (i < 0) return 0
-		let v = seen.get(i)
+		// 車往哪裡衝要看人站在哪一邊，不能只記一次
+		let v = propOf(room.props[i]).rolls ? undefined : seen.get(i)
 		if (v === undefined) {
 			const plan = planTopple(room, uid, at)
-			v = plan ? propOf(room.props[i]).topple + value(plan) : 0
+			const hits = plan ? (plan.foe ? 1 : 0) + (plan.also?.length ?? 0) : 0
+			v = plan ? propOf(room.props[i]).topple * hits + value(plan) : 0
+			for (const [u, dmg] of Object.entries(plan?.crushed ?? {}))
+				v -= dmg * taste.fear * (room.players[u].hp <= dmg ? 6 : 1.2)
 			seen.set(i, v)
 		}
 		return v
 	}
 }
 
+const STRIKES_BY = ['steady', 'power', 'smash'] as const
+/** 照 plan 碰過這個敵人之後，還沒行動的隊友接得上連續技，最多多打多少 */
+function relayed(room: BossRoomState, uid: string, id: string, plan: PourPlan): number {
+	const next = applied(room, plan)
+	const foe = { ...foeById(next, id)!, touchedBy: uid }
+	return Math.max(
+		0,
+		...activeSeats(room)
+			.filter((u) => u !== uid && !room.actedUids.includes(u))
+			.flatMap((u) =>
+				STRIKES_BY.map((card) => {
+					const mate = next.players[u]
+					const combo = mate.ap >= COST[card] && comboWith(next, u, card, mate, foe)
+					return combo ? damageFrom(next, u, card, mate, foe) * (1 - 1 / combo.boost) : 0
+				}),
+			),
+	)
+}
 /** 用一次元素划不划算：對著每個敵人的身體，或丟在有東西可接的地上 */
 function bestCast(
 	room: BossRoomState,
@@ -329,7 +381,8 @@ function bestCast(
 				const lost = room.surfaces.some((s) => ourFire(s) && !surfaces.some((o) => o.id === s.id))
 				if (lost && !saves(room, { ...room, surfaces, props })) continue
 			}
-			const v = value(plan) - (scarce ? THRIFT : 0)
+			const relay = to.foe ? relayed(room, uid, to.foe, plan) : 0
+			const v = value(plan) + relay - (scarce ? THRIFT : 0)
 			if (!best || v > best.value)
 				best = {
 					value: v,
@@ -343,10 +396,48 @@ function bestCast(
 	return best
 }
 
+/** 他站的地方被幾個預告範圍蓋住；已經留了假人就不必再留 */
+const beset = (room: BossRoomState, uid: string): number =>
+	room.decoys?.some((d) => d.by === uid)
+		? 0
+		: livingFoes(room)
+				.filter((f) => !f.echo)
+				.flatMap((f) =>
+					(f.candidates ?? []).filter((c) => threatened(f, c, room.players[uid], uid)),
+				).length
+
+/** 牠兩個預告範圍裡的人差幾個 */
+const tiltOf = (room: BossRoomState, foe: FoeState): number => {
+	const [a, b] = (foe.candidates ?? [[], []]).map(
+		(c) => activeSeats(room).filter((u) => threatened(foe, c, room.players[u], u)).length,
+	)
+	return Math.abs(a - b)
+}
+/** 朝牠搧一陣風值多少：地上的東西吹過去，加上還沒行動的人從側背多打的 */
+function draftOf(
+	room: BossRoomState,
+	uid: string,
+	foe: FoeState,
+	{ force, cost }: Item,
+	taste: Taste,
+): number {
+	const plan = planGust(room, uid, foe, force)
+	const turned = { ...foe, facing: plan.turned[foe.id] ?? foe.facing }
+	const opened = activeSeats(room)
+		.filter((u) => !room.actedUids.includes(u))
+		.reduce((n, u) => {
+			const p = room.players[u]
+			if (p.ap - (u === uid ? cost : 0) < COST.steady) return n
+			return n + damageFrom(room, u, 'steady', p, turned) - damageFrom(room, u, 'steady', p, foe)
+		}, 0)
+	return valuer(room, taste)(plan) + opened
+}
+
 /** 包裡最值得現在用的一樣，用在自己或搆得到的隊友身上 */
 function bestItem(
 	room: BossRoomState,
 	uid: string,
+	taste: Taste,
 ): { value: number; cost: number; act: BossSubmitInput } | null {
 	const soaks = new Set(
 		livingFoes(room).flatMap((f) =>
@@ -355,9 +446,17 @@ function bestItem(
 	)
 	let best: { value: number; cost: number; act: BossSubmitInput } | null = null
 	for (const item of itemsOf(room.players[uid]))
-		for (const target of activeSeats(room)) {
+		for (const target of patientsFor(room, item)) {
 			if (!canUse(room, uid, item.id, target)) continue
-			const value = item.worth(room.players[target], { soaks }) - THRIFT
+			const who = room.players[target]
+			const foe = who ? undefined : foeById(room, target)
+			// 分不出真假的，撒了多半浪費
+			if (foe && !discerns(room, foe)) continue
+			const allies = activeSeats(room).length
+			const about = foe
+				? { tilt: tiltOf(room, foe), draft: item.force ? draftOf(room, uid, foe, item, taste) : 0 }
+				: { beset: beset(room, target) }
+			const value = item.worth(who ?? foe!, { soaks, allies, ...about }) - THRIFT
 			if (value > (best?.value ?? 0))
 				best = { value, cost: item.cost, act: { kind: 'item', item: item.id, target } }
 		}
@@ -435,7 +534,9 @@ export function readBoard(
 		const ladders =
 			za === zb ? undefined : def.floor.find((r) => r.ladders && (r0(r, a) || r0(r, b)))?.ladders
 		const len = ladders ? Math.min(...ladders.map((l) => dist(a, l) + dist(l, b))) : dist(a, b)
-		return moveCost(len, spare, strideOf(p)) + climbCost(p, za, zb)
+		// 靴油只省這回合的第一步
+		const free = a === p && !p.hops ? glideWith(p) : 0
+		return Math.max(0, moveCost(len, spare, strideOf(p)) - free) + climbCost(p, za, zb)
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5
@@ -470,7 +571,7 @@ export function readBoard(
 	const pourAt = bestCast(room, uid, taste)
 	if (pourAt && pourAt.value > 0)
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
-	const pack = bestItem(room, uid)
+	const pack = bestItem(room, uid, taste)
 	if (pack) consider(pack.value + after(p, p.ap - pack.cost, p.spare), pack.act)
 	const gear = bestDevice(room, p, p.ap)
 	if (gear) consider(gear.value + after(p, p.ap - gear.cost, p.spare), gear.act)
@@ -563,7 +664,7 @@ export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 
 /** 到時間就讓一位 AI 做一件事 */
 export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
-	if (room.status !== 'playing') return false
+	if (room.status !== 'playing' || now < (room.curtain ?? 0)) return false
 	const bot = (u: string) => room.players[u]?.bot
 	if (room.phase === 'boss_turn') {
 		const uid = Object.keys(room.pendingHits).find((u) => bot(u) && !room.defendedUids.includes(u))

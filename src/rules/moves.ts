@@ -11,6 +11,8 @@ export interface MoveContext {
 	/** 下回合少幾點 */
 	stagger(uid: string, points: number): void
 	shield(): void
+	/** 挨打的人染上一種減益 */
+	afflict(uid: string, status: StatusId): void
 	/** 把元素潑在挨打的人身上 */
 	douse(uid: string, element: Element): void
 	/** 在這次實際打到的圓形範圍圓心留下元素 */
@@ -21,12 +23,18 @@ export interface MoveContext {
 	suffer(status: StatusId): void
 	/** 飛到場地上叫這個名字的地方、多高；飛不起來就留在地上 */
 	soar(mark: string, y: number): void
+	/** 跳到場地上叫這個名字的其中一處站定；照順序輪，已經垮掉的跳過 */
+	hop(mark: string): void
 	/** 落到地上 */
 	alight(): void
 	/** 從自己身上往外把人推開 */
 	blow(uid: string, force: number): void
 	/** 把地上的火、毒與蒸汽往外吹散 */
 	sweep(force: number): void
+	/** 倒著的群眾立刻站起來 */
+	muster(): void
+	/** 把瞄準的那台車推出去 */
+	heave(): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
 }
@@ -34,6 +42,8 @@ export interface MoveContext {
 export abstract class MoveEffect {
 	/** 這一招會換位置；沒有就留在原地 */
 	readonly travel: Travel | null = null
+	/** 靠手邊的車：車先被人推走，這一招就落空 */
+	readonly carts: boolean = false
 	/** 會把哪種元素弄到人身上 */
 	readonly soaks: Element | null = null
 	/** 有人至少挨了一下而且還站著 */
@@ -44,6 +54,19 @@ export abstract class MoveEffect {
 	onDone(_ctx: MoveContext): void {}
 }
 
+/** 把軌道上的車朝人推過去 */
+export class Heave extends MoveEffect {
+	override readonly carts = true
+	override onSwung(ctx: MoveContext): void {
+		ctx.heave()
+	}
+}
+/** 把倒著的同伴全部叫起來 */
+export class Summon extends MoveEffect {
+	override onDone(ctx: MoveContext): void {
+		ctx.muster()
+	}
+}
 export class Pull extends MoveEffect {
 	constructor(private readonly to: number) {
 		super()
@@ -67,6 +90,15 @@ export class Splash extends MoveEffect {
 	}
 	override onStruck(ctx: MoveContext, uid: string): void {
 		ctx.douse(uid, this.soaks)
+	}
+}
+/** 挨了這一下，心裡或耳裡留下東西 */
+export class Afflict extends MoveEffect {
+	constructor(private readonly status: StatusId) {
+		super()
+	}
+	override onStruck(ctx: MoveContext, uid: string): void {
+		ctx.afflict(uid, this.status)
 	}
 }
 export class RaiseShield extends MoveEffect {
@@ -98,6 +130,15 @@ export class Soar extends MoveEffect {
 	}
 	override onSwung(ctx: MoveContext): void {
 		ctx.soar(this.mark, this.y)
+	}
+}
+/** 出完手盪到下一個落腳處；下一站是固定順序，看得出來 */
+export class Hop extends MoveEffect {
+	constructor(readonly mark: string) {
+		super()
+	}
+	override onDone(ctx: MoveContext): void {
+		ctx.hop(this.mark)
 	}
 }
 /** 沒擋住的人被吹開，和場地的風同一套規則 */
