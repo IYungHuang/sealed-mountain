@@ -77,7 +77,9 @@ import {
 	damageFrom,
 	guardHelps,
 	wearOf,
+	changeOf,
 	defOf,
+	groundKey,
 	ENCOUNTERS,
 	facingOf,
 	foeById,
@@ -3333,9 +3335,10 @@ export const ready = (async () => {
 			])
 		/** 場地換成規則現在的樣子 */
 		function settleLayout(s) {
-			if (!s.layout || s.layout === seenLayout) return
+			const now = groundKey(s)
+			if (!now || now === seenLayout) return
 			if (seenLayout && terrain.reshape) terrain.reshape(defOf(s))
-			seenLayout = s.layout
+			seenLayout = now
 		}
 		let seenLayout = '',
 			seenDevice = 0
@@ -4443,7 +4446,7 @@ export const ready = (async () => {
 				const def = defOf(s)
 				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
 				stageAudio.setSignal(airOf(s, def))
-				const cue = s.layout !== seenLayout && !interlude.on && view.cues?.[s.layout]
+				const cue = groundKey(s) !== seenLayout && !interlude.on && view.cues?.[changeOf(s)]
 				if (interlude.shifted) settleLayout(s)
 				if (cue)
 					cueCam.play(

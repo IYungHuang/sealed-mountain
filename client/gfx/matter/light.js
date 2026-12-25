@@ -86,6 +86,16 @@ export class HeatRig extends DaylightRig {
 	ray = [0.6, 0.24, 0.11]
 }
 
+/** 門後的豎井：黃銅色的光從東牆的長縫橫掃進來，背後是鐵的冷藍 */
+export class WellRig extends DaylightRig {
+	fireDir = [0.84, 0.42, -0.34]
+	fireRim = [0.62, 0.42, 0.16]
+	coldDir = [-0.55, 0.6, 0.55]
+	coldRim = [0.12, 0.19, 0.27]
+	gateDir = [0.9, 0.3, -0.2]
+	ray = [0.72, 0.5, 0.2]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

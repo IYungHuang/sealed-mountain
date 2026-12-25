@@ -1,5 +1,5 @@
 // 材料登記表。新材料＝新的子類別，加上這裡一筆
-import { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Rock, Timber } from './matter.js'
+import { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Rock, Timber, Wrought } from './matter.js'
 
 const rock = (id, ink) => Object.assign(new Rock(), { id, ink })
 const timber = (id, ink) => Object.assign(new Timber(), { id, ink })
@@ -22,6 +22,9 @@ const LIME_ROCK = [1.18, 1.1, 0.85]
 /** 卸貨場往上：被火門烤過的石頭，鐵鏽與乾掉的血之間 */
 const RUST = [1.3, 1, 0.86]
 
+/** 門後的豎井：沒有見過天光的暗藍灰 */
+const WELL_TONE = [0.86, 0.94, 0.98]
+
 export const MATTERS = {
 	flagstone: new Flagstone(),
 	masonry: new Masonry(),
@@ -39,6 +42,8 @@ export const MATTERS = {
 	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
 	rustStone: Object.assign(new Flagstone(), { id: 'rustStone', tone: RUST }),
 	rustWall: Object.assign(new Masonry(), { id: 'rustWall', tone: RUST }),
+	wellStone: Object.assign(new Flagstone(), { id: 'wellStone', tone: WELL_TONE }),
+	wellWall: Object.assign(new Masonry(), { id: 'wellWall', tone: WELL_TONE }),
 	bridgeRock: rock('bridgeRock', {
 		flat: 0.5,
 		sat: 0.25,
@@ -107,6 +112,8 @@ export const MATTERS = {
 		ink: { brush: 6, rim: 0.7 },
 		tone: [0.4, 0.39, 0.37],
 	}),
+	wrought: new Wrought(),
+	wroughtTread: Object.assign(new Wrought(), { id: 'wroughtTread', tread: true }),
 	cloth: Object.assign(new Cloth(), {
 		id: 'cloth',
 		ink: { flat: 0.55, sat: 0.45, gain: 1.1, brush: 5, rim: 0.6, bump: false, metal: 0 },
@@ -134,6 +141,7 @@ export {
 	PassageRig,
 	SealedRig,
 	ShaftRig,
+	WellRig,
 	useLight,
 } from './light.js'
 export { hotSeams } from './hot.js'

@@ -304,6 +304,35 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1]) {
 	return m
 }
 
+/**
+ * 工匠打的鐵件：同一個模型裡有鐵、黃銅、鏽與木板，全照頂點色走，不另外切材質。
+ * 偏冷的是鐵、很黃的是黃銅，這兩種才有金屬的反光；鏽與木頭是霧的。soaks：能踩的面要吃地上的元素
+ */
+export function wroughtMaterial(seen, soaks = false) {
+	const m = new InkMaterial({ brush: 5, rim: 1.1 })
+	const p = positionGeometry
+	const wash = mx_noise_float(p.mul(1.7)).mul(0.5).add(0.5)
+	const fine = mx_noise_float(p.mul(vec3(13, 9, 13)))
+	const warmth = seen.r.div(seen.b.max(0.004))
+	const brass = smoothstep(3.9, 4.6, warmth)
+	const steel = smoothstep(1.25, 1.05, warmth)
+	const metal = brass.max(steel)
+	// 黃銅的凹處發黑，凸處磨亮
+	const tarnish = mix(0.42, 1.25, wash.smoothstep(0.25, 0.75))
+	const base = seen.rgb
+		.mul(mix(float(1), tarnish, brass))
+		.mul(fine.mul(0.16).add(wash.mul(0.24)).add(0.86))
+	const rough = mix(float(0.84), mix(float(0.62), float(0.34), brass), metal)
+	m.metalness = 0
+	if (soaks) soakStone(m, base, rough)
+	else {
+		m.colorNode = vec4(base, 1)
+		m.roughnessNode = rough
+	}
+	m.metalnessNode = metal.mul(0.62)
+	return m
+}
+
 /** 剛崩下來的石塊：灰石帶石灰斑與深色麻點，斷口的凹處比較暗。每塊的座標是自己的，滾動時花紋跟著轉 */
 /** tone：跟著場地的石頭深淺，沒寫就是原本的灰 */
 export function rubbleMaterial(ink, tone = [1, 1, 1]) {

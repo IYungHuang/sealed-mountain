@@ -333,6 +333,20 @@ export class ShaftSpace extends HallSpace {
 	}
 }
 
+/** 門後的豎井：三面井壁，南側是鏡頭進來的地方；弦橫在頭上，鏡頭不必躲 */
+export class WellSpace extends HallSpace {
+	overhead = { near: 0.7, centre: { z: 0.2 } }
+	bounds = { box: { x0: -7.2, x1: 8.2, z0: -9.2, z1: 13.4 }, ceiling: 17 }
+	shadow = { left: -14, right: 14, top: 15, bottom: -15, near: 1, far: 40 }
+	orbit = {
+		yaw: 0,
+		sweep: Math.PI / 3.8,
+		zoom: [0.5, 1.02],
+		tilt: [-0.06, 0.4],
+		pan: { x: [-2.6, 2.6], z: [-4.6, 0.8] },
+	}
+}
+
 /** 砌死坑道：窄長坑道與兩個側洞，越打越窄，鏡頭不能穿出岩壁與封牆 */
 export class SealedSpace extends HallSpace {
 	aimGiant = true

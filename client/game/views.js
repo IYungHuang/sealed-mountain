@@ -8,6 +8,7 @@ import {
 	QueueSpace,
 	SealedSpace,
 	ShaftSpace,
+	WellSpace,
 	YardSpace,
 } from './camera/space.js'
 import {
@@ -18,6 +19,7 @@ import {
 	LampRig,
 	SealedRig,
 	ShaftRig,
+	WellRig,
 } from '../gfx/matter/index.js'
 import { BlockLook, ColumnLook } from './propLooks.js'
 import { Breach, LaidCrown } from './setpieces.js'
@@ -32,6 +34,7 @@ import {
 	QUEUE_SET,
 	SEALED_SET,
 	SHAFT_SET,
+	WELL_SET,
 	YARD_SET,
 } from '../set/index.js'
 
@@ -115,6 +118,19 @@ const VIEWS = {
 		setpieces: [],
 		stone: { floor: 'rustStone', wall: 'rustWall' },
 		light: new HeatRig(),
+	},
+	well: {
+		space: WellSpace,
+		set: WELL_SET,
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'wellStone', wall: 'wellWall' },
+		light: new WellRig(),
+		cues: {
+			'cut-mid': { at: { x: 0, y: 0.6, z: -0.3 }, from: { x: -4.4, y: 4.4, z: 7.4 } },
+			'cut-east': { at: { x: 5.7, y: 0.6, z: -0.3 }, from: { x: 0.6, y: 4.6, z: 6.6 } },
+			'cut-cross': { at: { x: 5.4, y: 1.4, z: 5 }, from: { x: -1.6, y: 4, z: 9.4 } },
+		},
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

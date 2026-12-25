@@ -18,6 +18,7 @@ import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
 import { SealedFloor, SealedRelics, SealedTraces, SealedWalls } from './sealed.js'
 import { ShaftBreak, ShaftFlock, ShaftGear, ShaftMoult, ShaftWalk, ShaftWind } from './shaft.js'
+import { WellFloor, WellLadder, WellStrings, WellWorks } from './well.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
 export const PIECES = {
@@ -65,6 +66,10 @@ export const PIECES = {
 	sealedwalls: SealedWalls,
 	sealedtraces: SealedTraces,
 	sealedrelics: SealedRelics,
+	wellfloor: WellFloor,
+	wellworks: WellWorks,
+	wellstrings: WellStrings,
+	wellladder: WellLadder,
 }
 
 export function pieceOf(type) {
@@ -174,6 +179,17 @@ export const SEALED_SET = {
 		{ type: 'sealedwalls' },
 		{ type: 'sealedtraces' },
 		{ type: 'sealedrelics' },
+	],
+}
+
+/** 門後的豎井 */
+export const WELL_SET = {
+	live: true,
+	pieces: [
+		{ type: 'wellfloor' },
+		{ type: 'wellworks' },
+		{ type: 'wellstrings' },
+		{ type: 'wellladder' },
 	],
 }
 

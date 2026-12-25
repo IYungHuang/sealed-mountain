@@ -568,6 +568,13 @@ export const defOf = (room: BossRoomState): Encounter => {
 	return room.ground ? { ...base, ...room.ground } : base
 }
 
+/** 地面現在是哪一種：換 Layout 或斷了一條弦都算變了 */
+export const groundKey = (room: Pick<BossRoomState, 'layout' | 'cut'>): string =>
+	room.layout ? [room.layout, ...(room.cut ?? [])].join('/') : ''
+/** 最近一次變的是什麼：斷的那條弦，或換上的 Layout */
+export const changeOf = ({ layout, cut }: Pick<BossRoomState, 'layout' | 'cut'>): string =>
+	cut?.length ? `cut-${cut.at(-1)}` : (layout ?? '')
+
 // ── 敵人 ──────────────────────────────────────────
 
 export const livingFoes = (room: BossRoomState): FoeState[] => room.foes.filter((f) => f.hp > 0)
