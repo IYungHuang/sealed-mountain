@@ -53,6 +53,8 @@ const HEAVE: BossMove = {
 	name: '推車',
 	hitOffsetsMs: [1500],
 	dmg: 27,
+	// 車只輾得到軌道上的人，沒有餘波
+	reach: 0,
 	effects: [new Heave()],
 	fit: ({ carts = [] }) => (carts.length ? 6 : 0),
 	aim: ({ carts = [] }) => {

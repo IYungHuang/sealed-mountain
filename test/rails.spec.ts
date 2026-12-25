@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { AT_FREIGHT, FREIGHT_RAILS } from '../src/rules/arenas/freight.js'
 import {
 	announce,
+	bossTick,
 	type BossRoomState,
 	joinBossRoom,
 	newBossRoom,
@@ -95,7 +96,8 @@ describe('卸貨場的礦車', () => {
 		expect(burning.catchFire(true)).toMatchObject({ standing: true })
 		expect(burning.burnOut()).toEqual({ standing: true })
 	})
-	it('石衛瞄好的車被先推走，那一招就落空', () => {
+	/** 右邊那隻石衛站在東邊那台車後面，已經決定要推 */
+	function heaving() {
 		const room = fight()
 		const [left, right] = room.foes
 		put(left, -6, -5.5)
@@ -110,9 +112,27 @@ describe('卸貨場的礦車', () => {
 		}
 		expect(right.move).toBe('heave')
 		expect(right.candidates?.[0][0]?.type).toBe('slab')
+		return { room, left, right, i }
+	}
+	it('石衛瞄好的車被先推走，那一招就落空', () => {
+		const { room, right, i } = heaving()
 		put(room.players.a, EAST - 1.2, room.props[i].z - 0.4)
 		submitBossBeat(room, 'a', { kind: 'topple', qte: 'good' }, 1)
 		expect(room.props[i].z).toBeGreaterThan(0)
 		expect(right.candidates).toEqual([[], []])
+	})
+	it('同伴後來走進路上：車還是推得出去，撞停在同伴面前，後面的人沒事', () => {
+		const { room, left, right, i } = heaving()
+		put(left, EAST, 0.6)
+		const hp = left.hp
+		submitBossBeat(room, 'a', { kind: 'end' }, 1)
+		submitBossBeat(room, 'b', { kind: 'end' }, 1)
+		let now = 1
+		for (let k = 0; k < 40 && room.strike?.foe !== right.id; k++) bossTick(room, (now += 1500))
+		expect(room.strike).toMatchObject({ id: 'heave', rolled: { prop: i, foe: left.id } })
+		for (let k = 0; k < 40 && !room.lastDefense?.rolled; k++) bossTick(room, (now += 1500))
+		expect(room.props[i].z).toBeLessThan(0.6)
+		expect(left.hp).toBeLessThan(hp)
+		expect(room.lastDefense?.struck).not.toContain('a')
 	})
 })

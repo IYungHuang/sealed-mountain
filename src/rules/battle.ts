@@ -323,6 +323,8 @@ export interface FoeState extends Vec {
 	statuses: StatusState[]
 	/** 預告的兩個候選範圍 */
 	candidates: [Shape[], Shape[]] | null
+	/** 這一招要推的是第幾個東西（車） */
+	cart?: number
 	/** 公布的行程：第一項就是這回合。只有照行程走的敵人才有 */
 	agenda?: Errand[]
 	/** 一共排過幾項。一回合可能劃掉兩項，所以不能照回合數排 */
@@ -421,7 +423,7 @@ export interface BossDefenseRecord {
 	/** 被風或翅膀推走的人：從哪裡到哪裡、有沒有掉下去 */
 	blown?: Record<string, Blown>
 	/** 推出去的車：第幾個、停在哪、撞到哪個同伴 */
-	rolled?: { prop: number; to: Vec; foe?: string }
+	rolled?: Strike['rolled']
 	at: number
 }
 /** 最近一次往地上放東西：畫面照這份演出 */
@@ -491,6 +493,8 @@ export interface Strike {
 	breaks: { prop: number; at: number }[]
 	/** 替人擋掉一次的區域 */
 	chips: string[]
+	/** 這一下推出去的車：第幾個、停在哪、撞到哪個同伴 */
+	rolled?: { prop: number; to: Vec; foe?: string }
 }
 export interface BossRoomState {
 	status: 'lobby' | 'playing' | 'finished'
@@ -1507,6 +1511,7 @@ export function announce(room: BossRoomState): void {
 	const duty = onDuty(room)
 	for (const foe of room.foes) {
 		foe.candidates = null
+		delete foe.cart
 		if (foe.hp <= 0) continue
 		if (duty) {
 			const turn = duty.indexOf(foe.id)
@@ -1539,6 +1544,7 @@ export function announce(room: BossRoomState): void {
 			continue
 		}
 		foe.candidates = move.aim(scene)
+		if (usesCart(move)) foe.cart = cartsFor(room, foe)[0]?.prop
 	}
 }
 /** 群眾裡這回合輪到誰動手；沒有群眾就是 null，人人都動 */
@@ -2102,12 +2108,13 @@ function beginSwing(room: BossRoomState, at: number): boolean {
 	const { quick } = phaseOf(room, foe)
 	const icy = sluggish(room, foe)
 	const script = scriptOf(room)
-	const rolled: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
-	const tempo = script?.tempo ?? rolled
+	const paced: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
+	const tempo = script?.tempo ?? paced
 	const cut = strikesOf(room, foe)
 	const hits = tempoHits(move.hitOffsetsMs.slice(0, cut), tempo)
 	const n = hits.length
 	const feint = script?.feint ?? (tempo === 'late' && n > 1 && roll(room, foe, 4) < 0.5)
+	const rolled = recart(room, foe)
 	const shapes = foe.candidates?.[pick] ?? []
 	room.strike = {
 		seq: ++room.strikeSeq,
@@ -2122,6 +2129,7 @@ function beginSwing(room: BossRoomState, at: number): boolean {
 		heavy: hits.map((_, i) => !!move.heavy?.includes(i)),
 		breaks: [],
 		chips: [],
+		...(rolled ? { rolled } : {}),
 	}
 	for (const uid of activeSeats(room)) {
 		const { from, count, inside, cover } = hitsAt(room, foe, shapes, room.players[uid], uid)
@@ -2288,6 +2296,7 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		if (checkEnd(room, now)) return
 		if (!left.some((f) => room.queue.includes(f.id))) {
 			// 等不及的都打完了：有人還沒走完就接著走，都走完了換剩下的
+			recartAll(room)
 			if (!everyoneDone(room)) return resumePlayerTurn(room, now)
 			room.queue = left.map((f) => f.id)
 		}
@@ -2394,7 +2403,8 @@ function cartPost(
 			const k = off / dist(from, to)
 			for (const s of [k, -k]) {
 				const post = { x: c.x + (to.x - from.x) * s, z: c.z + (to.z - from.z) * s }
-				const go = onFloor(floor, post) && pushCart(room, i, post, foe)
+				if (!onFloor(floor, post) || dist(clearSpot(room, foe, post), post) > 0.05) continue
+				const go = pushCart(room, i, post, foe)
 				if (!go) continue
 				const near = { ...go.lane, hx: go.lane.hx + ASIDE, hz: go.lane.hz + ASIDE }
 				const hit = activeSeats(room).filter((u) => inAny([near], c, room.players[u], u)).length
@@ -2768,20 +2778,15 @@ function moveContext(
 		},
 		muster: () => muster(room),
 		heave() {
-			// 只推預告的那一台：範圍對不上就是已經被人動過
-			const it = cartsFor(room, foe).find(
-				(c) => JSON.stringify(c.go.lane) === JSON.stringify(shapes[0]),
-			)
-			if (!it) return
-			const { go, prop } = it
+			const go = room.strike?.rolled
+			if (!go) return
 			const other = go.foe ? foeById(room, go.foe) : undefined
 			if (other) {
-				hurtFoe(room, other, propOf(room.props[prop]).topple)
+				hurtFoe(room, other, propOf(room.props[go.prop]).topple)
 				addStatus(other, 'opened')
 			}
-			rec.rolled = { prop, to: go.to, ...(go.foe ? { foe: go.foe } : {}) }
-			park(room, prop, go.to)
-			recart(room)
+			rec.rolled = go
+			park(room, go.prop, go.to)
 		},
 		raise(kind) {
 			for (const s of shapes) if (s.type === 'disc') raiseProp(room, kind, s)
@@ -3247,14 +3252,19 @@ function park(room: BossRoomState, prop: number, to: Vec): void {
 		p.steps += 1
 	}
 }
-/** 車換了地方：本來要推它的敵人撲空，或改推現在搆得到的 */
-function recart(room: BossRoomState): void {
-	for (const foe of livingFoes(room))
-		if (foe.candidates && moveOf(room, foe).effects?.some((e) => e.carts)) {
-			const now = moveOf(room, foe).aim(sceneFor(room, foe))
-			if (JSON.stringify(now) !== JSON.stringify(foe.candidates)) foe.candidates = [[], []]
-		}
+const usesCart = (move: BossMove): boolean => !!move.effects?.some((e) => e.carts)
+/** 照現在的站位重算這個敵人瞄好的那台車；搆不到或推不動了就落空 */
+function recart(room: BossRoomState, foe: FoeState): Strike['rolled'] {
+	const move = moveOf(room, foe)
+	if (!foe.candidates || foe.cart === undefined || !usesCart(move)) return undefined
+	const it = cartsFor(room, foe).find((c) => c.prop === foe.cart)
+	foe.candidates = it ? move.aim({ ...sceneFor(room, foe), carts: [it.go.lane] }) : [[], []]
+	if (!it) return void delete foe.cart
+	return { prop: it.prop, to: it.go.to, ...(it.go.foe ? { foe: it.go.foe } : {}) }
 }
+/** 有人或車換了位置：預告的範圍跟著改 */
+const recartAll = (room: BossRoomState): void =>
+	livingFoes(room).forEach((f) => void recart(room, f))
 /** 推車：沿著軌道衝出去，路上的自己人也會被撞 */
 function planRoll(room: BossRoomState, uid: string, prop: number, by: Vec): TopplePlan | null {
 	const go = pushCart(room, prop, by)
@@ -3717,7 +3727,6 @@ function executeTopple(
 	if (plan.roll) {
 		if (foe && foe.hp > 0) addStatus(foe, 'opened')
 		park(room, prop, plan.roll.to)
-		recart(room)
 	}
 	record(room, uid, now, {
 		card: 'topple',
@@ -3895,6 +3904,7 @@ export function submitBossBeat(
 		(input.kind === 'device' && executeDevice(room, uid, input, now))
 	if (!ok) return reply(false)
 	settleWings(room)
+	recartAll(room)
 	// 點數用完也由玩家自己結束；上課與 AI 隊友沒有別的事可做，直接收
 	const spent = room.players[uid].ap <= 0 && (!!room.lesson || room.players[uid].bot)
 	if ((input.kind === 'end' || spent) && !room.actedUids.includes(uid)) room.actedUids.push(uid)
