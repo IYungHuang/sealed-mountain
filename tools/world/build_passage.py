@@ -10,18 +10,13 @@ import os
 import random
 import sys
 
-import bpy
-from mathutils import Vector
-
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hewn import ground, hewn, join, roof, stand
+from drift import HALF, WX, WZ, Drifts, Shoring, chalk, ease
+from hewn import stand
 from masonry import at, heap, quad, run, wall
 from stonework import TOP, rock
-from timber import Timber
 
-HALF = math.pi / 2
-LIME = (0.62, 0.59, 0.5)
-WOOD, ROPE = (0.15, 0.115, 0.085), (0.3, 0.25, 0.18)
+ROPE = (0.3, 0.25, 0.18)
 #: (x0, x1, z0, z1)
 ROOMS = {
     "gate": (-4, 4, -7, 3),
@@ -41,10 +36,6 @@ HIGH = {"gate": 10.8, "drift": 3.15, "fork": 3.4, "spur": 2.95, "pocket": 2.9, "
 STEPS = 17
 
 
-def ease(a, b, v):
-    return max(0, min(1, (v - a) / (b - a)))
-
-
 #: 每一段的地面高度，與規則的 Slope 一致
 LEVEL = {
     "gate": lambda x, z: 0,
@@ -58,29 +49,6 @@ LEVEL = {
     "landing": lambda x, z: 5,
     "beyond": lambda x, z: 5,
 }
-
-
-def settle(ob, room):
-    """在平地上砌好，再照這一段的坡度抬上去"""
-    level = LEVEL[room]
-    bpy.ops.object.select_all(action="DESELECT")
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    for v in ob.data.vertices:
-        v.co.z += level(v.co.x, -v.co.y) - TOP
-    ob.data.update()
-    ob.select_set(False)
-    return ob
-
-
-#: 岩壁：(寬, 高, 牆腳高, 中心 x, z, 朝哪)
-def WX(x, z0, z1, face, high, base=0.0):
-    return (abs(z1 - z0), high, base, x, (z0 + z1) / 2, HALF * face)
-
-
-def WZ(z, x0, x1, face, high, base=0.0):
-    return (abs(x1 - x0), high, base, (x0 + x1) / 2, z, 0 if face > 0 else math.pi)
 
 
 H = HIGH
@@ -115,28 +83,22 @@ WALLS = {
 SEAL = (-19, -28.2, 1.0, 2.35)
 
 
-def walls(room):
-    parts = []
-    for i, (wide, high, base, x, z, yaw) in enumerate(WALLS[room]):
-        stones = hewn(wide, high)
-        if room == "mess" and x == SEAL[0]:
-            # 門洞：牆的橫向（朝 +x 的牆，u 往 -z 走）
-            u = z - SEAL[1]
-            stones = [s for s in stones if not (abs(sum(p.x for p in s[0]) / len(s[0]) - u) < SEAL[2] and sum(p.y for p in s[0]) / len(s[0]) < SEAL[3])]
-        parts.append(stand(f"w{i}", stones, at(x, TOP - 0.12 + base, z, yaw), max(260, int(95 * wide * high)), 0.1 if high < 6 else 0.13))
-    return parts
+WAY = Drifts(ROOMS, HIGH, LEVEL, WALLS, {"beyond": (26, 1800)})
+
+
+def doorway(x, z, u, y):
+    """封死的門：門洞那幾塊不砌。牆朝 +x，橫向 u 往 -z 走"""
+    return x == SEAL[0] and abs(u - (z - SEAL[1])) < SEAL[2] and y < SEAL[3]
 
 
 def rocks(room):
-    x0, x1, z0, z1 = ROOMS[room]
-    parts = walls(room)
-    if room not in ("gate",):
-        area = (x1 - x0 + 0.8) * (z1 - z0)
-        parts.append(roof("roof", x0 - 0.4, x1 + 0.4, z0, z1, TOP + HIGH[room] - 0.12, max(6, int(area * 0.5)), int(area * 42)))
+    parts = WAY.faces(room, doorway if room == "mess" else None)
     if room == "gate":
         # 門那一面：石牆圍著石拱，門洞裡是會動的門板
         parts.append(wall("south", -4.5, 4.5, 11.2, 9000, at(0, TOP - 0.12, 3.35, math.pi), lambda y: math.sqrt(max(0, 3.05**2 - max(0, y - 6.5) ** 2))))
-    return settle(join("rock_" + room, parts), room)
+    else:
+        parts.append(WAY.lid(room))
+    return WAY.rock(room, parts)
 
 
 def sealed():
@@ -152,7 +114,7 @@ def sealed():
             u += w
         y += tall
     ob = stand("seal", stones, at(x + 0.02, TOP - 0.1, z, HALF), 5200, 0.045, 0.45)
-    return settle(ob, "mess")
+    return WAY.settle(ob, "mess")
 
 
 def floors(room):
@@ -173,76 +135,12 @@ def floors(room):
         for v in ob.data.vertices:
             v.co.z -= TOP
         return ob
-    if room == "beyond":
-        return settle(ground("floor_beyond", x0, x1, z0, z1, 26, 1800), room)
-    area = (x1 - x0) * (z1 - z0)
-    # 往牆底下多鋪一點，牆腳才不會漏縫
-    return settle(ground("floor_" + room, x0 - 0.25, x1 + 0.25, z0 - 0.05, z1 + 0.05, max(8, int(area * 0.62)), int(area * 95)), room)
-
-
-class Shoring(Timber):
-    """坑木：立柱、橫樑、斜撐、楔子、頂板"""
-
-    def __init__(self, name, room, seed):
-        super().__init__(name)
-        self.room, self.dice = room, random.Random(seed)
-
-    def p(self, x, y, z):
-        return Vector((x, -z, y + LEVEL[self.room](x, z)))
-
-    def tone(self, k=1.0):
-        s = k * self.dice.uniform(0.72, 1.05)
-        return [c * s for c in WOOD]
-
-    def log(self, a, b, r, k=1.0):
-        a, b = self.p(*a), self.p(*b)
-        self.tube([a.lerp(b, i / 9) for i in range(10)], lambda t: r * (1.07 - 0.14 * t), self.tone(k), 12, 0.16)
-
-    def board(self, a, b, wide, thick, up=(0, 1, 0), k=1.0):
-        d = self.dice
-        self.plank(self.p(*a), self.p(*b), Vector((up[0], -up[2], up[1])).normalized(), wide, thick, self.tone(k), d.random() * 50, 9)
-
-    def wedge(self, x, y, z, sx, sz):
-        self.board((x - sx, y, z - sz), (x + sx, y, z + sz), 0.09, 0.05, (0, 1, 0), 1.3)
-
-    def frame(self, x, z, half, high, along="x", brace=0):
-        """一組門形坑木；brace：哪一側加斜撐，從柱子上半頂到橫樑，人走得過去"""
-        d = self.dice
-        P = (lambda u, y, w=0.0: (x + u, y, z + w)) if along == "x" else (lambda u, y, w=0.0: (x + w, y, z + u))
-        for s in (-1, 1):
-            lean = d.uniform(0.02, 0.1)
-            self.log(P(s * half, -0.12), P(s * (half - lean), high), 0.125)
-            self.wedge(*P(s * (half - lean), high + 0.03), 0.12 if along == "x" else 0.05, 0.05 if along == "x" else 0.12)
-        sag = d.uniform(-0.05, 0.03)
-        self.log(P(-half - 0.22, high + 0.14), P(half + 0.22, high + 0.14 + sag), 0.14)
-        if brace:
-            a, b = P(brace * (half - 0.04), high - 1.0, 0.1), P(brace * half * 0.56, high + 0.04, 0.06)
-            self.log(a, b, 0.085, 0.9)
-            self.wedge(*P(brace * half * 0.56, high + 0.06, 0.06), 0.1 if along == "x" else 0.05, 0.05 if along == "x" else 0.1)
-
-    def lagging(self, x0, x1, z0, z1, y, count, along="z"):
-        """架在橫樑上的頂板，有幾片掉了"""
-        d = self.dice
-        for i in range(count):
-            if d.random() < 0.22:
-                continue
-            t = (i + 0.5) / count
-            if along == "z":
-                x = x0 + (x1 - x0) * t
-                self.board((x, y, z0 + d.uniform(-0.2, 0.1)), (x + d.uniform(-0.05, 0.05), y + d.uniform(-0.02, 0.03), z1 + d.uniform(-0.1, 0.2)), (x1 - x0) / count * 0.86, 0.045, (1, 0, 0), 0.85)
-            else:
-                z = z0 + (z1 - z0) * t
-                self.board((x0 + d.uniform(-0.2, 0.1), y, z), (x1 + d.uniform(-0.1, 0.2), y + d.uniform(-0.02, 0.03), z + d.uniform(-0.05, 0.05)), (z1 - z0) / count * 0.86, 0.045, (0, 0, 1), 0.85)
-
-    def done(self):
-        ob = self.mesh()
-        ob.name = ob.data.name = self.name
-        return ob
+    return WAY.floor(room)
 
 
 def wood_gate():
     """門旁兩排掛名牌的木架：鉤子由畫面端掛上去，全是空的"""
-    k = Shoring("wood_gate", "gate", 2)
+    k = Shoring("wood_gate", LEVEL["gate"], 2)
     for s in (-1, 1):
         for z in (-4.5, -2.6, -0.7):
             k.log((s * 3.72, -0.1, z), (s * 3.76, 2.35, z), 0.075)
@@ -252,7 +150,7 @@ def wood_gate():
 
 
 def wood_drift():
-    k = Shoring("wood_drift", "drift", 3)
+    k = Shoring("wood_drift", LEVEL["drift"], 3)
     zs = [-8.4, -11.6, -14.6, -17.8, -20.8, -23.6]
     for i, z in enumerate(zs):
         k.frame(0, z, 1.98, 2.55, brace=(0, 1, 0, -1, 0, 1)[i])
@@ -269,7 +167,7 @@ def wood_drift():
 
 
 def wood_fork():
-    k = Shoring("wood_fork", "fork", 8)
+    k = Shoring("wood_fork", LEVEL["fork"], 8)
     k.frame(-2.15, -26.7, 1.95, 2.62, "z")
     k.frame(2.15, -26.7, 1.95, 2.55, "z", 1)
     k.lagging(-2.1, 2.1, -28.6, -24.8, 2.95, 7, "x")
@@ -278,7 +176,7 @@ def wood_fork():
 
 def wood_spur():
     """往小洞的這條沒人修了：一組歪掉、一根橫樑斷在地上"""
-    k = Shoring("wood_spur", "spur", 21)
+    k = Shoring("wood_spur", LEVEL["spur"], 21)
     k.frame(5.0, -26.7, 1.92, 2.3, "z")
     k.log((7.7, -0.1, -28.5), (7.5, 2.2, -28.35), 0.12)
     k.log((7.7, -0.1, -24.9), (7.9, 2.25, -25.05), 0.12)
@@ -288,7 +186,7 @@ def wood_spur():
 
 
 def wood_pocket():
-    k = Shoring("wood_pocket", "pocket", 5)
+    k = Shoring("wood_pocket", LEVEL["pocket"], 5)
     for x, z, dx in ((9.0, -30.0, 0.08), (12.05, -29.9, -0.1), (12.0, -25.0, -0.05)):
         k.log((x, -0.1, z), (x + dx, 2.5, z), 0.11)
     k.log((8.8, 2.55, -30.0), (12.2, 2.6, -29.9), 0.12)
@@ -296,7 +194,7 @@ def wood_pocket():
 
 
 def wood_bend():
-    k = Shoring("wood_bend", "bend", 12)
+    k = Shoring("wood_bend", LEVEL["bend"], 12)
     k.frame(-4.3, -26.7, 1.92, 2.45, "z", 1)
     k.frame(-6.9, -26.7, 1.92, 2.45, "z")
     k.lagging(-6.9, -4.3, -28.5, -24.9, 2.76, 6, "x")
@@ -305,7 +203,7 @@ def wood_bend():
 
 def wood_mess():
     """飯廳：兩道大樑、四根柱，柱上釘著掛燈的木樁；封死的門留著原來的門框"""
-    k = Shoring("wood_mess", "mess", 6)
+    k = Shoring("wood_mess", LEVEL["mess"], 6)
     for z in (-24.4, -30.6):
         for x in (-18.86, -8.74):
             k.log((x, -0.1, z), (x, 3.7, z), 0.17)
@@ -330,7 +228,7 @@ def wood_mess():
 
 
 def wood_stairs():
-    k = Shoring("wood_stairs", "stairs", 9)
+    k = Shoring("wood_stairs", LEVEL["stairs"], 9)
     k.frame(-14.8, -33.3, 1.86, 2.85)
     k.frame(-14.8, -37.2, 1.86, 2.8, brace=1)
     k.frame(-14.8, -40.8, 1.86, 2.85)
@@ -346,15 +244,10 @@ def wood_stairs():
 
 
 def wood_landing():
-    k = Shoring("wood_landing", "landing", 14)
+    k = Shoring("wood_landing", LEVEL["landing"], 14)
     k.frame(-14.8, -44, 2.45, 3.5)
     k.frame(-14.8, -46.8, 1.75, 2.9, brace=-1)
     return k.done()
-
-
-def ray(ob, origin, way):
-    ok, p, n, _ = ob.ray_cast(origin, way)
-    return (p, n) if ok else None
 
 
 #: 石灰記號：直的一道是弦，斜靠著它的是人；短的那一劃指往上走的方向。(哪一段, 射線起點 x, 高, z, 牆在哪個方向, 往哪一側, 畫到哪)
@@ -372,48 +265,13 @@ MARKS = [
 ]
 
 
-def marks(folder):
-    """石灰記號要貼著做好的岩壁畫，所以讀已經算好的零件"""
-    kit, dice = Timber("lime"), random.Random(31)
-    for room, x, high, z, (dx, dz), way, done in MARKS:
-        bpy.ops.import_scene.gltf(filepath=os.path.join(folder, f"rock_{room}.glb"))
-        ob = next(o for o in bpy.context.selected_objects if o.type == "MESH")
-        bpy.context.view_layer.update()
-        inv = ob.matrix_world.inverted()
-        out = Vector((dx, -dz, 0))
-        side = Vector((0, 0, 1)).cross(out) * -way
-        base = Vector((x, -z, LEVEL[room](x, z) + high))
-
-        def stroke(a, b, w, n=16):
-            spine = []
-            for i in range(n):
-                t = i / (n - 1)
-                q = base + side * (a[0] + (b[0] - a[0]) * t) + Vector((0, 0, a[1] + (b[1] - a[1]) * t))
-                hit = ray(ob, inv @ q, inv.to_3x3() @ out)
-                if hit:
-                    spine.append(ob.matrix_world @ hit[0] - out * 0.018)
-            if len(spine) < 4:
-                return
-            d = (spine[-1] - spine[0]).normalized()
-            across = d.cross(out).normalized()
-            rows = [
-                [p + across * (s * w * dice.uniform(0.7, 1.1) * (0.35 if i in (0, len(spine) - 1) else 1)) for s in (-1, -0.3, 0.3, 1)]
-                for i, p in enumerate(spine)
-            ]
-            # 石灰乾擦在粗石上，濃淡不勻
-            tone = lambda r, c, p: [v * dice.uniform(0.55, 1.05) * (0.7 if c in (0, 3) else 1) for v in LIME]  # noqa: E731
-            kit.patch(rows, tone)
-            kit.patch([r[::-1] for r in rows], tone)
-
-        stroke((0, 0.36), (0, 0.36 - 0.72 * done), 0.022)
-        if done == 1:
-            stroke((-0.34, -0.34), (-0.02, 0.16), 0.021)
-            stroke((0.1, 0.02), (0.36, 0.02), 0.018, 9)
-            stroke((0.27, 0.1), (0.37, 0.02), 0.015, 7)
-        bpy.data.objects.remove(ob)
-    ob = kit.mesh()
-    ob.name = ob.data.name = "lime"
-    return ob
+def figure(stroke, done):
+    """直的一道是弦，斜靠著它的是人；短的那一劃指往上走的方向"""
+    stroke((0, 0.36), (0, 0.36 - 0.72 * done), 0.022)
+    if done == 1:
+        stroke((-0.34, -0.34), (-0.02, 0.16), 0.021)
+        stroke((0.1, 0.02), (0.36, 0.02), 0.018, 9)
+        stroke((0.27, 0.1), (0.37, 0.02), 0.015, 7)
 
 
 def crumbs():
@@ -463,7 +321,7 @@ PARTS = {
     "seal": sealed,
     "crumbs": crumbs,
     "stove": stove,
-    "lime": lambda: marks(args[0]),
+    "lime": lambda: chalk(args[0], LEVEL, MARKS, figure),
 }
 
 if __name__ == "__main__":
