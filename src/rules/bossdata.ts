@@ -1,4 +1,5 @@
 // 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
+import type { Act } from './acts.js'
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
 import type { Lamp, DeviceSpot, Layout } from './layout.js'
@@ -84,6 +85,8 @@ export interface BossPhase {
 	quick: number
 	/** 玩家想太久時，蓄力多久就先出手（毫秒）；沒寫就一直等 */
 	patience?: number
+	/** 血打不進來，只有換幕（Rise）才會到這一階段；below 從這一幕滿血算起 */
+	gated?: boolean
 	/** 進入這個階段時場地怎麼變 */
 	enter?: readonly ArenaChange[]
 }
@@ -121,6 +124,8 @@ export interface FoeDef {
 	body?: number
 	/** 撲到人面前時，中心離他多遠；沒寫就是貼著身體 */
 	berth?: number
+	/** 卡在場地邊緣外面：站的地方本來就不在地上，不會被挪回來 */
+	wedged?: boolean
 	/** 會用走的靠過來；沒寫就只靠招式移動 */
 	gait?: Gait
 	/** 反擊牠的演出多長（毫秒），也是下一個敵人要等多久 */
@@ -181,6 +186,8 @@ export interface FoePlacement {
 	echo?: string
 	/** 幾個人以上才來；沒寫就是一定在 */
 	crew?: number
+	/** 開場還沒到，等換幕叫牠進來 */
+	absent?: boolean
 	/** 傷兵：開場與被叫起來時都只有這個比例的血；沒寫就是滿血進場 */
 	share?: number
 }
@@ -193,6 +200,8 @@ export interface Encounter extends ArenaDef {
 	foes: readonly [FoePlacement, ...FoePlacement[]]
 	/** 沒寫就是全部打倒 */
 	goal?: Goal
+	/** 分成幾幕；有寫就不看 goal */
+	acts?: readonly [Act, ...Act[]]
 	/** 最多幾人，含 AI；沒寫就是滿隊 */
 	seats?: number
 	/** 進場時每位英雄帶著什麼，照英雄的 id；沒寫就是空的 */

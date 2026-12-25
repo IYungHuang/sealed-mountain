@@ -23,6 +23,7 @@ import {
 	type Shape,
 	type Vec,
 } from './arena.js'
+import { type Act, curtainOf } from './acts.js'
 import type { ArenaContext } from './arenaChanges.js'
 import { deviceOf, devicesOf, type DeviceView } from './devices.js'
 import { groundOf, type Laid, type Lamp, layoutOf, layoutsOf } from './layout.js'
@@ -317,6 +318,8 @@ export interface FoeState extends Vec {
 	y?: number
 	/** 是誰的分身：一起預告，但不出手、不佔回合，倒下也不算數 */
 	echo?: string
+	/** 還沒到場：不在場上，也不能打 */
+	absent?: boolean
 	/** 分身被打散後，還要幾回合才再出現 */
 	fading?: number
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
@@ -488,6 +491,10 @@ export interface BossRoomState {
 	lastAction: BossActionRecord | null
 	lastDefense: BossDefenseRecord | null
 	winner: 'village' | 'boss' | null
+	/** 第幾幕，從 0 起；沒有分幕的不寫 */
+	act?: number
+	/** 換幕的演出演到什麼時候 */
+	curtain?: number
 	/** 教學進度；一般戰鬥沒有 */
 	lesson?: LessonState
 	/** 從容：敵人等玩家想完，不蓄力 */
@@ -1010,7 +1017,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 const patienceOf = (foe: FoeDef, stage: number, lag = 0): number | null =>
 	foe.phases[stage].patience === undefined ? null : foe.phases[stage].patience + lag
 const freshFoe = (
-	{ id, foe, at, lag, echo, share = 1 }: FoePlacement,
+	{ id, foe, at, lag, echo, absent, share = 1 }: FoePlacement,
 	slot: number,
 	players: number,
 ): FoeState => ({
@@ -1032,6 +1039,7 @@ const freshFoe = (
 	arenaStage: 0,
 	threat: {},
 	...(echo ? { echo, hp: 1, maxHp: 1 } : {}),
+	...(absent ? { absent, hp: 0 } : {}),
 })
 
 /** 每場都要歸零的欄位 */
@@ -1053,6 +1061,9 @@ function clearMatch(room: BossRoomState): void {
 	openGround(room)
 	const def = defOf(room)
 	room.winner = null
+	if (def.acts) room.act = 0
+	else delete room.act
+	delete room.curtain
 	const party = room.seatOrder.length
 	room.foes = def.foes.filter((f) => party >= (f.crew ?? 0)).map((f, i) => freshFoe(f, i, party))
 	room.phase = 'player_turn'
@@ -1233,7 +1244,7 @@ export function leaveBossRoom(room: BossRoomState, uid: string, now = Date.now()
 	// 全隊只差離場者時，由這裡推進回合（單人剩餘時沒有逾時保護，會永遠卡住）
 	if (room.status !== 'playing') return
 	syncPartyHp(room)
-	if (!checkEnd(room)) advanceIfReady(room, now)
+	if (!checkEnd(room, now)) advanceIfReady(room, now)
 }
 
 /** 只留下符合的假人；一個都不剩就不寫 */
@@ -1477,15 +1488,34 @@ export function inSight(def: Encounter, a: Vec, b: Vec): boolean {
 	return true
 }
 
-/** 達成目標或全隊倒地就結束 */
-function checkEnd(room: BossRoomState): boolean {
+/** 達成目標或全隊倒地就結束；還有下一幕就換幕。回傳 true：這一回合到此為止，後面不用再做 */
+function checkEnd(room: BossRoomState, now: number): boolean {
 	if (room.status !== 'playing') return true
-	const won = (defOf(room).goal ?? DEFEAT_ALL).met(room.foes)
-	if (!won && activeSeats(room).length > 0) return false
+	const { acts, goal } = defOf(room)
+	const act = acts?.[room.act ?? 0]
+	const met = (act?.goal ?? goal ?? DEFEAT_ALL).met(room.foes)
+	const alive = activeSeats(room).length > 0
+	const next = acts?.[(room.act ?? 0) + 1]
+	if (met && next && alive) {
+		raiseCurtain(room, next, now)
+		return true
+	}
+	const won = met && !next
+	if (!won && alive) return false
 	room.status = 'finished'
 	room.winner = won ? 'village' : 'boss'
 	room.strike = null
 	return true
+}
+
+/** 換到下一幕：上一幕留在半空的招全部作廢，場地與敵人就位，大家從新的回合開始 */
+function raiseCurtain(room: BossRoomState, act: Act, now: number): void {
+	room.act = (room.act ?? 0) + 1
+	const ctx = arenaContext(room, now)
+	for (const c of act.enter ?? []) c.apply(ctx)
+	syncPartyHp(room)
+	startPlayerTurn(room, now)
+	room.curtain = room.clockAt = now + curtainOf(act)
 }
 
 /** 站著的人都結束回合（或都防守）就推進 */
@@ -1945,7 +1975,7 @@ function resolveSwing(room: BossRoomState, now: number): void {
 	const left = unswung(room)
 	if (left.length) {
 		syncPartyHp(room)
-		if (checkEnd(room)) return
+		if (checkEnd(room, now)) return
 		if (!left.some((f) => room.queue.includes(f.id))) {
 			// 等不及的都打完了：有人還沒走完就接著走，都走完了換剩下的
 			if (!everyoneDone(room)) return resumePlayerTurn(room, now)
@@ -2005,7 +2035,7 @@ function closeRound(
 		})
 	const changed = changeArena(room, now)
 	syncPartyHp(room)
-	if (checkEnd(room)) return
+	if (checkEnd(room, now)) return
 	reshuffle(room)
 	for (const f of livingFoes(room)) {
 		approachFoe(room, f)
@@ -2093,11 +2123,9 @@ function turnFoe(room: BossRoomState, foe: FoeState): void {
 	foe.facing = a < -0.25 ? -1 : a > 0.25 ? 1 : 0
 }
 
-/** 有敵人換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
-function changeArena(room: BossRoomState, now: number): boolean {
-	const due = livingFoes(room).filter((f) => f.arenaStage < f.stage)
-	if (!due.length) return false
-	const ctx: ArenaContext = {
+/** 場地變化與換幕能動用的功能 */
+function arenaContext(room: BossRoomState, now: number): ArenaContext {
+	return {
 		spots: (mark) => defOf(room).marks?.[mark] ?? [],
 		raise: (kind, near) => raiseProp(room, kind, near),
 		fell: (kind, near) => {
@@ -2108,8 +2136,15 @@ function changeArena(room: BossRoomState, now: number): boolean {
 		collapse: (zone) => (room.cover[zone] = 0),
 		leave: (element, at) => spill(room, '', element, at, now),
 		rouse: (kind, share) => rouse(room, kind, share),
+		rise: (id, stage, share, mark) => rise(room, id, stage, share, mark),
 		reshape: (id) => reshape(room, id),
 	}
+}
+/** 有敵人換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
+function changeArena(room: BossRoomState, now: number): boolean {
+	const due = livingFoes(room).filter((f) => f.arenaStage < f.stage)
+	if (!due.length) return false
+	const ctx = arenaContext(room, now)
 	for (const foe of due)
 		while (foe.hp > 0 && foe.arenaStage < foe.stage) {
 			foe.arenaStage += 1
@@ -2144,7 +2179,8 @@ function reshape(room: BossRoomState, id: string): void {
 		taken.push(p)
 	}
 	for (const foe of room.foes) {
-		if (!kindOf(room, foe).body || foe.y) continue
+		const { body, wedged } = kindOf(room, foe)
+		if (!body || wedged || foe.y) continue
 		if (!onFloor(floor, foe)) Object.assign(foe, nearestSpot(floor, solids, taken, foe))
 	}
 	room.surfaces = room.surfaces.filter((s) => onFloor(floor, s))
@@ -2170,6 +2206,23 @@ function rouse(room: BossRoomState, kind: string, share: number): void {
 			c.standing = false
 		}
 	})
+}
+
+/** 這一個敵人進場或重新站起來：身上的東西全清掉，換上新的血條 */
+function rise(room: BossRoomState, id: string, stage: number, share: number, mark?: string): void {
+	const slot = room.foes.findIndex((f) => f.id === id)
+	const place = defOf(room).foes.find((f) => f.id === id)
+	if (slot < 0 || !place) return
+	const was = room.foes[slot]
+	const foe = freshFoe({ ...place, absent: false }, slot, room.seatOrder.length)
+	foe.hp = foe.maxHp = Math.ceil(foe.maxHp * share)
+	foe.stage = foe.arenaStage = stage
+	foe.raged = stage > 0 && stage === place.foe.phases.length - 1
+	const at = (mark && defOf(room).marks?.[mark]?.[0]) || (was.absent ? place.at : was)
+	Object.assign(foe, pick(at))
+	room.foes[slot] = foe
+	if (!place.foe.wedged) Object.assign(foe, clearSpot(room, foe, at))
+	turnFoe(room, foe)
 }
 
 /** 照這樣擺，每個人都還走得到每個敵人跟前。倒地的人也算：救起來之後要走得出去 */
@@ -2798,7 +2851,8 @@ function publish(
 export function wearOf(room: BossRoomState, foe: FoeState): number {
 	const { phases } = kindOf(room, foe)
 	const top = phases[foe.stage].below
-	const low = phases[foe.stage + 1]?.below ?? 0
+	const next = phases[foe.stage + 1]
+	const low = next && !next.gated ? next.below : 0
 	return foe.stage + clamp((top - foe.hp / foe.maxHp) / (top - low), 0, 0.999)
 }
 
@@ -2810,7 +2864,10 @@ function hurtFoe(room: BossRoomState, b: FoeState, dmg: number): void {
 		return
 	}
 	const { phases } = kindOf(room, b)
-	while (b.stage < phases.length - 1 && b.hp <= b.maxHp * phases[b.stage + 1].below) b.stage += 1
+	for (let next = phases[b.stage + 1]; next && !next.gated; next = phases[b.stage + 1]) {
+		if (b.hp > b.maxHp * next.below) break
+		b.stage += 1
+	}
 	b.raged = phases.length > 1 && b.stage === phases.length - 1
 }
 
@@ -3268,8 +3325,8 @@ export function submitBossBeat(
 			if (scriptOf(room)) return reply(advanceIfReady(room, now) || true)
 			ok = step('end')
 		}
-		if (!checkEnd(room)) startPlayerTurn(room, now, ok !== null)
-	} else if (!checkEnd(room)) advanceIfReady(room, now)
+		if (!checkEnd(room, now)) startPlayerTurn(room, now, ok !== null)
+	} else if (!checkEnd(room, now)) advanceIfReady(room, now)
 	return reply(true)
 }
 

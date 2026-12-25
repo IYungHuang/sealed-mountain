@@ -589,7 +589,7 @@ export function botDefense(room: BossRoomState, uid: string): BossSubmitInput {
 
 /** 到時間就讓一位 AI 做一件事 */
 export function stepBossBots(room: BossRoomState, now = Date.now()): boolean {
-	if (room.status !== 'playing') return false
+	if (room.status !== 'playing' || now < (room.curtain ?? 0)) return false
 	const bot = (u: string) => room.players[u]?.bot
 	if (room.phase === 'boss_turn') {
 		const uid = Object.keys(room.pendingHits).find((u) => bot(u) && !room.defendedUids.includes(u))
