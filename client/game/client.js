@@ -272,6 +272,8 @@ export const ready = (async () => {
 	let assetsLoaded = 0
 	const assetsTotal = 6
 	let stage3d = null
+	/** 場景還沒載入完 */
+	let building = true
 	let serverOffsetMs = 0
 	let shownBossHp = null
 	let resultHold = false
@@ -879,6 +881,7 @@ export const ready = (async () => {
 	}
 	// ── 敵人等不及：告訴伺服器我在想、在選招還是在演出，鐘才走得公道 ──
 	function paceNow() {
+		if (building) return 'load'
 		if (document.hidden) return 'away'
 		// 畫面還沒讓我動手（別人的刀、反擊、走位、鏡頭還在拉回來），就不算我在想
 		if (!isMyTurnReady() || seatBusy(seatOf(myUid))) return 'act'
@@ -4946,7 +4949,10 @@ export const ready = (async () => {
 	const readState = () => (api.getState ? (api.getState() || {}).tugBoss : null) || null
 	owned = (api.getState && api.getState()?.own) || []
 	applyState(readState())
+	// 重新整理的人也說一聲還在載入，同伴才會等他
+	reportPace()
 	stage3d = await buildThree()
+	building = false
 	if (stage3d) director.enabled = true
 	if (!stage3d) {
 		api.toast('這個瀏覽器無法顯示 3D 畫面')

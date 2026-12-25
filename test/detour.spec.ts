@@ -2,11 +2,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, type Client, enter, exit, type Room } from '../server/rooms.js'
 import {
+	bossTick,
+	chargeOf,
 	damageFrom,
 	ENCOUNTERS,
+	hurtShare,
+	hurtShareAt,
 	newBossRoom,
 	joinBossRoom,
 	startBossMatch,
+	submitBossBeat,
 } from '../src/rules/battle.js'
 import { lightAt } from '../src/rules/echoes.js'
 import { ACT_ONE } from '../src/rules/journey.js'
@@ -122,6 +127,23 @@ describe('路上的遭遇戰', () => {
 			vi.useRealTimers()
 		}
 	})
+	it('敵人等每個人都載入好才開始蓄力；一直沒載好的，等到上限為止', () => {
+		const { room, all } = party('detour-load', 2),
+			[a, b] = all,
+			foe = () => room.boss.foes[0]
+		stepTo(room, a, 0, -24, 5000)
+		// 切換頁面會先斷線，那不算離開
+		submitBossBeat(room.boss, b.uid, { kind: 'pace', pace: 'away' }, 5100)
+		expect(room.boss.paces[b.uid].as).toBe('load')
+		expect(chargeOf(room.boss, foe(), 9000)).toBe(0)
+		// 一個好了、一個還沒：鐘還是停著，慢的人不會一進來就挨打
+		submitBossBeat(room.boss, a.uid, { kind: 'pace', pace: 'think' }, 9000)
+		for (let t = 9000; t <= 34_800; t += 200) bossTick(room.boss, t)
+		expect(chargeOf(room.boss, foe(), 34_800)).toBe(0)
+		expect(room.boss.phase).toBe('player_turn')
+		for (let t = 35_000; t <= 70_000; t += 200) bossTick(room.boss, t)
+		expect(room.boss.swung.length + room.boss.turnNo).toBeGreaterThan(1)
+	})
 	it('旁觀的人不能替隊伍決定繼續走', () => {
 		const { room, all } = party('detour-watch')
 		stepTo(room, all[0], 0, -24)
@@ -159,6 +181,18 @@ describe('暗處', () => {
 		const lit = damageFrom(r, 'a', 'steady', p, foe)
 		expect(dark).toBeGreaterThan(0)
 		expect(dark / lit).toBeCloseTo(0.65)
+	})
+	it('隊伍站在暗處，挨打也比較輕；其他場地不受影響', () => {
+		const r = room(),
+			p = r.players.a
+		const dark = hurtShareAt(r, p, { x: 0, z: 0 }),
+			lit = hurtShareAt(r, p, { x: 4.6, z: 4.4 })
+		expect(lit).toBeCloseTo(hurtShare(p))
+		expect(dark / lit).toBeCloseTo(0.65)
+		const other = newBossRoom('herlan')
+		joinBossRoom(other, { uid: 'a', name: 'a' })
+		const q = other.players.a
+		expect(hurtShareAt(other, q, { x: 0, z: 0 })).toBe(hurtShare(q))
 	})
 	it('走路與戰鬥是同一間矮廳', () => {
 		const { floor } = ENCOUNTERS.queue

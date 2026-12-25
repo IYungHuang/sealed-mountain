@@ -1,11 +1,22 @@
 // 玩家此刻在做什麼，決定敵人蓄力的鐘走多快。新的狀態＝新的子類別，規則核心只問 rate 與 holds。
 
+export const ACTING_MAX_MS = 8000
+export const LOADING_MAX_MS = 30_000
+
 export abstract class Pace {
 	/** 鐘走多快：1 是照實際時間。alone：場上只有他一個真人 */
 	abstract rate(alone: boolean): number
-	/** 正在演出，敵人要等他做完才能出手；for 是已經持續多久 */
-	holds(_for: number): boolean {
-		return false
+	/** 敵人要等他多久才能出手（毫秒）；0 是不等。有上限，斷線的人不能把全場卡住 */
+	readonly most: number = 0
+	/** 等他的時候，全場的鐘也跟著停 */
+	readonly freezes: boolean = false
+	/** 還在等他；time 是已經持續多久 */
+	holds(time: number): boolean {
+		return time < this.most
+	}
+	/** 等到上限了，之後當成在想 */
+	spent(time: number): boolean {
+		return this.most > 0 && !this.holds(time)
 	}
 }
 /** 看著戰場想 */
@@ -20,13 +31,19 @@ class Browsing extends Pace {
 		return 0.5
 	}
 }
-/** 走路、出招、反擊的演出。有上限，斷線的人不能把全場卡住 */
+/** 走路、出招、反擊的演出 */
 class Acting extends Pace {
+	override readonly most = ACTING_MAX_MS
 	rate(): number {
 		return 0
 	}
-	override holds(time: number): boolean {
-		return time < ACTING_MAX_MS
+}
+/** 畫面還在載入，什麼都看不到；同伴也一起等 */
+class Loading extends Pace {
+	override readonly most = LOADING_MAX_MS
+	override readonly freezes = true
+	rate(): number {
+		return 0
 	}
 }
 /** 切到別的視窗：一個人玩就等他，有同伴時照走 */
@@ -35,12 +52,12 @@ class Away extends Pace {
 		return alone ? 0 : 1
 	}
 }
-export const ACTING_MAX_MS = 8000
 
 export const PACES = {
 	think: new Thinking(),
 	browse: new Browsing(),
 	act: new Acting(),
+	load: new Loading(),
 	away: new Away(),
 } satisfies Record<string, Pace>
 export type PaceId = keyof typeof PACES
@@ -58,12 +75,16 @@ export function clockRate(
 	alone: boolean,
 	now: number,
 ): number {
+	const waits = states.some((s = THINK) => {
+		const pace: Pace = PACES[s.as]
+		return pace.freezes && pace.holds(now - s.since)
+	})
+	if (waits) return 0
 	return Math.max(
 		0,
 		...states.map((s = THINK) => {
 			const pace: Pace = PACES[s.as]
-			const stuck = s.as === 'act' && !pace.holds(now - s.since)
-			return stuck ? 1 : pace.rate(alone)
+			return pace.spent(now - s.since) ? 1 : pace.rate(alone)
 		}),
 	)
 }

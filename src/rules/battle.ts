@@ -880,10 +880,10 @@ export const throughGuard = (room: BossRoomState, foe: FoeState, at: Vec): numbe
 export const stayMult = (p: BossPlayerState, at: Vec): number =>
 	loadoutOf(p).footing(dist(at, p.from) >= SETTLED, p.stay)
 
-/** 看不清楚時打得到幾成：敵人站得越亮越清楚。不暗的場地都是 1 */
-export const seenThrough = (room: BossRoomState, foe: FoeState): number => {
+/** 看不清楚時打得到幾成：挨打的站得越亮越清楚，敵我都一樣。不暗的場地都是 1 */
+export const seenThrough = (room: BossRoomState, at: Vec): number => {
 	const { murk = 0, lamps } = defOf(room)
-	return murk ? 1 - murk * (1 - lightAt(foe, { lamps, surfaces: room.surfaces })) : 1
+	return murk ? 1 - murk * (1 - lightAt(at, { lamps, surfaces: room.surfaces })) : 1
 }
 
 /** 從某處出這一招的傷害（節奏「好」）；打不到是 0 */
@@ -1372,6 +1372,11 @@ export function travelBossRoom(room: BossRoomState, stage: string): void {
 	resetBossToLobby(room)
 }
 
+/** 開打的同時大家都在換畫面：真人各自載入好了會說一聲，在那之前敵人等著 */
+export function awaitLoading(room: BossRoomState, now: number): void {
+	settle(room, now)
+	for (const uid of humanSeats(room)) room.paces[uid] = { as: 'load', since: now }
+}
 export function startBossMatch(
 	room: BossRoomState,
 	starter: { uid: string; name: string },
@@ -2038,8 +2043,11 @@ const defenseOf = (room: BossRoomState, uid: string): Submission =>
 	}
 /** 挨到的傷害剩幾成：增益、減益與裝備 */
 export const hurtShare = (p: BossPlayerState): number => takenWith(p) * loadoutOf(p).taken(p)
-const blowOn = (p: BossPlayerState, dmg: number, power: number): number =>
-	Math.round(dmg * hurtShare(p) * power)
+/** 同上，再算進 at 那裡有多亮 */
+export const hurtShareAt = (room: BossRoomState, p: BossPlayerState, at: Vec = p): number =>
+	hurtShare(p) * seenThrough(room, at)
+const blowOn = (room: BossRoomState, p: BossPlayerState, dmg: number, power: number): number =>
+	Math.round(dmg * hurtShareAt(room, p) * power)
 
 /** 誰替誰擋下沒防住的一段：血最少的先，每人最多擋一次、被擋一次，擋了自己會倒就不擋 */
 function planWards(room: BossRoomState, power: number): BossDefenseRecord['warded'] {
@@ -2056,8 +2064,8 @@ function planWards(room: BossRoomState, power: number): BossDefenseRecord['warde
 			.filter((m) => !out.some((w) => w.mate === m.uid))
 			.sort((a, b) => a.hp - b.hp)[0]
 		if (!mate) continue
-		const dmg = blowOn(g, room.pendingHits[mate.uid].dmg, power)
-		const own = taken(g) ? blowOn(g, taken(g) * room.pendingHits[g.uid].dmg, power) : 0
+		const dmg = blowOn(room, g, room.pendingHits[mate.uid].dmg, power)
+		const own = taken(g) ? blowOn(room, g, taken(g) * room.pendingHits[g.uid].dmg, power) : 0
 		if (own + dmg < g.hp) out.push({ by: g.uid, mate: mate.uid, dmg })
 	}
 	return out
@@ -2128,7 +2136,7 @@ function resolveSwing(room: BossRoomState, now: number): void {
 			rec.counterDamage = Math.max(rec.counterDamage, counterFrom(room, foe, uid, p))
 		}
 		if (sub.parries) p.rally = PARRY_AP
-		const dmg = blowOn(p, sub.hitsTaken * pend.dmg, power)
+		const dmg = blowOn(room, p, sub.hitsTaken * pend.dmg, power)
 		rec.damageBy[uid] = dmg
 		rec.damageTaken += dmg
 		harm(room, p, dmg)
@@ -3587,6 +3595,8 @@ function executeDefense(
 function setPace(room: BossRoomState, uid: string, as: unknown, now: number): boolean {
 	if (!room.players[uid] || room.players[uid].bot || !isPace(as)) return false
 	if (room.paces[uid]?.as === as) return true
+	// 換頁一定會先斷線再連上，那不算離開
+	if (as === 'away' && room.paces[uid]?.as === 'load') return true
 	settle(room, now)
 	room.paces[uid] = { as, since: now }
 	return true

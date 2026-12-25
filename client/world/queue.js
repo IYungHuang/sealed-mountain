@@ -74,7 +74,7 @@ export class QueueWorld extends World {
 			seal = matterOf('limeWall').ground(seen)
 		seal.colorNode = mix(vec4(0.3, 0.29, 0.26, 1), seal.colorNode, seen.g.smoothstep(0.06, 0.24))
 		for (const [parts, near] of [
-			[['rock_hallN', 'seal', 'cap'], false],
+			[['rock_hallN', 'seal', 'cap', 'apron'], false],
 			[['rock_hallW'], true],
 			[['rock_hallE'], true],
 		]) {

@@ -21,7 +21,7 @@ import {
 	counterFrom,
 	type FoeState,
 	hitsAt,
-	hurtShare,
+	hurtShareAt,
 	kindOf,
 	discerns,
 	livingFoes,
@@ -156,7 +156,8 @@ function brace(
 		const { count: n, inside, cover } = hitsAt(room, foe, shapes, at, uid)
 		// 掩護只能用一次，用掉也算一點代價
 		const spent = cover && !('steam' in cover) ? 2 : 0
-		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * hurtShare(p) * powerOf(room, foe)
+		const dmg =
+			move.dmg * (inside ? 1 : REACH_SCALE) * hurtShareAt(room, p, at) * powerOf(room, foe)
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
@@ -220,7 +221,7 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 			const p = room.players[u]
 			return (foe.candidates ?? []).some((c) => {
 				const now = hitsAt(room, foe, c, p, u)
-				const one = dmg * (now.inside ? 1 : REACH_SCALE) * hurtShare(p)
+				const one = dmg * (now.inside ? 1 : REACH_SCALE) * hurtShareAt(room, p)
 				return now.count > 0 && one >= p.hp && hitsAt(next, foe, c, p, u).count < now.count
 			})
 		})

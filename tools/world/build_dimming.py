@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Matrix
 
 from drift import HALF, WX, WZ, Drifts, Shoring, chalk, ease
-from hewn import bedrock, join, stand
+from hewn import apron, bedrock, join, stand
 from masonry import at, heap, quad, run
 from stonework import TOP
 
@@ -111,6 +111,13 @@ def rocks(room):
 def cap():
     """矮廳四周沒挖過的岩體：只有戰鬥時從高處看下去才需要。先在戰場的原點做好，再搬過來"""
     ob = bedrock("cap", ((-7.2, 7.2, -7.5, 30), (-12.8, 0, -2.4, 2.4)), H["hall"], -8)
+    ob.data.transform(Matrix.Translation((0, 27, 0)))
+    return WAY.settle(ob, "hall")
+
+
+def skirt():
+    """矮廳地板外圍的岩盤，也只有戰鬥時需要"""
+    ob = apron("apron", ((-6.4, 6.4, -6.4, 6.4), (-12.6, -6.4, -1.9, 1.9)), (-15, 11, -8, 17), 190)
     ob.data.transform(Matrix.Translation((0, 27, 0)))
     return WAY.settle(ob, "hall")
 
@@ -272,6 +279,7 @@ PARTS = {
     **{"floor_" + r: lambda r=r: WAY.floor(r) for r in ROOMS},
     **{n: globals()[n] for n in ("wood_mouth", "wood_drift", "wood_hall", "wood_beams", "wood_gap", "wood_slope", "wood_door")},
     "cap": cap,
+    "apron": skirt,
     "seal": sealed,
     "crumbs": crumbs,
     "lime": lambda: chalk(args[0], LEVEL, MARKS, draw, 12),

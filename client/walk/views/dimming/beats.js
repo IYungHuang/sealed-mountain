@@ -52,29 +52,56 @@ export class Snuffed extends Moment {
 	}
 }
 
-/** 封牆前面還站著三個人。最後面那個聽見了，慢慢轉過頭來 */
+/** 封牆前面還站著三個人。排第一個的舉手敲門，等著，沒有人應；最後面那個聽見腳步，慢慢轉過頭來 */
 export class Backs extends Moment {
-	long = 6
+	long = 8.6
+	/** 敲在第幾秒 */
+	hits = [1.5, 2.05, 2.6]
+	/** 哪一秒開始回頭 */
+	turn = 6
 	settle({ world, past }) {
 		// 打過了就不在了
 		if (past?.includes('queue')) world.waiting.hide()
 	}
-	start({ sound }) {
+	start() {
+		this.done = 0
 		this.heard = false
-		sound('coughFar')
 	}
-	step({ world, sound }, t) {
-		if (t > 3.4 && !this.heard) {
-			this.heard = true
-			sound('pick')
+	step({ world, sound, puffs }, t) {
+		// 手抬上去、每一下往後收一點再敲、敲完停在牆上，等不到就放下
+		const pull = this.hits.reduce(
+			(sum, h) => sum + Math.max(0, 1 - Math.abs(t - h + 0.16) / 0.14),
+			0,
+		)
+		world.waiting.knock(ease(0.5, 1.3, t) * (1 - ease(4.6, 5.8, t)) * (1 - 0.22 * pull))
+		while (this.done < this.hits.length && t >= this.hits[this.done]) {
+			this.done++
+			sound('knock', { gain: 0.6 })
+			puffs.sparks({
+				x: 0.1,
+				y: 2.55,
+				z: -33.2,
+				count: 7,
+				dy: 0.1,
+				spread: 0.15,
+				color: 0xa9a294,
+				size: 0.01,
+				life: 0.9,
+			})
 		}
-		world.waiting.notice(ease(3.5, 5.6, t))
+		if (t > this.turn && !this.heard) {
+			this.heard = true
+			sound('coughFar')
+		}
+		world.waiting.notice(ease(this.turn, this.turn + 1.9, t))
 	}
 	shot(_env, t) {
-		const k = ease(0, this.long, t)
+		// 先看敲門的人，再退到看得到三個人的地方
+		const k = ease(0, 3.6, t),
+			back = ease(4.2, 6.2, t)
 		return {
-			eye: mix([-1.5, 2.35, -20.9], [-0.35, 2.3, -23.4], k),
-			look: mix([0.7, 2.15, -30], [1, 2.1, -29.5], k),
+			eye: mix(mix([-1.9, 2.5, -30.1], [-1.75, 2.5, -30.4], k), [-0.35, 2.3, -23.4], back),
+			look: mix([0.35, 2.3, -33], [1, 2.1, -29.5], back),
 			fov: 40,
 		}
 	}

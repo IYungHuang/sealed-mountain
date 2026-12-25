@@ -229,6 +229,18 @@ export class MinerVoice extends SampledVoice {
 					layers: [L('pick', 2, 0.54, 0, 0.94)],
 				},
 			},
+			// 往前擠 [1350, 2050]
+			shove: {
+				charge: {
+					layers: [L('cough', 2, 0.4, 0, 0.86), L('chain', 2, 0.2, 0.08, 0.9)],
+				},
+				release: {
+					layers: [L('chain', 2, 0.32, 0, 0.8)],
+				},
+				land: {
+					layers: [L('pick', 2, 0.5, 0, 0.72), L('cough', 2, 0.3, 0.04, 0.8)],
+				},
+			},
 			// 擲鎬 [1250]
 			hurl: {
 				charge: {

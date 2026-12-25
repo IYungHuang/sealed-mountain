@@ -40,5 +40,5 @@ export const QUEUE_HALL: ArenaDef = {
 export const AT_QUEUE = [
 	{ x: 1.9, z: -0.3 },
 	{ x: 1.1, z: -2.4 },
-	{ x: 0.3, z: -4.5 },
+	{ x: 0.3, z: -5.2 },
 ] as const

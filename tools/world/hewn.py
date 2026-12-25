@@ -81,3 +81,20 @@ def bedrock(name, hollow, high, back, span=(-20, 20, -17, 13), count=150):
         y += max(0, back - mid.y) * 1.15
         stones.append((tidy(inset(poly, 0.015)) or poly, y, y - 4.6))
     return rock(name, stones, (0, 0, 0), 0.2, 15000, 1.0)
+
+
+def apron(name, floors, span, count, tris=9000):
+    """場地外圍跟地板接在一起的岩盤：從高處看下去，地板才不會像一塊漂在黑裡的板子。
+    floors：場地本身 [(x0, x1, z0, z1)]，這裡不鋪；離場地越遠越高低不平"""
+    stones = []
+    for poly in cells(*span, count):
+        mid = sum(poly, Vector((0, 0))) / len(poly)
+        gap = min(max(x0 - mid.x, mid.x - x1, z0 - mid.y, mid.y - z1) for x0, x1, z0, z1 in floors)
+        if gap < -0.35:
+            continue
+        # 貼著場地的一圈比地板低一點點，蓋住邊緣又不會冒到腳上
+        y = TOP - 0.07 + min(0.55, max(0, gap - 0.8) * 0.16) + random.uniform(-0.1, 0.02 + max(0, min(0.3, gap * 0.08)))
+        p = tidy(inset(poly, 0.02))
+        if p:
+            stones.append((p, y, y - 1.6))
+    return rock(name, stones, (0, 0, 0), 0.13, tris, 1.0)

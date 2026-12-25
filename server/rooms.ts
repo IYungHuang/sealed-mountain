@@ -1,4 +1,5 @@
 import {
+	awaitLoading,
 	ENCOUNTERS,
 	type BossRoomState,
 	carryBossBag,
@@ -98,7 +99,7 @@ function waylay(room: Room, by: Client, now: number): void {
 	const { battle } = room.walk ?? {}
 	if (!battle || room.boss.bossId === battle.stage) return
 	travelBossRoom(room.boss, battle.stage)
-	begin(room, by, now)
+	if (begin(room, by, now)) awaitLoading(room.boss, now)
 }
 /** 路上那一場已經打贏了：除了繼續走，沒有別的事可做，勝利不能被重來洗掉 */
 const wonDetour = ({ boss, walk }: Room): boolean =>
