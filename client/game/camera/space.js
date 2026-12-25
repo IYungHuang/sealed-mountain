@@ -321,6 +321,54 @@ export class ShaftSpace extends HallSpace {
 	}
 }
 
+/** 砌死坑道：窄長坑道與兩個側洞，越打越窄，鏡頭不能穿出岩壁與封牆 */
+export class SealedSpace extends HallSpace {
+	aimGiant = true
+	ledge = 4.2
+	duelEdge = 3.9
+	wall = 3.95
+	crowdX = 3.6
+	crowdZ = -4.2
+	overhead = { near: 0.72, centre: { z: 0.4 } }
+	bounds = { box: { x0: -7.4, x1: 7.4, z0: -8, z1: 12.6 }, ceiling: 14 }
+	walls = { x0: -4.4, x1: 4.4, z0: -7.8, z1: 12.4 }
+	shadow = { left: -12, right: 12, top: 14, bottom: -14, near: 1, far: 42 }
+	orbit = {
+		yaw: 0,
+		sweep: Math.PI / 4.4,
+		zoom: [0.55, 1],
+		tilt: [-0.06, 0.36],
+		pan: { x: [-2.2, 2.2], z: [-4.2, 1.4] },
+	}
+	constructor(opts = {}) {
+		super(opts)
+		if (!opts.relief) {
+			const { box } = this.bounds
+			this.relief = new Relief(box.x0, box.x1, box.z0, box.z1)
+		}
+	}
+	keep(eye) {
+		if (!this.walls) return eye
+		const { x0, x1, z0, z1 } = this.walls
+		return {
+			...eye,
+			x: Math.max(x0 + 1.1, Math.min(x1 - 1.1, eye.x)),
+			z: Math.max(z0 + 0.6, Math.min(z1 - 0.4, eye.z)),
+		}
+	}
+	edge(home) {
+		return Math.abs(home.x) > this.ledge ? Math.min(6.8, Math.abs(home.x) + 1.1) : this.wall
+	}
+	guardWall(home) {
+		return Math.abs(home.x) > this.ledge
+			? Math.min(6.6, Math.abs(home.x) + 0.9)
+			: Math.min(3.85, Math.max(3.1, Math.abs(home.x) + 0.85))
+	}
+	menuCap(home) {
+		return Math.min(3.95, Math.max(3.2, home.x + 1.1))
+	}
+}
+
 let current = new BridgeSpace()
 export const space = () => current
 export function useSpace(next) {

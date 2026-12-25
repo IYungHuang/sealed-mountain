@@ -131,4 +131,10 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | --- | --- | --- |
 | `models/boss_eve.glb` | [arab-woman-in-abaya](https://mint.gg/free-3d-models/arab-woman-in-abaya)、[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（皆 CC0 1.0） | 切除右手小包包、拉成 4 公尺瘦長比例；去金邊重染為未染色粗布長袍與頭巾、下襬煤灰漸層與孩子高度的煤灰手印、石灰蒼白臉；礦燈減面去亮焰壓為熄掉的深鐵灰掛在左手；綁人形骨架與 16 段動作，見 `tools/livery/eve.py` |
 
+`models/cradle.glb` 由 `tools/world/build_cradle.py` 產生，沒有外部來源。
+
+## 第 18～22 層砌死坑道
+
+`models/sealed.glb`（地面、左右岩壁與暗坑道、岩體剖面、各階段封牆與破口碎石、撐木、新砌矮牆，以及鐵鎬、飯盒、石灰桶、線與鉛錘、鑿痕與石灰刻線）全部由 `tools/world/build_sealed.py` 程式化產生，沒有外部來源。
+
 新增任何素材都要在這裡登記來源與授權。
