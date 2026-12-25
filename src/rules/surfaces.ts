@@ -1,7 +1,7 @@
 // 地上的元素：一塊塊圓形的火、水、油、冰與蒸汽。碰在一起的反應在 reactions.ts。前端預覽直接用同一份。
 import { dist, type Vec } from './arena.js'
 
-export type Element = 'fire' | 'water' | 'oil' | 'ice' | 'poison'
+export type Element = 'fire' | 'water' | 'oil' | 'ice' | 'poison' | 'wood'
 export interface Surface extends Vec {
 	id: number
 	kind: Element | 'steam'
@@ -19,8 +19,8 @@ export interface Surface extends Vec {
 	/** 誰放的；魔王留下的是空字串 */
 	by: string
 }
-/** 反應發生的地方。blast 爆燃、burst 毒爆、flare 助燃、steam 蒸汽、freeze 凍結 */
-export type ReactionType = 'blast' | 'burst' | 'flare' | 'steam' | 'freeze'
+/** 反應發生的地方。blast 爆燃、burst 毒爆、flare 助燃、steam 蒸汽、freeze 凍結、wildfire 野火、bloom 茂生 */
+export type ReactionType = 'blast' | 'burst' | 'flare' | 'steam' | 'freeze' | 'wildfire' | 'bloom'
 export interface Reaction extends Vec {
 	type: ReactionType
 	/** 用掉了幾份；沒寫就是不分濃淡 */

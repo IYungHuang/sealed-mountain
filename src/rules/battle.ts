@@ -4,6 +4,7 @@
 //   boss_turn：全員結束後才抽出實際範圍。範圍內要擋整套，範圍外只挨最後的餘波，躲在掩體後再少一段
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
 import type { Errand } from './agenda.js'
+import { type Combo, comboFor, type ComboId } from './combos.js'
 import {
 	angleFrom,
 	type Body,
@@ -86,11 +87,13 @@ import { contact, endure, trail, underfoot } from './contact.js'
 import type { Delivery, ElementSource, Flasks } from './sources.js'
 import {
 	addStatus,
+	boundBy,
 	cleansed,
 	dealtWith,
 	edgeOn,
 	endStatus,
 	hasStatus,
+	mendingOf,
 	paceWith,
 	payTax,
 	slackWith,
@@ -307,6 +310,8 @@ export interface FoeState extends Vec {
 	agenda?: Errand[]
 	/** 一共排過幾項。一回合可能劃掉兩項，所以不能照回合數排 */
 	planned?: number
+	/** 這回合上一個碰到牠的隊友，連續技要換人接 */
+	touchedBy?: string
 	/** 照行程走了幾回合：越久越快 */
 	beats?: number
 	/** 這回合已經蓄力多久（毫秒） */
@@ -354,6 +359,8 @@ export interface BossActionRecord {
 	prop?: number
 	/** 頂板塌下來砸到的自己人各掉多少血 */
 	crushed?: Record<string, number>
+	/** 接成了哪一種隊友連續技 */
+	combo?: ComboId
 	/** 用掉的道具 */
 	item?: ItemId
 	at: number
@@ -890,9 +897,24 @@ export function damageFrom(
 		shield *
 		throughGuard(room, foe, at) *
 		// 出手靠魔力的，要過得了對方的魔力抗性
-		(own.arcane ? 1 - resistOf(soakedFoe(room, foe).resists, 'magic') : 1)
+		(own.arcane ? 1 - resistOf(soakedFoe(room, foe).resists, 'magic') : 1) *
+		(comboWith(room, uid, card, at, foe)?.boost ?? 1)
 	)
 }
+/** 從某處出這一招，會接成哪一種隊友連續技 */
+export const comboWith = (
+	room: BossRoomState,
+	uid: string,
+	card: BossActId,
+	at: Vec,
+	foe: FoeState,
+): Combo | undefined =>
+	comboFor({
+		card,
+		has: (id) => hasStatus(foe, id),
+		flank: isFlank(room, at, foe),
+		relay: foe.touchedBy !== undefined && foe.touchedBy !== uid,
+	})
 
 /** 在某處擋下整套，反擊打多少 */
 export function counterFrom(room: BossRoomState, foe: FoeState, uid: string, at: Vec): number {
@@ -1309,6 +1331,7 @@ export function startBossMatch(
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
 		p.items = { ...defOf(room).packs?.[heroOf(p).id] }
+		p.flasks = { ...p.flasks, ...defOf(room).flasks?.[heroOf(p).id] }
 		Object.assign(p, nearestSpot(defOf(room).floor, solidsOf(room), othersOf(room, u), p))
 		p.from = { x: p.x, z: p.z }
 	}
@@ -1595,6 +1618,10 @@ function advanceIfReady(room: BossRoomState, now: number): boolean {
 }
 
 /** fresh：教學重新出題；同一題還沒做完就不重擺 */
+/** 身上的藥慢慢發作；倒下的人回不了 */
+function mend(h: Host): void {
+	if (h.hp > 0) h.hp = Math.min(h.maxHp, roundHp(h.hp + mendingOf(h)))
+}
 function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.turnNo += 1
 	room.phase = 'player_turn'
@@ -1609,18 +1636,21 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	startClock(room, now)
 	for (const f of room.foes) {
 		f.threat = {}
+		delete f.touchedBy
 		f.charge = 0
 		f.patience = patienceOf(
 			kindOf(room, f),
 			f.stage,
 			defOf(room).foes.find((x) => x.id === f.id)?.lag,
 		)
+		mend(f)
 		tickStatuses(f)
 	}
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
 		// 先扣再過一回合：剛解凍的人這一輪都凍不住
 		const tax = payTax(p)
+		mend(p)
 		tickStatuses(p)
 		p.ap = clamp(Math.min(p.ap, MAX_AP - TURN_AP) + TURN_AP - p.stagger - tax + p.rally, 1, MAX_AP)
 		p.stagger = 0
@@ -2124,7 +2154,7 @@ function roadsFor(floor: readonly Rect[], girth: number): readonly Rect[] {
 /** 沿著路走向這回合打牠最痛的人，沒有就找最近的 */
 function approachFoe(room: BossRoomState, foe: FoeState): void {
 	const { gait, body = 0 } = kindOf(room, foe)
-	if (!gait || foe.y || hasStatus(foe, 'frozen')) return
+	if (!gait || foe.y || boundBy(foe) || hasStatus(foe, 'frozen')) return
 	const floor = roadsFor(defOf(room).floor, gait.girth)
 	const solids: Solid[] = [...room.props.filter((c) => c.standing), ...bodiesOf(room, foe)].map(
 		(c) => ({ ...pick(c), body: Math.max(0, radiusOf(c) + body - HERO_R), standing: true }),
@@ -2172,6 +2202,7 @@ const HURRY = 1.5
 
 /** 轉向這回合打牠最痛的人 */
 function turnFoe(room: BossRoomState, foe: FoeState): void {
+	if (boundBy(foe)) return
 	const worst = Object.entries(foe.threat).sort((a, b) => b[1] - a[1])[0]?.[0]
 	if (kindOf(room, foe).body) {
 		const near = activeSeats(room)
@@ -2305,16 +2336,16 @@ function reachable(room: BossRoomState, list: PropState[]): boolean {
 	})
 }
 
-/** 在附近立起一個東西：不壓到人、不貼著別的東西，也不能把任何人的路堵死 */
-function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
+/** 在附近立起一個東西會變成什麼樣子：不壓到人、不貼著別的東西，也不能把任何人的路堵死。沒空位就原樣回傳 */
+function withRaised(
+	room: BossRoomState,
+	props: PropState[],
+	kind: PropKind,
+	near: Vec,
+): PropState[] {
 	const def = defOf(room)
-	const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
-	if (slot < 0) return
-	const open = (at: Vec) =>
-		reachable(
-			room,
-			room.props.map((c, i) => (i === slot ? { kind, ...at, standing: true } : c)),
-		)
+	const slot = props.findIndex((c) => c.kind === kind && !c.standing)
+	if (slot < 0) return props
 	const people = room.seatOrder.map((u) => room.players[u])
 	const { radius } = propOf({ kind })
 	for (const r of [0, 0.7, 1.4])
@@ -2324,12 +2355,14 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 			if (!onFloor(def.floor, at)) continue
 			if (people.some((p) => dist(p, at) < radius + 0.6)) continue
 			if (bodiesOf(room).some((b) => dist(b, at) < radius + b.body + 0.3)) continue
-			if (room.props.some((c) => c.standing && dist(c, at) < radius + propOf(c).radius + 0.3))
-				continue
-			if (!open(at)) continue
-			room.props[slot] = { kind, ...at, standing: true }
-			return
+			if (props.some((c) => c.standing && dist(c, at) < radius + propOf(c).radius + 0.3)) continue
+			const next = props.map((c, k) => (k === slot ? { kind, ...at, standing: true } : c))
+			if (reachable(room, next)) return next
 		}
+	return props
+}
+function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
+	room.props = withRaised(room, room.props, kind, near)
 }
 
 /** 跳到這裡會落在哪：不壓到人、東西與別的敵人，也不上高台 */
@@ -2613,8 +2646,10 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 	const statuses: PourPlan['statuses'] = {}
 	const heroes: PourPlan['heroes'] = {}
+	let { props } = g
 	for (const e of g.reactions) {
-		const { status } = ruleOf(e.type)
+		const { status, grows } = ruleOf(e.type)
+		if (grows && !e.high) props = withRaised(room, props, grows, e)
 		if (!status) continue
 		for (const f of livingFoes(room).filter((f) => treads(room, f, e)))
 			statuses[f.id] = afflict(
@@ -2631,7 +2666,7 @@ function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 		statuses,
 		heroes,
 		surfaces: g.surfaces,
-		props: g.props,
+		props,
 		reactions: g.reactions.map((e) => {
 			const area = { ...e, id: 0, kind: 'fire' as const, left: 0, by, r: e.r + BLAST_REACH }
 			const near = activeSeats(room)
@@ -3079,6 +3114,7 @@ function executeAttack(
 	const damage = Math.round(reachable * BOSS_QTE_MULT[qte])
 	const reached = support ? activeSeats(room).filter((u) => dist(room.players[u], p) <= AURA) : []
 	const flank = damage > 0 && isFlank(room, p, foe)
+	const combo = damage > 0 ? comboWith(room, uid, card, p, foe) : undefined
 	p.ap -= COST[card]
 	if (qte === 'perfect') p.perfects += 1
 	/** 盾擋掉的那幾成，兵器上的東西也沾不過去 */
@@ -3097,6 +3133,8 @@ function executeAttack(
 		}
 	}
 	deal(room, foe, uid, damage)
+	if (combo?.spends) endStatus(foe, combo.needs)
+	if (combo && foe.beats) foe.beats = Math.max(0, foe.beats - combo.unwinds)
 	const strikes = STRIKES[card]
 	record(room, uid, now, {
 		card,
@@ -3108,6 +3146,7 @@ function executeAttack(
 		flank,
 		shieldBroken,
 		reached,
+		...(combo ? { combo: combo.id } : {}),
 	})
 	const edge = damage > 0 ? edgeOn(p) : undefined
 	if (edge?.edge) {
@@ -3130,6 +3169,7 @@ function executeAttack(
 }
 function deal(room: BossRoomState, foe: FoeState, uid: string, damage: number): void {
 	foe.threat[uid] = (foe.threat[uid] ?? 0) + damage
+	if (damage > 0) foe.touchedBy = uid
 	room.players[uid].dealt += damage
 	hurtFoe(room, foe, damage)
 }
@@ -3217,6 +3257,8 @@ function executeCast(
 	const { element, delivery } = source
 	const plan = to.plan(uid, element)
 	source.pay(room.players[uid])
+	const struck = foeById(room, to.foe)
+	if (struck) struck.touchedBy = uid
 	publish(
 		room,
 		{ by: uid, element, at: to.at, foe: to.foe, mate: to.mate, via: delivery },

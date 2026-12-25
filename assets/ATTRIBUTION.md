@@ -179,6 +179,7 @@
 | `ui/item_warmth.png` | bottle-gourd | 同上 |
 | `ui/item_pitch.png` | burning-wooden-torch | 同上，未染色 |
 | `ui/item_frostSalt.png` | gold-coin-pouch | 同上 |
+| `ui/item_moss.png` | kokedama-moss-plant | 同上 |
 
 `models/hall.glb`、`hall_column.glb`、`hall_block.glb` 由 `tools/world/build_hall.py` 產生，沒有外部來源。
 

@@ -19,6 +19,8 @@ export type StatusId =
 	| 'poisoned'
 	| 'proofed'
 	| 'envenomed'
+	| 'snared'
+	| 'mending'
 /** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
@@ -74,6 +76,10 @@ export abstract class StatusEffect {
 	readonly slows: boolean = false
 	/** 1 點走得到的距離變成幾成 */
 	readonly pace: number = 1
+	/** 腳被纏住：敵人轉不了身，也走不過來 */
+	readonly binds: boolean = false
+	/** 每次輪到我方時回多少血 */
+	readonly mends: number = 0
 	/** 輪到自己行動時少幾點，扣完就解除 */
 	readonly tax: number = 0
 	/** 帶著它的時候，不會再染上哪些狀態 */
@@ -238,6 +244,24 @@ class Envenomed extends StatusEffect {
 	override readonly edge = 'poison'
 }
 
+/** 根鬚纏住腳：敵人不能轉身，人走不遠；碰到火就燒起來 */
+class Snared extends StatusEffect {
+	readonly id = 'snared'
+	readonly mark = '纏'
+	override readonly turns = 2
+	override readonly coat = 'wood'
+	override readonly pace = 0.6
+	override readonly binds = true
+}
+/** 敷了青苔 */
+class Mending extends StatusEffect {
+	readonly id = 'mending'
+	readonly mark = '癒'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly mends = 14
+}
+
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
@@ -255,6 +279,8 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	poisoned: new Poisoned(),
 	proofed: new Proofed(),
 	envenomed: new Envenomed(),
+	snared: new Snared(),
+	mending: new Mending(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
@@ -318,6 +344,11 @@ export const unguarded = (h: StatusHost): boolean =>
 /** 飛不起來 */
 export const weighedDown = (h: StatusHost): boolean =>
 	h.statuses.some((s) => STATUSES[s.id].grounds)
+/** 腳被纏住 */
+export const boundBy = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].binds)
+/** 這次輪到我方時回多少血 */
+export const mendingOf = (h: StatusHost): number =>
+	Math.round(h.statuses.reduce((n, s) => n + STATUSES[s.id].mends * heftOf(s), 0) * 10) / 10
 /** 帶著會變慢的狀態 */
 export const slowed = (h: StatusHost): boolean => h.statuses.some((s) => STATUSES[s.id].slows)
 /** 1 點走得到的距離還剩幾成 */

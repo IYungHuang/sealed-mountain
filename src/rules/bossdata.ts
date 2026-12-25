@@ -12,6 +12,7 @@ import type { FoeGuard } from './guards.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
 import type { Resists } from './resist.js'
+import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
 import type { GaleSpec } from './wind.js'
 
@@ -209,6 +210,8 @@ export interface Encounter extends ArenaDef {
 	seats?: number
 	/** 進場時每位英雄帶著什麼，照英雄的 id；沒寫就是空的 */
 	packs?: Readonly<Record<string, Pack>>
+	/** 這一場多給的瓶子，加在角色自己的上面 */
+	flasks?: Readonly<Record<string, Flasks>>
 	/** 第一次打贏拿到的裝備 */
 	loot?: readonly GearId[]
 	/** 教學裡倒在場上等人救的隊友 */

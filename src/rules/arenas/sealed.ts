@@ -54,6 +54,7 @@ export const SEALED: ArenaDef = {
 	props: [
 		{ kind: 'brace', count: 4, spots: MARKS.braces },
 		{ kind: 'course', count: 3, opening: 0, spots: [] },
+		{ kind: 'vine', count: 2, opening: 0, spots: [] },
 	],
 	marks: MARKS,
 	flames: [{ x: 3.8, z: 6.8 }],

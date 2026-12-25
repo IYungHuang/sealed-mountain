@@ -2,7 +2,8 @@
 import type { Vec } from './arena.js'
 import type { Element } from './surfaces.js'
 
-export type PropKind = 'pillar' | 'boulder' | 'rack' | 'barrel' | 'load' | 'course' | 'brace'
+export type PropKind =
+	'pillar' | 'boulder' | 'rack' | 'barrel' | 'load' | 'course' | 'brace' | 'vine'
 export interface PropState extends Vec {
 	kind: PropKind
 	standing: boolean
@@ -81,17 +82,24 @@ class Boulder extends TerrainProp {
 export const RACK_BURN = 2
 /** 釘死的木架：擋刀，但怕火。燒起來就沒得躲，推過去則是一團火 */
 class Rack extends TerrainProp {
-	readonly kind = 'rack'
-	readonly name = '木架'
+	readonly kind: PropKind = 'rack'
+	readonly name: string = '木架'
 	readonly radius = 0.6
 	override readonly cover = 2.2
-	override readonly topple = 20
+	override readonly topple: number = 20
 	override catchFire(): PropFate {
 		return { standing: true, burn: RACK_BURN, pours: ['fire'], fed: true }
 	}
 	override load(burning: boolean): readonly Element[] {
 		return burning ? ['fire'] : []
 	}
+}
+
+/** 藤蔓：灌了水的根鬚竄起來的一叢。擋刀，怕火，太軟推不動 */
+class Vine extends Rack {
+	override readonly kind: PropKind = 'vine'
+	override readonly name = '藤蔓'
+	override readonly topple = 0
 }
 
 /** 油桶：擋不了刀。碰到火就炸，推過去潑出一片油 */
@@ -145,6 +153,7 @@ export const PROPS: Record<PropKind, TerrainProp> = {
 	load: new Load(),
 	course: new Course(),
 	brace: new Brace(),
+	vine: new Vine(),
 }
 /** 現在躲在後面多近才算有掩護：燒起來的東西擋不了 */
 export const shelterOf = (p: PropState): number => (p.burn ? 0 : propOf(p).cover)

@@ -7,7 +7,12 @@ export const OIL_FIRE_TURNS = 3
 export const SPREAD_STEP = 0.6
 export const SPREAD_MAX = 2.7
 
-/** 一塊油燒成的火 */
+/** 根鬚喝了水長多大、最大到多大、撐幾回合 */
+export const BLOOM_STEP = 0.6
+export const BLOOM_MAX = 2.4
+export const BLOOM_TURNS = 3
+
+/** 一塊油或根鬚燒成的火 */
 export const oilFire = (s: Surface): Surface => ({
 	...s,
 	kind: 'fire',
@@ -21,6 +26,8 @@ const CLING = { hero: 0.5, boss: 1 }
 export abstract class GroundBehaviour {
 	/** 著火的人踩進去會點著它，起的是哪一種反應；null 是點不著 */
 	readonly fuel: ReactionType | null = null
+	/** 火舌舔到就整塊燒起來 */
+	readonly tinder: boolean = false
 	/** 會自己飄：過一回合碰到火就起反應 */
 	readonly drifts: boolean = false
 	/** 魔王出手後，站在上面的人與腳邊的魔王各掉多少血 */
@@ -72,7 +79,7 @@ class Fire extends GroundBehaviour {
 		return stop ? s : next
 	}
 	override reach(_s: Surface, other: Surface): Surface | null {
-		return other.kind === 'oil' ? oilFire(other) : null
+		return GROUND[other.kind].tinder ? oilFire(other) : null
 	}
 	/** 火勢往下風處竄；有油助燃的越吹越旺 */
 	override blown(s: Surface, force: number): { surface: Surface; far: number } {
@@ -88,6 +95,21 @@ class Steam extends GroundBehaviour {
 }
 class Oil extends GroundBehaviour {
 	override readonly fuel = 'blast'
+	override readonly tinder = true
+}
+/** 根鬚：站在裡面會被纏住，見 status.ts 的 Snared。不傷人，但一點就著 */
+class Root extends GroundBehaviour {
+	override readonly fuel = 'wildfire'
+	override readonly tinder = true
+	/** 已經長大的不會因為再種一次而縮回去 */
+	override meld(now: Surface, same: readonly Surface[]): Surface {
+		const all = [now, ...same]
+		return {
+			...now,
+			r: Math.max(...all.map((s) => s.r)),
+			left: Math.max(...all.map((s) => s.left)),
+		}
+	}
 }
 
 /** 一處最多疊幾份毒 */
@@ -129,6 +151,7 @@ export const GROUND: Record<Surface['kind'], GroundBehaviour> = {
 	oil: new Oil(),
 	ice: still,
 	poison: new Poison(),
+	wood: new Root(),
 	steam: new Steam(),
 }
 

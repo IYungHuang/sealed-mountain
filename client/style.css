@@ -945,6 +945,9 @@ body {
 .boss-element.shade {
 	--c: #b4a9c9;
 }
+.boss-element.moss {
+	--c: #a9bd84;
+}
 .boss-element.frostSalt {
 	--c: #c4f0ff;
 }

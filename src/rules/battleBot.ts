@@ -28,6 +28,7 @@ import {
 	swingingFoe,
 	PARRY_AP,
 	REACH_SCALE,
+	comboWith,
 	damageFrom,
 	type DefenseInput,
 	defOf,
@@ -225,7 +226,13 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 }
 
 /** 自己人身上沾著這些，之後會吃多少虧。這回合的火已經算在 hold 裡 */
-const BURDEN: Partial<Record<StatusId, number>> = { frozen: 9, chilled: 3, oiled: 3, wet: 1 }
+const BURDEN: Partial<Record<StatusId, number>> = {
+	frozen: 9,
+	chilled: 3,
+	oiled: 3,
+	wet: 1,
+	snared: 4,
+}
 /** 每回合都會咬人的，一回合多少 */
 const GNAW: Partial<Record<StatusId, (s: StatusState) => number>> = {
 	burning: () => 5,
@@ -272,6 +279,7 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 					(dose && next('fire') ? 5 * dose : 0) +
 					(has('water') && next('ice') ? 5 : 0) +
 					(has('ice') ? 3 : 0) +
+					(has('wood') ? (next('fire') ? 9 : 5) : 0) +
 					(hasStatus(foe, 'frozen') ? 9 * Math.min(2, seats.length) : 0)
 				)
 			},
@@ -310,6 +318,24 @@ function toppler(room: BossRoomState, uid: string, taste: Taste): (at: Vec) => n
 	}
 }
 
+const STRIKES_BY = ['steady', 'power', 'smash'] as const
+/** 照 plan 碰過這個敵人之後，還沒行動的隊友接得上連續技，最多多打多少 */
+function relayed(room: BossRoomState, uid: string, id: string, plan: PourPlan): number {
+	const next = applied(room, plan)
+	const foe = { ...foeById(next, id)!, touchedBy: uid }
+	return Math.max(
+		0,
+		...activeSeats(room)
+			.filter((u) => u !== uid && !room.actedUids.includes(u))
+			.flatMap((u) =>
+				STRIKES_BY.map((card) => {
+					const mate = next.players[u]
+					const combo = mate.ap >= COST[card] && comboWith(next, u, card, mate, foe)
+					return combo ? damageFrom(next, u, card, mate, foe) * (1 - 1 / combo.boost) : 0
+				}),
+			),
+	)
+}
 /** 用一次元素划不划算：對著每個敵人的身體，或丟在有東西可接的地上 */
 function bestCast(
 	room: BossRoomState,
@@ -348,7 +374,8 @@ function bestCast(
 				const lost = room.surfaces.some((s) => ourFire(s) && !surfaces.some((o) => o.id === s.id))
 				if (lost && !saves(room, { ...room, surfaces, props })) continue
 			}
-			const v = value(plan) - (scarce ? THRIFT : 0)
+			const relay = to.foe ? relayed(room, uid, to.foe, plan) : 0
+			const v = value(plan) + relay - (scarce ? THRIFT : 0)
 			if (!best || v > best.value)
 				best = {
 					value: v,

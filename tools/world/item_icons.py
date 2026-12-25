@@ -19,6 +19,7 @@ ICONS = {
     "frostSalt": ("gold-coin-pouch", (0.72, 0.88, 1.0), 0.12, 15, 0),
     "antidote": ("garlic-bulb", (0.93, 0.9, 0.76), 0.5, 10, 0),
     "shade": ("gold-coin-pouch", (0.5, 0.44, 0.6), 0.08, 200, 0.1),
+    "moss": ("kokedama-moss-plant", (0.72, 0.8, 0.5), 0.6, 20, 0),
     "venom": ("medieval-war-horn", (0.78, 0.85, 0.26), 0.35, 20, 0),
 }
 

@@ -133,7 +133,7 @@ class Paladin extends Hero {
 export const HEROES: readonly Hero[] = [new Knight(), new Mage(), new Archer(), new Paladin()]
 export const heroOf = (p: { hero: number }): Hero => HEROES[p.hero]
 
-const ORDER: readonly Element[] = ['oil', 'fire', 'water', 'ice', 'poison']
+const ORDER: readonly Element[] = ['oil', 'fire', 'water', 'ice', 'poison', 'wood']
 const FLASKS = new Map(ORDER.map((e) => [e, new Flask(e)]))
 /** 這個人身上全部的元素來源，用完的也在；順序就是按鈕的順序 */
 export const sourcesOf = (p: { hero: number; flasks: Flasks }): readonly ElementSource[] => [

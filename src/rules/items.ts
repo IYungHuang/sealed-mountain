@@ -5,7 +5,8 @@ import type { StatusHost, StatusId } from './status.js'
 import { hasStatus, STATUSES } from './status.js'
 import type { Element } from './surfaces.js'
 
-export type ItemId = 'salve' | 'warmth' | 'pitch' | 'frostSalt' | 'antidote' | 'venom' | 'shade'
+export type ItemId =
+	'salve' | 'warmth' | 'pitch' | 'frostSalt' | 'antidote' | 'venom' | 'shade' | 'moss'
 export type Pack = Partial<Record<ItemId, number>>
 
 /** 用在誰身上 */
@@ -100,6 +101,19 @@ class Antidote extends Coating {
 		return this.stacks(who) * 7 + (soaks.has(this.cures) ? 3 : 0)
 	}
 }
+/** 苔敷：接下來幾回合慢慢回血，總量比止血膏多，救不了急 */
+class Moss extends Coating {
+	readonly id = 'moss'
+	readonly name = '苔敷'
+	readonly status = 'mending'
+	override helps(who: Patient): boolean {
+		return who.hp < who.maxHp && super.helps(who)
+	}
+	worth(who: Patient): number {
+		const { mends, turns } = STATUSES[this.status]
+		return Math.min(mends * (turns ?? 1), who.maxHp - who.hp) * 0.45
+	}
+}
 abstract class Grease extends Coating {
 	override readonly own = true
 	/** 已經塗了別種就不換 */
@@ -151,6 +165,7 @@ export const ITEMS: Record<ItemId, Item> = {
 	antidote: new Antidote(),
 	venom: new Venom(),
 	shade: new Shade(),
+	moss: new Moss(),
 }
 /** 帶著的每一種，用完的也在；順序就是按鈕的順序 */
 export const itemsOf = (p: { items: Pack }): readonly Item[] =>

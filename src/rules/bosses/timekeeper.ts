@@ -35,8 +35,8 @@ const CLOCK = { reach: 1, quick: 0.1 }
 export const TIMEKEEPER: FoeDef = {
 	id: 'timekeeper',
 	name: '計時者',
-	hp: [170, 420, 640, 850],
-	power: [1, 1.5, 1.75, 1.9],
+	hp: [165, 390, 580, 750],
+	power: [0.92, 1.65, 2.3, 2.9],
 	turn: Math.PI / 3,
 	body: 0.8,
 	near: 3,
@@ -121,8 +121,8 @@ const byGap = (s: Scene) => [...s.heroes].sort((a, b) => dist(a, s.boss) - dist(
 export const MASON: FoeDef = {
 	id: 'mason',
 	name: '砌石像',
-	hp: [150, 380, 580, 770],
-	power: [0.9, 1.3, 1.5, 1.65],
+	hp: [140, 340, 510, 660],
+	power: [0.85, 1.4, 2, 2.55],
 	turn: Math.PI / 6,
 	body: 2.6,
 	wedged: true,
@@ -216,10 +216,16 @@ export const WALLED_UP: Encounter = {
 	...SEALED,
 	acts: ACTS,
 	packs: {
-		knight: { salve: 2 },
+		knight: { salve: 1, moss: 1 },
 		mage: { salve: 1, shade: 1 },
-		archer: { salve: 2 },
-		paladin: { salve: 1 },
+		archer: { salve: 1, moss: 1 },
+		paladin: { moss: 1 },
+	},
+	flasks: {
+		knight: { wood: 1 },
+		mage: { wood: 1 },
+		archer: { wood: 2 },
+		paladin: { wood: 1 },
 	},
 	foes: [
 		{ id: 'timekeeper', foe: TIMEKEEPER, at: AT_SEALED },

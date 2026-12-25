@@ -7,5 +7,6 @@ export const ITEM_LOOKS = {
 	antidote: { color: 0xe8e2c4, rise: 2, sound: 'rally' },
 	venom: { color: 0xb9c83e, rise: 1, sound: 'pour_poison' },
 	shade: { color: 0xa79fb8, rise: 0.6, sound: 'toss' },
+	moss: { color: 0x9db27a, rise: 1, sound: 'rally' },
 	frostSalt: { color: 0xc4f0ff, rise: 0.8, sound: 'frost' },
 }
