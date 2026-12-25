@@ -13,6 +13,7 @@ import {
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
+import { ShaftBreak, ShaftGear, ShaftWalk, ShaftWind } from './shaft.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
 export const PIECES = {
@@ -39,6 +40,10 @@ export const PIECES = {
 	housing: Housing,
 	vents: VentCracks,
 	trinkets: Trinkets,
+	shaftwalk: ShaftWalk,
+	shaftbreak: ShaftBreak,
+	shaftgear: ShaftGear,
+	shaftwind: ShaftWind,
 }
 
 export function pieceOf(type) {
@@ -94,6 +99,18 @@ export const QUARTERS_SET = {
 		{ type: 'ladders' },
 		{ type: 'vents' },
 		{ type: 'trinkets' },
+	],
+}
+
+/** 風井 */
+export const SHAFT_SET = {
+	live: true,
+	pieces: [
+		{ type: 'shaftwalk' },
+		{ type: 'shaftbreak' },
+		{ type: 'shaftgear' },
+		{ type: 'shaftwind' },
+		{ type: 'ladders' },
 	],
 }
 

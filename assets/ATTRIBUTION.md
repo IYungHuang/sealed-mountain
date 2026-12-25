@@ -119,4 +119,6 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | --- | --- | --- |
 | `models/boss_blackwing.glb` | mint.gg `flying-bald-eagle`（CC0 1.0） | 翼獸骨架（肩／肘／腕／翼尖／翼膜、雙腿與爪）與 20 段動作；重染深炭黑與低飽和冷灰羽毛、暗鐵灰喙爪、去元素色眼；加頸上舊鉛工牌、左腳踝斷繩、背羽折斷舊箭桿，見 `tools/livery/wing.py`、`blackwing.py` |
 
+`models/shaft.glb` 由 `tools/world/build_shaft.py` 產生，沒有外部來源。
+
 新增任何素材都要在這裡登記來源與授權。
