@@ -118,11 +118,11 @@ def pre_stretch_and_subdiv(glb):
     over = pos[:, 1] > 1.56
     pos[over, 1] = 1.56 + (pos[over, 1] - 1.56) * 0.34
     pos[:, 1] = np.minimum(pos[:, 1], 1.94)
-    # 臉部整面削平，延伸至 y=0.92 徹底消除猩猩嘴唇與下巴黑亮凸塊
-    front_head = smooth(1.62, 1.84, pos[:, 2]) * smooth(0.92, 1.15, pos[:, 1]) * smooth(0.72, 0.25, abs(pos[:, 0]))
-    step_offset = np.where(pos[:, 1] > 1.54, -0.06, 0.0) + np.where(pos[:, 0] > 0.12, 0.04, -0.02)
-    pos[:, 2] = pos[:, 2] * (1.0 - front_head * 0.90) + (2.00 + step_offset) * (front_head * 0.90)
-    pos[:, 1] -= front_head * 0.10
+    # 臉部整面削平，延伸至 y=0.88 並強化齊平度（徹底消除猩猩閉嘴橫向凸塊）
+    front_head = smooth(1.56, 1.80, pos[:, 2]) * smooth(0.88, 1.12, pos[:, 1]) * smooth(0.76, 0.22, abs(pos[:, 0]))
+    step_offset = np.where(pos[:, 1] > 1.54, -0.05, 0.0) + np.where(pos[:, 0] > 0.14, 0.035, -0.015)
+    pos[:, 2] = pos[:, 2] * (1.0 - front_head * 0.96) + (2.01 + step_offset) * (front_head * 0.96)
+    pos[:, 1] -= front_head * 0.08
     pos[:, 1] = np.maximum(pos[:, 1], 0.0)
 
     # 選擇性 1-to-4 中點細分上半身（y > 1.05）讓砌石凹凸銳利，目標總面數 ~34k–38k
@@ -238,14 +238,14 @@ class MasonryPaint(Bend):
         scrape = scrape_mask * stripes
         tone = tone * (1.0 - scrape[:, None] * 0.65) + STONE_LIGHT * 1.18 * (scrape[:, None] * 0.65)
 
-        # 未砌完牆臉的中央暗凹縫（絕無發光眼）
+        # 未砌完牆臉的中央淺暗凹縫（避免下顎形成黑嘴橫塊，絕無發光眼）
         face_gap = (
-            smooth(1.75, 1.95, at[:, 2])
-            * smooth(1.22, 1.32, at[:, 1])
-            * smooth(1.55, 1.46, at[:, 1])
-            * smooth(0.28, 0.14, abs(at[:, 0]))
+            smooth(1.78, 1.96, at[:, 2])
+            * smooth(1.36, 1.44, at[:, 1])
+            * smooth(1.60, 1.50, at[:, 1])
+            * smooth(0.24, 0.12, abs(at[:, 0]))
         )
-        tone = tone * (1.0 - face_gap[:, None] * 0.85) + STONE_DARK * 0.25 * (face_gap[:, None] * 0.85)
+        tone = tone * (1.0 - face_gap[:, None] * 0.65) + STONE_DARK * 0.45 * (face_gap[:, None] * 0.65)
 
         out = np.full_like(img, STONE_MID)
         out[used] = tone
@@ -297,11 +297,11 @@ def gear():
         CouncilEmblem(
             "emblem_back",
             "Chest",
-            (0.0, 1.948, 0.72),
+            (0.0, 1.988, 0.72),
             size=0.28,
-            depth=0.026,
+            depth=0.032,
             turn=np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], "f8"),
-            color=np.clip(STONE_LIGHT * 1.25, 0, 1) ** 2.2,
+            color=np.clip(STONE_LIGHT * 1.28, 0, 1) ** 2.2,
             rough=0.84,
         ),
     ]
@@ -402,13 +402,12 @@ def build_rewind_clip(track_path):
     """Rewind（3.0 秒）：砌石像側後方站位伸右手握住並轉動計時者背後的石柄，首尾皆平滑接回 IDLE。
     兩隻相對站位（世界座標，單位公尺，文碼一致）：
       - 計時者 Timekeeper：(0, 0, 0)，朝向 +Z（yaw = 0），scale = 1.7（高 3.4m）
-      - 砌石像 Mason：     (1.85, 0, -3.45)，朝向 +Z（yaw = 0），scale = 2.0（背高 4.0m）
-    偏移 x=+1.85m 讓砌石像的頭完全避開計時者後腦勺且不遮擋視線，右手臂直接探向石柄！
+      - 砌石像 Mason：     (1.95, 0, -4.10)，朝向 +Z（yaw = 0），scale = 2.0（背高 4.0m）
     """
     TK_SCALE = 1.7
     MS_SCALE = 2.0
-    OFFSET_X = 1.85
-    OFFSET_Z = 3.45
+    OFFSET_X = 1.95
+    OFFSET_Z = 4.10
     if track_path:
         pts = json.load(open(track_path))
     else:

@@ -135,8 +135,8 @@ describe('砌石像的動作', () => {
 		expect(Math.abs(legMeasured - look.walk.stride)).toBeLessThan(0.2)
 	})
 
-	it('Rewind 右手與計時者 Wound 背後石柄於相對站位 (1.85,0,-3.45) 朝 +Z 時緊密對齊', () => {
-		// Timekeeper at (0,0,0) scale 1.7; Mason at (1.85,0,-3.45) scale 2.0
+	it('Rewind 右手與計時者 Wound 背後石柄於相對站位 (1.95,0,-4.10) 朝 +Z 時緊密對齊', () => {
+		// Timekeeper at (0,0,0) scale 1.7; Mason at (1.95,0,-4.10) scale 2.0
 		const tkMixer = new THREE.AnimationMixer(tkModel.scene)
 		const msMixer = new THREE.AnimationMixer(model.scene)
 		tkMixer.clipAction(clip(tkModel, 'Wound')).play()
@@ -148,8 +148,8 @@ describe('砌石像的動作', () => {
 		const pMs = new THREE.Vector3()
 		const tkScale = tkLook.height / 2
 		const msScale = look.height / 2
-		const msOffsetX = 1.85
-		const msOffsetZ = -3.45
+		const msOffsetX = 1.95
+		const msOffsetZ = -4.1
 		let maxDist = 0
 		for (const t of [0.45, 1.0, 1.62, 2.28]) {
 			tkMixer.setTime(t)
