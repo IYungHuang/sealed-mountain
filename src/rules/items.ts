@@ -9,6 +9,13 @@ export type ItemId =
 	'salve' | 'warmth' | 'pitch' | 'frostSalt' | 'antidote' | 'venom' | 'shade' | 'moss'
 export type Pack = Partial<Record<ItemId, number>>
 
+/** 關卡發的加上自己帶的 */
+export const packed = (issued: Pack = {}, own: Pack = {}): Pack => {
+	const out: Pack = { ...issued }
+	for (const id of Object.keys(own) as ItemId[]) if (own[id]) out[id] = (out[id] ?? 0) + own[id]!
+	return out
+}
+
 /** 用在誰身上 */
 export interface Patient extends StatusHost {
 	hp: number

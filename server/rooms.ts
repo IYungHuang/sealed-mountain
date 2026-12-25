@@ -1,6 +1,7 @@
 import {
 	ENCOUNTERS,
 	type BossRoomState,
+	carryBossBag,
 	type BossSubmitInput,
 	chooseBossHero,
 	climbBossRoom,
@@ -70,7 +71,10 @@ export function push(room: Room, now = Date.now()): void {
 	award(room)
 	const shared = { type: 'tugboss', serverNow: now, tugBoss: publicBossView(room.boss) }
 	// 收藏只給本人
-	for (const c of room.clients) c.send(JSON.stringify({ ...shared, own: vault.all(c.uid) }))
+	for (const c of room.clients) {
+		const { gear, bag } = vault.of(c.uid)
+		c.send(JSON.stringify({ ...shared, own: gear, bag }))
+	}
 }
 
 /** stage 只在開新房時有用；房間已經在了，就照房間的 */
@@ -145,6 +149,7 @@ export function act(
 			return done(!!next, '不能這樣演化')
 		}
 		case 'start':
+			for (const uid of humanSeats(boss)) carryBossBag(boss, uid, vault.of(uid).bag)
 			return done(startBossMatch(boss, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':
 			leaveBossRoom(boss, client.uid)
@@ -158,6 +163,10 @@ export function act(
 			return done(climbBossRoom(boss, client.uid), '打贏這一層才能往上走')
 		case 'beat':
 			submitBossBeat(boss, client.uid, parseBeat(body), now)
+			if (body.kind === 'item') {
+				const left = boss.players[client.uid]?.bag
+				if (left) vault.spend(client.uid, left)
+			}
 			tickBossRoom(boss, now)
 			return done(true, '')
 		default:

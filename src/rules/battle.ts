@@ -60,13 +60,13 @@ import { FIELD_FIGHT } from './bosses/field.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
 import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
-import { equip, type Owned, wearable } from './gear.js'
+import { equip, type Owned, type TraitContext, wearable } from './gear.js'
 import { DEFEAT_ALL } from './goals.js'
 import { ageGround } from './ground.js'
 import { welling } from './springs.js'
 import { HEROES, heroOf, sourcesOf } from './heroes.js'
 import { ageProps, type Ground, kindle } from './kindle.js'
-import { type Item, type ItemId, ITEMS, type Pack } from './items.js'
+import { type Item, type ItemId, ITEMS, type Pack, packed } from './items.js'
 import { loadoutOf } from './loadout.js'
 import {
 	firstLesson,
@@ -97,6 +97,7 @@ import {
 	mendingOf,
 	paceWith,
 	payTax,
+	shatter,
 	slackWith,
 	slowed,
 	soiled,
@@ -248,6 +249,8 @@ export interface BossPlayerState extends Vec {
 	flasks: Flasks
 	/** 包裡的藥與油脂各剩幾份 */
 	items: Pack
+	/** 其中自己帶來的還剩幾份：先用掉關卡發的。沒帶就不寫 */
+	bag?: Pack
 	/** 身上穿戴的裝備；沒有就不寫 */
 	gear?: readonly Owned[]
 	/** 這回合沾過火了：一回合只能沾一次 */
@@ -897,6 +900,8 @@ export function damageFrom(
 		(melee ? 1 : (zone?.ranged ?? 1)) *
 		(zone?.out ?? 1) *
 		dealtWith(p) *
+		own.dealt({ moved: dist(at, p.from) >= SETTLED, flank: isFlank(room, at, foe), foe }) *
+		takenWith(foe) *
 		stayMult(p, at) *
 		shield *
 		throughGuard(room, foe, at) *
@@ -1140,13 +1145,14 @@ function clearMatch(room: BossRoomState): void {
 	room.lastDefense = null
 	if (def.lessons) room.lesson = firstLesson()
 	room.seatOrder.forEach((uid, i) => {
-		const { name, hero, bot, gear } = room.players[uid]
+		const { name, hero, bot, gear, bag } = room.players[uid]
 		const at = def.start[i % def.start.length]
 		room.players[uid] = {
 			...freshBossPlayer(uid, name, hero, bot),
 			...at,
 			from: { ...at },
 			...(gear ? { gear } : {}),
+			...(bag ? { bag } : {}),
 		}
 	})
 	syncPartyHp(room)
@@ -1257,6 +1263,14 @@ export function wearBossGear(room: BossRoomState, uid: string, own: Owned | null
 	syncPartyHp(room)
 	return true
 }
+/** 背著自己撿來的東西進場；開打後不能改 */
+export function carryBossBag(room: BossRoomState, uid: string, bag: Pack): boolean {
+	const p = room.players[uid]
+	if (!p || room.status === 'playing') return false
+	if (Object.keys(bag).length) p.bag = { ...bag }
+	else delete p.bag
+	return true
+}
 /** 選角：開打後不能換 */
 export function chooseBossHero(room: BossRoomState, uid: string, hero: unknown): boolean {
 	const p = room.players[uid]
@@ -1348,7 +1362,7 @@ export function startBossMatch(
 	})
 	for (const u of room.seatOrder) {
 		const p = room.players[u]
-		p.items = { ...defOf(room).packs?.[heroOf(p).id] }
+		p.items = packed(defOf(room).packs?.[heroOf(p).id], p.bag)
 		p.flasks = { ...p.flasks, ...defOf(room).flasks?.[heroOf(p).id] }
 		Object.assign(p, nearestSpot(defOf(room).floor, solidsOf(room), othersOf(room, u), p))
 		p.from = { x: p.x, z: p.z }
@@ -1640,6 +1654,18 @@ function advanceIfReady(room: BossRoomState, now: number): boolean {
 function mend(h: Host): void {
 	if (h.hp > 0) h.hp = Math.min(h.maxHp, roundHp(h.hp + mendingOf(h)))
 }
+/** 裝備的效果能做的事 */
+const traitContext = (p: BossPlayerState): TraitContext => ({
+	heal: (n) => (p.hp = Math.min(p.maxHp, roundHp(p.hp + n))),
+	give: (status) => addStatus(p, status),
+	ease: (element, stacks) =>
+		(p.statuses = p.statuses.flatMap((s) => {
+			if (STATUSES[s.id].coat !== element) return [s]
+			const stack = (s.stack ?? 1) - stacks
+			return stack > 0 ? [{ ...s, stack }] : []
+		})),
+	rally: (points) => (p.rally += points),
+})
 function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.turnNo += 1
 	room.phase = 'player_turn'
@@ -1670,6 +1696,7 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 		const tax = payTax(p)
 		mend(p)
 		tickStatuses(p)
+		if (!p.downed) loadoutOf(p).onTurn(traitContext(p))
 		p.ap = clamp(Math.min(p.ap, MAX_AP - TURN_AP) + TURN_AP - p.stagger - tax + p.rally, 1, MAX_AP)
 		p.stagger = 0
 		p.rally = 0
@@ -2069,6 +2096,8 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		rec.damageBy[uid] = dmg
 		rec.damageTaken += dmg
 		harm(room, p, dmg)
+		if (sub.hitsTaken) shatter(p)
+		if (sub.fullParry && !p.downed) loadoutOf(p).onParried(traitContext(p))
 		// 範圍外的餘波只傷血，不拉人也不踉蹌
 		if (!sub.hitsTaken || p.downed || pend.outside) continue
 		// 併在一起打的，只受打到自己的那一招影響
@@ -3263,7 +3292,9 @@ function executeItem(
 	const p = room.players[uid]
 	const who = room.players[input.target ?? uid]
 	p.ap -= item.cost
-	p.items = { ...p.items, [item.id]: p.items[item.id]! - 1 }
+	const left = p.items[item.id]! - 1
+	p.items = { ...p.items, [item.id]: left }
+	if (p.bag?.[item.id]) p.bag = { ...p.bag, [item.id]: Math.min(p.bag[item.id]!, left) }
 	item.use(
 		{
 			heal: (n) => (who.hp = Math.min(who.maxHp, roundHp(who.hp + n))),
@@ -3415,7 +3446,10 @@ function executeRescue(
 	if (!mate?.downed || p.ap < COST.rescue || dist(p, mate) > TOUCH) return false
 	p.ap -= COST.rescue
 	mate.downed = false
-	mate.hp = Math.round(mate.maxHp * RESCUE_RATIOS[Math.min(mate.rescued, RESCUE_RATIOS.length - 1)])
+	mate.hp = Math.round(
+		mate.maxHp *
+			(RESCUE_RATIOS[Math.min(mate.rescued, RESCUE_RATIOS.length - 1)] + loadoutOf(p).mercy),
+	)
 	mate.rescued += 1
 	if (!room.actedUids.includes(mate.uid)) room.actedUids.push(mate.uid)
 	record(room, uid, now, { card: 'rescue', target: mate.uid })

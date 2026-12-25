@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { newKey, uidOf as clientUid, whoAmI } from '../client/identity.js'
 import { FileVault } from '../server/fileVault.js'
+import { MemoryVault } from '../server/vault.js'
 import { keyFrom, uidOf } from '../server/identity.js'
 
 /** 只有一個位子的鎖；free() 是那個分頁關掉了 */
@@ -96,12 +97,35 @@ describe('存檔', () => {
 		const f = file()
 		new FileVault(f).grant('a', ['gateShield'])
 		const save = JSON.parse(readFileSync(f, 'utf8'))
-		save.players.a = [{ def: '以後的劍', path: [] }]
+		save.players.a.gear = [{ def: '以後的劍', path: [] }]
+		save.players.a.bag = { 以後的藥: 2 }
 		writeFileSync(f, JSON.stringify(save))
 		const v = new FileVault(f)
-		expect(v.all('a')).toEqual([])
+		expect(v.of('a')).toEqual({ gear: [], bag: {}, found: [] })
 		v.grant('a', ['gateShield'])
 		expect(readFileSync(f, 'utf8')).toContain('以後的劍')
+		expect(readFileSync(f, 'utf8')).toContain('以後的藥')
+	})
+	it('第一版的存檔只有裝備，接得上來', () => {
+		const f = file()
+		new FileVault(f).grant('a', ['gateShield'])
+		const old = { version: 1, players: { a: [{ def: 'gateShield', path: ['keep'] }] } }
+		writeFileSync(f, JSON.stringify(old))
+		const v = new FileVault(f)
+		expect(v.all('a')).toEqual([{ def: 'gateShield', path: ['keep'] }])
+		expect(v.collect('a', 'cup', { items: { salve: 1 } })).toBe(true)
+		expect(new FileVault(f).of('a')).toMatchObject({ bag: { salve: 1 }, found: ['cup'] })
+	})
+	it('撿過的不再給；背不下的不拿；用掉的不會回來', () => {
+		const v = new MemoryVault()
+		expect(v.collect('a', 'x', { items: { salve: 2 } })).toBe(true)
+		expect(v.collect('a', 'x', { items: { salve: 2 } })).toBe(false)
+		v.collect('a', 'y', { items: { salve: 2, moss: 1 } })
+		expect(v.of('a').bag).toEqual({ salve: 3, moss: 1 })
+		v.spend('a', { salve: 1 })
+		expect(v.of('a').bag).toEqual({ salve: 1 })
+		v.spend('a', { salve: 3 })
+		expect(v.of('a').bag).toEqual({ salve: 1 })
 	})
 	it('讀不懂或版本不對就不啟動，檔案原封不動', () => {
 		const f = file()

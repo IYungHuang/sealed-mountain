@@ -94,6 +94,8 @@ export abstract class StatusEffect {
 	readonly edge: Element | null = null
 	/** 打中一次就用掉 */
 	readonly once: boolean = false
+	/** 替自己挨過一下就碎了 */
+	readonly brittle: boolean = false
 	/** 有方向的防護舉不起來，見 guards.ts */
 	readonly unguarded: boolean = false
 	/** 翅膀太沉，飛不起來 */
@@ -339,6 +341,10 @@ export const sourcesWith = (h: StatusHost): ResistSource[] =>
 /** 兵器上帶著的元素 */
 export const edgeOn = (h: StatusHost): StatusEffect | undefined =>
 	h.statuses.map((s) => STATUSES[s.id]).find((s) => s.edge)
+/** 挨了一下：脆的狀態碎掉 */
+export function shatter(h: StatusHost): void {
+	for (const s of [...h.statuses]) if (STATUSES[s.id].brittle) endStatus(h, s.id)
+}
 export const unguarded = (h: StatusHost): boolean =>
 	h.statuses.some((s) => STATUSES[s.id].unguarded)
 /** 飛不起來 */

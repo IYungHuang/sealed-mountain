@@ -1,6 +1,8 @@
 // 裝備。定義（這裡）和玩家擁有的那一件（Owned）分開：後者只記哪一種、演化走了哪條路，
 // 數值永遠從定義算出來。新的一件＝多一個子類別加登記；新的效果＝多一個 Trait。
 import type { Resists } from './resist.js'
+import type { StatusHost, StatusId } from './status.js'
+import type { Element } from './surfaces.js'
 
 export type GearId = 'gateShield'
 export type GearSlot = 'weapon' | 'armor'
@@ -24,13 +26,43 @@ export interface Bonus {
 export interface Bearer {
 	/** 這回合自己走了幾步 */
 	hops: number
+	hp: number
+	maxHp: number
 }
+/** 出手的這一下：站在哪、打的是誰 */
+export interface Swing {
+	/** 這回合換過位置 */
+	moved: boolean
+	/** 從側面或背後 */
+	flank: boolean
+	foe: StatusHost
+}
+/** 效果能動用的規則核心功能，都是對自己；和 ItemContext 同一種寫法 */
+export interface TraitContext {
+	heal(points: number): void
+	give(status: StatusId): void
+	/** 沾在身上的這種元素退掉幾層；不會疊的整個拿掉 */
+	ease(element: Element, stacks: number): void
+	/** 下回合多幾點 */
+	rally(points: number): void
+}
+/** 一個效果。只在固定的時機被問或被呼叫，不直接改房間；預覽、AI 與結算問同一份 */
 export abstract class Trait {
 	readonly bonus: Bonus = {}
 	/** 挨打時傷害幾成 */
 	taken(_who: Bearer): number {
 		return 1
 	}
+	/** 打出去的傷害幾倍 */
+	dealt(_swing: Swing): number {
+		return 1
+	}
+	/** 救起隊友時多回最大血量的幾成 */
+	readonly mercy: number = 0
+	/** 輪到自己 */
+	onTurn(_ctx: TraitContext): void {}
+	/** 整套格擋下來 */
+	onParried(_ctx: TraitContext): void {}
 }
 class Plain extends Trait {
 	constructor(override readonly bonus: Bonus) {

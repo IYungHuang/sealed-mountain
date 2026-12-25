@@ -31,7 +31,7 @@ describe('每一件登記的裝備', () => {
 		const bare = loadoutOf({ hero })
 		const worn = loadoutOf({ hero, gear: [{ def: g.id, path }] })
 		expect(worn.might / bare.might).toBeLessThanOrEqual(1.15)
-		expect(worn.taken({ hops: 0 })).toBeGreaterThanOrEqual(0.8)
+		expect(worn.taken({ hops: 0, hp: 100, maxHp: 100 })).toBeGreaterThanOrEqual(0.8)
 		if (!path.length) return
 		// 演化要付代價
 		const loses =

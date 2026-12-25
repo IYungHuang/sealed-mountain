@@ -1,6 +1,14 @@
 // 一位成員此刻的全部數值：英雄本身，再疊上裝備。規則核心、AI 與預覽只問這一份，不直接讀英雄。
 // 同一種加成先相加、最後乘一次，所以裝備的先後不影響結果。狀態（增益、減益）另外在 status.ts 乘上去。
-import { type Bearer, type Bonus, type Owned, type Trait, traitsOf } from './gear.js'
+import {
+	type Bearer,
+	type Bonus,
+	type Owned,
+	type Swing,
+	type Trait,
+	type TraitContext,
+	traitsOf,
+} from './gear.js'
 import { type Hero, HEROES, heroOf } from './heroes.js'
 import type { ResistSource } from './resist.js'
 
@@ -58,6 +66,20 @@ export class Loadout {
 	/** 裝備讓挨到的傷害剩幾成 */
 	taken(who: Bearer): number {
 		return this.traits.reduce((k, t) => k * t.taken(who), 1)
+	}
+	/** 裝備讓這一下多痛 */
+	dealt(swing: Swing): number {
+		return this.traits.reduce((k, t) => k * t.dealt(swing), 1)
+	}
+	/** 救起隊友時多回幾成 */
+	get mercy(): number {
+		return this.traits.reduce((n, t) => n + t.mercy, 0)
+	}
+	onTurn(ctx: TraitContext): void {
+		for (const t of this.traits) t.onTurn(ctx)
+	}
+	onParried(ctx: TraitContext): void {
+		for (const t of this.traits) t.onParried(ctx)
 	}
 	atRange(near: boolean): number {
 		return this.hero.atRange(near)
