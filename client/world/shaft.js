@@ -37,9 +37,9 @@ export class ShaftWorld extends World {
 		color: 0xd4e8ee,
 		power: 11,
 		at: [-3.2, 24, -5],
-		shape: leaking(0xd4e8ee, 11, BEAMS, 0.2),
+		shape: leaking(0xd4e8ee, 11, BEAMS, 0.32),
 	}
-	fill = { color: 0xb7cdd4, power: 1.9, at: [-6, 10, 12] }
+	fill = { color: 0xb7cdd4, power: 3, at: [-6, 10, 12] }
 	glow = { color: 0xff8a40, power: 22, reach: 8, at: [7, 1.6, 7.9] }
 	spot = 0xd5e2e8
 	haze = [0.022, 0.014]

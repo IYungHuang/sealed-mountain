@@ -1,6 +1,6 @@
 // 第 11 層風井的布景：棧道、吊橋、絞盤台、繫繩柱、絞盤。模型在 tools/world/build_shaft.py，座標就是場上的位置
 import * as THREE from 'three/webgpu'
-import { vec4 } from 'three/tsl'
+import { vec4, normalWorld } from 'three/tsl'
 import LEDGES from './shaftLedges.json'
 import { shy } from '../gfx/matter/shy.js'
 import { fadeable } from '../world/world.js'
@@ -48,12 +48,16 @@ function dyed(geo, hue = [0.5, 0.42, 0.3]) {
 	return geo
 }
 
-/** 井口天光把共用木料照得太亮；測試裡的假材質沒有 colorNode，原樣用 */
+/**
+ * 井口天光把共用木料照得太亮；測試裡的假材質沒有 colorNode，原樣用。
+ * 輪廓光只留給立著的面：鏡頭壓低時平躺的木板整片都算邊緣，會被點成一片白。
+ */
 function woodOf(kit) {
 	if (!kit.plank?.colorNode) return kit.plank
 	if (!kit.shaftWood) {
 		const m = kit.plank.clone()
 		m.colorNode = vec4(kit.plank.colorNode.rgb.mul(0.68), 1)
+		m.ink = { ...m.ink, rim: normalWorld.y.smoothstep(0.6, 0.95).oneMinus().mul(1.1).add(0.12) }
 		kit.shaftWood = m
 	}
 	return kit.shaftWood
