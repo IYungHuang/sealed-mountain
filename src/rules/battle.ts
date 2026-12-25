@@ -80,7 +80,7 @@ import {
 } from './lessons.js'
 import type { FoeGuard } from './guards.js'
 import type { MoveContext, MoveEffect } from './moves.js'
-import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
+import { anyoneActing, clockRate, freezes, isPace, type PaceState } from './pace.js'
 import { type Cavein, type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf, stir } from './reactions.js'
 import { eased, resistOf, roundHp } from './resist.js'
@@ -1919,7 +1919,8 @@ export const ARENA_SHOW_MS = 2000
 function startClock(room: BossRoomState, now: number): void {
 	room.clockAt = now
 	// 魔王回合裡的演出不算進「最多擋多久」
-	for (const u in room.paces) room.paces[u].since = now
+	// 載入中的例外：一去不回的人只等他一次，不是每回合都重等
+	for (const u in room.paces) if (!freezes(room.paces[u])) room.paces[u].since = now
 }
 /** 這一場有沒有敵人會等不及 */
 const pressed = (room: BossRoomState): boolean =>

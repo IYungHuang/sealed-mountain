@@ -67,6 +67,8 @@ export interface PaceState {
 	as: PaceId
 	since: number
 }
+/** 等他的時候全場的鐘停住 */
+export const freezes = ({ as }: PaceState): boolean => (PACES[as] as Pace).freezes
 const THINK: PaceState = { as: 'think', since: 0 }
 
 /** 還沒走完這回合的真人各自的狀態 → 全場的鐘走多快。有人在想就照他的；沒有真人要想就停 */
@@ -76,8 +78,7 @@ export function clockRate(
 	now: number,
 ): number {
 	const waits = states.some((s = THINK) => {
-		const pace: Pace = PACES[s.as]
-		return pace.freezes && pace.holds(now - s.since)
+		return freezes(s) && (PACES[s.as] as Pace).holds(now - s.since)
 	})
 	if (waits) return 0
 	return Math.max(

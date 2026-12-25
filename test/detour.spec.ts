@@ -143,6 +143,8 @@ describe('路上的遭遇戰', () => {
 		expect(room.boss.phase).toBe('player_turn')
 		for (let t = 35_000; t <= 70_000; t += 200) bossTick(room.boss, t)
 		expect(room.boss.swung.length + room.boss.turnNo).toBeGreaterThan(1)
+		// 他再也沒回來：後面的回合不會每次都重等三十秒
+		expect(room.boss.paces[b.uid]).toEqual({ as: 'load', since: 5000 })
 	})
 	it('旁觀的人不能替隊伍決定繼續走', () => {
 		const { room, all } = party('detour-watch')
