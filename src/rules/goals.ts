@@ -7,7 +7,7 @@ export abstract class Goal {
 /** 全部打倒 */
 export class DefeatAll extends Goal {
 	met(foes: readonly FoeState[]): boolean {
-		return foes.every((f) => f.hp <= 0)
+		return foes.every((f) => f.echo || f.hp <= 0)
 	}
 }
 /** 只要打倒指定的敵人，其餘跟著潰散 */

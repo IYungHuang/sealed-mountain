@@ -16,6 +16,10 @@ export class Loadout {
 	get melee(): boolean {
 		return this.hero.melee
 	}
+	/** 普通出招也是魔力 */
+	get arcane(): boolean {
+		return this.hero.arcane
+	}
 	get kindles(): boolean {
 		return this.hero.kindles
 	}

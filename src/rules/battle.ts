@@ -303,6 +303,8 @@ export interface FoeState extends Vec {
 	steps?: number
 	/** 離地多高（公尺）；沒寫就是在地上 */
 	y?: number
+	/** 是誰的分身：一起預告，但不出手、不佔回合，倒下也不算數 */
+	echo?: string
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
 	threat: Record<string, number>
 }
@@ -496,6 +498,9 @@ export const defOf = (room: BossRoomState): Encounter => {
 // ── 敵人 ──────────────────────────────────────────
 
 export const livingFoes = (room: BossRoomState): FoeState[] => room.foes.filter((f) => f.hp > 0)
+/** 這個敵人是真的還是誰的分身：分身的血、蓄力都照本尊顯示，介面才不會露餡 */
+export const trueSelf = (room: BossRoomState, foe: FoeState): FoeState =>
+	(foe.echo && foeById(room, foe.echo)) || foe
 /** 主角：第一個還站著的；都倒了就是第一個 */
 export const leadFoe = (room: BossRoomState): FoeState => livingFoes(room)[0] ?? room.foes[0]
 export const foeById = (room: BossRoomState, id: unknown): FoeState | undefined =>
@@ -833,7 +838,9 @@ export function damageFrom(
 		dealtWith(p) *
 		stayMult(p, at) *
 		shield *
-		throughGuard(room, foe, at)
+		throughGuard(room, foe, at) *
+		// 出手靠魔力的，要過得了對方的魔力抗性
+		(own.arcane ? 1 - resistOf(soakedFoe(room, foe).resists, 'magic') : 1)
 	)
 }
 
@@ -1554,7 +1561,7 @@ export function strikesOf(room: BossRoomState, foe: FoeState): number {
 
 /** 這回合還沒出過手的敵人 */
 const unswung = (room: BossRoomState): FoeState[] =>
-	livingFoes(room).filter((f) => !f.holding && !room.swung.some((s) => s.foe === f.id))
+	livingFoes(room).filter((f) => !f.echo && !f.holding && !room.swung.some((s) => s.foe === f.id))
 const everyoneDone = (room: BossRoomState): boolean =>
 	activeSeats(room).every((u) => room.actedUids.includes(u))
 
@@ -1607,6 +1614,7 @@ const chargedSince = (room: BossRoomState, now: number): number =>
 /** 蓄力到幾成，0～1；出過手的是 0。畫面與規則讀同一個數字 */
 export function chargeOf(room: BossRoomState, foe: FoeState, now: number): number {
 	if (room.status !== 'playing' || !pressed(room) || !foe.patience) return 0
+	if (foe.echo) return chargeOf(room, trueSelf(room, foe), now)
 	if (!unswung(room).includes(foe)) return 0
 	return clamp((foe.charge + chargedSince(room, now)) / foe.patience, 0, 1)
 }
