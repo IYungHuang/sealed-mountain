@@ -1,6 +1,6 @@
 // 用走的一段路：站得住的地方、撿東西、劇情、出口；以及伺服器怎麼把它接在兩場之間
-import { describe, expect, it } from 'vitest'
-import { act, type Client, enter, vault } from '../server/rooms.js'
+import { describe, expect, it, vi } from 'vitest'
+import { act, type Client, enter, exit, vault } from '../server/rooms.js'
 import { ACT_ONE } from '../src/rules/journey.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import { AREAS, areaOf, Exit, Find, inBox, RUN, type Spot, Walk } from '../src/rules/walk/index.js'
@@ -166,5 +166,38 @@ describe('接在兩場之間', () => {
 		expect(same).toBe(room)
 		act(same, again, 'join', {}, 2000)
 		expect(again.got.at(-1).walk.people['walk-back']).toEqual([0, -3, 1])
+	})
+})
+
+describe('隊友直接關掉視窗', () => {
+	it.each([
+		['隊員', 'host'],
+		['房主', 'mate'],
+	])('%s 斷線：寬限過後不再等他，剩下的人走得出去', (_who, stays) => {
+		vi.useFakeTimers()
+		try {
+			const id = `gone-${stays}`,
+				both = { host: person(`${id}-a`), mate: person(`${id}-b`) },
+				left = both[stays as 'host' | 'mate'],
+				lost = both[stays === 'host' ? 'mate' : 'host']
+			const room = enter(id, both.host, 'passage')!
+			enter(id, both.mate)
+			act(room, both.host, 'join', {}, 0)
+			act(room, both.mate, 'join', {}, 0)
+			// 剩下的人已經站在出口
+			Object.assign(room.walk!.people[left.uid], { x: -14.8, z: -45.5 })
+			act(room, left, 'step', { x: -14.8, z: -45.6, turn: 0 }, 1000)
+			expect(room.walk).not.toBeNull()
+			exit(id, room, lost, 5000)
+			vi.advanceTimersByTime(4000)
+			expect(room.walk).not.toBeNull()
+			vi.advanceTimersByTime(2000)
+			expect(room.walk).toBeNull()
+			expect(room.boss.players).not.toHaveProperty(lost.uid)
+			expect(room.boss.hostUid).toBe(left.uid)
+			expect(room.boss).toMatchObject({ bossId: 'quarters', status: 'lobby' })
+		} finally {
+			vi.useRealTimers()
+		}
 	})
 })

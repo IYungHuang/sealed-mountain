@@ -80,8 +80,8 @@ export class Knocks extends Moment {
 					dx: weak ? 0.2 : 0.8,
 					dy: 0.1,
 					spread: 0.25,
-					color: 0xa9a294,
-					size: 0.013,
+					color: 0x3b3831,
+					size: 0.011,
 					life: 0.9,
 				})
 				if (!weak)

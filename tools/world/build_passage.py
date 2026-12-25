@@ -15,7 +15,7 @@ from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hewn import ground, hewn, join, roof, stand
-from masonry import at, courses, heap, quad, run, wall
+from masonry import at, heap, quad, run, wall
 from stonework import TOP, rock
 from timber import Timber
 
@@ -136,11 +136,23 @@ def rocks(room):
     if room == "gate":
         # 門那一面：石牆圍著石拱，門洞裡是會動的門板
         parts.append(wall("south", -4.5, 4.5, 11.2, 9000, at(0, TOP - 0.12, 3.35, math.pi), lambda y: math.sqrt(max(0, 3.05**2 - max(0, y - 6.5) ** 2))))
-    if room == "mess":
-        # 後來砌上去封門的石塊：方正、有灰縫，跟鑿出來的岩面分得出來
-        x, z, half, high = SEAL
-        parts.append(wall("seal", -half - 0.25, half + 0.25, high + 0.2, 2600, at(x - 0.1, TOP - 0.12, z, HALF)))
     return settle(join("rock_" + room, parts), room)
+
+
+def sealed():
+    """後來砌上去封門的石塊：方正、小塊、有灰縫，跟鑿出來的岩面分得出來"""
+    x, z, half, high = SEAL
+    stones, y = [], 0.0
+    while y < high + 0.15:
+        tall = random.uniform(0.26, 0.36)
+        u = -half - random.uniform(0.2, 0.5)
+        while u < half + 0.2:
+            w = random.uniform(0.38, 0.7)
+            stones.append((quad(u + 0.022, u + w - 0.022, y + 0.022, y + tall - 0.022), random.choice((0, 0.02, 0.05, -0.03)), -0.4))
+            u += w
+        y += tall
+    ob = stand("seal", stones, at(x + 0.02, TOP - 0.1, z, HALF), 5200, 0.045, 0.45)
+    return settle(ob, "mess")
 
 
 def floors(room):
@@ -448,6 +460,7 @@ PARTS = {
     "wood_mess": wood_mess,
     "wood_stairs": wood_stairs,
     "wood_landing": wood_landing,
+    "seal": sealed,
     "crumbs": crumbs,
     "stove": stove,
     "lime": lambda: marks(args[0]),

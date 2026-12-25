@@ -1,7 +1,17 @@
 // 門後：山門在背後合上，沿著坑木往上走到礦工的飯廳，再上石階到第 6 層。
 // 主色是油燈的赭黃；門口還留著外面的冷藍，石階盡頭已經透進礦工住處的灰綠。
 import * as THREE from 'three/webgpu'
-import { attribute, cameraPosition, Fn, mix, positionWorld, smoothstep, uv, vec3 } from 'three/tsl'
+import {
+	attribute,
+	cameraPosition,
+	Fn,
+	mix,
+	positionWorld,
+	smoothstep,
+	uv,
+	vec3,
+	vec4,
+} from 'three/tsl'
 import { PASSAGE_ROOMS as R } from '../../../src/rules/walk/areas/passage.ts'
 import { inBox } from '../../../src/rules/walk/ground.ts'
 import { cloud } from '../../gfx/cloud.js'
@@ -181,6 +191,13 @@ export class PassageView extends WalkWorld {
 				lime: new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 1 }),
 			}
 		by.stove = by.crumbs = by.rock
+		// 封門的石塊：縫裡是白的石灰，不是黑的
+		by.seal = matterOf('limeWall').ground(seen)
+		by.seal.colorNode = mix(
+			vec4(0.36, 0.33, 0.27, 1),
+			by.seal.colorNode,
+			seen.g.smoothstep(0.06, 0.24),
+		)
 		// 貼到鏡頭前面的坑木散開，不擋著人
 		by.wood.alphaHash = true
 		by.wood.opacityNode = positionWorld.sub(cameraPosition).length().smoothstep(0.7, 2)
@@ -311,6 +328,8 @@ export class PassageView extends WalkWorld {
 			this.jitters.push(mug)
 			if (i % 2) put('bread', x - 0.3, top, z + 0.1, a)
 		})
+		// 給門後面的人留的
+		this.jitters.push(put('bowl', -18.2, mess + 0.02, -27.75, 0.4))
 		put('kettle', -13, top, -27.65, 0.6)
 		put('cauldron', -18.05, mess + 0.5, -23.6, 0.3)
 		put('bucket', -16.8, mess, -22.4, 1)

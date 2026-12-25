@@ -13,9 +13,9 @@ def ground(name, x0, x1, z0, z1, count, tris):
     return rock(name, paving(x0, x1, z0, z1, count, 0.022), ((x0 + x1) / 2, 0, (z0 + z1) / 2), 0.075, tris, 0.9)
 
 
-def stand(name, stones, place, tris, voxel=0.085):
+def stand(name, stones, place, tris, voxel=0.085, rough=1.0):
     """照地板的做法雕好再立起來"""
-    ob = rock(name, stones, (0, 0, 0), voxel, tris, 1.0)
+    ob = rock(name, stones, (0, 0, 0), voxel, tris, rough)
     ob.data.transform(Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, -1, 0, 0), (0, 0, 0, 1))))
     ob.data.flip_normals()
     ob.data.transform(place)

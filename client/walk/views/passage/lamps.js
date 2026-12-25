@@ -47,6 +47,16 @@ export const LAMPS = {
 		flicker: 0.2,
 	}),
 	table: new Lamp({ at: [-13.8, 4.45, -27.7], floor: 2.1, r: 6.4, gain: 1.15 }),
+	/** 封死的門前面，有人一直在換的蠟燭 */
+	vigil: new Lamp({
+		at: [-18.15, 2.27, -27.35],
+		floor: 2.1,
+		r: 3.1,
+		gain: 0.95,
+		kind: 'candle',
+		flicker: 0.16,
+		away: [0.5, 0.2],
+	}),
 	bench: new Lamp({ at: [-9.95, 3.5, -32.55], floor: 2.1, r: 3.8, gain: 0.85, kind: 'set' }),
 	stove: new Lamp({
 		at: [-18.1, 2.5, -23.6],

@@ -287,7 +287,7 @@ export const ready = (async () => {
 		for (const { walker } of people.values()) {
 			const { position } = walker.group,
 				d = Math.hypot(position.x - camera.position.x, position.z - camera.position.z)
-			walker.fade(d < (walker === lead ? 0.7 : 1.2) ? 0 : 1, dt)
+			walker.fade(d < (walker === lead ? 1.5 : 1.2) ? 0 : 1, dt)
 		}
 		world.follow(at, dt)
 		world.flicker(t)
