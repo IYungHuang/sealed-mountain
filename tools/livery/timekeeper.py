@@ -200,7 +200,10 @@ def clone_unmodified_body_material(glb):
         **pbr,
         "baseColorTexture": {"index": len(g["textures"]) - 1},
     }
-    return {"pbrMetallicRoughness": new_pbr}
+    out = {"pbrMetallicRoughness": new_pbr}
+    if "normalTexture" in orig_mat:
+        out["normalTexture"] = dict(orig_mat["normalTexture"])
+    return out
 
 
 def carve_empty_chest_niche(glb):
@@ -304,7 +307,7 @@ def plated(mid):
     """哪些三角面算石殼：軀幹、肩、前臂、裙甲。胸窗、徽記、腰帶、手肘、手、大腿留在身上"""
     x, y, z = np.abs(mid[:, 0]), mid[:, 1], mid[:, 2]
     arm = BODY.arms(mid) > 0.5
-    window = (x < 0.088) & (y > 1.20) & (y < 1.56) & (z > 0.10)
+    window = (x < 0.088) & (y > 1.20) & (y < 1.70) & (z > 0.04)
     trunk = ~arm & (y > 1.17) & (y < 1.63) & ~window
     pauldron = arm & (y > 1.29) & (y < 1.63)
     bracer = arm & (y > 1.03) & (y < 1.21)
