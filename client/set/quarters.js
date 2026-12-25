@@ -5,7 +5,9 @@ import { cell } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
 import { fadeable } from '../world/world.js'
 import { host } from './kit.js'
+import { shakenAt } from '../game/impact.js'
 import { DeckSkin, Piece } from './piece.js'
+import { Swing } from './sway.js'
 
 const MODEL = 'quarters.glb'
 const STREETS = ['north', 'middle', 'square', 'south']
@@ -71,11 +73,29 @@ export class StreetFloor extends DeckSkin {
 	}
 }
 
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+/** 屋簷上一圈的點，略低於最高處 */
+function eavesOf(house) {
+	const { min, max } = new THREE.Box3().setFromObject(house),
+		y = min.y + (max.y - min.y) * 0.72,
+		out = []
+	for (const k of [0.15, 0.5, 0.85]) {
+		const x = min.x + (max.x - min.x) * k,
+			z = min.z + (max.z - min.z) * k
+		out.push({ x, y, z: min.z }, { x, y, z: max.z }, { x: min.x, y, z }, { x: max.x, y, z })
+	}
+	return out
+}
+
 /** 屋子：場地的骨架，只有擋到人或鏡頭進到裡面時才整間淡出 */
 export class Housing extends Piece {
 	id = 'housing'
 	later = true
+	/** 掛著的提燈，與每一間屋簷上會落灰的地方 */
+	swings = []
+	eaves = []
 	build(kit) {
+		this.fx = kit.fx
 		// 先登記，梯子才知道自己靠著哪一間
 		const owners = HOUSES.map(({ top }) =>
 			host(kit, kit.def.zones.find((q) => q.id === top)?.at || NOWHERE),
@@ -100,7 +120,13 @@ export class Housing extends Piece {
 						else owner.mats.push(...fadeable(m)) && owner.object.add(m)
 					}
 				}
-				if (extra) for (const lamp of lamps) house.add(trinket(extra, lamp))
+				this.eaves.push(eavesOf(house))
+				if (extra)
+					for (const lamp of lamps) {
+						const hung = new Swing(trinket(extra, lamp))
+						this.swings.push(hung)
+						house.add(hung.pivot)
+					}
 				owner.mats.push(...fadeable(house))
 				owner.object.add(house)
 				owner.solid = house
@@ -109,6 +135,32 @@ export class Housing extends Piece {
 				kit.near.push(owner)
 			})
 		})
+	}
+	/** 地面一震：提燈盪起來，近的屋簷抖下一層灰 */
+	on(event) {
+		if (event.type !== 'shock') return
+		const { at, power, step } = event
+		for (const s of this.swings) s.kick(at, 2.6 * shakenAt(power, dist(s.pivot.position, at), 10))
+		if (step) return
+		for (const eaves of this.eaves)
+			for (const p of eaves) {
+				const k = shakenAt(power, dist(p, at))
+				if (k < 0.15 || Math.random() > 0.35 + k * 0.4) continue
+				this.fx.smoke({ ...p, size: 0.5 + 0.5 * k, color: 0x77706a, vy: -1.1, life: 1100 })
+				this.fx.sparks({
+					...p,
+					count: Math.round(6 * k) + 2,
+					speed: 0.5,
+					dy: -0.6,
+					color: 0x2f2a22,
+					life: 0.9,
+					size: 0.022,
+					spread: 0.5,
+				})
+			}
+	}
+	step(dv) {
+		for (const s of this.swings) s.step(dv)
 	}
 }
 

@@ -26,6 +26,19 @@ export class BossLook {
 	veer = 0
 	/** 背對著人打的招 */
 	backward = []
+	/** 走路 { clip, length（一圈幾秒）, stride（一圈走幾公尺）, speed（每秒幾公尺）, beats（踩下去的時刻 0～1） }；沒有的直接滑過去 */
+	walk = null
+	/** 兵器很重的才有，見 core.js 的 bossPose */
+	heft = null
+	/** 打在地上不震的招，或特別重的：{ 招式: 倍數 } */
+	force = {}
+	/** 多有份量：1 是一個站起來兩人高的人掄著大鎚 */
+	get weight() {
+		return Math.min(1.7, Math.max(0.12, (this.height - 1.8) / 2.5))
+	}
+	forceOf(move, heavy = false) {
+		return this.weight * (this.force[move] ?? 1) * (heavy ? 1.3 : 1)
+	}
 	/** 倒下後重新站起來要多久（毫秒） */
 	rise = 300
 	/** 腳底的位置與前傾 */
@@ -315,6 +328,8 @@ class Miner extends Digger {
 	ink = { flat: 0.25, sat: 0.7, gain: 1.3, brush: 7, rim: 1.4, glow: 5 }
 	temper = new Vigil()
 	arms = { hurl: 'Hurl', cough: 'Cough' }
+	force = { hurl: 0, cough: 0 }
+	walk = { clip: 'Walk', length: 1.25, stride: 1.38, speed: 2.7, beats: [0, 0.5] }
 	reaches = {
 		hurl: (a) => new Hurled(a, { part: 'pick' }),
 		cough: (a) => new Breath(a, { color: GAS }),
@@ -334,23 +349,27 @@ class PitHorse extends Digger {
 	veer = 0.95
 	backward = ['kick']
 	arms = { gallop: 'Charge', kick: 'Kick' }
+	walk = { clip: 'Walk', length: 1.5, stride: 1.56, speed: 2.4, beats: [0, 0.25, 0.5, 0.75] }
 }
 /** 領班：雨衣、繩腰帶、一把大鎚；點名時舉手叫人 */
 class Gaffer extends Digger {
 	model = 'boss_gaffer.glb'
-	height = 3.1
-	chest = 1.9
-	lunge = 1.6
-	gap = 2.4
+	height = 4.3
+	chest = 2.6
+	lunge = 1.7
+	gap = 3.1
 	linger = 2200
-	tagY = 3.4
+	tagY = 4.6
+	heft = { windup: 1000, stick: 150, tail: 1050 }
+	force = { drag: 0.6, roll: 1.25 }
+	walk = { clip: 'Walk', length: 1.7, stride: 2.47, speed: 2.3, beats: [0, 0.5] }
 	heart = [0, 1.3, 0.1]
 	gaze = { ...GAZE, yaw: 0.5, down: 0.3, wander: 0.2 }
-	ink = { flat: 0.25, sat: 0.75, gain: 1.7, brush: 7, rim: 1, glow: 5 }
+	ink = { flat: 0.25, sat: 0.85, gain: 0.8, brush: 7, rim: 1.1, glow: 5 }
 	temper = new Vigil()
 	arms = { drag: 'Drag', roll: 'Call' }
 	reaches = {
-		crack: (a) => new Fissure(a, { start: 2.4, color: GAS }),
+		crack: (a) => new Fissure(a, { start: 3.1, color: GAS }),
 		roll: (a) => new Quake(a),
 	}
 	win = '領班點完了名'

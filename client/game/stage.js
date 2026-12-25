@@ -2657,7 +2657,8 @@ BossCine.createStage = (THREE, env) => {
 				}
 			else if (s.type === 'mark' && spots[s.uid]) burst(spots[s.uid].x, spots[s.uid].z, 1.6, 60)
 		}
-		thud = Math.max(thud, 1.4)
+		// 震多重由出手的那個決定，見 impact.js
+		thud = Math.max(thud, 0.4)
 	}
 	// ── 石雨：每一段各落一批，散在範圍裡；拖拽：鎖鏈從赫蘭手上甩向被點名的人 ──
 	const RAIN_FLY = 520,
@@ -3540,6 +3541,7 @@ BossCine.createStage = (THREE, env) => {
 			v3b.copy(baseLook).sub(basePos).normalize()
 			basePos.addScaledVector(v3b, punch * 0.75)
 			fov -= punch * 3
+			if (env.rattle) roll += env.rattle.apply(basePos, v3b)
 		}
 		if (out.debugCam) {
 			const d = out.debugCam

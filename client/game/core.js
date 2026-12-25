@@ -1796,14 +1796,18 @@ export const BossCine = (() => {
 	function strikeRear(lead) {
 		return lerp(-0.25, 1.15, smooth(T.STRIKE_CONTACT, 0, lead)) * (1 - smooth(-60, -400, lead))
 	}
-	function bossPose(el, hits, results, ats, feintAt) {
+	/** heft：很重的兵器才有 { windup（多早開始舉）, stick（砸到之後停多久）, tail（多久才站回來） }，毫秒 */
+	function bossPose(el, hits, results, ats, feintAt, heft = null) {
 		let past = null
 		for (let i = 0; i < hits.length; i++) {
 			const lead = visualLead(hits[i] - el, results[i], ats[i])
 			// 快刀：前一刀剛接觸時不可被下一刀的抬手蓋掉
-			const since = i > 0 ? el - hits[i - 1] : Infinity
+			const since = i > 0 ? el - hits[i - 1] : Infinity,
+				windup = heft
+					? clamp((i ? hits[i] - hits[i - 1] : Infinity) - 260, T.WINDUP_LEAD, heft.windup)
+					: T.WINDUP_LEAD
 			if (since < T.RECOVER) break
-			if (lead > T.WINDUP_LEAD) {
+			if (lead > windup) {
 				// 假動作：抬手、急頓、收回，沒有閃光也沒有斬波
 				const f = feintAt ? el - feintAt : -999
 				if (i === hits.length - 1 && f > -300 && f < 260) {
@@ -1819,27 +1823,42 @@ export const BossCine = (() => {
 				}
 				break
 			}
-			if (lead > T.STRIKE_CONTACT)
+			if (lead > T.STRIKE_CONTACT) {
+				const k = 1 - (lead - T.STRIKE_CONTACT) / (windup - T.STRIKE_CONTACT)
 				return {
 					hit: i,
 					clip: 'Windup',
-					clipT: lerp(0.45, 0.033, (lead - T.STRIKE_CONTACT) / (T.WINDUP_LEAD - T.STRIKE_CONTACT)),
+					// 重的東西舉得慢，到頂還要懸一下
+					clipT: lerp(0.033, 0.45, heft ? 0.92 * smooth(0, 0.72, k) + 0.08 * k : k),
 					lead,
 					rear: lerp(
 						since < 400 ? strikeRear(-since) : 0,
 						-0.25,
-						smooth(T.WINDUP_LEAD, T.STRIKE_CONTACT, lead),
+						smooth(windup, T.STRIKE_CONTACT, lead),
 					),
 				}
-			if (lead > -400) {
+			}
+			const last = i === hits.length - 1,
+				tail = heft && last ? heft.tail : 400
+			if (lead > -tail) {
 				// 砍進肉裡或撞上兵器才停，揮空照樣劈過去
 				const solid = results[i] === 'hit' || results[i] === 'parry',
 					next = i + 1 < hits.length ? hits[i + 1] - hits[i] : Infinity,
-					at = solid ? -holdAt(-lead, T.HURT_HOLD, Math.min(200, next * 0.9)) : lead
+					stop = heft ? Math.min(heft.stick, next * 0.25) : T.HURT_HOLD,
+					at =
+						solid || heft
+							? -holdAt(-lead, stop, Math.min(heft ? stop * 2.2 : 200, next * 0.9))
+							: lead,
+					// 落下越來越快；砸完慢慢拔起來
+					swing = heft
+						? lead > 0
+							? 0.267 * (1 - lead / T.STRIKE_CONTACT) ** 1.7
+							: 0.267 + (0.4 * -at) / tail
+						: (T.STRIKE_CONTACT - at) / 1000
 				past = {
 					hit: i,
 					clip: 'Strike',
-					clipT: clamp((T.STRIKE_CONTACT - at) / 1000, 0.033, 0.667),
+					clipT: clamp(swing, 0.033, 0.667),
 					lead,
 					rear: strikeRear(at),
 				}

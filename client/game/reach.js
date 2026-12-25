@@ -4,7 +4,7 @@ import { BossCine } from './core.js'
 const { clamp, lerp } = BossCine
 const TOP = 0.35
 /** 揚起的石粉：火星是疊加上去的，要暗才像灰 */
-const DUST = 0x5c5548
+const DUST = 0x2b2720
 
 export class Reach {
 	/** actor：出手的敵人（FoeActor） */
@@ -210,7 +210,7 @@ export class Fissure extends Reach {
 			speed: 2 + 2 * k,
 			dy: 2,
 			color: DUST,
-			size: 0.05,
+			size: 0.03,
 		})
 	}
 }
@@ -239,7 +239,7 @@ export class Quake extends Reach {
 				pz = z + Math.cos(a) * r,
 				at = { x: px, y: this.ground(px, pz) + 0.08, z: pz }
 			if (!this.level(px, pz)) continue
-			sparks({ ...at, count: 4, speed: 1.7, dy: 2.2, color: DUST, size: 0.06, life: 0.45 })
+			sparks({ ...at, count: 3, speed: 1.7, dy: 2.2, color: DUST, size: 0.03, life: 0.45 })
 			if (i % 5 === Math.floor(k * 5)) {
 				this.env.rubble?.drop(at, 0.06 + Math.random() * 0.08, 0.5, [0, 3, 0])
 				smoke({ ...at, size: 1, color: 0x77706a, vy: 0.4, life: 650 })

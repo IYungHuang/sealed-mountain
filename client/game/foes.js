@@ -6,6 +6,7 @@ import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
 import { Duel, GiantFrame, STRAIGHT } from './duel.js'
 import { space } from './camera/space.js'
+import { Route } from './route.js'
 import { Buttress } from './buttress.js'
 import { GazeLayer } from './pose/gaze.js'
 import { PoseStack } from './pose/layer.js'
@@ -17,7 +18,7 @@ const TINT = new Color()
 const AT = new Vector3()
 
 export class FoeActor {
-	/** env：{ THREE, id, look, at, parent, hit, ember, lift, sight, onStir（換到更急的一段時） } */
+	/** env：{ THREE, id, look, at, parent, hit, ember, lift, sight, onStir（換到更急的一段時）, onImpact（{ at, power, kind }：打到地上或踩下一步） } */
 	constructor(env) {
 		this.env = env
 		this.id = env.id
@@ -76,6 +77,10 @@ export class FoeActor {
 			Object.entries(env.look.reaches).map(([move, make]) => [move, make(this)]),
 		)
 		this.reach = null
+		/** 正在出的這一招 { D, el, struck（打到第幾段了） }；兵器重的，規則結束後還要把動作收完 */
+		this.swing = null
+		/** 舉著兵器繃得多緊 0～1 */
+		this.strain = 0
 		/** 擋住鏡頭時淡出 */
 		this.mats = []
 		this.seen = 1
@@ -177,6 +182,7 @@ export class FoeActor {
 	 *      stage（忍到第幾段，見 temper.js）, phase（打到第幾階段，規則說的）, watch（盯著誰，舞台座標）, move（預告的招式） }
 	 */
 	step(f) {
+		this.follow(f)
 		const D = f.strike,
 			reach = (D && this.reaches[D.id]) || null
 		if (reach !== this.reach) {
@@ -187,9 +193,17 @@ export class FoeActor {
 		// 東西離手後還要走一段，身體的動作整個提早；它打中什麼，停的也不是身體
 		const early = reach ? reach.early(D) : 0,
 			bp = D
-				? BossCine.bossPose(f.el + early, D.hits, early ? [] : D.results, D.at, D.feintAt)
+				? BossCine.bossPose(
+						f.el + early,
+						D.hits,
+						early ? [] : D.results,
+						D.at,
+						D.feintAt,
+						this.look.heft,
+					)
 				: null
 		f.early = early
+		this.land(D, bp)
 		let clip = null,
 			t = 0,
 			snap = false
@@ -228,7 +242,7 @@ export class FoeActor {
 			clip = 'Windup' + this.look.arm(D.id, 0)
 			t = this.raised
 			this.rear = this.raisedRear
-		} else if (!D && feel.raise > 0.01) {
+		} else if (!D && !this.walking && feel.raise > 0.01) {
 			clip = 'Windup' + this.look.arm(f.move, 0)
 			t = 0.033 + feel.raise + Math.sin(f.time * 9) * 0.03 * feel.raise * feel.stir
 			this.rear = feel.lean
@@ -271,6 +285,11 @@ export class FoeActor {
 			t = this.sink * 1.5
 			snap = false
 		}
+		const pace = clip ? null : this.gait()
+		if (pace) {
+			clip = pace.clip
+			t = pace.t
+		}
 		const stance = clip ? null : this.look.stanceAt(f.phase || 0)
 		if (stance) {
 			this.breath = (this.breath + (f.dv / 1000) * feel.stir) % stance.length
@@ -289,6 +308,44 @@ export class FoeActor {
 		reach?.step(D, f.el, f.dv)
 	}
 	place(_f) {}
+	/** 正在走去別的地方 */
+	get walking() {
+		return false
+	}
+	/** 走路的動作 { clip, t }；沒在走是 null */
+	gait() {
+		return null
+	}
+	/** 規則說這一招結束了，重的兵器還沒收完：接著演。被反擊、倒下或輪到牠做別的就作罷 */
+	follow(f) {
+		const { heft } = this.look,
+			s = this.swing
+		if (f.strike) {
+			if (!s || s.D.id !== f.strike.id || f.el < s.el) this.swing = { struck: -1 }
+			Object.assign(this.swing, { D: f.strike, el: f.el })
+		} else if (s) {
+			const end = s.D.hits[s.D.hits.length - 1] + (heft ? heft.tail : 0)
+			s.el += f.dv
+			if (!heft || s.el >= end || f.down || f.reel || f.since >= 0) this.swing = null
+			else Object.assign(f, { strike: s.D, el: s.el })
+		}
+	}
+	/** 兵器碰到東西的那一刻，每一段只算一次 */
+	land(D, bp) {
+		const { look, swing } = this
+		this.strain =
+			bp && bp.clip === 'Windup' && look.heft
+				? smooth(look.heft.windup, BossCine.T.STRIKE_CONTACT, bp.lead) * Math.min(1, look.weight)
+				: 0
+		if (!swing || !bp || bp.clip !== 'Strike' || bp.lead > 0 || swing.struck >= bp.hit) return
+		swing.struck = bp.hit
+		const power = look.forceOf(D.id, !!D.heavy?.[bp.hit])
+		if (power > 0) this.env.onImpact?.({ at: this.blowAt(D), power, kind: 'blow' })
+	}
+	/** 兵器落在哪 */
+	blowAt(D) {
+		return D.aim || { x: 0, z: -2 }
+	}
 	/** 站在 home 的人，兵器迎上去的位置 */
 	ahead(home) {
 		return { x: home.x * 0.94, z: home.z - 0.95 }
@@ -349,7 +406,70 @@ export class Walker extends FoeActor {
 		this.up = 0
 		/** 剛躍到哪裡；伺服器說牠到了之前先站著 */
 		this.landed = null
+		const { walk } = this.look
+		/** 走過來的路線；seen：看過第幾次走動了，剛進場不補演 */
+		this.route = walk && new Route({ speed: walk.speed, lift: env.lift, longest: 1900 })
+		this.seen0 = null
+		this.next = null
+		this.going = null
+		this.stepped = 0
 		this.group.position.set(this.at.x, 0.35, this.at.z)
+	}
+	get walking() {
+		return !!this.going
+	}
+	gait() {
+		const { walk } = this.look,
+			{ going } = this
+		if (!going) return null
+		const turn = going.gone / walk.stride,
+			k = going.back ? 1 - (turn % 1) : turn % 1
+		return { clip: walk.clip, t: k * walk.length }
+	}
+	/** 伺服器說牠走了一趟：這一招收完才動身 */
+	travel(f) {
+		const { route } = this
+		if (!route) return
+		if (this.seen0 !== null && f.steps !== this.seen0 && f.path?.length && !f.down)
+			this.next = f.path
+		this.seen0 = f.steps ?? 0
+		if (f.down) {
+			this.next = this.going = null
+			route.segs.length = 0
+			return
+		}
+		if (this.next && !f.strike) {
+			const [to] = this.next,
+				end = this.next[this.next.length - 1],
+				away = Math.atan2(to.x - this.home.x, to.z - this.home.z) - this.facing
+			// 退一小步的時候面朝著人倒著走
+			this.back =
+				Math.cos(away) < -0.2 && Math.hypot(end.x - this.home.x, end.z - this.home.z) < 2.6
+			route.add(this.home, this.next)
+			this.next = this.landed = null
+			this.stepped = 0
+		}
+		// 又要出手了：剩下的路趕一趕，別滑過去
+		const now = route.done ? null : route.step(f.dv * (f.strike ? 5 : 1), this.home)
+		this.going = now && { ...now, back: this.back }
+		if (!now) return
+		const { stride, beats } = this.look.walk,
+			n = Math.floor((now.gone / stride) * beats.length)
+		if (n === this.stepped) return
+		this.stepped = n
+		this.env.onImpact?.({ at: this.at, power: this.look.weight * 0.22, kind: 'step' })
+	}
+	follow(f) {
+		super.follow(f)
+		this.travel(f)
+	}
+	blowAt(D) {
+		if (D.land) return D.land
+		const far = this.look.gap * 0.8
+		return {
+			x: this.at.x + Math.sin(this.facing) * far,
+			z: this.at.z + Math.cos(this.facing) * far,
+		}
 	}
 	/** at：牠會躍到哪裡；沒說就是現在站的地方 */
 	frameFor(home, at) {
@@ -423,7 +543,15 @@ export class Walker extends FoeActor {
 			sk = look.sinkAt(this.sink),
 			lead = D ? D.hits[0] - f.el : 0
 		// 躍砸：從原地跳到落點；打完就站在那裡，等規則說牠在哪
-		if (D && D.land) {
+		if (this.route && (!this.route.done || this.next || this.going)) {
+			// 路還沒走完，或正等著動身：腳在路線說的地方
+			this.at.x = this.home.x
+			this.at.z = this.home.z
+			this.up = 0
+		}
+		if (this.going) {
+			// 位置已經照路線擺好
+		} else if (D && D.land) {
 			// 躍起來砸，或是貼著地面衝過去
 			const flat = D.land.airborne === false,
 				k = flat ? this.dashAt(lead, D) : this.leapAt(lead)
@@ -434,7 +562,7 @@ export class Walker extends FoeActor {
 			this.up = flat ? 0 : Math.sin(k * Math.PI) * look.jump
 			if (flat && k > 0 && k < 1) this.scuff(f.dv)
 			this.landed = { ...D.land, from: { ...f.spot }, left: 2500 }
-		} else {
+		} else if (!this.next) {
 			const l = this.landed
 			if (l) {
 				l.left -= f.dv
@@ -453,9 +581,11 @@ export class Walker extends FoeActor {
 			want =
 				D && D.aim
 					? Math.atan2(D.aim.x - this.home.x, D.aim.z - this.home.z) + (away ? Math.PI : 0)
-					: f.facing,
+					: this.going && !this.going.back
+						? this.going.yaw
+						: f.facing,
 			d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing))
-		this.facing += d * (1 - Math.exp(-f.dv * (D ? 0.012 : 0.005)))
+		this.facing += d * (1 - Math.exp(-f.dv * (D ? 0.012 : this.going ? 0.008 : 0.005)))
 		// 往後仰是往自己的背後
 		const back = body.z * 0.28 + f.reel * 0.5 - this.stepIn(f, D) * (away ? -1 : 1),
 			s = Math.sin(this.facing),

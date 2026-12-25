@@ -29,6 +29,7 @@ import { inkModel, makeEmber, makeSmolder, makeHitLight } from '../gfx/ink.js'
 import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
 import { laddersOf } from './ladder.js'
 import { RubblePool } from './rubble.js'
+import { Boom, CameraRattle, GroundBurst, ImpactField, SetTremor, Shock } from './impact.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
 import { gripOf } from '../../src/rules/soak.ts'
@@ -2820,6 +2821,7 @@ export const ready = (async () => {
 					},
 					lift: terrain.lift,
 					rubble,
+					onImpact: (shock) => impacts.strike(new Shock(shock)),
 					fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
 					sight: { crowd: crowding, clear: (pos, to) => terrain.relief.clear(pos, to) },
 				})
@@ -2851,6 +2853,19 @@ export const ready = (async () => {
 				})
 			return actor
 		})
+		const ear = () => villagers[Math.max(0, seatOf(myUid))].home
+		const rattle = new CameraRattle({ ear, strain: () => Math.max(...foes.map((a) => a.strain)) })
+		/** 重的東西落地，鏡頭、地面、布景與聲音一起回應 */
+		const impacts = new ImpactField([
+			rattle,
+			new GroundBurst({
+				fx: { smoke: (o) => cine.smoke(o) },
+				rubble,
+				floorAt: rubble.env.floorAt,
+			}),
+			new SetTremor((e) => terrain.tell(e)),
+			new Boom((o) => sfx.slam(o), ear),
+		])
 		const actorOf = (id) => foes.find((a) => a.id === id) || foes[0]
 		/** 鏡頭放在這裡有多擠：岩壁、巨像、石柱與站著的人 */
 		function crowding(x, z) {
@@ -2896,6 +2911,7 @@ export const ready = (async () => {
 			foes,
 			overlay: post.uniforms,
 			lift: terrain.lift,
+			rattle,
 			room: roomFrom,
 			ladders,
 			chain: gate.drag,
@@ -3338,6 +3354,8 @@ export const ready = (async () => {
 						watch: watchedBy(x),
 						coats: S.status === 'playing' ? gripsOf(x) : [],
 						move: x.move,
+						path: x.path,
+						steps: x.steps || 0,
 						// 最後一擊的特寫演完才一起倒；其他的打到當下就倒
 						down:
 							won ||
@@ -3576,6 +3594,7 @@ export const ready = (async () => {
 							shapes: ds.pat.shapes,
 							hits: ds.all,
 							feintAt: ds.pat.feintAt,
+							heavy: ds.pat.heavy,
 							results: ds.all.map((_, i) => (i < ds.skip ? 'pass' : ds.results[i - ds.skip])),
 							at: ds.all.map((_, i) => (i < ds.skip ? 0 : ds.leads[i - ds.skip])),
 						}
@@ -3628,6 +3647,7 @@ export const ready = (async () => {
 					!(S.strike && S.strike.foe === x.id),
 				burntOf = (x) => fuses.find((q) => q.id === x.id)?.k || 0,
 				rest = fighting ? S.foes.slice(1).filter(waiting) : []
+			impacts.step(realDt)
 			rubble.step(director.clock.dVis / 1000, !!(cine.shot || cine.guard))
 			terrain.update({
 				dv: director.clock.dVis,
@@ -3854,11 +3874,13 @@ export const ready = (async () => {
 					// 特寫只管正在出手的那一個；選單裡只管自己
 					foes: (close ? [foe] : inside || up ? [] : foes)
 						.filter((a) => a.look.walks)
-						// 露出上半身就看得到他，不必把整間屋子收掉
-						.map((a) => ({
-							...chest(a.group.position),
-							y: stageRig.position.y + a.group.position.y + a.look.height * 0.85,
-						})),
+						// 平常露出上半身就看得到他，不必把整間屋子收掉；正在出手的要看得到整個人
+						.flatMap((a) =>
+							(close ? [0.5, 0.15] : [0.85]).map((k) => ({
+								...chest(a.group.position),
+								y: stageRig.position.y + a.group.position.y + a.look.height * k,
+							})),
+						),
 					overview: fighting && !inside,
 					// 剛離開特寫時岩壁還在鏡頭背後，這時收掉看不出來
 					cutWalls: cutNow || (wasInside && !inside),

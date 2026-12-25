@@ -532,6 +532,10 @@ BossCine.createTerrain = (THREE, env) => {
 	return {
 		ready,
 		sync,
+		/** 告訴場上每一件零件發生了什麼，見 Piece.on */
+		tell(event) {
+			for (const piece of kit.pieces) piece.on(event)
+		},
 		update,
 		lift,
 		shards: () => (pillars[0] ? pillars[0].chunks.map((c) => c.g) : []),
