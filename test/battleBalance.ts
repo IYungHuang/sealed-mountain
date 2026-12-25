@@ -93,7 +93,9 @@ export const POLICIES: Record<string, Policy> = {
 	/** 永遠走到兩個範圍都打不到的最近處再出招 */
 	alwaysDodge: (room, uid) => {
 		const p = room.players[uid]
-		const safe = (at: Vec) => !livingFoes(room).some((f) => inAny(f.candidates!.flat(), f, at, uid))
+		// 這回合不出手的敵人沒有預告
+		const safe = (at: Vec) =>
+			!livingFoes(room).some((f) => inAny(f.candidates?.flat() ?? [], f, at, uid))
 		if (safe(p)) return strike(room, uid)
 		return goThen(
 			room,
