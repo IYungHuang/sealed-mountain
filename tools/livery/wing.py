@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from riser import Chain, Joint
-from stance import Rig, Stand, quat, turn
+from stance import Pose, Rig, Stand, quat, turn
 from steps import smooth
 
 SIDES = ("Left", "Right")
@@ -52,8 +52,46 @@ class TalonStand(Stand):
     talon: tuple = (0, 0, 0)
 
 
+def flap(shoulder=(0, 0, 0), elbow=(0, 0, 0), wrist=(0, 0, 0), tip=(0, 0, 0), membrane=(0, 0, 0)):
+    """以直覺方向指定雙翼：(前緣俯仰 pitch, 向後收 back, 向上抬 up)。
+    stance.turn 中左翼(+X)：yaw>0 是往後(-Z)收、roll>0 是往上(+Y)抬。"""
+    return wing_pair(shoulder, elbow, wrist, tip, membrane)
+
+
+def pose_pitched(
+    talons,
+    hips=(0, 0, 0),
+    pitch=0.0,
+    yaw=0.0,
+    roll=0.0,
+    spine=(0, 0, 0),
+    chest=(0, 0, 0),
+    neck=(0, 0, 0),
+    head=(0, 0, 0),
+    tail=(0, 0),
+    wings=None,
+    legs=None,
+):
+    """帶整體俯仰/偏航/滾轉（寫在 Hips）的飛獸姿勢。tail：(tail1 pitch, tail2 pitch)。"""
+    trunk = {
+        "Hips": (pitch, yaw, roll),
+        "Spine": spine,
+        "Chest": chest,
+        "Neck": neck,
+        "Head": head,
+        "Tail1": (tail[0], 0, 0),
+        "Tail2": (tail[1], 0, 0),
+    }
+    return Pose(
+        trunk=trunk,
+        arms=wings if wings is not None else wing_pair(),
+        hips=hips,
+        legs=legs if legs is not None else talons.legs(),
+    )
+
+
 class WingRig(Rig):
-    """翼獸骨架：脊椎含頭頸尾，兩翼由 Chest 分出，兩腿用兩節 IK 解算並可額外彎爪子。"""
+    """翼獸骨架：脊椎含頭頸尾（子類別可覆寫 SPINE），兩翼由 Chest 分出，兩腿用兩節 IK 解算並可額外彎爪子。"""
 
     SPINE = ("Hips", "Spine", "Chest", "Neck", "Head", "Tail1", "Tail2")
 
@@ -139,7 +177,7 @@ def leg_joints(root, upper, lower, foot, talon=None):
 
 
 def wing_region(side, joints, where, soft=(0.12, 0.14, 0.1), membrane_where=None):
-    """一隻翅膀的權重分區：沿著 |X| 方向在肘、腕、翼尖之間平滑切換；若有 membrane_where 則額外疊加翼膜區。"""
+    """一隻翅膀的權重分區（假設原模型雙翼沿 ±X 展開）：沿著 |X| 在肘、腕、翼尖之間平滑切換；若有 membrane_where 則額外疊加翼膜區。"""
     elbow_x = abs(joints[f"{side}WingElbow"].at[0])
     wrist_x = abs(joints[f"{side}WingWrist"].at[0])
     tip_x = abs(joints[f"{side}WingTip"].at[0])

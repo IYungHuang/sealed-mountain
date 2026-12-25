@@ -74,6 +74,19 @@ export class BossLook {
 	stanceAt(phase) {
 		return this.stances.findLast((s) => phase >= s.phase) || null
 	}
+	/**
+	 * 多高度敵人各高度對應的待機與空間偏移；沒有是 null
+	 * @type {Record<string, any> | null}
+	 */
+	altitudes = null
+	altitudeAt(height) {
+		return this.altitudes?.[height] || this.altitudes?.air || null
+	}
+	/**
+	 * 高度切換與特殊演出動作 { 名稱: { clip, length, from?, to? } }
+	 * @type {Record<string, { clip: string, length: number, from?: string, to?: string }>}
+	 */
+	transitions = {}
 	/** 倒下後鏡頭靠近看他多久才結算（毫秒）；0 是不看 */
 	linger = 0
 	/** 倒下的進度 0～1 → 往下沉多少 0～1 */
@@ -352,11 +365,12 @@ class BlackWing extends BossLook {
 	walks = true
 	rooted = true
 	lunge = 2.0
-	gap = 3.2
+	gap = 4.0
+	jump = 2.6
 	rise = 1500
 	linger = 2200
 	model = 'boss_blackwing.glb'
-	// 依展翅總高縮放：5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸時接近 3.5m）
+	// 依展翅總高縮放：5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸約 3.4m）
 	height = 5.085
 	chest = 3.0
 	tagY = 5.4
@@ -365,27 +379,41 @@ class BlackWing extends BossLook {
 	ink = { flat: 0.25, sat: 0.55, gain: 1.45, brush: 6, rim: 1.55, glow: 4 }
 	anyWave = []
 	temper = new Vigil()
-	/** 三種高度各對應哪個待機動作 */
+	/** 三種高度各對應哪個待機動作、高度偏移、命中點、血條高度與受擊／倒下版本 */
 	altitudes = {
-		air: { clip: 'Idle', length: 2.4 },
-		perch: { clip: 'IdlePerch', length: 2.8 },
-		ground: { clip: 'IdleGround', length: 2.8 },
-	}
-	altitudeAt(height) {
-		return this.altitudes[height] || this.altitudes.air
+		air: { clip: 'Idle', length: 2.4, y: 2.6, chest: 3.4, tagY: 5.8, hit: 'Hit', fall: 'Fall' },
+		perch: {
+			clip: 'IdlePerch',
+			length: 2.8,
+			y: 3.2,
+			chest: 3.2,
+			tagY: 5.2,
+			perchOffset: [0, -0.3, -0.8],
+			hit: 'Hit',
+			fall: 'Fall',
+		},
+		ground: {
+			clip: 'IdleGround',
+			length: 2.8,
+			y: -0.35,
+			chest: 2.6,
+			tagY: 4.5,
+			hit: 'HitGround',
+			fall: 'FallGround',
+		},
 	}
 	/** 各招式對應的 Windup / Strike 後綴 */
 	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter' }
 	arm(move) {
 		return this.arms[move] || ''
 	}
-	/** 起降、結冰摔落、換階段怒吼、倒下靜止等演出動作名 */
+	/** 起降、結冰摔落、換階段怒吼、倒下靜止等演出動作 */
 	transitions = {
-		takeoff: 'Takeoff',
-		land: 'Land',
-		iceFall: 'IceFall',
-		roar: 'Roar',
-		down: 'Down',
+		takeoff: { clip: 'Takeoff', length: 1.2, from: 'ground', to: 'air' },
+		land: { clip: 'Land', length: 1.2, from: 'air', to: 'ground' },
+		iceFall: { clip: 'IceFall', length: 1.4, from: 'air', to: 'ground' },
+		roar: { clip: 'Roar', length: 1.6 },
+		down: { clip: 'Down', length: 1.0 },
 	}
 	win = '黑翼落下了'
 	again = '再入風井'
