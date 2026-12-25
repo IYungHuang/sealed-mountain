@@ -37,6 +37,7 @@ import type {
 	Zone,
 } from './bossdata.js'
 import { GATE_HALL } from './bosses/brann.js'
+import { SEALED_STAND_IN } from './bosses/sealedStandIn.js'
 import { WIND_SHAFT } from './bosses/blackwing.js'
 import { CHILDREN } from './bosses/eve.js'
 import {
@@ -147,6 +148,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[MINERS.id]: MINERS,
 	[WIND_SHAFT.id]: WIND_SHAFT,
 	[CHILDREN.id]: CHILDREN,
+	[SEALED_STAND_IN.id]: SEALED_STAND_IN,
 }
 
 // ── 數值 ──
