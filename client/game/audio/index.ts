@@ -21,6 +21,7 @@ export {
 	registerAmbience,
 	registerAmbienceSpec,
 	registeredAmbienceIds,
+	SealedAmbience,
 	ShaftAmbience,
 } from './stages.js'
 export {
@@ -55,6 +56,8 @@ export {
 	createVoice,
 	EveVoice,
 	GafferVoice,
+	MasonVoice,
+	TimekeeperVoice,
 	hasVoice,
 	MinerVoice,
 	PitHorseVoice,

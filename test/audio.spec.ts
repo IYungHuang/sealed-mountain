@@ -19,6 +19,7 @@ import {
 import { RECIPES, SAMPLES } from '../client/game/sound.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import { EVE } from '../src/rules/bosses/eve.js'
+import { WALLED_UP } from '../src/rules/bosses/timekeeper.js'
 
 interface MockSource {
 	url: string
@@ -245,7 +246,7 @@ const assetPath = (webUrl: string) => new URL(`../assets${webUrl}`, import.meta.
 describe('audio architecture & core purity', () => {
 	it('keeps core audio modules free of any stage or boss names', () => {
 		const forbidden =
-			/\b(hall|quarters|shaft|cradle|brann|gaffer|miner|horse|blackwing|eve|herlan)\b/i
+			/\b(hall|quarters|shaft|cradle|sealed|brann|gaffer|miner|horse|blackwing|eve|herlan|timekeeper|mason)\b/i
 		for (const file of ['types.ts', 'ambience.ts', 'voice.ts', 'director.ts']) {
 			const code = readFileSync(new URL(`../client/game/audio/${file}`, import.meta.url), 'utf8')
 			expect(code, file).not.toMatch(forbidden)
@@ -257,7 +258,7 @@ describe('audio architecture & core purity', () => {
 		const bank = new BufferBank(h.env)
 		const pool = new VoicePool(h.env, bank)
 
-		for (const enc of Object.values(ENCOUNTERS)) {
+		for (const enc of [...Object.values(ENCOUNTERS), WALLED_UP]) {
 			expect(hasAmbience(enc.id), `Ambience missing for encounter ${enc.id}`).toBe(true)
 			const amb = createAmbience(enc.id, h.env, bank, pool)
 			expect(amb).not.toBeNull()
@@ -288,7 +289,16 @@ describe('audio architecture & core purity', () => {
 		}
 
 		// 指定四組新魔王皆擁有專屬自訂招式音效
-		for (const id of ['brann', 'gaffer', 'miner', 'horse', 'blackwing', 'eve']) {
+		for (const id of [
+			'brann',
+			'gaffer',
+			'miner',
+			'horse',
+			'blackwing',
+			'eve',
+			'timekeeper',
+			'mason',
+		]) {
 			const v = createVoice(id, h.env, bank, pool)
 			expect(v.customFiles().length, id).toBeGreaterThan(0)
 			v.dispose()
@@ -592,6 +602,29 @@ describe('把招式的時間軸接到敵人的聲音', () => {
 		const full = h.sources[0].gainNode!.gain.value
 		foes.land(strike, 1, true)
 		expect(h.sources[2].gainNode!.gain.value).toBeLessThan(full)
+	})
+
+	it('倒數聲越等越密，第三幕一聲都沒有，換幕停下來再從頭數', async () => {
+		const { h, foes } = await enter('timekeeper')
+		const count = (stage: number, burn: number) => {
+			h.sources.length = 0
+			foes.step(0, [])
+			for (let ms = 0; ms < 5000; ms += 20) {
+				h.advance(0.02)
+				foes.step(20, [{ foe: 'left', stage, burn }])
+			}
+			return new Set(h.sources.map((s) => s.startedAt)).size
+		}
+		const calm = count(0, 0)
+		expect(calm).toBe(5)
+		expect(count(1, 1)).toBeGreaterThan(calm * 2)
+		expect(count(2, 1)).toBe(0)
+	})
+
+	it('身上沒有節拍的敵人不會多出聲音', async () => {
+		const { h, foes } = await enter('eve')
+		for (let i = 0; i < 50; i++) foes.step(100, [{ foe: 'left', stage: 0, burn: 0.5 }])
+		expect(h.sources).toHaveLength(0)
 	})
 
 	it('沒有專屬音的敵人一聲都不多，由原本的共用音負責', async () => {

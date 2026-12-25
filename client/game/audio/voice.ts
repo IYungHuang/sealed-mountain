@@ -40,6 +40,16 @@ export interface BossMoveVoiceSpec {
 	readonly effect?: AmbienceSideEffect
 }
 
+/** 等著出手時身上一直在響的節拍；時間燒得越多越密 */
+export interface PulseSpec {
+	/** 一下一下輪著響，例如滴、答 */
+	readonly beats: readonly [readonly LayerSpec[], ...(readonly LayerSpec[])[]]
+	/** 兩下隔多久（毫秒）：[剛開始, 快到時] */
+	readonly every: readonly [number, number]
+	/** 第幾階段才有；沒寫就是一直都有。安靜下來也是一種演出 */
+	readonly stages?: readonly number[]
+}
+
 export interface SampledVoiceSpec {
 	readonly id: string
 	readonly label: string
@@ -50,6 +60,7 @@ export interface SampledVoiceSpec {
 	readonly spatial?: boolean
 	readonly moves?: Readonly<Record<string, BossMoveVoiceSpec>>
 	readonly events?: Partial<Record<BossLifeEvent, CueEntry>>
+	readonly pulse?: PulseSpec
 	readonly defaultFallbacks?: Partial<Record<MovePhase | BossLifeEvent, RecipeName>>
 }
 
@@ -121,6 +132,16 @@ export abstract class Voice {
 	/** 解析受擊／換階段／倒下的實際分層（自訂或明確退回 RECIPES） */
 	abstract resolveEvent(event: BossLifeEvent, forceFallback?: boolean): ResolvedCue
 
+	/** 這個階段身上的節拍；大多數敵人沒有 */
+	pulseAt(_stage: number): PulseSpec | null {
+		return null
+	}
+
+	/** 響第 n 下 */
+	playPulse(_n: number, _opts?: VoicePlayOptions): boolean {
+		return false
+	}
+
 	load(): Promise<void> {
 		return this.bank.load(this.files())
 	}
@@ -190,6 +211,7 @@ export class SampledVoice extends Voice {
 		for (const entry of Object.values(this.spec.events ?? {})) {
 			if (entry?.layers) for (const f of filesOfLayers(entry.layers)) out.add(f)
 		}
+		for (const beat of this.spec.pulse?.beats ?? []) for (const f of filesOfLayers(beat)) out.add(f)
 		return [...out]
 	}
 
@@ -302,6 +324,18 @@ export class SampledVoice extends Voice {
 		if (this.disposed) return false
 		const cue = this.resolveEvent(event, opts.useFallback)
 		return this.emitCue(`${this.id}:ev:${event}`, cue.layers, [0], opts)
+	}
+
+	override pulseAt(stage: number): PulseSpec | null {
+		const { pulse } = this.spec
+		return pulse && (pulse.stages?.includes(stage) ?? true) ? pulse : null
+	}
+
+	override playPulse(n: number, opts: VoicePlayOptions = {}): boolean {
+		const { pulse } = this.spec
+		if (this.disposed || !pulse) return false
+		const i = n % pulse.beats.length
+		return this.emitCue(`${this.id}:pulse:${i}`, pulse.beats[i], [0], opts)
 	}
 
 	/** 供試聽頁整招預覽：蓄力(0ms) -> 出手(依 hitOffsetsMs) -> 落地(依 hitOffsetsMs) */

@@ -191,8 +191,15 @@
 			import { HERLAN } from '../src/rules/bosses/herlan.ts'
 			import { GAFFER, HORSE, MINER } from '../src/rules/bosses/miners.ts'
 			import { SENTINEL } from '../src/rules/bosses/sentinel.ts'
+			import { MASON, TIMEKEEPER } from '../src/rules/bosses/timekeeper.ts'
 			import { WARDEN } from '../src/rules/bosses/warden.ts'
-			import { createAmbience, createVoice, SampledVoice, StageAudio } from './game/audio/index.ts'
+			import {
+				createAmbience,
+				createVoice,
+				FoeSounds,
+				SampledVoice,
+				StageAudio,
+			} from './game/audio/index.ts'
 
 			let ctx = null
 			function getCtx() {
@@ -241,6 +248,11 @@
 					desc: '幾乎全靜。燈芯細響、遠處三下敲牆；熄燈（lit → dim）後更靜',
 				},
 				{
+					id: 'sealed',
+					foes: ['timekeeper', 'mason'],
+					desc: '牆後的悶響、撐木吃力、石灰粉落下；封牆推開後透進風，砌死後什麼都悶住',
+				},
+				{
 					id: 'yard',
 					foes: ['herlan'],
 					desc: '火門卸貨場（共用山門石砌底層，驗證全遭遇戰覆蓋）',
@@ -259,6 +271,8 @@
 					note: '三下敲牆對齊 hitOffsetsMs、提燈鐵環、布料吸氣、噓後抽空環境聲；分身無差別',
 					decoyTest: true,
 				},
+				{ def: TIMEKEEPER, stageId: 'sealed', note: '石頭裡的發條；前兩幕身上滴答響，第三幕沒有' },
+				{ def: MASON, stageId: 'sealed', note: '塞滿坑道的石頭在地上拖' },
 				{ def: HERLAN, stageId: 'herlan', note: '既有魔王（退回 RECIPES 對照）' },
 				{ def: GUARD, stageId: 'court', note: '既有石衛（退回 RECIPES 對照）' },
 				{ def: SENTINEL, stageId: 'sentinel', note: '教學石像（退回 RECIPES 對照）' },
@@ -494,6 +508,7 @@
 						<button type="button" data-ev="phase">換階段</button>
 						<button type="button" data-ev="down">倒下</button>
 						<button type="button" class="old" data-ev-old="phase">舊版換階段 (roar)</button>
+						${probe.pulseAt(0) ? '<button type="button" class="pri" data-pulse>倒數聲（十秒，越來越密）</button>' : ''}
 					</div>
 					${
 						decoyTest
@@ -552,6 +567,21 @@
 					const v = await ensureBossVoice(def.id, stageId, true)
 					v.playEvent('phase', { useFallback: true })
 					writeLog(`${def.name} [phase] → 退回 RECIPES.roar`)
+				})
+
+				card.querySelector('[data-pulse]')?.addEventListener('click', async () => {
+					const v = await ensureBossVoice(def.id, stageId, false)
+					const foes = new FoeSounds({ voiceOf: () => v }, () => def.id)
+					const from = performance.now()
+					let last = from
+					const timer = setInterval(() => {
+						const now = performance.now()
+						const burn = (now - from) / 10000
+						if (burn > 1) return clearInterval(timer)
+						foes.step(now - last, [{ foe: def.id, stage: 0, burn }])
+						last = now
+					}, 16)
+					writeLog(`${def.name} 倒數聲`)
 				})
 
 				if (decoyTest) {

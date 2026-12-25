@@ -244,10 +244,68 @@ export class CradleAmbience extends LayeredAmbience {
 	}
 }
 
+/** 第 18～22 層砌死坑道：牆後的悶響、撐木吃力、石灰粉落下；封牆推開後透進風，砌死後什麼都悶住 */
+export class SealedAmbience extends LayeredAmbience {
+	static readonly SPEC: LayeredAmbienceSpec = {
+		id: 'sealed',
+		label: '砌死坑道',
+		bedUrl: '/sfx/amb_cradle.m4a',
+		bedGain: 0.6,
+		lowpassHz: 1100,
+		crossfadeSec: 2.8,
+		defaultStage: 'open',
+		cues: [
+			{
+				id: 'timber',
+				label: '撐木吃力',
+				layers: [L('plank', 2, 0.2, 0, 0.74)],
+				every: [7.0, 14.0],
+				lowpassHz: 1500,
+				panSpread: 0.6,
+			},
+			{
+				id: 'lime',
+				label: '石灰粉落下',
+				layers: [L('grit', 2, 0.15, 0, 1.2)],
+				every: [5.0, 11.0],
+				lowpassHz: 2600,
+				panSpread: 0.6,
+			},
+			{
+				id: 'behind',
+				label: '牆後的悶響',
+				layers: [L('wall_knock_far', 1, 0.2, 0, 0.7)],
+				every: [11.0, 20.0],
+				lowpassHz: 420,
+				panSpread: 0.15,
+			},
+		],
+		stages: {
+			open: { bedGain: 1.0, lowpassHz: 1100 },
+			// 牆後的東西已經出來了，不會再有人敲
+			breached: {
+				bedGain: 1.35,
+				lowpassHz: 1700,
+				cues: { timber: { gain: 1.25, every: [4.5, 9.0] }, behind: { enabled: false } },
+			},
+			sealed: {
+				bedGain: 0.5,
+				lowpassHz: 480,
+				cues: { lime: { every: [9.0, 18.0] }, behind: { enabled: false } },
+			},
+		},
+	}
+
+	constructor(env: AudioEnv, bank: BufferBank, pool: VoicePool) {
+		super(env, bank, pool, SealedAmbience.SPEC)
+	}
+}
+
 registerAmbience('hall', (env, bank, pool) => new HallAmbience(env, bank, pool))
 registerAmbience('quarters', (env, bank, pool) => new QuartersAmbience(env, bank, pool))
 registerAmbience('shaft', (env, bank, pool) => new ShaftAmbience(env, bank, pool))
 registerAmbience('cradle', (env, bank, pool) => new CradleAmbience(env, bank, pool))
+registerAmbience('sealed', (env, bank, pool) => new SealedAmbience(env, bank, pool))
 
 // 其餘既有遭遇戰共用石砌山門／火門底層，不額外增加檔案體積，確保每場遭遇戰皆有環境聲
 const FIRE_GATE_CUES = [

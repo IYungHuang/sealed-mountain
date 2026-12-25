@@ -3968,6 +3968,13 @@ export const ready = (async () => {
 						: null,
 			})
 			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuCam.leads), boundNow())
+			// 等著出手的敵人身上的節拍；換幕與出招時停下來
+			foeSounds.step(
+				rdt * 1000,
+				told && !cine.shot && !cine.guard
+					? S.foes.filter(waiting).map((x) => ({ foe: x.id, stage: x.stage, burn: burntOf(x) }))
+					: [],
+			)
 			tallies.step(
 				director.clock.dVis,
 				told && !cine.shot && !cine.guard && S.foes[0].agenda ? S.foes[0] : null,

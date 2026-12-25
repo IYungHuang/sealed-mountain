@@ -556,12 +556,196 @@ export class EveVoice extends SampledVoice {
 	}
 }
 
+/** 砌死坑道的計時者（timekeeper.ts）：石頭裡的發條。前兩幕身上滴答響，第三幕沒有人替他上發條，一聲都沒有 */
+export class TimekeeperVoice extends SampledVoice {
+	static readonly SPEC: SampledVoiceSpec = {
+		id: 'timekeeper',
+		label: '計時者',
+		pulse: {
+			beats: [
+				[L('gate_latch', 2, 0.2, 0, 1.9), L('grit', 2, 0.06, 0, 1.5)],
+				[L('gate_latch', 2, 0.16, 0, 1.55)],
+			],
+			every: [1000, 420],
+			stages: [0, 1],
+		},
+		moves: {
+			// 報時 [1000, 1900]
+			toll: {
+				charge: {
+					layers: [L('gate_latch', 2, 0.4, 0, 0.8), L('stone_groan', 2, 0.3, 0.05, 0.9)],
+				},
+				release: {
+					perHit: true,
+					layers: [L('swing', 3, 0.34, 0, 0.6), L('grit', 2, 0.22, 0.02, 0.86)],
+				},
+				land: {
+					layers: [L('slam', 3, 0.5, 0, 0.7), L('gong', 1, 0.2, 0.01, 0.5)],
+				},
+			},
+			// 落錘 [1500]
+			fall: {
+				charge: {
+					layers: [L('chain', 2, 0.34, 0, 0.7), L('stone_groan', 2, 0.44, 0.06, 0.76)],
+				},
+				release: {
+					layers: [L('gate_latch', 2, 0.42, 0, 0.7), L('swing', 3, 0.42, 0.04, 0.48)],
+				},
+				land: {
+					layers: [
+						L('slam', 3, 0.62, 0, 0.55),
+						L('rockbreak', 2, 0.44, 0.01, 0.7),
+						L('rockfall', 3, 0.26, 0.16, 0.85),
+					],
+				},
+			},
+			// 迴擺 [900, 1500, 2100]
+			sweep: {
+				charge: {
+					layers: [L('gate_latch', 2, 0.36, 0, 1.0), L('chain', 2, 0.26, 0.05, 0.86)],
+				},
+				release: {
+					perHit: true,
+					layers: [L('swing', 3, 0.36, 0, 0.72)],
+				},
+				land: {
+					layers: [L('slam', 3, 0.38, 0, 0.9), L('grit', 2, 0.24, 0.02, 0.9)],
+				},
+			},
+			// 封段 [1200]
+			seal: {
+				charge: {
+					layers: [L('stone_groan', 2, 0.36, 0, 1.04), L('grit', 2, 0.26, 0.08, 0.8)],
+				},
+				release: {
+					layers: [L('swing', 3, 0.34, 0, 0.62)],
+				},
+				land: {
+					layers: [
+						L('slam', 3, 0.46, 0, 0.78),
+						L('shield', 2, 0.26, 0.06, 0.62),
+						L('grit', 2, 0.3, 0.12, 0.72),
+					],
+				},
+			},
+		},
+		events: {
+			hurt: {
+				layers: [L('rockbreak', 2, 0.26, 0, 1.2), L('gate_latch', 2, 0.24, 0.02, 1.2)],
+			},
+			phase: {
+				layers: [L('stone_groan', 2, 0.56, 0, 0.66), L('chain', 2, 0.36, 0.08, 0.66)],
+			},
+			// 發條鬆掉
+			down: {
+				layers: [
+					L('chain', 2, 0.42, 0, 0.6),
+					L('gate_latch', 2, 0.34, 0.16, 0.66),
+					L('slam', 3, 0.44, 0.34, 0.5),
+				],
+			},
+		},
+	}
+
+	constructor(env: AudioEnv, bank: BufferBank, pool: VoicePool) {
+		super(env, bank, pool, TimekeeperVoice.SPEC)
+	}
+}
+
+/** 砌石像（timekeeper.ts MASON）：塞滿坑道的石頭在地上拖，每一下都很慢 */
+export class MasonVoice extends SampledVoice {
+	static readonly SPEC: SampledVoiceSpec = {
+		id: 'mason',
+		label: '砌石像',
+		moves: {
+			// 砌牆 [1300]
+			lay: {
+				charge: {
+					layers: [L('stone_groan', 2, 0.46, 0, 0.7), L('grit', 2, 0.3, 0.1, 0.66)],
+				},
+				release: {
+					layers: [L('grit', 2, 0.36, 0, 0.6), L('shield', 2, 0.2, 0.05, 0.56)],
+				},
+				land: {
+					layers: [
+						L('slam', 3, 0.44, 0, 0.66),
+						L('shield', 2, 0.3, 0.07, 0.55),
+						L('shield', 2, 0.24, 0.24, 0.6),
+					],
+				},
+			},
+			// 推石 [1500]
+			push: {
+				charge: {
+					layers: [L('stone_groan', 2, 0.52, 0, 0.6), L('hum_deep', 1, 0.34, 0.04, 0.8)],
+				},
+				release: {
+					layers: [L('grit', 2, 0.44, 0, 0.54), L('stone_groan', 2, 0.34, 0.04, 0.8)],
+				},
+				land: {
+					layers: [
+						L('slam', 3, 0.6, 0, 0.46),
+						L('rockbreak', 2, 0.42, 0.02, 0.62),
+						L('grit', 2, 0.34, 0.14, 0.6),
+					],
+				},
+			},
+			// 扒地 [1000, 1700]
+			rake: {
+				charge: {
+					layers: [L('stone_groan', 2, 0.4, 0, 0.82)],
+				},
+				release: {
+					perHit: true,
+					layers: [L('grit', 2, 0.44, 0, 0.7), L('swing', 3, 0.24, 0.02, 0.46)],
+				},
+				land: {
+					layers: [L('slam', 3, 0.42, 0, 0.62), L('rockfall', 3, 0.3, 0.05, 0.76)],
+				},
+			},
+			// 石灰 [1100]
+			breath: {
+				charge: {
+					layers: [L('hum_deep', 1, 0.4, 0, 0.72), L('grit', 2, 0.24, 0.12, 0.9)],
+				},
+				release: {
+					layers: [L('wing_heavy', 2, 0.34, 0, 0.6), L('grit', 2, 0.3, 0.06, 1.1)],
+				},
+				land: {
+					layers: [L('wing_heavy', 2, 0.26, 0, 0.74), L('cough', 2, 0.2, 0.18, 0.92)],
+				},
+			},
+		},
+		events: {
+			hurt: {
+				layers: [L('rockbreak', 2, 0.34, 0, 0.8), L('stone_groan', 2, 0.24, 0.03, 0.9)],
+			},
+			phase: {
+				layers: [L('stone_groan', 2, 0.6, 0, 0.54), L('hum_deep', 1, 0.44, 0.06, 0.7)],
+			},
+			down: {
+				layers: [
+					L('stone_groan', 2, 0.5, 0, 0.5),
+					L('slam', 3, 0.56, 0.24, 0.42),
+					L('rockfall', 3, 0.4, 0.34, 0.6),
+				],
+			},
+		},
+	}
+
+	constructor(env: AudioEnv, bank: BufferBank, pool: VoicePool) {
+		super(env, bank, pool, MasonVoice.SPEC)
+	}
+}
+
 registerVoice('brann', (env, bank, pool) => new BrannVoice(env, bank, pool))
 registerVoice('gaffer', (env, bank, pool) => new GafferVoice(env, bank, pool))
 registerVoice('miner', (env, bank, pool) => new MinerVoice(env, bank, pool))
 registerVoice('horse', (env, bank, pool) => new PitHorseVoice(env, bank, pool))
 registerVoice('blackwing', (env, bank, pool) => new BlackwingVoice(env, bank, pool))
 registerVoice('eve', (env, bank, pool) => new EveVoice(env, bank, pool))
+registerVoice('timekeeper', (env, bank, pool) => new TimekeeperVoice(env, bank, pool))
+registerVoice('mason', (env, bank, pool) => new MasonVoice(env, bank, pool))
 
 // 其餘既有敵人明確登記退回現有 RECIPES（維持既有聽感、0 新增檔案）
 for (const [id, label] of [

@@ -13,6 +13,9 @@ export interface Strike {
 const ASIDE = 0.55
 
 export class FoeSounds {
+	/** 每一個敵人的節拍：響到第幾下、離下一下還有多久 */
+	private readonly beats = new Map<string, { n: number; left: number }>()
+
 	constructor(
 		private readonly audio: Pick<StageAudio, 'voiceOf'>,
 		/** 場上的敵人是哪一種 */
@@ -35,6 +38,28 @@ export class FoeSounds {
 	event(foe: string, event: BossLifeEvent): boolean {
 		const voice = this.voice(foe)
 		return voice?.resolveEvent(event).mode === 'custom' && voice.playEvent(event)
+	}
+
+	/** 每幀呼叫。waiting：正在等著出手的敵人，burn 是等掉了幾成；不在裡面的就停，下次從頭數 */
+	step(dtMs: number, waiting: readonly { foe: string; stage: number; burn: number }[]): void {
+		for (const foe of [...this.beats.keys()])
+			if (!waiting.some((w) => w.foe === foe)) this.beats.delete(foe)
+		for (const { foe, stage, burn } of waiting) {
+			const voice = this.voice(foe),
+				pulse = voice?.pulseAt(stage)
+			if (!voice || !pulse) {
+				this.beats.delete(foe)
+				continue
+			}
+			const b = this.beats.get(foe) ?? { n: 0, left: 0 },
+				[slow, fast] = pulse.every
+			b.left -= dtMs
+			if (b.left <= 0) {
+				voice.playPulse(b.n++)
+				b.left = slow + (fast - slow) * Math.max(0, Math.min(1, burn))
+			}
+			this.beats.set(foe, b)
+		}
 	}
 
 	private move(s: Strike, phase: MovePhase, opts: VoicePlayOptions): boolean {
