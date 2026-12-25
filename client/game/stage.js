@@ -1,5 +1,6 @@
 // 特效池、殘影、鏡位混合、暗角與黑邊疊層
 import { dress, fxMesh, fxTime as uTime, sparkMesh as makeSparks } from '../gfx/fx.js'
+import { Afterimage } from './afterimage.js'
 import { BossCine } from './core.js'
 import { CameraLayer } from './camera/layer.js'
 import { STRAIGHT } from './duel.js'
@@ -410,7 +411,7 @@ BossCine.createStage = (THREE, env) => {
 		for (const at of [sPos, sVel, sMeta, sCol]) at.needsUpdate = true
 	}
 
-	// ── 殘影：與英雄共用幾何，凍結當下骨骼矩陣，菲涅耳薄殼 ──
+	// ── 殘影（afterimage.js） ──
 	const ghosts = []
 	/** 換角色時先拿掉舊模型的殘影 */
 	function dropHero(i) {
@@ -420,7 +421,7 @@ BossCine.createStage = (THREE, env) => {
 			if (ghosts[n].userData.hero === i) {
 				const g = ghosts[n]
 				scene.remove(g)
-				g.skeleton.dispose()
+				g.dispose()
 				ghosts.splice(n, 1)
 			}
 	}
@@ -434,24 +435,12 @@ BossCine.createStage = (THREE, env) => {
 		if (!sm) return
 		v.skinned = sm
 		for (let n = 0; n < 2; n++) {
-			const g = dress(new THREE.SkinnedMesh(sm.geometry), 'ghost')
-			const sk = new THREE.Skeleton(sm.skeleton.bones, sm.skeleton.boneInverses)
-			sk.computeBoneTexture()
-			sk.update = () => {}
-			g.bind(sk, sm.bindMatrix)
-			g.castShadow = false
-			g.receiveShadow = false
-			g.frustumCulled = false
-			g.visible = false
-			g.renderOrder = 18
-			g.userData = { age: -1, life: 300, hero: i, a: 1 }
+			const g = new Afterimage(v.body, i)
 			scene.add(g)
 			ghosts.push(g)
 		}
 	}
 	function ghost(i, color, life, alpha) {
-		const src = heroes[i] && heroes[i].skinned
-		if (!src || !src.skeleton.boneMatrices) return
 		let best = null
 		for (const g of ghosts)
 			if (
@@ -462,21 +451,10 @@ BossCine.createStage = (THREE, env) => {
 			)
 				best = g
 		if (!best) return
-		// 直接取「這一刻」的骨骼世界矩陣，殘影不受之後的動作影響
-		heroes[i].group.updateWorldMatrix(true, true)
-		const sk = best.skeleton,
-			m = new THREE.Matrix4()
-		for (let b = 0; b < sk.bones.length; b++)
-			m.multiplyMatrices(sk.bones[b].matrixWorld, sk.boneInverses[b]).toArray(
-				sk.boneMatrices,
-				b * 16,
-			)
-		sk.boneTexture.needsUpdate = true
 		best.userData.age = 0
 		best.userData.life = life || 300
 		best.userData.a = alpha || 0.9
-		setCol(best.fx.uCol, color)
-		best.visible = true
+		best.freeze((uCol) => setCol(uCol, color))
 	}
 	const lastGhost = heroes.map(() => -999)
 	function trail(i, color, gap, life, alpha) {
@@ -1212,7 +1190,10 @@ BossCine.createStage = (THREE, env) => {
 	const edgeAt = (i) => {
 		const at = arrowTip(i)
 		if (at) return at
-		const tip = new THREE.Vector3()
+		const tip = new THREE.Vector3(),
+			blade = heroes[i]?.dresser?.weapon()
+		// 手上的兵器自己知道尖端在哪
+		if (blade) return onStage(blade.tipWorld(tip))
 		return muzzle(i, tip) ? tip : null
 	}
 	function arrowTip(i) {
@@ -1228,6 +1209,11 @@ BossCine.createStage = (THREE, env) => {
 		stageRig.worldToLocal(tip)
 		return { x: tip.x, y: tip.y - (tip.y < 2 ? lift(tip.x, tip.z) : 0), z: tip.z }
 	}
+	/** 世界座標換到舞台；正在演招式時再換回這一招的座標 */
+	function onStage(p) {
+		stageRig.worldToLocal(p)
+		return view.duel ? p.copy(view.into(p)) : p
+	}
 	/** 光束起點：直接取杖頭、弓握把的骨頭位置（舞台座標） */
 	function muzzle(i, to, at) {
 		const tip = at || BossCine.moveOf(kindAt(i), 'tip'),
@@ -1236,9 +1222,7 @@ BossCine.createStage = (THREE, env) => {
 		if (!bone) return false
 		bone.updateWorldMatrix(true, false)
 		to.set(0, tip[1], 0).applyMatrix4(bone.matrixWorld)
-		stageRig.worldToLocal(to)
-		// 骨頭的位置是場上的，換回這一招的座標
-		if (view.duel) to.copy(view.into(to))
+		onStage(to)
 		return true
 	}
 	// 命中當下骨架還停在前一幀；遠程要等動作貼到接觸格，下一幀才開火
@@ -3188,7 +3172,7 @@ BossCine.createStage = (THREE, env) => {
 			if (k >= 1) {
 				g.visible = false
 				g.userData.age = -1
-			} else g.fx.uA.value = g.userData.a * (1 - k) * (1 - k)
+			} else g.alpha = g.userData.a * (1 - k) * (1 - k)
 		}
 
 		// 英雄

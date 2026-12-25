@@ -1,0 +1,232 @@
+// 英雄骨架掛點與裝備外觀登記表。新增一件裝備＝多一筆資料加一個模型，不改既有類別。
+import { Look } from './look.js'
+import { Rig } from './rig.js'
+
+/** 四位英雄的骨架掛點、參考外框與預設初始外觀 */
+export const HERO_RIGS = {
+	knight: {
+		file: 'hero_knight_courier_bare.glb',
+		legacyFile: 'hero_knight_courier.glb',
+		bounds: { min: [-0.7376, 0.1106, -0.3971], max: [0.7464, 1.913, 0.4878] },
+		sockets: {
+			handL: 'Weapon',
+			handR: 'Weapon',
+			back: 'Chest',
+			waist: 'Hips',
+			head: 'Head',
+			shoulderL: 'LeftShoulder',
+			shoulderR: 'RightShoulder',
+			chest: 'Chest',
+		},
+		handBones: {
+			handR: { handL: 'FistL', handR: 'FistR' },
+		},
+		defaults: {
+			weapon: 'courierBlade',
+			cape: 'courierCape',
+		},
+	},
+	mage: {
+		file: 'hero_mage_timer.glb',
+		legacyFile: 'hero_mage_timer.glb',
+		sockets: {
+			handL: 'HandL',
+			handR: 'HandR',
+			back: 'Chest',
+			waist: 'Hips',
+			head: 'Head',
+			shoulderL: 'LeftShoulder',
+			shoulderR: 'RightShoulder',
+			chest: 'Chest',
+		},
+		defaults: {},
+	},
+	archer: {
+		file: 'hero_archer_warden.glb',
+		legacyFile: 'hero_archer_warden.glb',
+		keepOrigin: true,
+		sockets: {
+			handL: 'HandL',
+			handR: 'HandR',
+			back: 'Chest',
+			waist: 'Hips',
+			head: 'Head',
+			shoulderL: 'LeftShoulder',
+			shoulderR: 'RightShoulder',
+			chest: 'Chest',
+		},
+		defaults: {},
+	},
+	paladin: {
+		file: 'hero_paladin_crier_bare.glb',
+		legacyFile: 'hero_paladin_crier.glb',
+		bounds: { min: [-0.6628, 0, -0.4699], max: [0.6628, 1.9794, 0.4699] },
+		sockets: {
+			handL: 'HandL',
+			handR: 'HandR',
+			back: 'Chest',
+			waist: 'Hips',
+			head: 'Head',
+			shoulderL: 'LeftShoulder',
+			shoulderR: 'RightShoulder',
+			chest: 'Chest',
+		},
+		defaults: {
+			armor: 'crierShield',
+		},
+	},
+}
+
+/** 所有裝備的外觀定義（包含初始外觀與規則裝備） */
+export const LOOKS = {
+	crierShield: new Look({
+		id: 'crierShield',
+		name: '布告人舊盾',
+		slot: 'armor',
+		heroes: ['paladin'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_crier_shield.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [0.02, 0.04, 0.34],
+					},
+				],
+			},
+		},
+	}),
+	gateShield: new Look({
+		id: 'gateShield',
+		name: '門衛的盾',
+		slot: 'armor',
+		heroes: ['paladin'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_gate_shield.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [0.0, 0.09, 0.38],
+					},
+				],
+			},
+			keep: {
+				name: '守門',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_gate_shield_keep.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [0.0, 0.13, 0.42],
+					},
+				],
+			},
+			break: {
+				name: '破門',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_gate_shield_break.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [0.0, 0.24, 0.36],
+					},
+				],
+			},
+		},
+	}),
+	courierBlade: new Look({
+		id: 'courierBlade',
+		name: '信使雙手劍',
+		slot: 'weapon',
+		heroes: ['knight'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_courier_blade.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 1.2285, 0],
+						length: 1.2285,
+					},
+				],
+			},
+		},
+	}),
+	knightGreatsword: new Look({
+		id: 'knightGreatsword',
+		name: '橫閂大劍',
+		slot: 'weapon',
+		heroes: ['knight'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_knight_greatsword.glb',
+						socket: 'handR',
+						grip: [0, -0.04, 0],
+						seat: [0, 0.05, 0],
+						hands: {
+							handR: [0, -0.07, 0],
+							handL: [0, 0.08, 0],
+						},
+						tip: [0, 1.48, 0],
+						length: 1.52,
+					},
+				],
+			},
+		},
+	}),
+	courierCape: new Look({
+		id: 'courierCape',
+		name: '信使厚氈披風',
+		slot: 'cape',
+		heroes: ['knight'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'garment',
+						file: 'wear_courier_cape.glb',
+						covers: ['back'],
+					},
+				],
+			},
+		},
+	}),
+}
+
+/** 對照 src/rules/gear.ts 的 GearId */
+export const GEAR_LOOKS = {
+	gateShield: LOOKS.gateShield,
+}
+
+export function rigOf(hero, root) {
+	const spec = HERO_RIGS[hero]
+	if (!spec) throw new Error('沒有這位英雄的骨架 ' + hero)
+	return new Rig(root, spec)
+}
+
+export function lookOf(id) {
+	const look = LOOKS[id]
+	if (!look) throw new Error('沒有這件裝備的外觀 ' + id)
+	return look
+}
+
+export function looksForHero(hero, slot) {
+	return Object.values(LOOKS).filter((l) => l.heroes.includes(hero) && (!slot || l.slot === slot))
+}

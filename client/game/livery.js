@@ -7,7 +7,10 @@ import { Color } from 'three/webgpu'
 const HOLD_MS = 600
 
 export class Livery {
+	hero = ''
 	file = ''
+	/** 拆掉可替換裝備後的身體模型；null 表示尚未拆件 */
+	bare = null
 	/** 給 inkModel 的上色參數 */
 	paint = {}
 	/** 出招亮起的顏色；null 是這套衣服沒有會亮的部位 */
@@ -53,27 +56,35 @@ function goal(beat) {
 
 /** 騎士：當年送封山令的信使。甲冑原本幾乎全黑，調亮 */
 class Courier extends Livery {
+	hero = 'knight'
 	file = 'hero_knight_courier.glb'
+	bare = 'hero_knight_courier_bare.glb'
 	paint = { flat: 0.3, sat: 1, gain: 1.7, brush: 7, rim: 1.6 }
 	flare = 0xdce8f5
 }
 /** 法師：當年替封坑隊算時間的學者。測桿上的覘板跟著徽記一起亮 */
 class Timekeeper extends Livery {
+	hero = 'mage'
 	file = 'hero_mage_timer.glb'
 	paint = { flat: 0.4, sat: 1, gain: 1.35, brush: 7, rim: 1.6 }
 	flare = 0xb8b6ff
 }
 /** 弓手：當年守在風井口的城防弓兵 */
 class Warden extends Livery {
+	hero = 'archer'
 	file = 'hero_archer_warden.glb'
 	paint = { flat: 0.4, sat: 1.05, gain: 1.05, brush: 7, rim: 1.2 }
 	flare = 0xe6efd2
 }
 /** 聖騎士：當年挨家告訴家屬「裡面沒有活人」的布告人 */
 class Crier extends Livery {
+	hero = 'paladin'
 	file = 'hero_paladin_crier.glb'
+	bare = 'hero_paladin_crier_bare.glb'
 	paint = { flat: 0.4, sat: 1, gain: 1.1, brush: 7, rim: 1.6 }
 	flare = 0xffd98a
 }
 /** 順序同 rules/heroes.ts 的 HEROES */
 export const LIVERIES = [new Courier(), new Timekeeper(), new Warden(), new Crier()]
+export const LIVERY_BY_HERO = Object.fromEntries(LIVERIES.map((l) => [l.hero, l]))
+export const liveryOf = (hero) => LIVERY_BY_HERO[hero] || null

@@ -161,6 +161,8 @@ function print(results: Result[], stages: string[], n: number) {
 
 if (process.argv[2] === '--lane') {
 	process.on('message', (c: Cell) => process.send!(run(c)))
+	// 母程序不在了就跟著結束
+	process.on('disconnect', () => process.exit())
 } else {
 	const [n = '60', only, kinds, file] = process.argv.slice(2)
 	const stages = only && only !== 'all' ? only.split(',') : STAGES

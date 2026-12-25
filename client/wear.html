@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="zh-Hant">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>閉山 — 角色裝備試衣台（開發專用）</title>
+		<link rel="icon" href="data:," />
+		<style>
+			:root {
+				color-scheme: dark;
+				--bg: #14161a;
+				--panel: rgba(20, 22, 26, 0.88);
+				--line: #32363e;
+				--fg: #e8e3d9;
+				--muted: #9f998e;
+				--accent: #a9a294;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				margin: 0;
+				width: 100%;
+				height: 100%;
+				overflow: hidden;
+				background: var(--bg);
+				color: var(--fg);
+				font:
+					13px/1.45 system-ui,
+					-apple-system,
+					sans-serif;
+			}
+			#cv {
+				display: block;
+				width: 100vw;
+				height: 100vh;
+			}
+			#ui {
+				position: fixed;
+				top: 12px;
+				left: 12px;
+				width: 286px;
+				max-height: calc(100vh - 24px);
+				overflow: auto;
+				background: var(--panel);
+				border: 1px solid var(--line);
+				border-radius: 6px;
+				padding: 12px;
+				backdrop-filter: blur(8px);
+			}
+			body.no-ui #ui {
+				display: none;
+			}
+			h1 {
+				font-size: 15px;
+				margin: 0 0 8px;
+			}
+			.grp {
+				margin-top: 10px;
+				padding-top: 8px;
+				border-top: 1px solid var(--line);
+			}
+			.lbl {
+				display: block;
+				font-size: 11px;
+				color: var(--muted);
+				margin-bottom: 4px;
+			}
+			select,
+			button,
+			input[type='range'] {
+				width: 100%;
+				background: #23262d;
+				color: var(--fg);
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				padding: 4px 6px;
+				font: inherit;
+			}
+			.row {
+				display: grid;
+				grid-template-columns: repeat(2, 1fr);
+				gap: 6px;
+				margin-top: 4px;
+			}
+			.row3 {
+				display: grid;
+				grid-template-columns: repeat(3, 1fr);
+				gap: 4px;
+				margin-top: 4px;
+			}
+			button {
+				cursor: pointer;
+			}
+			button.active {
+				background: #46433c;
+				border-color: var(--accent);
+			}
+			label.chk {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				margin-top: 6px;
+				cursor: pointer;
+				color: var(--fg);
+			}
+			#stats {
+				margin-top: 8px;
+				font:
+					11px/1.4 ui-monospace,
+					monospace;
+				color: var(--muted);
+				white-space: pre-wrap;
+			}
+		</style>
+	</head>
+	<body>
+		<canvas id="cv"></canvas>
+		<aside id="ui">
+			<h1>閉山 — 試衣台</h1>
+			<div>
+				<span class="lbl">英雄</span>
+				<select id="hero">
+					<option value="paladin">聖騎士（布告人）</option>
+					<option value="knight">騎士（信使）</option>
+					<option value="mage">法師（計時者）</option>
+					<option value="archer">弓手（城防弓兵）</option>
+				</select>
+			</div>
+			<div class="grp" id="slots"></div>
+			<div class="grp" id="stage-wrap" hidden>
+				<span class="lbl">演化階段</span>
+				<select id="stage"></select>
+			</div>
+			<div class="grp">
+				<span class="lbl">動作</span>
+				<select id="clip"></select>
+				<div class="row" style="margin-top: 6px">
+					<button id="play-btn" type="button">暫停</button>
+					<button id="flare-btn" type="button">出招亮光</button>
+				</div>
+				<input
+					id="scrub"
+					type="range"
+					min="0"
+					max="1"
+					step="0.005"
+					value="0"
+					style="margin-top: 6px"
+				/>
+			</div>
+			<div class="grp">
+				<span class="lbl">鏡頭</span>
+				<div class="row3">
+					<button data-view="front" type="button">正面</button>
+					<button data-view="overhead" type="button">俯視</button>
+					<button data-view="closeup" type="button">近景</button>
+					<button data-view="grip" type="button">握點</button>
+					<button data-view="back" type="button">背面</button>
+					<button data-view="shield" type="button">盾面</button>
+				</div>
+			</div>
+			<div class="grp">
+				<label class="chk"><input id="legacy" type="checkbox" /> 原版未拆模型對照</label>
+				<label class="chk"><input id="markers" type="checkbox" /> 顯示握點／尖端標記</label>
+			</div>
+			<div id="stats">載入中…</div>
+		</aside>
+
+		<script type="module">
+			import * as THREE from 'three/webgpu'
+			import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+			import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+			import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
+			import { inkModel } from './gfx/ink.js'
+			import { GATE_LIGHT, useLight } from './gfx/matter/index.js'
+			import { createCloth } from './game/cloth.js'
+			import { liveryOf } from './game/livery.js'
+			import { AimLayer } from './game/pose/aim.js'
+			import { armPlanFor } from './game/pose/plans/index.js'
+			import { BOW_AIM, BowLayer } from './game/pose/bow.js'
+			import { planArms } from './game/pose/armPlan.js'
+			import { PoseStack } from './game/pose/layer.js'
+			import { HERO_WRISTS, WristLayer } from './game/pose/wrist.js'
+			import {
+				frameHero,
+				HERO_RIGS,
+				lookOf,
+				looksForHero,
+				Outfit,
+				rigOf,
+			} from './game/wear/index.js'
+
+			const params = new URLSearchParams(location.search)
+			if (params.get('ui') === '0') document.body.classList.add('no-ui')
+
+			const HERO_INDEX = { knight: 0, mage: 1, archer: 2, paladin: 3 }
+			const SLOT_LABEL = { weapon: '武器', armor: '護甲／盾', cape: '披風' }
+
+			const canvas = document.getElementById('cv')
+			const renderer = new THREE.WebGPURenderer({ canvas, antialias: true })
+			renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+			renderer.setSize(innerWidth, innerHeight)
+			renderer.shadowMap.enabled = true
+			renderer.toneMapping = THREE.ACESFilmicToneMapping
+			renderer.toneMappingExposure = 1.05
+			await renderer.init()
+
+			useLight(GATE_LIGHT)
+			const scene = new THREE.Scene()
+			scene.background = new THREE.Color(0x1f2228)
+
+			const camera = new THREE.PerspectiveCamera(36, innerWidth / innerHeight, 0.05, 80)
+			const controls = new OrbitControls(camera, canvas)
+			controls.enableDamping = true
+			controls.dampingFactor = 0.08
+
+			// 固定燈光與陰影：執行中不增減燈光、不切換 castShadow
+			const hemi = new THREE.HemisphereLight(0xb8c6dd, 0x3b352d, 1.35)
+			scene.add(hemi)
+			const key = new THREE.DirectionalLight(0xfff1dd, 2.3)
+			key.position.set(4.5, 7.0, 5.5)
+			key.castShadow = true
+			key.shadow.mapSize.set(2048, 2048)
+			key.shadow.camera.near = 1
+			key.shadow.camera.far = 20
+			for (const k of ['left', 'right', 'top', 'bottom'])
+				key.shadow.camera[k] = k === 'left' || k === 'bottom' ? -3.2 : 3.2
+			key.shadow.bias = -0.0005
+			scene.add(key)
+			const rim = new THREE.DirectionalLight(0x9fb8df, 0.9)
+			rim.position.set(-4, 4, -5)
+			scene.add(rim)
+
+			// 中性低飽和石地面（L* ~ 38）
+			const floor = new THREE.Mesh(
+				new THREE.CircleGeometry(6, 48),
+				new THREE.MeshStandardMaterial({ color: 0x45464a, roughness: 0.92, metalness: 0.0 }),
+			)
+			floor.rotation.x = -Math.PI / 2
+			floor.receiveShadow = true
+			scene.add(floor)
+
+			const gripDot = new THREE.Mesh(
+				new THREE.SphereGeometry(0.032, 16, 12),
+				new THREE.MeshBasicMaterial({ color: 0x72c2a8 }),
+			)
+			const tipDot = new THREE.Mesh(
+				new THREE.SphereGeometry(0.04, 16, 12),
+				new THREE.MeshBasicMaterial({ color: 0xe6b85c }),
+			)
+			const tipLine = new THREE.Line(
+				new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+				new THREE.LineBasicMaterial({ color: 0xd8c89e }),
+			)
+			const markerGroup = new THREE.Group()
+			markerGroup.add(gripDot, tipDot, tipLine)
+			markerGroup.visible = false
+			scene.add(markerGroup)
+
+			const loader = new GLTFLoader()
+			const rawCache = new Map()
+			async function loadGlb(file) {
+				if (!rawCache.has(file)) {
+					rawCache.set(file, loader.loadAsync('/models/' + file))
+				}
+				return rawCache.get(file)
+			}
+
+			// DOM refs
+			const $hero = document.getElementById('hero')
+			const $slots = document.getElementById('slots')
+			const $stageWrap = document.getElementById('stage-wrap')
+			const $stage = document.getElementById('stage')
+			const $clip = document.getElementById('clip')
+			const $play = document.getElementById('play-btn')
+			const $flare = document.getElementById('flare-btn')
+			const $scrub = document.getElementById('scrub')
+			const $legacy = document.getElementById('legacy')
+			const $markers = document.getElementById('markers')
+			const $stats = document.getElementById('stats')
+
+			let state = {
+				hero: params.get('hero') || 'paladin',
+				slots: {},
+				stage: params.get('stage') ?? '',
+				clip: params.get('clip') || 'Idle',
+				t: params.has('t') ? Number(params.get('t')) : 0,
+				playing: !params.has('t'),
+				view: params.get('view') || 'front',
+				legacy: params.get('legacy') === '1',
+				markers: params.get('markers') === '1',
+				flareOn: params.get('flare') === '1',
+			}
+
+			$hero.value = state.hero
+			$legacy.checked = state.legacy
+			$markers.checked = state.markers
+			$flare.classList.toggle('active', state.flareOn)
+			$play.textContent = state.playing ? '暫停' : '播放'
+
+			let active = null
+			let loadSeq = 0
+
+			function setView(view) {
+				state.view = view
+				const presets = {
+					front: { pos: [0.35, 1.35, 3.8], target: [0, 1.05, 0] },
+					overhead: { pos: [0.0, 4.4, 0.55], target: [0, 0.95, 0] },
+					closeup: { pos: [0.55, 1.48, 2.05], target: [0.05, 1.25, 0.1] },
+					grip: { pos: [0.85, 1.42, 1.45], target: [0.05, 1.35, 0.35] },
+					back: { pos: [-0.35, 1.42, -2.55], target: [0, 1.15, -0.05] },
+					shield: { pos: [1.15, 1.32, 1.65], target: [0.42, 1.16, 0.25] },
+				}
+				const p = presets[view] || presets.front
+				camera.position.set(...p.pos)
+				controls.target.set(...p.target)
+				controls.update()
+				document.querySelectorAll('[data-view]').forEach((b) => {
+					b.classList.toggle('active', b.dataset.view === view)
+				})
+			}
+
+			function buildSlotControls(heroId) {
+				const spec = HERO_RIGS[heroId]
+				const slots = [
+					...new Set([
+						...Object.keys(spec.defaults || {}),
+						...looksForHero(heroId).map((l) => l.slot),
+					]),
+				]
+				$slots.innerHTML = ''
+				state.slots = {}
+				for (const slot of slots) {
+					const options = looksForHero(heroId, slot)
+					const defId = spec.defaults?.[slot] || ''
+					const urlVal = params.get(slot)
+					state.slots[slot] = urlVal !== null ? urlVal : defId
+
+					const wrap = document.createElement('div')
+					wrap.style.marginBottom = '6px'
+					const lbl = document.createElement('span')
+					lbl.className = 'lbl'
+					lbl.textContent = SLOT_LABEL[slot] || slot
+					const sel = document.createElement('select')
+					sel.dataset.slot = slot
+
+					const noneOpt = document.createElement('option')
+					noneOpt.value = ''
+					noneOpt.textContent = '（拆下／空）'
+					sel.appendChild(noneOpt)
+
+					for (const look of options) {
+						const o = document.createElement('option')
+						o.value = look.id
+						o.textContent = look.name
+						sel.appendChild(o)
+					}
+					sel.value = state.slots[slot]
+					sel.addEventListener('change', () => {
+						state.slots[slot] = sel.value
+						state.stage = ''
+						syncStageOptions()
+						applyOutfit()
+					})
+					wrap.append(lbl, sel)
+					$slots.appendChild(wrap)
+				}
+				syncStageOptions()
+			}
+
+			function syncStageOptions() {
+				let stagedLook = null
+				for (const id of Object.values(state.slots)) {
+					if (!id) continue
+					const look = lookOf(id)
+					if (look.stageIds().length > 1) {
+						stagedLook = look
+						break
+					}
+				}
+				if (!stagedLook) {
+					$stageWrap.hidden = true
+					$stage.innerHTML = ''
+					return
+				}
+				$stageWrap.hidden = false
+				$stage.innerHTML = ''
+				for (const sid of stagedLook.stageIds()) {
+					const o = document.createElement('option')
+					o.value = sid
+					o.textContent = stagedLook.stages[sid].name || sid || '原樣'
+					$stage.appendChild(o)
+				}
+				if (!stagedLook.stageIds().includes(state.stage)) state.stage = stagedLook.stageIds()[0]
+				$stage.value = state.stage
+			}
+
+			function cloneScene(gltfScene) {
+				const clone = cloneSkinned(gltfScene)
+				clone.traverse((o) => {
+					if (!o.isMesh) return
+					o.geometry = o.geometry
+					o.material = Array.isArray(o.material)
+						? o.material.map((m) => m.clone())
+						: o.material.clone()
+				})
+				return clone
+			}
+
+			async function loadHero() {
+				window.__WEAR_READY__ = false
+				const ticket = ++loadSeq
+				const heroId = state.hero
+				const spec = HERO_RIGS[heroId]
+				const livery = liveryOf(heroId)
+				const kind = HERO_INDEX[heroId]
+				const modelFile = state.legacy ? spec.legacyFile : spec.file
+
+				const [res, plan] = await Promise.all([loadGlb(modelFile), armPlanFor(spec.legacyFile)])
+				if (ticket !== loadSeq) return
+
+				if (active) scene.remove(active.wrap)
+
+				// 使用 SkeletonUtils.clone 重新綁定骨架到複製後的骨頭，避免身體凍結在 bind pose
+				const root = cloneSkinned(res.scene)
+				root.traverse((o) => {
+					if (!o.isMesh) return
+					o.material = Array.isArray(o.material)
+						? o.material.map((m) => m.clone())
+						: o.material.clone()
+				})
+				const worn = livery.wear()
+				inkModel(root, worn.paint)
+				const wrap = frameHero(THREE, root, spec, 2.05)
+				scene.add(wrap)
+
+				const animations = planArms(THREE, root, res.animations, HERO_WRISTS[kind], plan)
+				const mixer = new THREE.AnimationMixer(root)
+				const actions = {}
+				for (const clip of animations) {
+					const a = mixer.clipAction(clip)
+					a.play()
+					a.paused = true
+					a.setEffectiveWeight(0)
+					actions[clip.name] = a
+				}
+				const cloth = createCloth(THREE, root)
+				const bow = BowLayer.create(THREE, root)
+				const aim = bow && AimLayer.create(THREE, root, BOW_AIM, bow)
+				const wrists = WristLayer.create(THREE, root, HERO_WRISTS[kind], bow)
+				const stack = new PoseStack([aim, bow, wrists, cloth])
+				const rig = rigOf(heroId, root)
+				const outfit = new Outfit(rig, {})
+
+				active = {
+					heroId,
+					spec,
+					root,
+					wrap,
+					worn,
+					mixer,
+					actions,
+					animations,
+					stack,
+					wrists,
+					rig,
+					outfit,
+					time: state.t,
+				}
+
+				$clip.innerHTML = ''
+				for (const clip of animations) {
+					const o = document.createElement('option')
+					o.value = clip.name
+					o.textContent = clip.name
+					$clip.appendChild(o)
+				}
+				if (!actions[state.clip]) state.clip = animations[0]?.name || 'Idle'
+				$clip.value = state.clip
+
+				if (!state.legacy) await applyOutfit()
+				stepPose(0, true)
+				window.__WEAR_READY__ = true
+			}
+
+			async function applyOutfit() {
+				if (!active || state.legacy) {
+					updateStats()
+					return
+				}
+				active.outfit.clear()
+				const entries = Object.entries(state.slots).filter(([, id]) => !!id)
+				for (const [slot, id] of entries) {
+					const look = lookOf(id)
+					const path = look.stageIds().length > 1 && state.stage ? [state.stage] : []
+					await active.outfit.wear(look, path, async (file) => {
+						const g = await loadGlb(file)
+						const c = cloneScene(g.scene)
+						inkModel(c, active.worn.paint)
+						c.traverse((o) => {
+							if (!o.isMesh) return
+							o.castShadow = true
+							o.receiveShadow = true
+							for (const m of [].concat(o.material)) {
+								if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.42)
+								if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.35)
+							}
+						})
+						return c
+					})
+				}
+				stepPose(0, true)
+				updateStats()
+			}
+
+			function stepPose(dt, snap = false) {
+				if (!active) return
+				const act = active.actions[state.clip]
+				if (!act) return
+				const dur = Math.max(act.getClip().duration, 0.001)
+				if (state.playing && !snap) active.time = (active.time + dt) % dur
+				else active.time = Math.min(Math.max(0, active.time), dur)
+
+				active.stack.restore()
+				for (const a of Object.values(active.actions)) a.setEffectiveWeight(0)
+				act.time = active.time
+				act.setEffectiveWeight(1)
+				active.mixer.update(0)
+				active.stack.step({ dt: snap ? 0 : dt, floorY: 0 })
+				active.wrap.updateMatrixWorld(true)
+
+				$scrub.value = String(active.time / dur)
+				active.worn.step(dt * 1000 || 16, state.flareOn ? { t: 900, impactT: 900 } : null)
+				updateMarkers()
+				updateStats()
+			}
+
+			function updateMarkers() {
+				const h =
+					active && !state.legacy
+						? active.outfit.held('handR') || active.outfit.held('handL')
+						: null
+				if (!h || !state.markers) {
+					markerGroup.visible = false
+					return
+				}
+				const g = h.gripWorld(new THREE.Vector3())
+				const t = h.tipWorld(new THREE.Vector3())
+				gripDot.position.copy(g)
+				tipDot.position.copy(t)
+				tipLine.geometry.setFromPoints([g, t])
+				markerGroup.visible = true
+			}
+
+			function updateStats() {
+				if (!active) return
+				const tris = state.legacy ? 0 : active.outfit.triangleCount()
+				const h = !state.legacy ? active.outfit.held('handR') || active.outfit.held('handL') : null
+				let lines = [
+					`模型: ${state.legacy ? active.spec.legacyFile : active.spec.file}`,
+					`裝備面數: ${tris} / 8000`,
+					`動作: ${state.clip} (${active.time.toFixed(2)}s)`,
+				]
+				if (h) {
+					const g = h.gripWorld(new THREE.Vector3())
+					const t = h.tipWorld(new THREE.Vector3())
+					lines.push(`握點: [${g.x.toFixed(2)}, ${g.y.toFixed(2)}, ${g.z.toFixed(2)}]`)
+					lines.push(`尖端: [${t.x.toFixed(2)}, ${t.y.toFixed(2)}, ${t.z.toFixed(2)}]`)
+					lines.push(`長度: ${h.length.toFixed(3)}`)
+				}
+				if (active.wrists) {
+					const ms = active.wrists.measure()
+					lines.push(
+						ms
+							.map((m) => `${m.name}: gap=${m.gap.toFixed(4)} bend=${m.bend.toFixed(1)}°`)
+							.join('\n'),
+					)
+				}
+				$stats.textContent = lines.join('\n')
+			}
+
+			$hero.addEventListener('change', () => {
+				state.hero = $hero.value
+				state.stage = ''
+				buildSlotControls(state.hero)
+				loadHero()
+			})
+			$stage.addEventListener('change', () => {
+				state.stage = $stage.value
+				applyOutfit()
+			})
+			$clip.addEventListener('change', () => {
+				state.clip = $clip.value
+				if (active) active.time = 0
+				stepPose(0, true)
+			})
+			$play.addEventListener('click', () => {
+				state.playing = !state.playing
+				$play.textContent = state.playing ? '暫停' : '播放'
+			})
+			$flare.addEventListener('click', () => {
+				state.flareOn = !state.flareOn
+				$flare.classList.toggle('active', state.flareOn)
+			})
+			$scrub.addEventListener('input', () => {
+				if (!active) return
+				const act = active.actions[state.clip]
+				if (!act) return
+				state.playing = false
+				$play.textContent = '播放'
+				active.time = Number($scrub.value) * act.getClip().duration
+				stepPose(0, true)
+			})
+			$legacy.addEventListener('change', () => {
+				state.legacy = $legacy.checked
+				loadHero()
+			})
+			$markers.addEventListener('change', () => {
+				state.markers = $markers.checked
+				updateMarkers()
+			})
+			document.querySelectorAll('[data-view]').forEach((btn) => {
+				btn.addEventListener('click', () => setView(btn.dataset.view))
+			})
+			window.addEventListener('resize', () => {
+				camera.aspect = innerWidth / innerHeight
+				camera.updateProjectionMatrix()
+				renderer.setSize(innerWidth, innerHeight)
+			})
+
+			window.__WEAR_INFO__ = () => {
+				if (!active) return null
+				const h = !state.legacy ? active.outfit.held('handR') || active.outfit.held('handL') : null
+				return {
+					hero: state.hero,
+					legacy: state.legacy,
+					tris: state.legacy ? 0 : active.outfit.triangleCount(),
+					grip: h ? h.gripWorld(new THREE.Vector3()).toArray() : null,
+					tip: h ? h.tipWorld(new THREE.Vector3()).toArray() : null,
+					length: h ? h.length : null,
+					wrists: active.wrists ? active.wrists.measure() : [],
+				}
+			}
+
+			buildSlotControls(state.hero)
+			setView(state.view)
+			await loadHero()
+
+			let last = performance.now()
+			function frame(now) {
+				const dt = Math.min((now - last) / 1000, 0.05)
+				last = now
+				const simDt = state.playing ? dt : 0
+				stepPose(simDt, !state.playing)
+				controls.update()
+				renderer.render(scene, camera)
+				requestAnimationFrame(frame)
+			}
+			requestAnimationFrame(frame)
+		</script>
+	</body>
+</html>

@@ -15,6 +15,7 @@ import { dressShade, lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { Troupe } from './decoys.js'
 import { LIVERIES } from './livery.js'
+import { discard, Dresser, frameHero, HERO_RIGS, temper } from './wear/index.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
 import { place } from './setpieces.js'
@@ -2652,36 +2653,6 @@ export const ready = (async () => {
 
 		// GLB 載入與正規化工具（防暗金屬吃光）
 		const loader = new GLTFLoader()
-		function normalizeGlb(root, targetHeight, keepOrigin) {
-			root.updateMatrixWorld(true)
-			const box = new THREE.Box3().setFromObject(root)
-			const size = new THREE.Vector3(),
-				center = new THREE.Vector3()
-			box.getSize(size)
-			box.getCenter(center)
-			if (keepOrigin) {
-				center.x = 0
-				center.z = 0
-			}
-			const scale = targetHeight / Math.max(0.001, size.y)
-			const wrap = new THREE.Group()
-			root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale)
-			root.scale.setScalar(scale)
-			root.traverse((obj) => {
-				if (!obj.isMesh) return
-				obj.castShadow = true
-				obj.receiveShadow = true
-				const mats = Array.isArray(obj.material) ? obj.material : [obj.material]
-				for (const m of mats) {
-					if (!m) continue
-					if (typeof m.metalness === 'number') m.metalness = Math.min(m.metalness, 0.42)
-					if (typeof m.roughness === 'number') m.roughness = Math.max(m.roughness, 0.35)
-					m.needsUpdate = true
-				}
-			})
-			wrap.add(root)
-			return wrap
-		}
 		const mixers = []
 		function attachAnimRig(root, animations) {
 			if (!animations || !animations.length || !THREE.AnimationMixer) return null
@@ -2788,7 +2759,7 @@ export const ready = (async () => {
 				},
 				unit(o) {
 					const unit = new THREE.Group(),
-						inner = normalizeGlb(o, 6.2)
+						inner = frameHero(THREE, o, {}, 6.2)
 					inner.scale.setScalar(1 / 6.2)
 					unit.add(inner)
 					return unit
@@ -2906,12 +2877,22 @@ export const ready = (async () => {
 			bodyOf: (uid) => villagers[seatOf(uid)],
 		})
 		/** 把某個座位換成指定角色。每個座位各自解析一份模型，骨架才不會共用 */
-		function setHero(i, kind) {
+		function setHero(i, kind, gear) {
 			const vEntry = villagers[i],
 				ticket = ++vEntry.load
 			vEntry.kind = kind
-			const livery = LIVERIES[kind]
-			Promise.all([loadGlb(livery.file), armPlanFor(livery.file)]).then(([res, plan]) => {
+			const livery = LIVERIES[kind],
+				worn = livery.wear()
+			vEntry.dresser?.retire()
+			const dresser = (vEntry.dresser = new Dresser(livery.hero, {
+				load: loadGlb,
+				finish: (scene) => temper(inkModel(scene, worn.paint)),
+			}))
+			Promise.all([
+				loadGlb(livery.bare || livery.file),
+				armPlanFor(livery.file),
+				dresser.prepare(gear),
+			]).then(([res, plan, clothes]) => {
 				// 還沒載完又換了人：舊的作廢
 				if (!res || !res.scene || ticket !== vEntry.load) return
 				if (vEntry.body) {
@@ -2919,22 +2900,13 @@ export const ready = (async () => {
 					vEntry.belt.dispose()
 					vEntry.group.remove(vEntry.body)
 					mixers.splice(mixers.indexOf(vEntry.anim.mixer), 1)
-					vEntry.body.traverse((o) => {
-						if (!o.isMesh) return
-						o.geometry.dispose()
-						if (o.skeleton) o.skeleton.dispose()
-						for (const m of [].concat(o.material)) {
-							for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap'])
-								if (m[k]) m[k].dispose()
-							m.dispose()
-						}
-					})
+					discard(vEntry.body)
 				}
 				vEntry.mats = []
-				vEntry.worn = livery.wear()
-				inkModel(res.scene, vEntry.worn.paint)
-				// 英雄模型的原點就在腳下正中；用外框置中的話，弓手單手持弓會把人推偏
-				const heroWrap = normalizeGlb(res.scene, 2.05, kind === 2)
+				vEntry.worn = worn
+				inkModel(res.scene, worn.paint)
+				// 外框照原本整套衣服的量，換了裝備站位也不會漂
+				const heroWrap = frameHero(THREE, res.scene, HERO_RIGS[livery.hero], 2.05)
 				// 載入時就開啟點狀透明，之後只改 opacity：隊友擋住特寫時淡出，不重編著色器
 				res.scene.traverse((o) => {
 					if (o.isMesh)
@@ -2959,8 +2931,12 @@ export const ready = (async () => {
 					now: () => climbing(vEntry.climb),
 				})
 				vEntry.pose = new PoseStack([aim, bow, wrists, climb, vEntry.cloth])
+				dresser.mount(res.scene)
+				dresser.wear(clothes)
 				vEntry.belt = new Belt(vessels, kind, res.scene)
 				cine.addHero(i)
+				// 載入期間裝備又變了的話，現在補上
+				syncHeroes(S)
 			})
 		}
 		/** 爬到這一刻，手腳該在世界的哪裡 */
@@ -2989,7 +2965,14 @@ export const ready = (async () => {
 			for (let i = 0; i < 4; i++) {
 				const p = s && s.players[s.seatOrder[i]],
 					kind = p && p.hero >= 0 ? p.hero : i
-				if (villagers[i].load === 0 || villagers[i].kind !== kind) setHero(i, kind)
+				const v = villagers[i]
+				if (v.load === 0 || v.kind !== kind) setHero(i, kind, p?.gear)
+				else
+					void v.dresser.sync(p?.gear, {
+						// 殘影照著身上的東西做，換裝前後要重做
+						before: () => cine.dropHero(i),
+						after: () => cine.addHero(i),
+					})
 			}
 		}
 		syncHeroes(S)
@@ -3066,7 +3049,7 @@ export const ready = (async () => {
 					hit,
 					ember,
 				})
-				const m = normalizeGlb(res.scene, look.height, look.rooted)
+				const m = frameHero(THREE, res.scene, { keepOrigin: look.rooted }, look.height)
 				if (worn) dressShade(res.scene, worn)
 				if (look.walks)
 					// 會擋鏡頭的敵人要能淡出；載入時就開，之後不重編著色器
@@ -4155,6 +4138,7 @@ export const ready = (async () => {
 				if (Math.abs(v.seen - to) < 0.01) v.seen = to
 				const shown = v.seen * (v.ghosted === undefined ? 1 : v.ghosted)
 				for (const m of v.mats) m.opacity = shown
+				v.dresser?.fade(shown)
 				if (v.belt) v.belt.fade(shown)
 			}
 			for (const a of foes) {
