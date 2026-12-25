@@ -17,8 +17,13 @@
 | `hero_archer_warden.glb` | 同上，由 `tools/livery/archer.py` 改裝：重新上色、加鉛牌；雙手換成 `hero_mage.glb` 的握拳；加手腕骨頭，動作不變 |
 | `hero_paladin.glb`  | Fantasy Paladin Character |
 | `hero_paladin_crier.glb` | 同上，由 `tools/livery/paladin.py` 改裝：盔翼壓平、重新上色、加手鈴與握把皮條；加手腕骨頭，動作不變 |
-| `hero_paladin_crier_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下盾並封補左前臂切口；骨架與動作不變 |
+| `hero_paladin_crier_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下盾與鎚並封補左前臂切口；骨架與動作不變 |
 | `wear_crier_shield.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下的原裝舊盾，封補背面並轉為剛體 |
+| `wear_crier_hammer.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下的原裝舊鎚（剛體） |
+| `hero_mage_timer_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_mage_timer.glb` 拆下測桿並封補掌心切口；骨架與動作不變 |
+| `wear_timer_rod.glb` | 由 `tools/livery/wear_split.py` 從 `hero_mage_timer.glb` 拆下的學者測桿（剛體） |
+| `hero_archer_warden_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_archer_warden.glb` 拆下弓身，保留 `String` 與 `Arrow` 蒙皮並封補弦端切口；骨架與動作不變 |
+| `wear_warden_bow.glb` | 由 `tools/livery/wear_split.py` 從 `hero_archer_warden.glb` 拆下的城防舊弓（剛體） |
 | `wear_gate_shield.glb`、`wear_gate_shield_keep.glb`、`wear_gate_shield_break.glb` | 門衛的盾三種外觀（原樣、守門、破門），由 `tools/livery/wear_models.py` 程式化雕刻與烘焙貼圖產生，無外部素材 |
 | `hero_knight_courier_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_knight_courier.glb` 拆下劍與披風，背部切口封為 `zone_back`；骨架與動作不變 |
 | `wear_courier_blade.glb`、`wear_courier_cape.glb` | 由 `tools/livery/wear_split.py` 從 `hero_knight_courier.glb` 拆下的信使雙手劍（剛體）與厚氈披風（保留布料骨架） |

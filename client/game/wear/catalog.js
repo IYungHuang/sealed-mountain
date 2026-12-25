@@ -28,9 +28,10 @@ export const HERO_RIGS = {
 		},
 	},
 	mage: {
-		file: 'hero_mage_timer.glb',
+		file: 'hero_mage_timer_bare.glb',
 		belt: { y: 1.02, at: 132 },
 		legacyFile: 'hero_mage_timer.glb',
+		bounds: { min: [-0.4015, 0.0052, -0.42], max: [0.41, 2.002, 0.34] },
 		sockets: {
 			handL: 'HandL',
 			handR: 'HandR',
@@ -41,10 +42,12 @@ export const HERO_RIGS = {
 			shoulderR: 'RightShoulder',
 			chest: 'Chest',
 		},
-		defaults: {},
+		defaults: {
+			weapon: 'timerRod',
+		},
 	},
 	archer: {
-		file: 'hero_archer_warden.glb',
+		file: 'hero_archer_warden_bare.glb',
 		belt: { y: 1.0, at: -116 },
 		legacyFile: 'hero_archer_warden.glb',
 		keepOrigin: true,
@@ -58,7 +61,9 @@ export const HERO_RIGS = {
 			shoulderR: 'RightShoulder',
 			chest: 'Chest',
 		},
-		defaults: {},
+		defaults: {
+			weapon: 'wardenBow',
+		},
 	},
 	paladin: {
 		file: 'hero_paladin_crier_bare.glb',
@@ -77,6 +82,7 @@ export const HERO_RIGS = {
 		},
 		defaults: {
 			armor: 'crierShield',
+			weapon: 'crierHammer',
 		},
 	},
 }
@@ -116,6 +122,69 @@ export const LOOKS = {
 						socket: 'handL',
 						grip: [0, 0, 0],
 						tip: [0.02, 0.04, 0.34],
+					},
+				],
+			},
+		},
+	}),
+	crierHammer: new Look({
+		id: 'crierHammer',
+		name: '布告人舊鎚',
+		slot: 'weapon',
+		heroes: ['paladin'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_crier_hammer.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.62, 0],
+						length: 0.62,
+					},
+				],
+			},
+		},
+	}),
+	timerRod: new Look({
+		id: 'timerRod',
+		name: '學者測桿',
+		slot: 'weapon',
+		heroes: ['mage'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_timer_rod.glb',
+						socket: 'handR',
+						grip: [0, 0, 0],
+						tip: [0, 0.71, 0],
+						length: 0.71,
+					},
+				],
+			},
+		},
+	}),
+	wardenBow: new Look({
+		id: 'wardenBow',
+		name: '城防舊弓',
+		slot: 'weapon',
+		heroes: ['archer'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_warden_bow.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [-0.32, -0.3, -0.12],
+						length: 0.45,
 					},
 				],
 			},
