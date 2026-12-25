@@ -9,6 +9,7 @@ export {
 	type SporadicCueSpec,
 	type WindModulationSpec,
 } from './ambience.js'
+export { FoeSounds, type Strike } from './foeSounds.js'
 export { type EnterStageOptions, StageAudio } from './director.js'
 export {
 	type AmbienceFactory,

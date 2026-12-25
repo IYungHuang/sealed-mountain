@@ -351,7 +351,8 @@ export class AudioUnlocker {
 
 	tryUnlock(): void {
 		if (!this.env.enabled()) return
-		if (this.env.doc?.hidden) return
+		// 切到別的分頁：讓環境聲自己停下來
+		if (this.env.doc?.hidden) return this.notify()
 		const ctx = this.env.getCtx()
 		if (!ctx) return
 		if (ctx.state === 'suspended') {

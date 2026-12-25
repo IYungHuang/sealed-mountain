@@ -103,12 +103,6 @@ export class StageAudio {
 		this.ambience?.sync()
 	}
 
-	step(dtSec: number): void {
-		if (this.disposed) return
-		this.ambience?.step(dtSec)
-		this.pool.pruneExpired()
-	}
-
 	/** 離開房間或回選關：立即停止舊聲音並釋放所有音訊節點 */
 	leave(): void {
 		this.enterToken++

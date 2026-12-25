@@ -267,7 +267,7 @@ export abstract class Ambience {
 	abstract vacuum(holdMs?: number, recoverMs?: number): void
 	/** 立即試播指定的零星聲音 */
 	abstract triggerCue(cueId: string): boolean
-	/** 推進排程（秒） */
+	/** 推進排程（秒）。播放中自己會走，外面不必每幀呼叫，否則會快一倍 */
 	abstract step(dtSec: number): void
 	/** 同步靜音或解鎖狀態 */
 	abstract sync(): void
@@ -414,7 +414,7 @@ export class LayeredAmbience extends Ambience {
 		this.elapsedSec += dt
 		this.stepVacuum(dt)
 
-		if (!this.env.enabled()) return
+		if (!this.env.enabled() || this.env.doc?.hidden) return
 		const ctx = this.env.getCtx()
 		if (!ctx || ctx.state === 'suspended') return
 		this.ensureGraph(false, 0.3)
@@ -490,7 +490,7 @@ export class LayeredAmbience extends Ambience {
 			this.duckBus.connect(this.masterBus)
 			this.masterBus.connect(ctx.destination)
 
-			if (initialFade && fadeSec > 0) {
+			if (fadeSec > 0) {
 				this.masterBus.gain.value = 0.0001
 				rampParam(this.masterBus.gain, 1, ctx.currentTime, fadeSec)
 			} else {

@@ -29,6 +29,8 @@ import { Glower } from './glower.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
+import { layoutsOf } from '../../src/rules/layout.ts'
+import { FoeSounds, StageAudio } from './audio/index.ts'
 import { inkModel, makeEmber, makeSmolder, makeHitLight, toInk } from '../gfx/ink.js'
 import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
 import { laddersOf } from './ladder.js'
@@ -530,6 +532,19 @@ export const ready = (async () => {
 	}
 	sampler.load()
 	const musicCtx = ensureAudio()
+	const stageAudio = new StageAudio({
+		getCtx: () => audioCtx,
+		enabled: sfxOk,
+		fetch: (u) => fetch(u),
+		doc: document,
+	})
+	const kindOfFoe = (id) => S && defOf(S).foes.find((f) => f.id === id)?.foe.id
+	const foeSounds = new FoeSounds(stageAudio, kindOfFoe)
+	/** 場景現在的樣子：風多大、哪一個階段。還沒換過就是第一種 */
+	const airOf = (s, def) => ({
+		wind: s?.gust?.force || 0,
+		stage: s?.layout || layoutsOf(def)[0]?.id,
+	})
 	const music =
 		musicCtx &&
 		createMusic({
@@ -660,7 +675,7 @@ export const ready = (async () => {
 		shownStage = Object.fromEntries(S.foes.map((x) => [x.id, x.stage]))
 		for (const { id, stage, hp } of S.foes) {
 			if (!was || !(stage > was[id]) || hp <= 0) continue
-			sfx.roar()
+			if (!foeSounds.event(id, 'phase')) sfx.roar()
 			if (stage3d) stage3d.cine.onStage(stage, id)
 			if (api.haptic) api.haptic(90, 0.9, 0.3)
 		}
@@ -1837,13 +1852,14 @@ export const ready = (async () => {
 			power = Math.min(1.6, act.damage / (foe.maxHp * 0.1)),
 			body = { x: foe.x, y: stage3d.foeSpot(foe.id).y, z: foe.z }
 		stage3d.terrain.tell({ type: 'struck', foe: foe.id, at: body, power })
+		foeSounds.event(foe.id, foe.hp <= 0 ? 'down' : 'hurt')
 		if (foe.hp <= 0) stage3d.terrain.tell({ type: 'fallen', foe: foe.id, at: body })
 		if (power > 0.6)
 			stage3d.terrain.tell({ type: 'shock', at: { x: foe.x, z: foe.z }, power, step: false })
 	}
 	/** 這一招是不是場上別的東西代打的 */
 	const helped = ({ foe, id }) => {
-		const kind = defOf(S).foes.find((f) => f.id === foe)?.foe.id
+		const kind = kindOfFoe(foe)
 		return !!kind && lookOf(kind).helpers.includes(id)
 	}
 	/** 這一招是場上別的東西代打的：叫牠們照出手的時鐘去打範圍裡的人 */
@@ -1895,7 +1911,7 @@ export const ready = (async () => {
 			fooled: -1,
 			coach: coached() && mine ? new GuardCoach(S.lesson.guided, lessonOf(S).modes) : null,
 		}
-		sfx.roar()
+		if (!foeSounds.charge(pat)) sfx.roar()
 		callHelpers(pat, defSession)
 		if (!mine) return
 		const bar = $('boss-defend-bar')
@@ -2896,6 +2912,11 @@ export const ready = (async () => {
 					life: 600,
 				}),
 		})
+		void stageAudio.enter({
+			stageId: def.id,
+			foeIds: def.foes.map(({ foe }) => foe.id),
+			initialSignals: airOf(S, def),
+		})
 		const foes = def.foes.map(({ id, foe, at, shade, echo }) => {
 			const look = lookOf(foe.id),
 				worn = look.shadeOf(shade),
@@ -3600,6 +3621,7 @@ export const ready = (async () => {
 					if (lead <= 560 && !ds.warned[i]) {
 						ds.warned[i] = true
 						sfx.windup()
+						foeSounds.release(ds.pat, i)
 						if (ds.pat.heavy[i]) {
 							sfx.omen()
 							cine.onHeavy(ds.pat.foe)
@@ -3616,8 +3638,9 @@ export const ready = (async () => {
 						if (!i && ds.land?.prop >= 0) terrain.breakPillar(ds.land.prop)
 						cine.onLand(ds.pat.shapes, foeById(S, ds.pat.foe), heroSpots())
 						if (i >= ds.all.length - ds.reach) cine.onSweep(foeById(S, ds.pat.foe))
+						const heard = foeSounds.land(ds.pat, i, i >= ds.skip)
 						if (i < ds.skip) {
-							sfx.slam()
+							if (!heard) sfx.slam()
 							spPitch.vel += 0.25
 						}
 					}
@@ -3626,6 +3649,7 @@ export const ready = (async () => {
 				if (ds.pat.feintAt && !ds.feinted && el >= ds.pat.feintAt - BOSS_FEINT_LEAD_MS) {
 					ds.feinted = true
 					sfx.windup()
+					foeSounds.release(ds.pat, ds.warned.indexOf(false))
 				}
 				const activeIdx = ds.results.findIndex(
 					(r, i) => r === null && ds.hits[i] - el <= RING_LEAD_MS,
@@ -4151,6 +4175,7 @@ export const ready = (async () => {
 				if (instant) terrain.sync(s, true)
 				const def = defOf(s)
 				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
+				stageAudio.setSignal(airOf(s, def))
 				if (s.layout && s.layout !== seenLayout) {
 					if (seenLayout && terrain.reshape) terrain.reshape(def)
 					seenLayout = s.layout
@@ -4373,6 +4398,7 @@ export const ready = (async () => {
 				if (ro) ro.disconnect()
 				stageEl.classList.remove('boss-3d-on')
 				director.enabled = false
+				stageAudio.leave()
 				renderer.dispose()
 			},
 		}
@@ -4582,6 +4608,7 @@ export const ready = (async () => {
 		btnMute.addEventListener('click', (e) => {
 			e.currentTarget.blur()
 			muted = !muted
+			stageAudio.setMuted(muted)
 			remember('sfx', muted)
 			showSoundButtons()
 		})
@@ -4611,7 +4638,7 @@ export const ready = (async () => {
 	})
 	if (api.onSfxChange)
 		api.onSfxChange((on) => {
-			if (!on) muted = true
+			if (!on) stageAudio.setMuted((muted = true))
 		})
 
 	window.__BOSS_ON_STATE__ = (s) => applyState(s)

@@ -4,6 +4,7 @@ import {
 	BufferBank,
 	createAmbience,
 	createVoice,
+	FoeSounds,
 	hasAmbience,
 	hasVoice,
 	L,
@@ -414,7 +415,7 @@ describe('ambience & boss voice behaviours', () => {
 
 		// 推進到接近尾端交疊區（16s - 2.6s = 13.4s），應自動排入第二段重疊淡入
 		h.advance(12.5)
-		audio.step(0.5)
+		audio.currentAmbience?.step(0.5)
 		expect(amb.activeBedSegments).toBe(2)
 		const beds = h.sources.filter((s) => s.url === '/sfx/amb_hall.m4a')
 		expect(beds).toHaveLength(2)
@@ -565,4 +566,57 @@ describe('lifecycle cleanup, browser unlock, mute & polyphony limit', () => {
 		}
 		audio.dispose()
 	})
+})
+
+describe('把招式的時間軸接到敵人的聲音', () => {
+	const strike = { foe: 'left', id: 'knock', hits: [900, 1500, 2100] }
+	async function enter(kind: string) {
+		const h = makeHarness()
+		const audio = new StageAudio(h.env)
+		await audio.enter({ stageId: 'none', foeIds: [kind] })
+		return { h, foes: new FoeSounds(audio, (id) => (id === 'left' ? kind : undefined)) }
+	}
+
+	it('有專屬音的播自己的，每段抬手只響一次', async () => {
+		const { h, foes } = await enter('eve')
+		expect(foes.charge(strike)).toBe(true)
+		h.sources.length = 0
+		expect(foes.release(strike, 1)).toBe(true)
+		expect(h.sources).toHaveLength(2)
+		expect(h.sources.every((s) => s.startedAt < 0.1)).toBe(true)
+	})
+
+	it('打在自己身上的那一段讓開格擋聲', async () => {
+		const { h, foes } = await enter('eve')
+		foes.land(strike, 0, false)
+		const full = h.sources[0].gainNode!.gain.value
+		foes.land(strike, 1, true)
+		expect(h.sources[2].gainNode!.gain.value).toBeLessThan(full)
+	})
+
+	it('沒有專屬音的敵人一聲都不多，由原本的共用音負責', async () => {
+		const { h, foes } = await enter('guard')
+		expect(foes.charge(strike)).toBe(false)
+		expect(foes.release(strike, 0)).toBe(false)
+		expect(foes.land(strike, 0, false)).toBe(false)
+		expect(foes.event('left', 'hurt')).toBe(false)
+		expect(foes.event('nobody', 'down')).toBe(false)
+		expect(h.sources).toHaveLength(0)
+	})
+})
+
+it('切到別的分頁環境聲就停，回來再繼續', async () => {
+	const h = makeHarness()
+	const audio = new StageAudio(h.env)
+	await audio.enter({ stageId: 'cradle', foeIds: [] })
+	const beds = () => h.sources.filter((s) => s.url.endsWith('.m4a') && !s.stopped).length
+	expect(beds()).toBe(1)
+	h.doc.hidden = true
+	h.fireDoc('visibilitychange')
+	audio.currentAmbience!.step(0.25)
+	expect(beds()).toBe(0)
+	h.doc.hidden = false
+	h.fireDoc('visibilitychange')
+	expect(beds()).toBe(1)
+	audio.dispose()
 })
