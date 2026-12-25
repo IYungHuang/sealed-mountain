@@ -10,6 +10,7 @@ import {
 	wearBossGear,
 } from '../src/rules/battle.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
+import { STRINGER_FIGHT } from '../src/rules/bosses/stringer.js'
 import { equip, evolve, GEAR, type Owned } from '../src/rules/gear.js'
 import { HEROES } from '../src/rules/heroes.js'
 import { loadoutOf } from '../src/rules/loadout.js'
@@ -206,6 +207,18 @@ describe('三把新武器與橫閂大劍演化', () => {
 		expect(taut.dealt(swing({ walked: 4 }))).toBeGreaterThan(taut.dealt(swing({ walked: 0 })))
 		expect(resistOf(gust.resists, 'wind')).toBeGreaterThan(resistOf(bow.resists, 'wind'))
 		expect(gust.dealt(swing({ wind: 3 }))).toBeGreaterThan(gust.dealt(swing({ wind: 0 })))
+	})
+
+	it('守弦槍隔得越遠越重，貼身比原本的弓還輕', () => {
+		const gun = wear('stringGun', 2)
+		const bare = loadoutOf({ hero: 2 })
+		const at = (gap: number) => gun.might * gun.dealt(swing({ gap }))
+		expect(at(0.5)).toBeLessThan(bare.might)
+		expect(at(2)).toBeLessThan(at(5))
+		expect(at(5)).toBeLessThan(at(8))
+		expect(at(8) / bare.might).toBeLessThanOrEqual(1.15)
+		expect(gun.stride).toBeLessThan(bare.stride)
+		expect(STRINGER_FIGHT.loot).toContain('stringGun')
 	})
 
 	it('提燈杖隨敵人沾上的元素層數連續加傷；殘灰與提鉤打法不同', () => {

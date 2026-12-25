@@ -467,6 +467,26 @@ export const LOOKS = {
 		},
 	}),
 	emptyHook: charm('emptyHook', '空掛鉤'),
+	stringGun: new Look({
+		id: 'stringGun',
+		name: '守弦槍',
+		slot: 'weapon',
+		heroes: ['archer'],
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [
+					{
+						kind: 'held',
+						file: 'wear_string_gun.glb',
+						socket: 'handL',
+						grip: [0, 0, 0],
+						tip: [0, 0.2, 0.83],
+					},
+				],
+			},
+		},
+	}),
 	birdCage: charm('birdCage', '鳥籠'),
 	blackQuill: charm('blackQuill', '黑羽'),
 	ragDoll: charm('ragDoll', '布偶'),
@@ -482,6 +502,7 @@ export const GEAR_LOOKS = {
 	sealMaul: LOOKS.sealMaul,
 	cordBow: LOOKS.cordBow,
 	lanternStaff: LOOKS.lanternStaff,
+	stringGun: LOOKS.stringGun,
 	emptyHook: LOOKS.emptyHook,
 	birdCage: LOOKS.birdCage,
 	blackQuill: LOOKS.blackQuill,

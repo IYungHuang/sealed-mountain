@@ -10,6 +10,7 @@ export type GearId =
 	| 'sealMaul'
 	| 'cordBow'
 	| 'lanternStaff'
+	| 'stringGun'
 	| 'emptyHook'
 	| 'birdCage'
 	| 'blackQuill'
@@ -55,6 +56,8 @@ export interface Swing {
 	walked?: number
 	/** 場上的風力強度 */
 	wind?: number
+	/** 離對方身體多遠（公尺） */
+	gap?: number
 }
 /** 效果能動用的規則核心功能，都是對自己；和 ItemContext 同一種寫法 */
 export interface TraitContext {
@@ -359,6 +362,20 @@ class LanternStaff extends Gear {
 		],
 	]
 }
+/** 守弦人的槍，第一件黃銅武器：隔得越遠越重，貼著身子吃虧 */
+class StringGun extends Gear {
+	readonly id = 'stringGun'
+	readonly name = '守弦槍'
+	readonly gist = '隔得越遠越重；貼身吃虧，走得慢'
+	readonly slot = 'weapon'
+	readonly heroes = ['archer']
+	readonly traits = [
+		new Plain({ might: -0.08, stride: -0.1 }),
+		new Ramp(0.24, ({ gap = 0 }) => (gap - 1) / 7),
+	]
+	// 黃銅怎麼改變拿它的人，是下一幕的事
+	readonly stages = []
+}
 /** 腰上的配件：每一件只有一個效果，都來自某一層的人留下的東西 */
 abstract class Charm extends Gear {
 	readonly slot = 'charm'
@@ -422,6 +439,7 @@ export const GEAR: Record<GearId, Gear> = {
 	sealMaul: new SealMaul(),
 	cordBow: new CordBow(),
 	lanternStaff: new LanternStaff(),
+	stringGun: new StringGun(),
 	emptyHook: new EmptyHook(),
 	birdCage: new BirdCage(),
 	blackQuill: new BlackQuill(),

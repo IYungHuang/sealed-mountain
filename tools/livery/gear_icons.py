@@ -23,6 +23,7 @@ ICONS = {
     "gateBar": ("wear_knight_greatsword.glb", None, 45, 0, 0),
     "sealMaul": ("wear_seal_maul.glb", None, 32, 18, 0),
     "cordBow": ("wear_cord_bow.glb", None, 38, 20, 0),
+    "stringGun": ("wear_string_gun.glb", None, 0, 90, 0),
     "lanternStaff": ("wear_lantern_staff.glb", None, 22, 12, 0),
     **{
         n: (CHARM, n, 10, 28, 0)

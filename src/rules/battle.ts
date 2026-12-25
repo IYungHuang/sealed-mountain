@@ -967,6 +967,7 @@ export function damageFrom(
 			weight: BASE_DMG[card] / BASE_DMG.smash,
 			walked: dist(at, p.from),
 			wind: room.gust?.force ?? 0,
+			gap: edgeGap(room, foe, at),
 		}) *
 		takenWith(foe) *
 		stayMult(p, at) *

@@ -309,5 +309,6 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `wear_seal_maul.glb`、`wear_seal_maul_brace.glb`、`wear_seal_maul_wedge.glb` | Sledgehammer（mint.gg CC0） | https://mint.gg/free-3d-models/sledgehammer |
 | `wear_cord_bow.glb`、`wear_cord_bow_taut.glb`、`wear_cord_bow_gust.glb` | 改自 `wear_warden_bow.glb`（對齊既有 `String` 骨頭） | 專案既有城防舊弓拆件變體 |
 | `wear_lantern_staff.glb`、`wear_lantern_staff_ash.glb`、`wear_lantern_staff_hook.glb` | `wear_timer_rod.glb`＋Iron Lantern（mint.gg CC0，熄滅無發光） | https://mint.gg/free-3d-models/iron-lantern |
+| `wear_string_gun.glb`、`ui/gear_stringGun.png` | 作者自製（三向圖生成），原始檔在 repo 外的 `stringer-sources/` | 減面到 4,500、底色 1K，見 `tools/livery/stringer_kit.py` |
 | `wear_gate_bar_pry.glb`、`wear_gate_bar_bolt.glb` | 改自 `wear_knight_greatsword.glb` | 專案既有橫閂大劍塑形變體 |
 | `ui/gear_sealMaul.png`、`ui/gear_cordBow.png`、`ui/gear_lanternStaff.png` | 由上述穿戴模型算圖 | 見 `tools/livery/gear_icons.py` |

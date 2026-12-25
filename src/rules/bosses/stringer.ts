@@ -114,6 +114,7 @@ export const STRINGER: FoeDef = {
 export const STRINGER_FIGHT: Encounter = {
 	id: 'well',
 	name: '守弦槍手',
+	loot: ['stringGun'],
 	...WELL_ARENA,
 	packs: {
 		knight: { salve: 1, mortar: 1 },
