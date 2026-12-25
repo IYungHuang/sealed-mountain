@@ -237,6 +237,27 @@ describe('裝卸冪等、區域無破洞、換武器握點與尖端', () => {
 		expect(kniAdded).toBe(0)
 	})
 
+	it('拆下弓之後弦還是完整一條，拉弦時不會斷成幾截', async () => {
+		const stringSpan = async (file: string) => {
+			const box = new THREE.Box3()
+			const at = new THREE.Vector3()
+			;(await loadHero(file)).scene.traverse((o: any) => {
+				if (!o.isSkinnedMesh) return
+				const { position, skinIndex, skinWeight } = o.geometry.attributes
+				const bone = o.skeleton.bones.findIndex((b: any) => b.name === 'String')
+				for (let i = 0; i < position.count; i++)
+					for (let k = 0; k < 4; k++)
+						if (skinIndex.getComponent(i, k) === bone && skinWeight.getComponent(i, k) > 0)
+							box.expandByPoint(at.fromBufferAttribute(position, i))
+			})
+			return box.getSize(at).toArray()
+		}
+		const whole = await stringSpan('hero_archer_warden')
+		const bare = await stringSpan('hero_archer_warden_bare')
+		expect(whole[0]).toBeGreaterThan(1)
+		bare.forEach((v: number, i: number) => expect(v).toBeCloseTo(whole[i]!, 3))
+	})
+
 	it('裝上 → 拆下 → 再裝上結果完全相同，且不改動原骨架 bones 陣列', async () => {
 		const k = await setupHeroRig('knight', 0)
 		const origBones = k.rig.skeleton.bones.slice()

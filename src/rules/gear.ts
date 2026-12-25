@@ -235,13 +235,13 @@ class GateBar extends Gear {
 			{
 				id: 'pry',
 				name: '撬縫',
-				gist: '側面與抓破綻更重；更慢，正面略輕',
+				gist: '側面與抓破綻更重；走得更慢',
 				traits: [
-					new Plain({ stride: -0.12, might: -0.02 }),
+					new Plain({ stride: -0.05 }),
 					new Ramp(
-						0.1,
+						0.14,
 						({ flank, foe }) =>
-							(flank ? 0.5 : 0) + (foe.statuses.some((s) => STATUSES[s.id].unguarded) ? 0.5 : 0),
+							(flank ? 0.6 : 0) + (foe.statuses.some((s) => STATUSES[s.id].unguarded) ? 0.6 : 0),
 					),
 				],
 			},
@@ -301,14 +301,14 @@ class CordBow extends Gear {
 				id: 'taut',
 				name: '絞緊',
 				gist: '走動後拉力更足；步幅略減',
-				traits: [new Plain({ stride: -0.12 }), new Ramp(0.08, ({ walked = 0 }) => walked / 4)],
+				traits: [new Plain({ stride: -0.05 }), new Ramp(0.1, ({ walked = 0 }) => walked / 4)],
 			},
 			{
 				id: 'gust',
 				name: '順風',
 				gist: '借風勢更強且抗風；無風略弱',
 				traits: [
-					new Plain({ might: -0.03, resists: { wind: 0.2 } }),
+					new Plain({ might: -0.015, resists: { wind: 0.2 } }),
 					new Ramp(0.1, ({ wind = 0 }) => wind / 3),
 				],
 			},

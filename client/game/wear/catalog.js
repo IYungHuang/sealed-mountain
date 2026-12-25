@@ -441,7 +441,7 @@ export const LOOKS = {
 						file: 'wear_lantern_staff_hook.glb',
 						socket: 'handR',
 						grip: [0, 0, 0],
-						tip: [0.3, 0.78, 0],
+						tip: [-0.3, 0.78, 0],
 						length: 2.02,
 					},
 				],

@@ -41,7 +41,7 @@ def find_tex(mat):
     return None
 
 
-def recolor_mat(mat, name, tint, keep=0.25, rough=0.78, metal=0.18):
+def recolor_mat(mat, name, tint, keep=0.25, rough=0.78, metal=0.18, level=False):
     src_tex = find_tex(mat)
     img_copy = None
     if src_tex and src_tex.image:
@@ -50,7 +50,11 @@ def recolor_mat(mat, name, tint, keep=0.25, rough=0.78, metal=0.18):
         if img_copy.size[0] > TEX or img_copy.size[1] > TEX:
             img_copy.scale(TEX, TEX)
         px = list(img_copy.pixels)
+        # 原圖太黑的先拉到中間調，染色才看得出深淺
+        lums = [0.3 * px[i] + 0.55 * px[i + 1] + 0.15 * px[i + 2] for i in range(0, len(px), 4)]
+        lift = min(8.0, 0.6 / max(0.02, sum(lums) / len(lums))) if level else 1.0
         for i in range(0, len(px), 4):
+            px[i : i + 3] = [min(1.0, c * lift) for c in px[i : i + 3]]
             r, g, b = px[i : i + 3]
             lum = min(1.0, (0.3 * r + 0.55 * g + 0.15 * b) * 1.4)
             for k in range(3):
@@ -142,13 +146,33 @@ def export_ob(objects, filename):
     print(f"EXPORT {filename:28s} tris={total:4d} size={kb:6.1f}KB")
 
 
-def finalize_mat(ob, name, tint, keep=0.22, rough=0.76, metal=0.2):
-    m = recolor_mat(ob.data.materials[0] if ob.data.materials else None, name, tint, keep, rough, metal)
+def finalize_mat(ob, name, tint, keep=0.22, rough=0.76, metal=0.2, level=False):
+    m = recolor_mat(ob.data.materials[0] if ob.data.materials else None, name, tint, keep, rough, metal, level)
     ob.data.materials.clear()
     ob.data.materials.append(m)
     for p in ob.data.polygons:
         p.material_index = 0
         p.use_smooth = True
+
+
+def tube(name, path, radius, sides=6):
+    """沿著一串點拉一根管子：繩圈與鐵鉤用"""
+    curve = bpy.data.curves.new(name, "CURVE")
+    curve.dimensions = "3D"
+    curve.bevel_depth = radius
+    curve.bevel_resolution = max(0, sides // 2 - 2)
+    curve.use_fill_caps = True
+    line = curve.splines.new("POLY")
+    line.points.add(len(path) - 1)
+    for p, at in zip(line.points, path):
+        p.co = (*at, 1.0)
+    ob = bpy.data.objects.new(name, curve)
+    bpy.context.scene.collection.objects.link(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.convert(target="MESH")
+    return bpy.context.view_layer.objects.active
 
 
 def align_tall_to_blender_z(ob, total_len, grip_frac_z, head_scale=None, shaft_scale=None):
@@ -192,9 +216,9 @@ def align_tall_to_blender_z(ob, total_len, grip_frac_z, head_scale=None, shaft_s
 
 def build_seal_maul():
     variants = [
-        ("wear_seal_maul.glb", "seal_maul", (0.28, 0.25, 0.23), 1.24, 0.42, (1.0, 1.0, 1.0), (1.0, 1.0)),
-        ("wear_seal_maul_brace.glb", "seal_brace", (0.34, 0.35, 0.37), 1.20, 0.40, (1.42, 1.32, 1.18), (1.18, 1.18)),
-        ("wear_seal_maul_wedge.glb", "seal_wedge", (0.30, 0.28, 0.26), 1.32, 0.42, (1.58, 0.72, 1.05), (0.95, 0.95)),
+        ("wear_seal_maul.glb", "seal_maul", (0.28, 0.25, 0.23), 1.24, 0.42, (1.0, 1.0, 1.0), (0.66, 0.66)),
+        ("wear_seal_maul_brace.glb", "seal_brace", (0.34, 0.35, 0.37), 1.20, 0.40, (1.42, 1.32, 1.18), (0.8, 0.8)),
+        ("wear_seal_maul_wedge.glb", "seal_wedge", (0.30, 0.28, 0.26), 1.32, 0.42, (1.58, 0.72, 1.05), (0.62, 0.62)),
     ]
     for fn, name, tint, length, grip, h_sc, s_sc in variants:
         bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -208,56 +232,101 @@ def build_seal_maul():
                     v.co.y *= (1.0 - 0.55 * t)
                     v.co.z += 0.04 * t
             ob.data.update()
-        finalize_mat(ob, name, tint, keep=0.22, rough=0.72, metal=0.35)
+        # 鐵頭與木柄各一種顏色；握把是敲門敲到磨平的
+        source = ob.data.materials[0] if ob.data.materials else None
+        iron = recolor_mat(source, name, tint, 0.2, 0.62, 0.05, True)
+        wood = recolor_mat(source, f"{name}_grip", (0.3, 0.2, 0.12), 0.2, 0.7, 0.0, True)
+        ob.data.materials.clear()
+        ob.data.materials.append(iron)
+        ob.data.materials.append(wood)
+        mn, mx = bounds(ob)
+        cut = mn.z + (mx.z - mn.z) * 0.68
+        for p in ob.data.polygons:
+            p.material_index = 0 if p.center.z >= cut else 1
+            p.use_smooth = True
         export_ob([ob], fn)
+
+
+def limb_at(limb, ax, u):
+    """弓臂在 u 處的中心與粗細"""
+    near = [v.co for v in limb.data.vertices if abs(v.co.dot(ax) - u) < 0.035]
+    mid = sum(near, Vector()) / len(near)
+    side = Vector((-ax.y, ax.x, 0.0))
+    return mid, max(math.hypot((c - mid).dot(side), c.z - mid.z) for c in near)
+
+
+def wrap(limb, ax, start, end, turns, name):
+    """一段吊繩：貼著弓臂一圈一圈纏過去"""
+    side = Vector((-ax.y, ax.x, 0.0))
+    knots = [limb_at(limb, ax, start + (end - start) * k / 8) for k in range(9)]
+    path = []
+    steps = turns * 9
+    for n in range(steps + 1):
+        k = n / steps * 8
+        i = min(7, int(k))
+        mid = knots[i][0].lerp(knots[i + 1][0], k - i)
+        r = knots[i][1] + (knots[i + 1][1] - knots[i][1]) * (k - i) + 0.004
+        a = n / 9 * math.tau
+        path.append(mid + side * math.cos(a) * r + Vector((0, 0, math.sin(a) * r)))
+    return tube(name, path, 0.0085, 5)
 
 
 def build_cord_bow():
-    """直接對齊 wear_warden_bow.glb 的 HandL 座標系：弓身長軸沿 [-0.942, 0.336, 0]、弓腹朝 -Z"""
+    """弓身沿用 wear_warden_bow.glb 的座標，弓梢掛弦的地方不動，才接得上骨架的 String"""
+    # 檔名、名稱、弓臂顏色、粗細、中段加深、弓梢往外延伸、每一邊的繩圈（起、迄、圈數）
     variants = [
-        ("wear_cord_bow.glb", "cord_bow", (0.38, 0.33, 0.26), 1.0, 0.0, 0.0),
-        ("wear_cord_bow_taut.glb", "cord_taut", (0.28, 0.26, 0.23), 1.38, 0.05, 0.0),
-        ("wear_cord_bow_gust.glb", "cord_gust", (0.52, 0.49, 0.43), 0.92, -0.04, 0.10),
+        ("wear_cord_bow.glb", "cord_bow", (0.34, 0.24, 0.15), 1.15, 0.0, 0.0, [(0.14, 0.36, 11)]),
+        ("wear_cord_bow_taut.glb", "cord_taut", (0.22, 0.17, 0.13), 1.5, 0.05, 0.0, [(0.12, 0.42, 15), (0.54, 0.66, 6)]),
+        ("wear_cord_bow_gust.glb", "cord_gust", (0.44, 0.35, 0.24), 0.92, -0.03, 0.16, [(0.12, 0.22, 5), (0.6, 0.68, 4)]),
     ]
-    base_bow_path = os.path.join(OUT, "wear_warden_bow.glb")
-    for fn, name, tint, thick, tighten, flare in variants:
+    ax = Vector((-0.942, 0.336, 0.0)).normalized()
+    perp = Vector((-ax.y, ax.x, 0.0)).normalized()
+    for fn, name, tint, thick, deepen, ears, cords in variants:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.ops.import_scene.gltf(filepath=base_bow_path)
+        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT, "wear_warden_bow.glb"))
         ob = next(o for o in bpy.context.scene.objects if o.type == "MESH")
-        ob.name = name
         ob.parent = None
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-        decimate(ob, 1850)
-
-        # 沿弓臂軸向 [-0.942, 0.336, 0] 做出三種清楚可辨的剪影（兩端 nock 維持不變以便接上 String）
-        ax = Vector((-0.942, 0.336, 0.0)).normalized()
-        perp = Vector((-ax.y, ax.x, 0.0)).normalized()
-        for v in ob.data.vertices:
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.remove_doubles(threshold=0.0002)
+        bpy.ops.mesh.separate(type="LOOSE")
+        bpy.ops.object.mode_set(mode="OBJECT")
+        parts = sorted((o for o in bpy.context.scene.objects if o.type == "MESH"), key=lambda o: -len(o.data.vertices))
+        # 弦在身體的模型上，這個檔只有弓臂
+        assert len(parts) == 1, [len(p.data.vertices) for p in parts]
+        limb = parts[0]
+        for v in limb.data.vertices:
             u = v.co.dot(ax)
             au = min(1.0, abs(u) / 0.87)
-            if abs(u) > 0.06:
-                d_perp = v.co.dot(perp)
-                # 握把附近保持，往弓梢逐漸加厚或收細
-                s_t = 1.0 + (thick - 1.0) * math.sin(au * math.pi * 0.85)
-                v.co += perp * d_perp * (s_t - 1.0)
-                if tighten:
-                    # 絞緊：中段弓腹更深、更厚實
-                    v.co.z -= tighten * math.sin(au * math.pi)
-                if flare:
-                    # 順風：雙翼弓梢向外反曲張開
-                    v.co += perp * (flare * (au ** 2.2) * (1.0 if u > 0 else -1.0))
-                    v.co.z += flare * 0.55 * (au ** 2.5)
-        ob.data.update()
-        finalize_mat(ob, name, tint, keep=0.22, rough=0.80, metal=0.08)
-        export_ob([ob], fn)
+            if abs(u) <= 0.06:
+                continue
+            mid_k = math.sin(au * math.pi)
+            v.co += perp * v.co.dot(perp) * (thick - 1.0) * mid_k
+            v.co.z -= deepen * mid_k
+            e = max(0.0, (au - 0.92) / 0.08)
+            v.co += ax * ears * e * (1.0 if u > 0 else -1.0)
+            v.co.z += ears * 0.6 * e * e
+        limb.data.update()
+        finalize_mat(limb, name, tint, keep=0.2, rough=0.8, metal=0.0, level=True)
+        ropes = []
+        for start, end, turns in cords:
+            for way in (1, -1):
+                rope = wrap(limb, ax, start * way, end * way, turns, f"{name}_cord")
+                finalize_mat(rope, f"{name}_cord", (0.5, 0.42, 0.29), rough=0.95, metal=0.0)
+                ropes.append(rope)
+        export_ob([limb, *ropes], fn)
 
 
 def build_lantern_staff():
     """以學者測桿為杖身（無紫色水晶球）＋熄滅的暗鐵礦燈（零發光）"""
     variants = [
-        ("wear_lantern_staff.glb", "lantern_staff", (0.31, 0.27, 0.23), (0.24, 0.25, 0.27), 0.14, 0.36, 0.0, False),
-        ("wear_lantern_staff_ash.glb", "lantern_ash", (0.48, 0.46, 0.42), (0.44, 0.42, 0.39), 0.13, 0.42, 0.0, True),
-        ("wear_lantern_staff_hook.glb", "lantern_hook", (0.26, 0.25, 0.24), (0.22, 0.23, 0.25), 0.30, 0.36, 0.16, False),
+        ("wear_lantern_staff.glb", "lantern_staff", (0.31, 0.27, 0.23), (0.24, 0.25, 0.27), -0.17, 0.36, 0.0, False),
+        ("wear_lantern_staff_ash.glb", "lantern_ash", (0.48, 0.46, 0.42), (0.44, 0.42, 0.39), -0.17, 0.36, 0.0, True),
+        ("wear_lantern_staff_hook.glb", "lantern_hook", (0.26, 0.25, 0.24), (0.22, 0.23, 0.25), -0.34, 0.36, -0.16, False),
     ]
     rod_path = os.path.join(OUT, "wear_timer_rod.glb")
     for fn, name, staff_tint, lamp_tint, hook_x, lamp_size, bend_x, twin in variants:
@@ -283,22 +352,35 @@ def build_lantern_staff():
         lamp.scale = (s, s, s)
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
         mn, mx = bounds(lamp)
-        lamp.location = (hook_x - (mn.x + mx.x) * 0.5, -(mn.y + mx.y) * 0.5, 0.72 - mx.z)
+        lamp.location = (hook_x - (mn.x + mx.x) * 0.5, -(mn.y + mx.y) * 0.5, 0.7 - mx.z)
         bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
-        finalize_mat(lamp, f"{name}_lamp", lamp_tint, keep=0.14, rough=0.72, metal=0.45)
+        finalize_mat(lamp, f"{name}_lamp", lamp_tint, keep=0.14, rough=0.72, metal=0.05, level=True)
+        # 掛燈的鐵鉤：從杖身彎出去，穿過燈環
+        arms = []
+        for way in (1, -1) if twin else (1,):
+            foot = bend_x * 0.75
+            reach = hook_x * way - foot
+            path = []
+            for n in range(11):
+                k = n / 10
+                path.append(Vector((foot + reach * k, 0.0, 0.62 + 0.11 * math.sin(k * math.pi * 0.72))))
+            path.append(Vector((hook_x * way, 0.0, 0.665)))
+            arm = tube(f"{name}_arm", path, 0.011, 6)
+            finalize_mat(arm, f"{name}_arm", (0.13, 0.135, 0.15), rough=0.7, metal=0.05)
+            arms.append(arm)
 
         if twin:
             lamp2 = lamp.copy()
             lamp2.data = lamp.data.copy()
-            lamp2.location = (-hook_x * 1.9, 0.0, -0.05)
+            lamp2.location = (-hook_x * 2, 0.0, 0.0)
             bpy.context.scene.collection.objects.link(lamp2)
             bpy.ops.object.select_all(action="DESELECT")
             lamp2.select_set(True)
             bpy.context.view_layer.objects.active = lamp2
             bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-            export_ob([staff, lamp, lamp2], fn)
+            export_ob([staff, lamp, lamp2, *arms], fn)
         else:
-            export_ob([staff, lamp], fn)
+            export_ob([staff, lamp, *arms], fn)
 
 
 def build_gate_bar_evolutions():

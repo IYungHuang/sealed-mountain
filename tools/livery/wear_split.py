@@ -355,6 +355,21 @@ def split_mage():
 	print(f"法師完成：bare={len(bm['tris'])} 面, timer_rod={int(rod_mask.sum())} 面")
 
 
+def whole_pieces(mesh, bone_name):
+	"""網格裡凡是碰到這根骨頭的整塊（位置相同的頂點算相連）。漸變權重的弦要整條一起走，不能從中間切"""
+	_, spot = np.unique(mesh["pos"].round(5), axis=0, return_inverse=True)
+	spot = spot.reshape(-1)
+	tris = spot[mesh["tris"]]
+	touches = ((mesh["joints"] == mesh["bones"].index(bone_name)) & (mesh["weights"] > 0)).any(1)
+	marked = np.zeros(spot.max() + 1, bool)
+	marked[spot[touches]] = True
+	while True:
+		grown = tris[marked[tris].any(1)]
+		if marked[grown].all():
+			return marked[tris].any(1)
+		marked[grown] = True
+
+
 def split_archer():
 	arc_path = os.path.join(MODELS, "hero_archer_warden.glb")
 	bare_path = os.path.join(MODELS, "hero_archer_warden_bare.glb")
@@ -363,8 +378,9 @@ def split_archer():
 	full_glb = Glb(arc_path)
 	p1_full = prim_of(full_glb, 0, 1)
 	hl = p1_full["bones"].index("HandL")
-	# 只抽離 HandL 弓身三角形；String 與 Arrow 留在裸身，並把兩端細弦切口封起來
-	bow_mask = (p1_full["bone_of"] == hl)[p1_full["tris"]].sum(1) >= 2
+	# 只抽離弓身；整條弦與箭留在裸身，拉弦時才不會和弓梢上的兩截分家
+	held = (p1_full["bone_of"] == hl)[p1_full["tris"]].sum(1) >= 2
+	bow_mask = held & ~whole_pieces(p1_full, "String")
 
 	bare = clone(arc_path)
 	p1_bare = prim_of(bare, 0, 1)
