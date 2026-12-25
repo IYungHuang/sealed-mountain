@@ -40,6 +40,7 @@ import { welling } from './springs.js'
 import { HEROES, heroOf, sourcesOf } from './heroes.js'
 import { ageProps, type Ground, kindle } from './kindle.js'
 import { type Item, type ItemId, ITEMS, type Pack } from './items.js'
+import { loadoutOf } from './loadout.js'
 import {
 	firstLesson,
 	type Lesson,
@@ -643,7 +644,7 @@ export const soakedHero = (room: BossRoomState, p: BossPlayerState): Soaked => (
 	high: isHigh(defOf(room), p),
 	grounded: true,
 	statuses: p.statuses,
-	resists: [{ origin: 'nature', resists: heroOf(p).resists }, ...sourcesWith(p)],
+	resists: [...loadoutOf(p).resists, ...sourcesWith(p)],
 })
 /** 敵人沾上元素時要看的那一面 */
 export const soakedFoe = (room: BossRoomState, foe: FoeState): Soaked => {
@@ -702,10 +703,10 @@ export function solidsOf(room: BossRoomState, props = room.props): readonly Soli
 
 /** 從一區走到另一區，要多花幾點攀爬 */
 export const climbCost = (p: BossPlayerState, from?: Zone, to?: Zone): number =>
-	from === to || heroOf(p).nimble ? 0 : (to?.climb ?? 0)
+	from === to || loadoutOf(p).nimble ? 0 : (to?.climb ?? 0)
 
 /** 1 點走幾公尺：腳程，再算上身上的冰 */
-export const strideOf = (p: BossPlayerState): number => heroOf(p).stride * paceWith(p)
+export const strideOf = (p: BossPlayerState): number => loadoutOf(p).stride * paceWith(p)
 
 export interface MovePlan {
 	path: Vec[]
@@ -747,7 +748,7 @@ export const throughGuard = (room: BossRoomState, foe: FoeState, at: Vec): numbe
 
 /** 這回合走開夠遠就重新算起 */
 export const stayMult = (p: BossPlayerState, at: Vec): number =>
-	heroOf(p).footing(dist(at, p.from) >= SETTLED, p.stay)
+	loadoutOf(p).footing(dist(at, p.from) >= SETTLED, p.stay)
 
 /** 從某處出這一招的傷害（節奏「好」）；打不到是 0 */
 export function damageFrom(
@@ -763,16 +764,16 @@ export function damageFrom(
 		const i = propNear(room, at)
 		return i < 0 ? 0 : propOf(room.props[i]).topple
 	}
-	const hero = heroOf(p)
-	const { melee } = hero
+	const own = loadoutOf(p)
+	const { melee } = own
 	const near = isNear(room, foe, at)
 	if (melee && dist(foe, at) > kindOf(room, foe).reach) return 0
 	const zone = zoneAt(def, at)
 	const shield = foe.shieldActive && card !== 'smash' ? SHIELD_RESIST : 1
 	return (
 		BASE_DMG[card] *
-		hero.might *
-		hero.atRange(near) *
+		own.might *
+		own.atRange(near) *
 		(isFlank(room, at, foe) ? FLANK_MULT : 1) *
 		(melee ? 1 : (zone?.ranged ?? 1)) *
 		(zone?.out ?? 1) *
@@ -786,7 +787,7 @@ export function damageFrom(
 /** 在某處擋下整套，反擊打多少 */
 export function counterFrom(room: BossRoomState, foe: FoeState, uid: string, at: Vec): number {
 	const near = isNear(room, foe, at) ? COUNTER_NEAR : 1
-	return COUNTER_DMG * near * heroOf(room.players[uid]).riposte
+	return COUNTER_DMG * near * loadoutOf(room.players[uid]).riposte
 }
 
 /** 站在這裡會不會被某一組範圍打到 */
@@ -877,8 +878,8 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 		bot,
 		x: 0,
 		z: 0,
-		hp: HEROES[hero].maxHp,
-		maxHp: HEROES[hero].maxHp,
+		hp: loadoutOf({ hero }).maxHp,
+		maxHp: loadoutOf({ hero }).maxHp,
 		downed: false,
 		ap: TURN_AP,
 		spare: 0,
@@ -1063,7 +1064,7 @@ export function setBossBots(room: BossRoomState, byUid: string, count: unknown):
 /** 換成另一位英雄，血量跟著換 */
 function become(p: BossPlayerState, hero: number): void {
 	p.hero = hero
-	p.hp = p.maxHp = HEROES[hero].maxHp
+	p.hp = p.maxHp = loadoutOf(p).maxHp
 }
 /** 選角：開打後不能換 */
 export function chooseBossHero(room: BossRoomState, uid: string, hero: unknown): boolean {
@@ -1578,10 +1579,10 @@ function planWards(room: BossRoomState, power: number): BossDefenseRecord['warde
 	const taken = (p: BossPlayerState) =>
 		room.pendingHits[p.uid] ? defenseOf(room, p.uid).hitsTaken : 0
 	for (const g of alive) {
-		const { ward } = heroOf(g)
+		const { ward } = loadoutOf(g)
 		if (!ward || g.wards) continue
 		const mate = alive
-			.filter((m) => !heroOf(m).ward && taken(m) && dist(m, g) <= ward)
+			.filter((m) => !loadoutOf(m).ward && taken(m) && dist(m, g) <= ward)
 			.filter((m) => !out.some((w) => w.mate === m.uid))
 			.sort((a, b) => a.hp - b.hp)[0]
 		if (!mate) continue
@@ -2477,7 +2478,7 @@ function executeAttack(
 					element: edge.edge,
 					at: foe,
 					foe: foe.id,
-					via: heroOf(p).melee ? 'blade' : 'arrow',
+					via: loadoutOf(p).melee ? 'blade' : 'arrow',
 				},
 				now,
 				planDouse(room, [edge.edge], foe, through),
@@ -2509,7 +2510,7 @@ export function canCast(
 /** 能不能把箭尖探進身旁的火 */
 export function canKindle(room: BossRoomState, uid: string): boolean {
 	const p = room.players[uid]
-	return canAct(room, uid) && heroOf(p).kindles && !p.lit && flameNear(room, p)
+	return canAct(room, uid) && loadoutOf(p).kindles && !p.lit && flameNear(room, p)
 }
 function executeKindle(room: BossRoomState, uid: string): boolean {
 	if (!canKindle(room, uid)) return false

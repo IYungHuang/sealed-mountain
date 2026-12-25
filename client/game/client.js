@@ -90,6 +90,7 @@ import {
 	TOUCH,
 } from '../../src/rules/battle.ts'
 import { HEROES as HERO_RULES, heroOf, sourcesOf } from '../../src/rules/heroes.ts'
+import { loadoutOf } from '../../src/rules/loadout.ts'
 import { propOf } from '../../src/rules/props.ts'
 import { CAST_COST } from '../../src/rules/sources.ts'
 import { edgeOn, hasStatus, slackWith, soiled, STATUSES } from '../../src/rules/status.ts'
@@ -1239,7 +1240,7 @@ export const ready = (async () => {
 			on: pouring === s.element,
 			use: () => takeElement(s.element),
 		}))
-		if (heroOf(p).kindles)
+		if (loadoutOf(p).kindles)
 			list.push({
 				id: 'kindle',
 				look: 'fire',

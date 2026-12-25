@@ -11,7 +11,8 @@ import {
 	nearestFoe,
 	SETTLED,
 } from './battle.js'
-import { type Hero, heroOf } from './heroes.js'
+import type { Hero } from './heroes.js'
+import { loadoutOf } from './loadout.js'
 
 export abstract class Nature {
 	/** 多怕受傷：1 是一點血換一點傷害 */
@@ -45,8 +46,8 @@ class Warden extends Nature {
 	lean(room: BossRoomState, uid: string, at: Vec): number {
 		const mates = activeSeats(room)
 			.map((u) => room.players[u])
-			.filter((m) => m.uid !== uid && !heroOf(m).ward)
-		const { ward } = heroOf(room.players[uid])
+			.filter((m) => m.uid !== uid && !loadoutOf(m).ward)
+		const { ward } = loadoutOf(room.players[uid])
 		return Math.max(
 			0,
 			...mates.map((m) => {

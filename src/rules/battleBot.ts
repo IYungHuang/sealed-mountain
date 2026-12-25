@@ -54,6 +54,7 @@ import { propOf } from './props.js'
 import { hasStatus, heftOf, soiled, type StatusId, type StatusState, takenWith } from './status.js'
 import { itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
+import { loadoutOf } from './loadout.js'
 import { CAST_COST } from './sources.js'
 import { Body, Comrade, Floor, type Target } from './targets.js'
 import { type Element, type Surface } from './surfaces.js'
@@ -107,7 +108,7 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	if (!foes.some((f) => f.candidates)) return 0
 	const p = room.players[uid]
 	const def = defOf(room)
-	const { melee } = heroOf(p)
+	const { melee } = loadoutOf(p)
 	// 眼光放遠一回合：遠程先占高處，近戰別退到搆不著的地方
 	let sum = !melee && (zoneAt(def, at)?.ranged ?? 1) > 1 ? 9 : 0
 	if (melee && foes.every((f) => dist(f, at) > kindOf(room, f).reach)) sum -= 9
@@ -225,7 +226,7 @@ function valuer(room: BossRoomState, taste: Taste): (plan: PourPlan) => number {
 				const p = r.players[u]
 				return (
 					sourcesOf(p).some((s) => s.element === e && s.left({ ...p, casts: 0 }) > 0) ||
-					(e === 'fire' && heroOf(p).kindles)
+					(e === 'fire' && loadoutOf(p).kindles)
 				)
 			})
 		return livingFoes(r).reduce(
@@ -356,7 +357,7 @@ function bestItem(
 
 /** 帶火的箭射在他身上，比普通一箭多值多少 */
 function burnArrow(room: BossRoomState, uid: string, taste: Taste): number {
-	if (!heroOf(room.players[uid]).kindles) return 0
+	if (!loadoutOf(room.players[uid]).kindles) return 0
 	const value = valuer(room, taste)
 	return Math.max(0, ...livingFoes(room).map((f) => value(planDouse(room, ['fire'], f))))
 }

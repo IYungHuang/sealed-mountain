@@ -23,6 +23,7 @@
 | `Deck`、`Zone`、`marks`                | `src/rules/decks.ts`、`arenas/`                           | 新場地只寫資料             |
 | `StatusEffect`、`ReactionRule`         | `src/rules/status.ts`、`reactions.ts`                     | 新狀態、新反應各一個子類別 |
 | `Soaked`、`ResistSource`               | `src/rules/soak.ts`、`resist.ts`                          | 新的身體、新的抗性來源     |
+| `Loadout`（英雄＋裝備的數值）          | `src/rules/loadout.ts`                                    | 核心、AI、預覽都只問它     |
 | `ElementSource`、`Target`、`Hero`      | `src/rules/sources.ts`、`targets.ts`、`heroes.ts`         | 各一個子類別               |
 | `Coat`、`Delivery`                     | `client/game/coats.js`、`delivery.js`                     | 各一個子類別               |
 | `Reach`（敵人隔空的招）                | `client/game/reach.js`、`bosses.js` 的 `reaches`          | 子類別＋一筆登記           |
