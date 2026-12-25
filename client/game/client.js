@@ -2287,6 +2287,10 @@ export const ready = (async () => {
 			rl.textContent = S.status === 'playing' && !S.lesson ? '第 ' + S.turnNo + ' 回合' : ''
 		}
 		renderTags()
+		/** 半路上打起來的：贏了就只有繼續走，沒有再打一次這回事 */
+		const onward =
+			S.status === 'finished' && S.winner === 'village' && !!getMe() && !!api.getState().detour
+		document.body.classList.toggle('boss-onward', onward)
 		const res = $('boss-result')
 		if (res) {
 			if (S.status === 'finished' && !resultHold) {
@@ -2321,8 +2325,6 @@ export const ready = (async () => {
 							'</div>'
 				}
 				const up = win && !S.lesson && getMe() ? nextStop(S) : null
-				/** 半路上打起來的：贏了就接著走，沒有再打一次這回事 */
-				const onward = win && getMe() && api.getState().detour
 				html +=
 					'<div class="boss-res-actions">' +
 					doors() +
@@ -2337,7 +2339,8 @@ export const ready = (async () => {
 							'" id="boss-again">' +
 							lookOf(defOf(S).foes[0].foe.id).again +
 							'</button>') +
-					'<button class="btn sm" id="boss-back">回大廳</button></div></div>'
+					(onward ? '' : '<button class="btn sm" id="boss-back">回大廳</button>') +
+					'</div></div>'
 				res.innerHTML = html
 				res.classList.remove('hidden')
 			} else {

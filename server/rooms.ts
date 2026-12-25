@@ -100,11 +100,13 @@ function waylay(room: Room, by: Client, now: number): void {
 	travelBossRoom(room.boss, battle.stage)
 	begin(room, by, now)
 }
+/** 路上那一場已經打贏了：除了繼續走，沒有別的事可做，勝利不能被重來洗掉 */
+const wonDetour = ({ boss, walk }: Room): boolean =>
+	!!walk?.battle && boss.status === 'finished' && boss.winner === 'village'
 /** 路上那一場打贏了：回到停下來的地方，前面等著的還是原來那一場 */
 function goOn(room: Room, by: Client): boolean {
 	const { boss, walk } = room
-	if (!walk?.battle || !boss.players[by.uid]) return false
-	if (boss.status !== 'finished' || boss.winner !== 'village') return false
+	if (!walk || !wonDetour(room) || !boss.players[by.uid]) return false
 	travelBossRoom(boss, walk.area.def.leads)
 	walk.resume()
 	arrive(room)
@@ -227,6 +229,7 @@ export function act(
 			return done(!!room.walk?.touch(client.uid, body.id), '')
 		case 'start':
 			if (afoot(room)) return done(false, '還沒走到')
+			if (wonDetour(room)) return done(goOn(room, client), '你不在隊伍裡')
 			return done(begin(room, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':
 			leaveBossRoom(boss, client.uid)
@@ -236,6 +239,7 @@ export function act(
 		case 'reset':
 			// 旁觀的人不能中斷別人的戰鬥
 			if (!boss.players[client.uid]) return done(false, '你不在隊伍裡')
+			if (wonDetour(room)) return done(goOn(room, client), '')
 			resetBossToLobby(boss)
 			return done(true, '')
 		case 'climb': {

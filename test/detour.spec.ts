@@ -78,7 +78,16 @@ describe('路上的遭遇戰', () => {
 		expect(room.boss.bossId).toBe('cradle')
 		expect(act(room, all[0], 'start', {}, 13_000).ok).toBe(true)
 	})
-	it('輸了回不去，重打的還是同一場', () => {
+	it.each(['start', 'reset'])('打贏之後按到 %s 也是繼續走，勝利不會被洗掉', (action) => {
+		const { room, all } = party('detour-keep-' + action, 2)
+		stepTo(room, all[0], 0, -24)
+		win(room)
+		expect(act(room, all[1], action, {}, 6000).ok).toBe(true)
+		expect(room.boss).toMatchObject({ bossId: 'cradle', status: 'lobby' })
+		expect(room.walk!.battle).toBeNull()
+		expect(room.walk!.past).toContain('queue')
+	})
+	it('輸了回不去，重打的還是同一場，這次打贏就能走', () => {
 		const { room, all } = party('detour-lose')
 		stepTo(room, all[0], 0, -24)
 		lose(room)
@@ -86,6 +95,9 @@ describe('路上的遭遇戰', () => {
 		expect(act(room, all[0], 'start', {}, 6000).ok).toBe(true)
 		expect(room.boss).toMatchObject({ bossId: 'queue', status: 'playing' })
 		expect(room.walk!.past).not.toContain('queue')
+		win(room)
+		expect(act(room, all[0], 'climb', {}, 7000).ok).toBe(true)
+		expect(room.walk!.past).toContain('queue')
 	})
 	it('打到一半有人斷線、有人想加入：不會被送到別的地方', () => {
 		vi.useFakeTimers()
