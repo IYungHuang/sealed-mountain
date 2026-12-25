@@ -300,7 +300,10 @@ function toppler(room: BossRoomState, uid: string, taste: Taste): (at: Vec) => n
 		let v = seen.get(i)
 		if (v === undefined) {
 			const plan = planTopple(room, uid, at)
-			v = plan ? propOf(room.props[i]).topple + value(plan) : 0
+			const hits = plan ? (plan.foe ? 1 : 0) + (plan.also?.length ?? 0) : 0
+			v = plan ? propOf(room.props[i]).topple * hits + value(plan) : 0
+			for (const [u, dmg] of Object.entries(plan?.crushed ?? {}))
+				v -= dmg * taste.fear * (room.players[u].hp <= dmg ? 6 : 1.2)
 			seen.set(i, v)
 		}
 		return v

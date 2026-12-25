@@ -3,6 +3,7 @@
 //   player_turn：看得到招名與兩個候選範圍。每人 4 點，走動、出招、推柱、救人，順序自由
 //   boss_turn：全員結束後才抽出實際範圍。範圍內要擋整套，範圍外只挨最後的餘波，躲在掩體後再少一段
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
+import type { Errand } from './agenda.js'
 import {
 	angleFrom,
 	type Body,
@@ -10,6 +11,7 @@ import {
 	coverFor,
 	dist,
 	findPath,
+	fromAbove,
 	HERO_R,
 	inAny,
 	moveCost,
@@ -76,7 +78,7 @@ import {
 import type { FoeGuard } from './guards.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
-import { type PropKind, propOf, type PropState } from './props.js'
+import { type Cavein, type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf, stir } from './reactions.js'
 import { eased, resistOf, roundHp } from './resist.js'
 import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
@@ -301,6 +303,10 @@ export interface FoeState extends Vec {
 	statuses: StatusState[]
 	/** 預告的兩個候選範圍 */
 	candidates: [Shape[], Shape[]] | null
+	/** 公布的行程：第一項就是這回合。只有照行程走的敵人才有 */
+	agenda?: Errand[]
+	/** 照行程走了幾回合：越久越快 */
+	beats?: number
 	/** 這回合已經蓄力多久（毫秒） */
 	charge: number
 	/** 這回合能忍多久（毫秒），null 是會一直等。回合開始時定好：中途被打進下一階段，不會突然就等不及 */
@@ -344,6 +350,8 @@ export interface BossActionRecord {
 	target?: string
 	/** 推倒的是第幾個 */
 	prop?: number
+	/** 頂板塌下來砸到的自己人各掉多少血 */
+	crushed?: Record<string, number>
 	/** 用掉的道具 */
 	item?: ItemId
 	at: number
@@ -788,7 +796,15 @@ const bodiesOf = (room: BossRoomState, except?: FoeState): Body[] =>
 /** 擋路的全部東西：立著的東西與敵人 */
 export function solidsOf(room: BossRoomState, props = room.props): readonly Solid[] {
 	const bodies = bodiesOf(room)
-	return bodies.length ? [...props, ...bodies] : props
+	// 長條的東西不是一個大圓：換成幾個小的
+	const list: readonly Solid[] = props.some((c) => propOf(c).feet.length)
+		? props.flatMap((c): Solid[] => {
+				const { feet } = propOf(c)
+				if (!feet.length || !c.standing) return [c]
+				return feet.map((f) => ({ body: f.r, x: c.x + f.x, z: c.z + f.z, standing: true }))
+			})
+		: props
+	return bodies.length ? [...list, ...bodies] : list
 }
 
 /** 從一區走到另一區，要多花幾點攀爬 */
@@ -852,7 +868,7 @@ export function damageFrom(
 	const p = room.players[uid]
 	if (card === 'topple') {
 		const i = propNear(room, at)
-		return i < 0 || foe.y ? 0 : propOf(room.props[i]).topple
+		return i < 0 || foe.y ? 0 : tippedOnto(room, i, foe)
 	}
 	const own = loadoutOf(p)
 	const { melee } = own
@@ -895,8 +911,7 @@ export function coverAt(
 ): { steam: true } | { prop: number } | { zone: string } | null {
 	const def = defOf(room)
 	if (steamAt(room, at)) return { steam: true }
-	const other = shapes.filter((s) => s.type === 'disc' || s.type === 'mark')
-	if (inAny(other, foe, at)) return null
+	if (inAny(shapes.filter(fromAbove), foe, at)) return null
 	const prop = coverFor(room.props, foe, at)
 	if (prop >= 0) return { prop }
 	const zone = zoneAt(def, at)
@@ -932,10 +947,15 @@ function stayIn(room: BossRoomState, foe: FoeState, shapes: readonly Shape[]): n
 	}
 	return best
 }
+/** 身上結了冰、腳踩在冰上，都快不起來 */
+const sluggish = (room: BossRoomState, foe: FoeState): boolean =>
+	slowed(foe) || treadsOn(room, foe, 'ice')
 /** 第一個候選（魔王面向或盯上的那邊）被選中的機率 */
 export function oddsOfFirst(room: BossRoomState, foe: FoeState): number {
 	if (!foe.candidates) return 0.5
 	const [a, b] = foe.candidates
+	const { agenda } = phaseOf(room, foe)
+	if (agenda) return 1 - (sluggish(room, foe) ? 0 : agenda.haste(foe.beats ?? 0))
 	const base = clamp(0.55 + 0.075 * (stayIn(room, foe, a) - stayIn(room, foe, b)), 0.3, 0.7)
 	return room.decoys?.length ? clamp(base + swayOf(room, foe, a, b), 0.1, 0.9) : base
 }
@@ -1350,6 +1370,10 @@ export function announce(room: BossRoomState): void {
 			mimic(room, foe)
 			continue
 		}
+		if (phaseOf(room, foe).agenda) {
+			keepAgenda(room, foe)
+			continue
+		}
 		const def = kindOf(room, foe)
 		const last = room.turnNo > 1 ? foe.move : undefined
 		const scene = sceneFor(room, foe)
@@ -1367,6 +1391,38 @@ export function announce(room: BossRoomState): void {
 		}
 		foe.candidates = move.aim(scene)
 	}
+}
+const DRAWS = 12
+/** 行程不夠長就往後排，並照第一項預告這回合 */
+function keepAgenda(room: BossRoomState, foe: FoeState): void {
+	const agenda = phaseOf(room, foe).agenda!
+	const list = foe.agenda ?? []
+	const scene = sceneFor(room, foe)
+	while (list.length < agenda.ahead) {
+		const i = list.length
+		const { id, aim } = moveAtTurn(
+			kindOf(room, foe),
+			room.seed,
+			room.turnNo + i,
+			foe.stage,
+			list.at(-1)?.move,
+			foe.slot,
+		)
+		const rnd = (k: number) => roll(room, foe, 15, i * DRAWS * 3 + k)
+		// 和前一項落在同一塊就重抽，免得站著不動也沒事
+		const drawn = Array.from({ length: DRAWS }, (_, k) => k * 3).map(
+			(k) => aim({ ...scene, heroes: [], rnd: (q) => rnd(k + q) })[0],
+		)
+		const before = JSON.stringify(list.at(-1)?.shapes)
+		list.push({
+			move: id,
+			shapes: drawn.find((s) => JSON.stringify(s) !== before) ?? drawn[0],
+		})
+	}
+	foe.agenda = list
+	foe.move = list[0].move
+	foe.holding = false
+	foe.candidates = agenda.options(list)
 }
 /** 分身跟本尊做一樣的事，只是站在別的地方。本尊要排在前面，見 test/echo.spec.ts */
 function mimic(room: BossRoomState, foe: FoeState): void {
@@ -1816,8 +1872,7 @@ function beginSwing(room: BossRoomState, at: number): boolean {
 	const pick = roll(room, foe, 2) < oddsOfFirst(room, foe) ? 0 : 1
 	const v = roll(room, foe, 3)
 	const { quick } = phaseOf(room, foe)
-	// 身上結了冰、腳踩在冰上，都快不起來
-	const icy = slowed(foe) || treadsOn(room, foe, 'ice')
+	const icy = sluggish(room, foe)
 	const script = scriptOf(room)
 	const rolled: Tempo = v < quick ? (icy ? 'even' : 'quick') : v < quick + 0.33 ? 'late' : 'even'
 	const tempo = script?.tempo ?? rolled
@@ -1971,6 +2026,11 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		hurtFoe(room, foe, rec.counterDamage)
 	}
 	room.lastDefense = rec
+	const { agenda } = phaseOf(room, foe)
+	if (agenda && foe.agenda) {
+		foe.agenda = foe.agenda.slice(agenda.done(room.strike?.pick ?? 0))
+		foe.beats = (foe.beats ?? 0) + 1
+	}
 	room.swung.push({ foe: foe.id, shapes })
 	const left = unswung(room)
 	if (left.length) {
@@ -2179,6 +2239,8 @@ function reshape(room: BossRoomState, id: string): void {
 		taken.push(p)
 	}
 	for (const foe of room.foes) {
+		// 地變了，公布的地方作廢重排
+		delete foe.agenda
 		const { body, wedged } = kindOf(room, foe)
 		if (!body || wedged || foe.y) continue
 		if (!onFloor(floor, foe)) Object.assign(foe, nearestSpot(floor, solids, taken, foe))
@@ -2773,15 +2835,51 @@ export function applied(room: BossRoomState, plan: PourPlan): BossRoomState {
 		foes: room.foes.map((f) => (statuses[f.id] ? { ...f, statuses: statuses[f.id] } : f)),
 	}
 }
+/** 推倒第 i 個東西，會砸到這個敵人多少血 */
+function tippedOnto(room: BossRoomState, i: number, foe: FoeState): number {
+	const it = room.props[i]
+	const { cavein, topple } = propOf(it)
+	return foe.y || (cavein && edgeGap(room, foe, it) >= cavein.foes) ? 0 : topple
+}
 export interface TopplePlan extends PourPlan {
-	/** 砸向誰 */
-	foe: string
+	/** 砸向誰；頂板塌下來卻沒砸到敵人時沒有 */
+	foe?: string
 	/** 推的是第幾個 */
 	prop: number
 	/** 砸在牠身前的哪裡 */
 	at: Vec
 	/** 潑出來的元素；沒有就只是砸過去 */
 	element?: Element
+	/** 頂板塌下來砸到的人各掉多少血 */
+	crushed?: Record<string, number>
+	/** 一起砸到的其他敵人 */
+	also?: readonly string[]
+}
+/** 拆掉撐木：頂板塌在原地 */
+function planCavein(room: BossRoomState, prop: number, c: Cavein): TopplePlan {
+	const it = room.props[prop]
+	const hit = livingFoes(room)
+		.filter((f) => tippedOnto(room, prop, f) > 0)
+		.sort((a, b) => edgeGap(room, a, it) - edgeGap(room, b, it))
+	const props = room.props.map((q, i) =>
+		i === prop ||
+		(q.standing && propOf(q).feet.length > 0 && dist(q, it) < c.near + propOf(q).radius)
+			? { ...q, standing: false }
+			: q,
+	)
+	const under = activeSeats(room).filter((u) => dist(room.players[u], it) < c.near)
+	return {
+		surfaces: room.surfaces,
+		props,
+		statuses: {},
+		heroes: {},
+		reactions: [],
+		foe: hit[0]?.id,
+		also: hit.slice(1).map((f) => f.id),
+		prop,
+		at: { x: it.x, z: it.z },
+		crushed: Object.fromEntries(under.map((u) => [u, c.hurt])),
+	}
 }
 /** 從 from 推倒身旁的東西會怎樣；沒有推得動的就是 null。前端拿來預覽 */
 export function planTopple(
@@ -2793,6 +2891,8 @@ export function planTopple(
 	const prop = propNear(room, from)
 	if (prop < 0) return null
 	const it = room.props[prop]
+	const { cavein } = propOf(it)
+	if (cavein) return planCavein(room, prop, cavein)
 	const foe = aim ?? nearestFoe(room, it)
 	if (foe.y) return null
 	const k = (kindOf(room, foe).foot + 1) / Math.max(0.1, dist(foe, it))
@@ -3136,16 +3236,29 @@ function executeTopple(
 	if (!plan || p.ap < COST.topple) return false
 	const { prop } = plan
 	p.ap -= COST.topple
-	const foe = foeById(room, plan.foe)!
-	const shieldBroken = foe.shieldActive
-	foe.shieldActive = false
+	const foe = foeById(room, plan.foe)
 	const qte = grade(input.qte)
-	const damage = Math.round(propOf(room.props[prop]).topple * BOSS_QTE_MULT[qte])
-	deal(room, foe, uid, damage)
+	const heavy = Math.round(propOf(room.props[prop]).topple * BOSS_QTE_MULT[qte])
+	const shieldBroken = !!foe?.shieldActive
+	const damage = foe ? heavy : 0
+	for (const f of [foe, ...(plan.also ?? []).map((id) => foeById(room, id))]) {
+		if (!f) continue
+		f.shieldActive = false
+		deal(room, f, uid, heavy)
+	}
+	for (const [u, dmg] of Object.entries(plan.crushed ?? {})) harm(room, room.players[u], dmg)
 	const { element, at } = plan
-	if (element) publish(room, { by: uid, element, at, foe: foe.id, via: 'shove', prop }, now, plan)
+	if (element) publish(room, { by: uid, element, at, foe: plan.foe, via: 'shove', prop }, now, plan)
 	else room.props = plan.props
-	record(room, uid, now, { card: 'topple', qte, damage, foe: foe.id, shieldBroken, prop })
+	record(room, uid, now, {
+		card: 'topple',
+		qte,
+		damage,
+		...(plan.foe ? { foe: plan.foe } : {}),
+		shieldBroken,
+		prop,
+		...(plan.crushed ? { crushed: plan.crushed } : {}),
+	})
 	return true
 }
 

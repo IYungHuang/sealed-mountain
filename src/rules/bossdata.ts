@@ -1,5 +1,6 @@
 // 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Act } from './acts.js'
+import type { Agenda } from './agenda.js'
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
 import type { Lamp, DeviceSpot, Layout } from './layout.js'
@@ -77,6 +78,8 @@ export interface BossPhase {
 	moves: readonly string[]
 	/** 固定的節奏：第幾回合從哪幾招裡挑，輪完重來。沒寫就是把 moves 洗牌輪替 */
 	cycle?: readonly (readonly string[])[]
+	/** 提前公布行程的敵人；這一階段每招的 aim 不可以看人站在哪，也只有第一個候選算數 */
+	agenda?: Agenda
 	/** 進入這個階段後的第一招，只出一次；平常輪不到 */
 	opener?: string
 	/** 每招最後幾段掃過全場，站在範圍外也要擋 */

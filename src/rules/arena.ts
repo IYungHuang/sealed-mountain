@@ -31,6 +31,8 @@ export type Shape =
 	| { type: 'beam'; angle: number; half: number; far?: number }
 	/** 地面上的圓；從天而降，掩體擋不住 */
 	| { type: 'disc'; x: number; z: number; r: number }
+	/** 地面上的一塊長方形，hx、hz 是半寬；從天而降，掩體擋不住 */
+	| { type: 'slab'; x: number; z: number; hx: number; hz: number }
 	/** 點名某個人，站哪都躲不掉 */
 	| { type: 'mark'; uid: string }
 
@@ -73,12 +75,18 @@ export function inShape(shape: Shape, boss: Vec, p: Vec, uid = ''): boolean {
 		}
 		case 'disc':
 			return dist(shape, p) < shape.r
+		case 'slab':
+			return Math.abs(p.x - shape.x) < shape.hx && Math.abs(p.z - shape.z) < shape.hz
 		case 'mark':
 			return shape.uid === uid
 	}
 }
 export const inAny = (shapes: readonly Shape[], boss: Vec, p: Vec, uid = ''): boolean =>
 	shapes.some((s) => inShape(s, boss, p, uid))
+
+/** 從頭上來的，躲在東西後面沒有用 */
+export const fromAbove = (s: Shape): boolean =>
+	s.type === 'disc' || s.type === 'slab' || s.type === 'mark'
 
 /** 哪一個替他擋刀；沒有則 -1。打不打得到、擋不擋得住由呼叫端先判斷 */
 export function coverFor(props: readonly PropState[], boss: Vec, p: Vec): number {

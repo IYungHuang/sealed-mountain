@@ -32,6 +32,9 @@ const MARKS = {
 		{ x: 2.2, z: 2.4 },
 		{ x: 0, z: -1.6 },
 	],
+	/** 計時者第二、第三次站起來的地方 */
+	wound: [{ x: 0, z: 0.2 }],
+	alone: [{ x: 0, z: -1.4 }],
 }
 /** open 整條通；breached 封牆被推開；sealed 後段與兩個側洞都砌死 */
 export const SEALED_LAYOUTS: readonly Layout[] = [
@@ -48,9 +51,13 @@ export const SEALED: ArenaDef = {
 		{ x: -2.3, z: 7.2 },
 		{ x: 2.6, z: 7.2 },
 	],
-	props: [],
+	props: [
+		{ kind: 'brace', count: 4, spots: MARKS.braces },
+		{ kind: 'course', count: 3, opening: 0, spots: [] },
+	],
 	marks: MARKS,
 	flames: [{ x: 3.8, z: 6.8 }],
 	layouts: SEALED_LAYOUTS,
 }
 export const AT_SEALED = { x: 0, z: -3.6 }
+export const AT_BREACH = MARKS.breach[0]

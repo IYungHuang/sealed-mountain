@@ -2,7 +2,7 @@
 import type { Vec } from './arena.js'
 import type { Element } from './surfaces.js'
 
-export type PropKind = 'pillar' | 'boulder' | 'rack' | 'barrel' | 'load'
+export type PropKind = 'pillar' | 'boulder' | 'rack' | 'barrel' | 'load' | 'course' | 'brace'
 export interface PropState extends Vec {
 	kind: PropKind
 	standing: boolean
@@ -20,6 +20,19 @@ export interface PropFate {
 	fed?: boolean
 }
 
+/** 擋路形狀的一小塊：離中心多遠、多大 */
+export interface Foot extends Vec {
+	r: number
+}
+/** 頂板塌下來：砸到誰、多痛。敵人塊頭大，波及的範圍也遠 */
+export interface Cavein {
+	/** 這麼近的敵人會被砸到（從身體邊緣算） */
+	foes: number
+	/** 這麼近的人會被砸到，也砸得到矮的東西 */
+	near: number
+	hurt: number
+}
+
 export abstract class TerrainProp {
 	abstract readonly kind: PropKind
 	abstract readonly name: string
@@ -27,6 +40,10 @@ export abstract class TerrainProp {
 	abstract readonly radius: number
 	/** 躲在後面多近才算有掩護；0 是擋不了 */
 	readonly cover: number = 0
+	/** 擋路的形狀：長條的東西用幾個小圓排起來；沒寫就是一個 radius 大的圓 */
+	readonly feet: readonly Foot[] = []
+	/** 推倒之後不是砸過去，而是原地塌下來 */
+	readonly cavein: Cavein | null = null
 	/** 推向魔王的傷害；0 是推不動 */
 	readonly topple: number = 0
 	/** 被火碰到；null 是燒不起來。direct：有人親手點的，不是火自己蔓延過來 */
@@ -102,12 +119,32 @@ class Load extends TerrainProp {
 	override readonly cover = 2
 }
 
+/** 砌到一半的矮牆：擋刀也擋路，推得倒 */
+class Course extends TerrainProp {
+	readonly kind = 'course'
+	readonly name = '矮牆'
+	readonly radius = 1.1
+	override readonly cover = 2.4
+	override readonly topple = 26
+	override readonly feet = [-0.75, 0, 0.75].map((x) => ({ x, z: 0, r: 0.36 }))
+}
+/** 撐著頂板的木頭：太細，擋不了刀。拆掉就塌，敵我都砸，旁邊的矮牆也一起垮 */
+class Brace extends TerrainProp {
+	readonly kind = 'brace'
+	readonly name = '撐木'
+	readonly radius = 0.35
+	override readonly topple = 44
+	override readonly cavein = { foes: 3.7, near: 2.2, hurt: 14 }
+}
+
 export const PROPS: Record<PropKind, TerrainProp> = {
 	pillar: new Pillar(),
 	boulder: new Boulder(),
 	rack: new Rack(),
 	barrel: new Barrel(),
 	load: new Load(),
+	course: new Course(),
+	brace: new Brace(),
 }
 /** 現在躲在後面多近才算有掩護：燒起來的東西擋不了 */
 export const shelterOf = (p: PropState): number => (p.burn ? 0 : propOf(p).cover)
