@@ -3,6 +3,7 @@ import {
 	type BossRoomState,
 	type BossSubmitInput,
 	chooseBossHero,
+	climbBossRoom,
 	joinBossRoom,
 	leaveBossRoom,
 	newBossRoom,
@@ -154,6 +155,8 @@ export function act(
 			if (!boss.players[client.uid]) return done(false, '你不在隊伍裡')
 			resetBossToLobby(boss)
 			return done(true, '')
+		case 'climb':
+			return done(climbBossRoom(boss, client.uid), '打贏這一層才能往上走')
 		case 'beat':
 			submitBossBeat(boss, client.uid, parseBeat(body), now)
 			tickBossRoom(boss, now)

@@ -1,0 +1,33 @@
+// 往上爬的順序：打贏一層之後接到哪一層。核心只認得 Journey，不認得任何一關的名字。
+export interface Stop {
+	/** 遭遇戰的 id */
+	readonly stage: string
+	/** 樓層，畫面上寫的 */
+	readonly floor: string
+}
+
+export abstract class Journey {
+	/** 打贏 stage 之後去哪；has：這一關做好了沒有。沒有下一站是 null */
+	abstract after(stage: string, has: (stage: string) => boolean): Stop | null
+}
+
+/** 照順序一站一站走；還沒做好的先跳過 */
+export class Ascent extends Journey {
+	constructor(readonly stops: readonly Stop[]) {
+		super()
+	}
+	after(stage: string, has: (stage: string) => boolean): Stop | null {
+		const i = this.stops.findIndex((s) => s.stage === stage)
+		return i < 0 ? null : (this.stops.slice(i + 1).find((s) => has(s.stage)) ?? null)
+	}
+}
+
+/** 第一幕：山門到火門 */
+export const ACT_ONE = new Ascent([
+	{ stage: 'hall', floor: '第 5 層' },
+	{ stage: 'quarters', floor: '第 6 層' },
+	{ stage: 'shaft', floor: '第 11 層' },
+	{ stage: 'cradle', floor: '第 17 層' },
+	{ stage: 'sealed', floor: '第 18 層' },
+	{ stage: 'yard', floor: '第 23 層' },
+])

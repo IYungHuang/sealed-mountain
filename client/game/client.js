@@ -79,6 +79,7 @@ import {
 	guardHelps,
 	wearOf,
 	defOf,
+	ENCOUNTERS,
 	facingOf,
 	foeById,
 	foresee,
@@ -86,6 +87,7 @@ import {
 	leapOf,
 	discerns,
 	nearestFoe,
+	nextStop,
 	roomLights,
 	trueSelf,
 	reelOf,
@@ -2283,11 +2285,15 @@ export const ready = (async () => {
 							p.perfects +
 							'</div>'
 				}
+				const up = win && !S.lesson && getMe() ? nextStop(S) : null
 				html +=
 					'<div class="boss-res-actions">' +
 					doors() +
+					(up
+						? `<button class="btn pri sm" id="boss-climb">${up.floor}・${ENCOUNTERS[up.stage].name}</button>`
+						: '') +
 					'<button class="btn sm' +
-					(S.lesson ? '' : ' pri') +
+					(S.lesson || up ? '' : ' pri') +
 					'" id="boss-again">' +
 					lookOf(defOf(S).foes[0].foe.id).again +
 					'</button><button class="btn sm" id="boss-back">回大廳</button></div></div>'
@@ -2521,8 +2527,12 @@ export const ready = (async () => {
 			}
 		} else director.clearGate()
 	}
+	/** 場景是照哪一關搭的；隊伍去了別的關就整頁重來 */
+	let builtFor = null
 	function applyState(s) {
 		if (!s) return
+		builtFor ??= s.bossId
+		if (s.bossId !== builtFor) return api.followStage(s.bossId)
 		if ((watching() || swingDue()) && s.status !== 'lobby') {
 			held.push(s)
 			return
@@ -4816,6 +4826,11 @@ export const ready = (async () => {
 		if (door) api.goStage(door.dataset.stage)
 		if (e.target.closest && e.target.closest('#boss-again'))
 			api.post('tugboss/start').catch(() => {})
+		if (e.target.closest && e.target.closest('#boss-climb'))
+			api
+				.post('tugboss/climb')
+				.then((d) => d.ok || api.toast(d.error))
+				.catch(() => {})
 		if (e.target.closest && e.target.closest('#boss-back'))
 			api.post('tugboss/reset').catch(() => {})
 	})

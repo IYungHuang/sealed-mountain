@@ -23,10 +23,12 @@ body {
 }
 .row {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 6px;
 	align-items: center;
 }
 .btn {
+	white-space: nowrap;
 	padding: 7px 14px;
 	border-radius: 9px;
 	border: 1px solid rgba(255, 255, 255, 0.2);
@@ -706,6 +708,7 @@ body {
 }
 .boss-res-actions {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 	justify-content: center;
 	margin-top: 12px;

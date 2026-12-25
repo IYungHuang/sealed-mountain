@@ -85,6 +85,11 @@ window.__ARCADE_BRIDGE__ = {
 		} else if (params.get('back')) to.set('room', params.get('back'))
 		location.search = to
 	},
+	/** 整隊換到另一層：同一個房間，重新載入那一層的場景。離線寬限內座位都還在 */
+	followStage(stage) {
+		params.set('stage', stage)
+		location.search = params
+	},
 	getAudioCtx: () => audio,
 	isWsOpen: isOpen,
 	sendWs: (action, body) =>

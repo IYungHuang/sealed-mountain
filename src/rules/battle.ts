@@ -4,6 +4,7 @@
 //   boss_turn：全員結束後才抽出實際範圍。範圍內要擋整套，範圍外只挨最後的餘波，躲在掩體後再少一段
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
 import type { Errand } from './agenda.js'
+import { ACT_ONE, type Journey } from './journey.js'
 import { type Combo, comboFor, type ComboId } from './combos.js'
 import {
 	angleFrom,
@@ -1305,6 +1306,20 @@ export function resetBossToLobby(room: BossRoomState): void {
 	room.status = 'lobby'
 	if (defOf(room).mate) for (const b of botSeats(room)) dropBot(room, b)
 	clearMatch(room)
+}
+
+/** 打贏之後能去的下一站 */
+export const nextStop = (room: Pick<BossRoomState, 'bossId'>, route: Journey = ACT_ONE) =>
+	route.after(room.bossId, (stage) => Object.hasOwn(ENCOUNTERS, stage))
+
+/** 整隊往上走：人、角色、裝備與 AI 隊友都帶著，到下一層的大廳等開打 */
+export function climbBossRoom(room: BossRoomState, uid: string): boolean {
+	const stop = nextStop(room)
+	if (!room.players[uid] || room.status !== 'finished' || room.winner !== 'village' || !stop)
+		return false
+	room.bossId = stop.stage
+	resetBossToLobby(room)
+	return true
 }
 
 export function startBossMatch(
