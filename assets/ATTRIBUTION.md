@@ -129,4 +129,13 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | --- | --- | --- |
 | `models/boss_eve.glb` | [arab-woman-in-abaya](https://mint.gg/free-3d-models/arab-woman-in-abaya)、[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（皆 CC0 1.0） | 切除右手小包包、拉成 4 公尺瘦長比例；去金邊重染為未染色粗布長袍與頭巾、下襬煤灰漸層與孩子高度的煤灰手印、石灰蒼白臉；礦燈減面去亮焰壓為熄掉的深鐵灰掛在左手；綁人形骨架與 16 段動作，見 `tools/livery/eve.py` |
 
+## 第 18～22 層砌死的坑道
+
+取自 mint.gg 的 CC0 1.0 素材（2026-12-25 下載），原始檔放在 repo 外的 `keeper-sources/`，不放進版控。
+
+| 用在哪裡 | 原素材 | 改了什麼 |
+| --- | --- | --- |
+| `models/boss_timekeeper.glb` | [slim-male-base-mesh](https://mint.gg/free-3d-models/slim-male-base-mesh)、[battered-sledgehammer](https://mint.gg/free-3d-models/battered-sledgehammer)（皆 CC0 1.0） | 削平頭臉與胸腔凹槽、壓平肌肉法線、重染冷灰鑿石（無黃銅、無齒輪、無發光眼）；加胸口鐵框與可剝落鉛錘／石殼骨鏈（`Shell0..Shell7`）、背後上發條石柄、議會石刻徽記、長柄石夯；綁人形骨架與 19 段動作（含 `FeignDown`、`Wound`、`RiseAlone`），見 `tools/livery/timekeeper.py`、`council.py` |
+| `models/boss_mason.glb` | [silverback-gorilla](https://mint.gg/free-3d-models/silverback-gorilla)（CC0 1.0） | 拉寬拉長為伏地爬行比例（背高 4m、長 9m、寬 5m），頂背磨平、壓平毛皮法線；重繪封坑石磚、未乾深灰灰漿與坑頂肩肘刮痕；加平背封坑石板、側腰錯縫石塊、未砌完石牆臉、議會石刻徽記；綁四點爬行骨架與 18 段動作（含 `Crawl`、`Burst`、`Rewind`），見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
+
 新增任何素材都要在這裡登記來源與授權。
