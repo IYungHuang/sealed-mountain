@@ -247,4 +247,28 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 `models/sealed.glb`（地面、左右岩壁與暗坑道、岩體剖面、各階段封牆與破口碎石、撐木、新砌矮牆，以及鐵鎬、飯盒、石灰桶、線與鉛錘、鑿痕與石灰刻線）全部由 `tools/world/build_sealed.py` 程式化產生，沒有外部來源。
 
+## 道具手持模型 `models/items.glb`
+
+全部 17 個節點取自 [mint.gg](https://mint.gg) 的 CC0 1.0 素材（與 `ui/item_*.png` 同一批模型），原始檔存放於工作區外的 `item-sources/`，不進版控。由 `tools/world/build_items.py` 合併網格、減面（合計 16,948 三角面）、縮貼圖至 256×256 並依 `tools/world/item_icons.py` 同一套染色參數重染、移除法線與 ORM、統一握點於原點並輸出 JPEG 貼圖（946.7 KB）。
+
+| 節點（道具 ID） | 原素材 | 網址 |
+| --- | --- | --- |
+| `salve` | Granite Mortar and Pestle | https://mint.gg/free-3d-models/granite-mortar-and-pestle |
+| `warmth` | Bottle Gourd | https://mint.gg/free-3d-models/bottle-gourd |
+| `pitch` | Burning Wooden Torch | https://mint.gg/free-3d-models/burning-wooden-torch |
+| `frostSalt` | Gold Coin Pouch | https://mint.gg/free-3d-models/gold-coin-pouch |
+| `antidote` | Garlic Bulb | https://mint.gg/free-3d-models/garlic-bulb |
+| `shade` | Gold Coin Pouch | https://mint.gg/free-3d-models/gold-coin-pouch |
+| `moss` | Kokedama Moss Plant | https://mint.gg/free-3d-models/kokedama-moss-plant |
+| `venom` | Medieval War Horn | https://mint.gg/free-3d-models/medieval-war-horn |
+| `quill` | White Bird Feather | https://mint.gg/free-3d-models/white-bird-feather |
+| `crust` | Quartz Crystal Cluster | https://mint.gg/free-3d-models/quartz-crystal-cluster |
+| `tea` | Enamel Camping Kettle | https://mint.gg/free-3d-models/enamel-camping-kettle |
+| `mortar` | Masonry Trowel | https://mint.gg/free-3d-models/masonry-trowel |
+| `fan` | Folding Hand Fan | https://mint.gg/free-3d-models/folding-hand-fan |
+| `dubbin` | Brown Leather Boot | https://mint.gg/free-3d-models/brown-leather-boot |
+| `clay` | Medieval Wooden Bucket | https://mint.gg/free-3d-models/medieval-wooden-bucket |
+| `spore` | Oyster Mushroom | https://mint.gg/free-3d-models/oyster-mushroom |
+| `lime` | Climbing Chalk Bag | https://mint.gg/free-3d-models/climbing-chalk-bag |
+
 新增任何素材都要在這裡登記來源與授權。
