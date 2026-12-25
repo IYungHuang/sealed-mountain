@@ -4,18 +4,21 @@ import {
 	CradleSpace,
 	HallSpace,
 	QuartersSpace,
+	SealedSpace,
 	ShaftSpace,
 	YardSpace,
 } from './camera/space.js'
-import { DampRig, DaylightRig, LampRig, ShaftRig } from '../gfx/matter/index.js'
+import { DampRig, DaylightRig, LampRig, SealedRig, ShaftRig } from '../gfx/matter/index.js'
 import { BlockLook, ColumnLook } from './propLooks.js'
 import { Breach, LaidCrown } from './setpieces.js'
+import { BraceLook, CourseLook } from '../set/sealedLooks.js'
 import {
 	BRIDGE_SET,
 	CRADLE_SET,
 	FIELD_SET,
 	HALL_SET,
 	QUARTERS_SET,
+	SEALED_SET,
 	SHAFT_SET,
 	YARD_SET,
 } from '../set/index.js'
@@ -71,6 +74,19 @@ const VIEWS = {
 		stone: { floor: 'sootStone', wall: 'sootWall' },
 		light: new LampRig(),
 		cues: { dim: { at: { x: 1.4, y: 0.9, z: 0.8 }, from: { x: -4, y: 4.4, z: 10.6 } } },
+	},
+	sealed: {
+		space: SealedSpace,
+		set: SEALED_SET,
+		looks: { brace: new BraceLook(), course: new CourseLook() },
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'limeStone', wall: 'limeWall' },
+		light: new SealedRig(),
+		cues: {
+			breached: { at: { x: 0, y: 2.1, z: -7.2 }, from: { x: -1.8, y: 2.8, z: 2.8 } },
+			sealed: { at: { x: 0, y: 1.6, z: -2.8 }, from: { x: 1.6, y: 3.8, z: 6.6 } },
+		},
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

@@ -50,6 +50,15 @@ export class LampRig extends DaylightRig {
 	ray = [0.7, 0.45, 0.22]
 }
 
+/** 砌死坑道：灰白的光從牆縫斜斜漏進來，空氣裡是石灰粉 */
+export class SealedRig extends DaylightRig {
+	fireDir = [-0.26, 0.58, -0.77]
+	fireRim = [0.46, 0.45, 0.41]
+	coldDir = [0.42, 0.72, 0.55]
+	coldRim = [0.16, 0.17, 0.18]
+	ray = [0.68, 0.66, 0.59]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

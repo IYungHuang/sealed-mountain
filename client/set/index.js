@@ -14,6 +14,7 @@ import { CradleFloor, CradleTimber, Lamps } from './cradle.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
+import { SealedFloor, SealedTraces, SealedWalls } from './sealed.js'
 import { ShaftBreak, ShaftFlock, ShaftGear, ShaftMoult, ShaftWalk, ShaftWind } from './shaft.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
@@ -50,6 +51,9 @@ export const PIECES = {
 	cradlefloor: CradleFloor,
 	cradletimber: CradleTimber,
 	lamps: Lamps,
+	sealedfloor: SealedFloor,
+	sealedwalls: SealedWalls,
+	sealedtraces: SealedTraces,
 }
 
 export function pieceOf(type) {
@@ -126,6 +130,12 @@ export const SHAFT_SET = {
 export const CRADLE_SET = {
 	live: true,
 	pieces: [{ type: 'cradlefloor' }, { type: 'cradletimber' }, { type: 'lamps' }],
+}
+
+/** 砌死坑道 */
+export const SEALED_SET = {
+	live: true,
+	pieces: [{ type: 'sealedfloor' }, { type: 'sealedwalls' }, { type: 'sealedtraces' }],
 }
 
 export { rebuildGrey, rebuildYard }

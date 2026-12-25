@@ -2786,6 +2786,8 @@ export const ready = (async () => {
 				wood: (o) => matterOf('timber').paint(o),
 				/** 活的植物：照頂點色，不換成木料 */
 				living: (o) => inkModel(o, { brush: 7, rim: 1.4 }),
+				/** 布景自己調材質時用的底 */
+				matters: { masonry, stone: stonework, plank },
 			},
 			ink: (o, wood) => matterOf(wood ? 'ladder' : 'bridgeRock').paint(o),
 			hooks: {
@@ -3213,7 +3215,8 @@ export const ready = (async () => {
 
 		// ── 選招選單，見 ring.js ──
 		let seenState = false,
-			lastClose = ''
+			lastClose = '',
+			lastSubject = null
 		const watchCam = new WatchLayer(CAM_FOV),
 			orbit = new Orbit(space().orbit),
 			observeCam = new ObserveLayer(orbit),
@@ -4111,7 +4114,8 @@ export const ready = (async () => {
 			const foe = actorOf(cine.shot || cine.guard ? cine.foe : ring.open ? targetFoe().id : null),
 				head = foe.look.walks ? foe.at : BossCine.HEAD,
 				aim = star && foe.ahead(star.home)
-			const cutNow = close !== lastClose && !!(cine.shot || cine.guard)
+			const cutNow =
+				(close !== lastClose && !!(cine.shot || cine.guard)) || cueCam.subject !== lastSubject
 			const onStage = director.perfs()
 			for (const v of villagers) {
 				const block =
@@ -4197,6 +4201,7 @@ export const ready = (async () => {
 					observe: cams.lead === 'observe',
 					mineY: mine.home.y,
 					mine: mine.group.position,
+					subject: cueCam.subject,
 				})
 				wasInside = inside
 			} else
@@ -4215,6 +4220,7 @@ export const ready = (async () => {
 					observe: cams.lead === 'observe',
 					mineY: mine.home.y,
 					mine: mine.group.position,
+					subject: cueCam.subject,
 				})
 			// 補光放在主角與鏡頭之間偏上、偏側
 			const sl = gate.lights.star
@@ -4238,6 +4244,7 @@ export const ready = (async () => {
 				else if (cams.of('guard').w < 0.02) regain = false
 			}
 			lastClose = close
+			lastSubject = cueCam.subject
 			const planning = mode === 'menu' && isMyTurnReady(),
 				items = planning ? ringItems() : lastItems
 			if (items.length) lastItems = items

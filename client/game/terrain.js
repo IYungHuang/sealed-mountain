@@ -191,7 +191,12 @@ BossCine.createTerrain = (THREE, env) => {
 		tipFoe = null
 	/** 場地可以換掉某一種的長相，規則不變 */
 	const looks = { ...PROP_LOOKS, ...env.looks }
-	function addProp(kind, proto) {
+	/** 長到一半的樣子 */
+	function raise(P0) {
+		const { look } = P0
+		look.grow(P0.group, 1 - P0.grow / look.grows, TOP - 0.06, P0.tall * look.size[1])
+	}
+	function addProp(kind, proto, ruin) {
 		const look = looks[kind]
 		const g = new THREE.Group()
 		g.visible = false
@@ -224,17 +229,26 @@ BossCine.createTerrain = (THREE, env) => {
 		})
 		P0.tall = new THREE.Box3().setFromObject(proto).max.y || 1
 		fracture(P0, p)
+		if (ruin) {
+			P0.ruin = ruin.clone(true)
+			P0.ruin.rotation.y = p.rotation.y
+			P0.ruin.visible = false
+			stageRig.add(P0.ruin)
+		}
 		return P0
 	}
 	/** 全部模型到齊才照規則的順序建：畫面的第 i 個就是 room.props[i] */
 	const ready = Promise.all(
 		def.props.map(({ kind }) => {
 			const look = looks[kind]
-			return load(look.file).then((res) => res && look.dress(res.scene, tools))
+			return load(look.file).then(
+				(res) => res && { whole: look.dress(res.scene, tools), ruin: look.ruin(res.scene, tools) },
+			)
 		}),
 	).then((models) => {
 		def.props.forEach(({ kind, count }, n) => {
-			for (let i = 0; i < count; i++) addProp(kind, models[n] || new THREE.Group())
+			for (let i = 0; i < count; i++)
+				addProp(kind, models[n]?.whole || new THREE.Group(), models[n]?.ruin)
 		})
 		blaze = flames(
 			pillars.flatMap((P0) =>
@@ -420,6 +434,10 @@ BossCine.createTerrain = (THREE, env) => {
 			size: 0.034,
 		})
 		hooks.sound(P0.look.sound)
+		if (P0.ruin) {
+			P0.ruin.position.set(x, TOP - 0.06, z)
+			P0.ruin.visible = onFloor({ x, z })
+		}
 		if (to) {
 			tipT = 500
 			tipFoe = to.id
@@ -442,9 +460,11 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.z = c.z
 				P0.state = 'intact'
 				P0.fall = instant || !P0.look.drops ? 0 : FALL + FALL_GAP * falling++
-				P0.grow = instant ? 0 : P0.look.grows || 0
-				P0.group.scale.setScalar(P0.grow ? 0.001 : 1)
+				P0.grow = instant ? 0 : P0.look.grows
+				P0.group.scale.setScalar(1)
 				P0.group.position.set(c.x, TOP - 0.06 + (P0.fall ? 9 : 0), c.z)
+				if (P0.grow) raise(P0)
+				if (P0.ruin) P0.ruin.visible = false
 				P0.group.visible = true
 				for (const k of P0.chunks) {
 					k.g.visible = false
@@ -461,6 +481,7 @@ BossCine.createTerrain = (THREE, env) => {
 			for (const P0 of pillars) {
 				P0.state = 'none'
 				P0.group.visible = false
+				if (P0.ruin) P0.ruin.visible = false
 			}
 		const up = !S.cover || S.cover.wall !== 0
 		if (wall.visible && !up && !instant) {
@@ -575,11 +596,7 @@ BossCine.createTerrain = (THREE, env) => {
 		for (const P0 of pillars) {
 			if (!P0.grow) continue
 			P0.grow = Math.max(0, P0.grow - dv)
-			// 先往上竄，再往旁邊撐開，尾巴稍微過頭再縮回來
-			const q = 1 - P0.grow / P0.look.grows,
-				up = 1 - (1 - q) ** 3,
-				out = q + Math.sin(q * Math.PI) * 0.14
-			P0.group.scale.set(0.3 + 0.7 * out, Math.max(0.02, up), 0.3 + 0.7 * out)
+			raise(P0)
 		}
 		for (const P0 of pillars) P0.hold = Math.max(0, (P0.hold || 0) - dv)
 		burnProps(dv, f.close)
@@ -681,6 +698,8 @@ BossCine.createTerrain = (THREE, env) => {
 			FLOOR = def.floor
 			kit.def = def
 			const old = ground.geometry
+			// 腳下的地被砌掉了，躺在那裡的殘骸也跟著不見
+			for (const { ruin } of pillars) if (ruin?.visible) ruin.visible = onFloor(ruin.position)
 			ground.geometry = others.geometry = later.geometry = sheet()
 			old.dispose()
 			rebuildSet(kit, env.set)

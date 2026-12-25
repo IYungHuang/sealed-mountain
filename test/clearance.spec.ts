@@ -86,4 +86,26 @@ describe('Clearance', () => {
 			}),
 		).toBe(1)
 	})
+
+	it('換幕的鏡頭拍誰，擋在他前面的就讓開；沒在拍人的時候不動', () => {
+		const at = (post: { x: number; z: number }, subject: object | null) =>
+			pillarWant({
+				close: '',
+				star: null,
+				cam: { x: 3, z: 6 },
+				post,
+				head: { x: 0, z: -4 },
+				foeWalks: true,
+				aim: null,
+				path: null,
+				observe: false,
+				mineY: 0,
+				mine: { x: 0, z: 5 },
+				subject,
+			})
+		const foe = { x: 0, z: 0 }
+		expect(at({ x: 1.5, z: 3 }, foe)).toBe(0.06)
+		expect(at({ x: 1.5, z: 3 }, null)).toBe(1)
+		expect(at({ x: -3, z: 0 }, foe)).toBe(1)
+	})
 })

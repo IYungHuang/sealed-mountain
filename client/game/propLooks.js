@@ -19,7 +19,19 @@ export class PropLook {
 	turn(i) {
 		return 0.6 + i * 1.9
 	}
-	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry } */
+	/** 從地裡長出來要多久（毫秒）；0 是一下就立好 */
+	grows = 0
+	/** 長到 q（0～1）成時的樣子。y：立好之後的高度；tall：有多高 */
+	grow(group, q, _y, _tall) {
+		// 先往上竄，再往旁邊撐開，尾巴稍微過頭再縮回來
+		const out = q + Math.sin(q * Math.PI) * 0.14
+		group.scale.set(0.3 + 0.7 * out, Math.max(0.02, 1 - (1 - q) ** 3), 0.3 + 0.7 * out)
+	}
+	/** 倒下之後留在原地的殘骸；沒有是 null */
+	ruin(_scene, _tools) {
+		return null
+	}
+	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry, living, matters } */
 	dress(scene, tools) {
 		return tools.rock(scene)
 	}
@@ -87,7 +99,6 @@ class RackLook extends TimberLook {
 class VineLook extends RackLook {
 	file = 'vine.glb'
 	dust = 0x8fae52
-	/** 從地裡長出來要多久 */
 	grows = 900
 	size = [2, 2, 2]
 	drops = false

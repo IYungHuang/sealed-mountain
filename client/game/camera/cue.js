@@ -22,12 +22,14 @@ export class CueShot {
 		if (ctx.reduced || (cue.kind === 'device' && !ctx.operator))
 			return { ms: 0, pos: view.pos, look: view.look, fov: view.fov, roll: view.roll || 0 }
 		const r = Math.max(1.2, cue.r)
-		const pos = { x: cue.at.x + r * 1.6, y: 3.2 + r, z: cue.at.z + r * 2.2 }
+		let pos = { x: cue.at.x + r * 1.6, y: 3.2 + r, z: cue.at.z + r * 2.2 }
 		if (cue.from) Object.assign(pos, cue.from)
 		else if (!space().free(pos, 0.4)) {
 			pos.x = cue.at.x - r * 1.6
 			pos.z = cue.at.z + r * 2.2
 		}
+		// 自己找的位置不能跑進岩壁裡
+		if (!cue.from) pos = space().keep(pos)
 		return {
 			ms: cue.ms || Math.min(2500, HOLD[cue.kind] || 2000),
 			pos,
@@ -45,6 +47,10 @@ export class CueLayer extends CameraLayer {
 		this.cue = null
 		this.shotNow = null
 		this.until = 0
+	}
+	/** 換幕時正在拍誰：擋在鏡頭跟他之間的都要讓開。拍機關與地形時，擋著的可能就是主角，不算 */
+	get subject() {
+		return this.w && this.cue.kind === 'act' ? this.cue.at : null
 	}
 	play(cue, ctx, now) {
 		this.cue = cue
