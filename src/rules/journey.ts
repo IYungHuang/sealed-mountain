@@ -4,6 +4,8 @@ export interface Stop {
 	readonly stage: string
 	/** 樓層，畫面上寫的 */
 	readonly floor: string
+	/** 開打之前先走的一段路，見 walk/；沒有就直接到 */
+	readonly way?: string
 }
 
 export abstract class Journey {
@@ -25,7 +27,7 @@ export class Ascent extends Journey {
 /** 第一幕：山門到火門 */
 export const ACT_ONE = new Ascent([
 	{ stage: 'hall', floor: '第 5 層' },
-	{ stage: 'quarters', floor: '第 6 層' },
+	{ stage: 'quarters', floor: '第 6 層', way: 'passage' },
 	{ stage: 'shaft', floor: '第 11 層' },
 	{ stage: 'cradle', floor: '第 17 層' },
 	{ stage: 'sealed', floor: '第 18 層' },
