@@ -1252,7 +1252,7 @@ BossCine.createStage = (THREE, env) => {
 		const tip = new THREE.Vector3(),
 			blade = heroes[i]?.dresser?.weapon()
 		// 手上的兵器自己知道尖端在哪
-		if (blade) return onStage(blade.tipWorld(tip))
+		if (blade) return toStage(blade.tipWorld(tip))
 		return muzzle(i, tip) ? tip : null
 	}
 	function arrowTip(i) {
@@ -1269,7 +1269,7 @@ BossCine.createStage = (THREE, env) => {
 		return { x: tip.x, y: tip.y - (tip.y < 2 ? lift(tip.x, tip.z) : 0), z: tip.z }
 	}
 	/** 世界座標換到舞台；正在演招式時再換回這一招的座標 */
-	function onStage(p) {
+	function toStage(p) {
 		stageRig.worldToLocal(p)
 		return view.duel ? p.copy(view.into(p)) : p
 	}
@@ -1281,7 +1281,7 @@ BossCine.createStage = (THREE, env) => {
 		if (!bone) return false
 		bone.updateWorldMatrix(true, false)
 		to.set(0, tip[1], 0).applyMatrix4(bone.matrixWorld)
-		onStage(to)
+		toStage(to)
 		return true
 	}
 	// 命中當下骨架還停在前一幀；遠程要等動作貼到接觸格，下一幀才開火
@@ -3975,7 +3975,7 @@ BossCine.createStage = (THREE, env) => {
 			if (wipe && wipe.progress < 1) {
 				if (wipe.progress < 0.06) return
 				const p = wipe.base.clone().lerp(wipe.tip, Math.random() * wipe.progress)
-				onStage(p)
+				toStage(p)
 				at = { x: p.x, y: p.y, z: p.z }
 			} else {
 				at = edgeAt(i)
