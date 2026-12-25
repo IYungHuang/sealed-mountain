@@ -59,6 +59,92 @@
 | roar_2 | rpgpack | giant2 |
 | ui_1 | rpgpack | interface1 |
 
+### 場景環境聲與魔王專屬音效（2026-12-25 新增）
+
+授權欄以 OpenGameArt 頁面標示為準（查閱日期 2026-12-25），以下全部為 **CC0 1.0**。原始檔存放於工作區外的 `sound-sources/`，不進版控。
+環境聲轉為 44.1 kHz AAC（`.m4a`）、移除標籤、整合響度校準至約 `-32 LUFS`（播放時以雙段交疊淡入淡出銜接）；短音裁去開頭靜音、尾端淡出、轉單聲道 44.1 kHz WAV、峰值統一校準至 `-3.0 dB`。
+
+| 代號 | 素材包／頁面標題 | 作者 | 授權 | 網址 |
+| --- | --- | --- | --- | --- |
+| arwen | Storm Arwen 2022 | Tsorthan Grove | CC0 | https://opengameart.org/content/storm-arwen-2022 |
+| dungamb | Loopable Dungeon Ambience | JaggedStone | CC0 | https://opengameart.org/content/loopable-dungeon-ambience |
+| windig | Wind | IgnasD | CC0 | https://opengameart.org/content/wind |
+| firecrk | Fire Crackling | AntumDeluge | CC0 | https://opengameart.org/content/fire-crackling |
+| driplp | Dripping water loop | Independent.nu | CC0 | https://opengameart.org/content/dripping-water-loop |
+| treecrk | Tree Creaking | AntumDeluge | CC0 | https://opengameart.org/content/tree-creaking |
+| sfx100v2 | 100 CC0 SFX #2 | rubberduck | CC0 | https://opengameart.org/content/100-cc0-sfx-2 |
+| loops30 | 30 CC0 SFX loops | rubberduck | CC0 | https://opengameart.org/content/30-cc0-sfx-loops |
+| mw100 | 100 CC0 metal and wood SFX | rubberduck | CC0 | https://opengameart.org/content/100-cc0-metal-and-wood-sfx |
+| cre80v2 | 80 CC0 creture SFX #2 | rubberduck | CC0 | https://opengameart.org/content/80-cc0-creture-sfx-2 |
+| kenrpg | 50 RPG sound effects | Kenney | CC0 | https://opengameart.org/content/50-rpg-sound-effects |
+| step_lca | Footsteps Leather, Cloth, Armor | HaelDB | CC0 | https://opengameart.org/content/footsteps-leather-cloth-armor |
+| winch | Chain winch sounds | bart | CC0 | https://opengameart.org/content/chain-winch-sounds |
+| trot | Horse Trotting | EZduzziteh | CC0 | https://opengameart.org/content/horse-trotting |
+| dflap | Dragon Flap | VishwaJai | CC0 | https://opengameart.org/content/dragon-flap-0 |
+| lwings | Large Wings Flap | AntumDeluge（原錄音 dave.des CC0） | CC0 | https://opengameart.org/content/large-wings-flap |
+| gbreath | Ghost breath | qubodup | CC0 | https://opengameart.org/content/ghost-breath |
+| oldcough | Old Man Cough | AntumDeluge（Jordan Irwin） | CC0 | https://opengameart.org/content/old-man-cough |
+| vocals | Dialog vocal samples | MirceaKitsune | CC0 | https://opengameart.org/content/dialog-vocal-samples |
+
+| 檔名 | 來源代號與原始素材名 | 改了什麼 |
+| --- | --- | --- |
+| `amb_hall.m4a` | `arwen`（`storm_arwen_2022.mp3`）＋`dungamb`（`dungeon_ambient_1.ogg`） | 擷取 16 秒、低通 340/240 Hz 模擬厚門外悶風與石構低響、限幅後轉 AAC 並校準至 -32.1 LUFS |
+| `amb_quarters.m4a` | `dungamb`（`dungeon_ambient_1.ogg`）＋`sfx100v2`（`sfx100v2_loop_ambient_01.ogg`） | 擷取 16 秒、低通 520/260 Hz 混音為地底巷弄低鳴、轉 AAC 並校準至 -32.0 LUFS |
+| `amb_shaft.m4a` | `arwen`（`storm_arwen_2022.mp3`） | 擷取 16 秒風暴段、帶通 70～2400 Hz 加短井壁回音、轉 AAC 並校準至 -32.1 LUFS |
+| `amb_cradle.m4a` | `windig`（`Wind.ogg`）＋`firecrk`（`fire-1.wav`） | 擷取 15 秒、低通 290 Hz 悶氣疊微弱燈芯細響、限幅後轉 AAC 並校準至 -32.0 LUFS |
+| `grit_1.wav` | `sfx100v2`（`sfx100v2_stones_01.ogg`） | 去頭靜音、裁至 0.47 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `grit_2.wav` | `sfx100v2`（`sfx100v2_stones_02.ogg`） | 去頭靜音、裁至 0.53 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `stone_groan_1.wav` | `loops30`（`rolling.ogg`）＋`brk`（`bfh1_rock_breaking_03.ogg`） | 降音高至 0.58x/0.55x 並低通 340/420 Hz 混音、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `stone_groan_2.wav` | `brk`（`bfh1_rock_hit_01.ogg`）＋`sfx100v2`（`sfx100v2_stones_03.ogg`） | 降音高至 0.52x/0.60x 並低通 360/480 Hz 混音、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `armor_1.wav` | `step_lca`（`step_metal.ogg`）＋`mw100`（`metal_sheet_01.ogg`） | 降音高至 0.82x/0.76x 混音、裁至 0.55 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `armor_2.wav` | `step_lca`（`step_metal (2).ogg`）＋`mw100`（`metal_sheet_03.ogg`） | 降音高至 0.78x/0.72x 混音、裁至 0.55 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `shield_1.wav` | `mw100`（`metal_slam_01.ogg`＋`wood_slam_01.ogg`） | 降音高至 0.76x/0.72x 疊出鐵木巨盾厚度、裁至 0.68 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `shield_2.wav` | `mw100`（`metal_close_01.ogg`＋`wood_slam_02.ogg`） | 降音高至 0.74x/0.70x 混音、裁至 0.72 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `gate_latch_1.wav` | `mw100`（`lock_open_01.ogg`）＋`kenrpg`（`doorClose_4.ogg`） | 降音高至 0.68x/0.66x 疊加石門鐵閂扣鎖聲、裁至 0.85 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `gate_latch_2.wav` | `winch`（`winch - Marker #5.wav`）＋`mw100`（`metal_close_01.ogg`） | 擷取絞鏈段降音高 0.75x 疊重鐵扣合 0.65x、裁至 0.88 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `drip_1.wav` | `driplp`（`atmosbasement.mp3_.flac`） | 擷取 1.08～1.48 秒單顆水滴、高通 220 Hz、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `drip_2.wav` | `driplp`（`atmosbasement.mp3_.flac`） | 擷取 1.49～1.93 秒單顆水滴、高通 220 Hz、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `drip_3.wav` | `driplp`（`atmosbasement.mp3_.flac`） | 擷取 2.22～2.66 秒單顆水滴、高通 220 Hz、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `plank_1.wav` | `kenrpg`（`creak1.ogg`） | 去頭靜音、裁至 0.60 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `plank_2.wav` | `kenrpg`（`creak2.ogg`）＋`mw100`（`wood_squeak_01.ogg`） | 雙層木板受壓吱嘎混音、裁至 0.75 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `hum_deep_1.wav` | `sfx100v2`（`sfx100v2_loop_ambient_04.ogg`） | 擷取 1.35 秒、帶通 38～280 Hz 做頭尾淡入淡出低鳴、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `pick_1.wav` | `mw100`（`hammer_01.ogg`）＋`brk`（`bfh1_rock_hit_01.ogg`） | 金屬錘鎬敲擊疊岩石碎擊、裁至 0.48 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `pick_2.wav` | `mw100`（`tools_01.ogg`＋`metal_hit_02.ogg`） | 鐵鎬揮擊金屬撞擊混音、裁至 0.56 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `chain_1.wav` | `winch`（`winch - Marker #2.wav`） | 擷取 0.16～0.96 秒鐵鏈拉動聲、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `chain_2.wav` | `winch`（`winch - Marker #7.wav`） | 擷取 0.02～0.86 秒鐵鏈拖甩聲、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `hoof_1.wav` | `trot`（`Trot.ogg`） | 擷取 0.53～0.86 秒單步馬蹄聲、頭尾淡變、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `hoof_2.wav` | `trot`（`Trot.ogg`） | 擷取 1.68～2.02 秒單步馬蹄聲、頭尾淡變、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `hoof_3.wav` | `trot`（`Trot.ogg`） | 擷取 2.48～2.84 秒單步馬蹄聲、頭尾淡變、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `snort_1.wav` | `cre80`（`nose.ogg`＋`breath.ogg`） | 降音高至 0.72x/0.68x 混成大型坑馬噴鼻息、裁至 0.65 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `snort_2.wav` | `cre80v2`（`breath_02.ogg`）＋`cre80`（`grunt_02.ogg`） | 降音高至 0.70x/0.66x 混成沉重馬鼻息、裁至 0.62 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `cough_1.wav` | `oldcough`（`old-man-cough.flac`）＋`cre80`（`cough_01.ogg`） | 擷取單段悶咳降音高 0.86x 混音、裁至 0.58 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `cough_2.wav` | `oldcough`（`old-man-cough.flac`）＋`cre80`（`cough_02.ogg`） | 擷取第二段悶咳降音高 0.84x 混音、裁至 0.62 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `rig_strain_1.wav` | `treecrk`（`tree_creak.flac`） | 擷取 0.14～1.06 秒木索受拉繃緊段、頭尾淡變、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `rig_strain_2.wav` | `treecrk`（`tree_creak.flac`）＋`kenrpg`（`creak3.ogg`） | 擷取 2.24～3.16 秒繃緊聲疊短木響、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `flock_1.wav` | `lwings`（`wings_flap_large.flac`） | 擷取第一下拍翅升音高 1.48x/1.66x 錯開 95ms 疊成小黑翼振翅、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `flock_2.wav` | `lwings`（`wings_flap_large.flac`） | 擷取第三下拍翅升音高 1.55x/1.38x 錯開 110ms 混音、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wing_heavy_1.wav` | `dflap`（`dragonflap.wav`） | 擷取主拍翅段降音高 0.84x 強化巨翼重量、裁至 0.88 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wing_heavy_2.wav` | `lwings`（`wings_flap_large.flac`）＋`dflap`（`dragonflap.wav`） | 第二下拍翅降音高 0.72x 疊厚翼風 0.80x、裁至 0.88 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `stoop_shear_1.wav` | `sfx100v2`（`sfx100v2_air_01.ogg`）＋`windig`（`Wind3.ogg`） | 高通 140 Hz 疊急促破空風切 1.18x、裁至 0.93 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `stoop_shear_2.wav` | `sfx100v2`（`sfx100v2_air_02.ogg`）＋`windig`（`Wind3.ogg`） | 氣流破空疊高頻風切 1.28x、裁至 0.92 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `talon_1.wav` | `kenrpg`（`knifeSlice.ogg`）＋`mw100`（`wood_cracking_01.ogg`） | 利爪破風 0.88x 疊木裂刮擦、裁至 0.50 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `talon_2.wav` | `kenrpg`（`knifeSlice2.ogg`）＋`brk`（`bfh1_metal_hit_03.ogg`） | 利爪揮抓 0.85x 疊硬爪擦鐵 1.15x、裁至 0.52 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `screech_1.wav` | `cre80`（`scream_01.ogg`） | 升音高 1.16x、帶通 340～5200 Hz 塑為飛獸尖鳴、裁至 0.82 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `screech_2.wav` | `cre80v2`（`attack_03.ogg`） | 升音高 1.22x、帶通 320～5200 Hz、裁至 0.41 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wick_1.wav` | `firecrk`（`fire-1.wav`） | 擷取 0.68～1.12 秒單點火芯爆響、高通 380 Hz、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wick_2.wav` | `firecrk`（`fire-1.wav`） | 擷取 2.10～2.52 秒細微燈芯聲、高通 380 Hz、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wall_knock_far_1.wav` | `mw100`（`wood_hit_01.ogg`）＋`sfx100v2`（`sfx100v2_stones_03.ogg`） | 降音高 0.80x/0.75x、低通 520 Hz 加坑道短殘響模擬隔牆遠敲、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wall_knock_1.wav` | `mw100`（`wood_hit_01.ogg`）＋`brk`（`bfh1_rock_hit_01.ogg`） | 降音高 0.86x/0.84x、低通 1800 Hz 合成沉實敲石壁聲、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `wall_knock_2.wav` | `mw100`（`wood_hit_03.ogg`）＋`sfx100v2`（`sfx100v2_stones_03.ogg`） | 降音高 0.82x/0.80x、低通 1750 Hz 合成敲石壁變體、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `lantern_ring_1.wav` | `mw100`（`keys_01.ogg`）＋`kenrpg`（`metalClick.ogg`） | 降音高 0.86x/0.90x 合成提燈鐵環晃動扣響、裁至 0.53 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `lantern_ring_2.wav` | `mw100`（`keys_03.ogg`）＋`kenrpg`（`metalLatch.ogg`） | 降音高 0.84x/0.88x 合成提燈鐵環擺動變體、裁至 0.55 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `cloth_1.wav` | `kenrpg`（`cloth1.ogg`）＋`step_lca`（`step_cloth1.ogg`） | 雙層粗布衣袍摩擦混音、裁至 0.58 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `cloth_2.wav` | `kenrpg`（`cloth3.ogg`）＋`step_lca`（`step_cloth3.ogg`） | 粗布翻動變體混音、裁至 0.46 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `inhale_eve_1.wav` | `gbreath`（`ghostbreath.flac`） | 擷取前段吸氣 0.22～0.94 秒、帶通 240～4800 Hz、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `inhale_eve_2.wav` | `cre80`（`breath.ogg`）＋`gbreath`（`ghostbreath.flac`） | 雙層吸氣混音、帶通 240～4800 Hz、裁至 0.68 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `hush_1.wav` | `gbreath`（`ghostbreath.flac`）＋`vocals`（`whisper_1.ogg`） | 擷取氣音段帶通 1350～6800 Hz 疊氣聲字頭塑為「噓——」、裁至 1.02 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+| `hush_2.wav` | `gbreath`（`ghostbreath.flac`）＋`sfx100v2`（`sfx100v2_air_02.ogg`） | 帶通 1450～6800 Hz 氣音變體、裁至 1.00 秒、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
+
 ## 配樂 `bgm/`
 
 | 檔案 | 原檔名 | 狀態 |
