@@ -164,7 +164,84 @@ export class Mending extends Coat {
 		})
 	}
 }
+/** 滿身的粉：整個人發白，一動就抖落一層 */
+export class Powdered extends Coat {
+	constructor(color, every, deep) {
+		super()
+		this.tint = color
+		this.every = every
+		this.deep = deep
+	}
+	pulse() {
+		return this.deep
+	}
+	emit(at, { sparks, smoke }) {
+		const p = somewhere(at)
+		sparks({
+			...p,
+			count: 3,
+			speed: 0.18,
+			dy: -0.55,
+			color: this.tint,
+			life: 1.3,
+			size: 0.028,
+			spread: 0.25,
+		})
+		if (Math.random() < 0.35)
+			smoke({ ...p, size: 0.5 + at.w * 0.3, color: this.tint, vy: -0.15, life: 1000 })
+	}
+}
+/** 往上飄的：熱氣、羽絮 */
+export class Rising extends Coat {
+	constructor(color, every, rise) {
+		super()
+		this.color = color
+		this.every = every
+		this.rise = rise
+	}
+	emit(at, { sparks }) {
+		sparks({
+			...somewhere(at),
+			count: 1,
+			speed: 0.2,
+			dy: this.rise,
+			color: this.color,
+			life: 1.1,
+			size: 0.026,
+			spread: 0.25,
+		})
+	}
+}
+/** 耳鳴與手抖：頭的高度一圈一圈細碎地跳 */
+export class Shaken extends Coat {
+	constructor(color, every) {
+		super()
+		this.color = color
+		this.every = every
+	}
+	emit(at, { sparks }) {
+		sparks({
+			x: at.x,
+			y: at.y + at.h * 0.52,
+			z: at.z,
+			count: 5,
+			speed: 0.9,
+			dy: 0.1,
+			color: this.color,
+			life: 0.35,
+			size: 0.022,
+			spread: 0.22,
+		})
+	}
+}
 const COATS = {
+	dusted: new Powdered(0xe9e3d4, 90, 0.9),
+	crusted: new Powdered(0xf1e6da, 420, 0.1),
+	mortared: new Powdered(0xb3aea4, 520, 0.06),
+	fleet: new Rising(0xdfe8f2, 240, 0.5),
+	keen: new Rising(0xe0a06c, 320, 0.8),
+	rattled: new Shaken(0xe9e2d3, 420),
+	daunted: new Shaken(0x9d90b8, 560),
 	burning: new Burning(),
 	oiled: new Dripping(ELEMENT_COLOR.oil, 110),
 	wet: new Dripping(ELEMENT_COLOR.water, 90),

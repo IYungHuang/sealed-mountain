@@ -291,7 +291,7 @@ export const BELTS = [
 ]
 const WAIST = /^(Hips|Spine|Cloth\w*|\w+UpperLeg)$/
 
-/** 沿角度往外找到衣服表面，回傳骨盆座標裡的掛點 */
+/** 沿角度往外找到衣服表面，回傳骨盆座標裡的掛點。belt.drop：掛的東西有多長，衣襬往外撐也要讓開 */
 export function hooksOn(skinned, belt) {
 	const bones = skinned.flatMap((m) => m.skeleton.bones),
 		hips = bones.find((b) => b.name === 'Hips')
@@ -314,7 +314,7 @@ export function hooksOn(skinned, belt) {
 		}
 		for (let i = 0; i < position.count; i++) {
 			p.fromBufferAttribute(position, i).applyMatrix4(m.bindMatrix)
-			if (Math.abs(p.y - belt.y) > 0.05) continue
+			if (p.y > belt.y + 0.05 || p.y < belt.y - 0.05 - (belt.drop || 0)) continue
 			let top = 0
 			for (let k = 1; k < 4; k++)
 				if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, top)) top = k

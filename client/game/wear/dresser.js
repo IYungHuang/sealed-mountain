@@ -108,6 +108,10 @@ export class Dresser {
 	fade(opacity) {
 		this.outfit?.fade(opacity)
 	}
+	/** 骨頭算完之後呼叫：垂著的東西擺一下。dt 秒 */
+	sway(dt) {
+		this.outfit?.react({ type: 'sway', dt })
+	}
 	weapon() {
 		return this.outfit?.weapon() ?? null
 	}

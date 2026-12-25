@@ -598,7 +598,28 @@ body {
 	cursor: pointer;
 }
 .boss-gear-item {
-	flex: 1 0 100%;
+	flex: 1 0 40%;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.boss-gear-item:has(+ .boss-gear-way) {
+	flex-basis: 100%;
+}
+.boss-gear-item img,
+.boss-res-found img {
+	width: 34px;
+	height: 34px;
+	object-fit: contain;
+	pointer-events: none;
+}
+.boss-gear-item :is(b, small) {
+	display: block;
+}
+.boss-gear-item small {
+	font-weight: 400;
+	font-size: 12px;
+	color: #c6d0e4;
 }
 .boss-gear-item.on {
 	border-color: #ffd66b;
@@ -623,6 +644,10 @@ body {
 	color: #ffc65c;
 }
 .boss-res-found {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
 	margin-bottom: 8px;
 	color: #ffd66b;
 	font-size: 14px;
@@ -900,6 +925,9 @@ body {
 		bottom: 62px;
 	}
 }
+.boss-turnbar.lift:not(.aside) {
+	bottom: 62px;
+}
 /* 選招時讓開中間，環狀選單的最後一類才不會被蓋住 */
 .boss-turnbar.aside {
 	left: auto;
@@ -1005,6 +1033,21 @@ body {
 }
 .boss-element.moss {
 	--c: #a9bd84;
+}
+.boss-element.quill {
+	--c: #dfe8f2;
+}
+.boss-element.crust {
+	--c: #f1e6da;
+}
+.boss-element.tea {
+	--c: #e0a06c;
+}
+.boss-element.mortar {
+	--c: #bdb7aa;
+}
+.boss-element.lime {
+	--c: #efe9da;
 }
 .boss-element.frostSalt {
 	--c: #c4f0ff;
@@ -1201,6 +1244,21 @@ body {
 	font: 700 9px/9px var(--serif);
 	margin-left: 1px;
 	vertical-align: super;
+}
+.boss-tag q.fleet,
+.boss-tag q.crusted {
+	color: #e9e2d3;
+}
+.boss-tag q.keen {
+	color: #e0a06c;
+}
+.boss-tag q.mortared,
+.boss-tag q.dusted {
+	color: #c9c2b3;
+}
+.boss-tag q.rattled,
+.boss-tag q.daunted {
+	color: #b4a9c9;
 }
 .boss-tag q.warmed {
 	color: #f0c48a;

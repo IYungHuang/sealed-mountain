@@ -7,6 +7,14 @@ export const branchesOf = (own) => GEAR[own.def].stages[own.path.length] ?? []
 export const titleOf = (own) =>
 	[GEAR[own.def].name, ...GEAR[own.def].taken(own.path).map((b) => b.name)].join('・')
 
+/** 一排一個欄位 */
+const SLOTS = [
+	['weapon', '武器'],
+	['armor', '護具'],
+	['charm', '配件'],
+]
+export const picOf = (def) => `/ui/gear_${def}.png`
+
 export class GearPicker {
 	/** 演化不能反悔：按第一下只是舉手，按第二下才算 */
 	armed = null
@@ -17,13 +25,19 @@ export class GearPicker {
 	html(hero, owned, worn = []) {
 		const mine = owned.filter((o) => wearable(hero, o.def))
 		if (!mine.length) return ''
+		return SLOTS.map(([slot, label]) => [label, mine.filter((o) => GEAR[o.def].slot === slot)])
+			.filter(([, list]) => list.length)
+			.map(([label, list]) => this.row(label, list, worn))
+			.join('')
+	}
+	row(label, list, worn) {
 		return (
-			'<div class="boss-gear" role="group" aria-label="裝備">' +
-			mine
+			`<div class="boss-gear" role="group" aria-label="${label}">` +
+			list
 				.map((o) => {
 					const on = worn.some((w) => w.def === o.def)
 					return (
-						`<button type="button" data-gear="${o.def}" aria-pressed="${on}" class="boss-gear-item${on ? ' on' : ''}">${titleOf(o)}</button>` +
+						`<button type="button" data-gear="${o.def}" aria-pressed="${on}" class="boss-gear-item${on ? ' on' : ''}"><img src="${picOf(o.def)}" alt="" draggable="false"><span><b>${titleOf(o)}</b><small>${GEAR[o.def].gist}</small></span></button>` +
 						branchesOf(o)
 							.map((b) => {
 								const sure = this.armed === o.def + '/' + b.id

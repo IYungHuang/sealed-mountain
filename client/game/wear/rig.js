@@ -14,7 +14,7 @@ export const SOCKET_NAMES = [
 export class Rig {
 	/**
 	 * @param {any} root 載入後的模型
-	 * @param {{ sockets: Record<string, string>, handBones?: Record<string, Record<string, string>>, bounds?: { min: number[], max: number[] } | null, keepOrigin?: boolean }} spec
+	 * @param {{ sockets: Record<string, string>, handBones?: Record<string, Record<string, string>>, belt?: { y: number, at: number }, bounds?: { min: number[], max: number[] } | null, keepOrigin?: boolean }} spec
 	 */
 	constructor(root, spec) {
 		this.root = root
@@ -22,6 +22,8 @@ export class Rig {
 		this.handBones = spec.handBones || {}
 		this.bounds = spec.bounds || null
 		this.keepOrigin = !!spec.keepOrigin
+		/** 配件掛在腰的哪裡：高度（模型座標）與角度，0 是正前方、往自己的右手邊為正 */
+		this.belt = spec.belt || { y: 1, at: 0 }
 		this.bones = new Map()
 		this.restPositions = new Map()
 		this.skeleton = null

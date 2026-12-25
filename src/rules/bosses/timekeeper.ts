@@ -8,7 +8,7 @@ import { Reshape, Rise } from '../arenaChanges.js'
 import { AT_BREACH, AT_SEALED, HALF, SEALED } from '../arenas/sealed.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { DefeatAll, DefeatLeader } from '../goals.js'
-import { Blow, Raise, Stagger } from '../moves.js'
+import { Afflict, Blow, Raise, Stagger } from '../moves.js'
 
 const slab = (x: number, z: number, hx: number, hz: number): Shape => ({
 	type: 'slab',
@@ -80,6 +80,8 @@ export const TIMEKEEPER: FoeDef = {
 			name: '報時',
 			hitOffsetsMs: [1000, 1900],
 			dmg: 15,
+			// 鐘聲貼著耳朵響
+			effects: [new Afflict('rattled')],
 			aim: (s) => one(slab(oneOf(SIDES, s.rnd(0)), s.boss.z + 4, HALF / 2, 6.4)),
 		},
 		{
@@ -215,11 +217,12 @@ export const WALLED_UP: Encounter = {
 	name: '砌死坑道',
 	...SEALED,
 	acts: ACTS,
+	loot: ['windingKey'],
 	packs: {
-		knight: { salve: 1, moss: 1 },
+		knight: { salve: 1, moss: 1, lime: 1 },
 		// 影灰在這裡沒用：計時者不看人站哪
 		mage: { salve: 1, moss: 1 },
-		archer: { salve: 1, moss: 1 },
+		archer: { salve: 1, moss: 1, tea: 1 },
 		paladin: { moss: 1 },
 	},
 	flasks: {

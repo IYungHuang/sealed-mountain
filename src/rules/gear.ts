@@ -1,11 +1,21 @@
 // 裝備。定義（這裡）和玩家擁有的那一件（Owned）分開：後者只記哪一種、演化走了哪條路，
 // 數值永遠從定義算出來。新的一件＝多一個子類別加登記；新的效果＝多一個 Trait。
 import type { Resists } from './resist.js'
-import type { StatusHost, StatusId } from './status.js'
+import { STATUSES, type StatusHost, type StatusId } from './status.js'
 import type { Element } from './surfaces.js'
 
-export type GearId = 'gateShield'
-export type GearSlot = 'weapon' | 'armor'
+export type GearId =
+	| 'gateShield'
+	| 'gateBar'
+	| 'emptyHook'
+	| 'birdCage'
+	| 'blackQuill'
+	| 'ragDoll'
+	| 'windingKey'
+	| 'foremanBand'
+	| 'chalkStub'
+/** charm 是掛在腰上的配件，誰都戴得了 */
+export type GearSlot = 'weapon' | 'armor' | 'charm'
 /** 玩家手上的一件。path 是演化選過的路，選了就不能回頭 */
 export interface Owned {
 	def: GearId
@@ -79,6 +89,50 @@ class Planted extends Trait {
 	}
 }
 
+/** 合乎條件的那一下更痛 */
+class Opening extends Trait {
+	constructor(
+		private readonly boost: number,
+		private readonly when: (swing: Swing) => boolean,
+	) {
+		super()
+	}
+	override dealt(swing: Swing): number {
+		return this.when(swing) ? this.boost : 1
+	}
+}
+/** 整套格擋下來就得到一點什麼 */
+class Answer extends Trait {
+	constructor(override readonly onParried: (ctx: TraitContext) => void) {
+		super()
+	}
+}
+/** 每次輪到自己就做一件事 */
+class Habit extends Trait {
+	constructor(override readonly onTurn: (ctx: TraitContext) => void) {
+		super()
+	}
+}
+/** 血剩不多時傷害少一點；越低越有效，沒有一刀切的門檻 */
+class Cornered extends Trait {
+	/** below：血剩幾成開始有用；share：見底時傷害剩幾成 */
+	constructor(
+		private readonly below: number,
+		private readonly share: number,
+	) {
+		super()
+	}
+	override taken({ hp, maxHp }: Bearer): number {
+		const deep = Math.max(0, 1 - hp / maxHp / this.below)
+		return 1 - (1 - this.share) * deep
+	}
+}
+class Merciful extends Trait {
+	constructor(override readonly mercy: number) {
+		super()
+	}
+}
+
 /** 演化的一條路：選了就換一種打法 */
 export interface Branch {
 	id: string
@@ -90,6 +144,8 @@ export interface Branch {
 export abstract class Gear {
 	abstract readonly id: GearId
 	abstract readonly name: string
+	/** 大廳裡的一句話，戰鬥畫面不出現 */
+	abstract readonly gist: string
 	abstract readonly slot: GearSlot
 	/** 哪幾位英雄拿得動 */
 	abstract readonly heroes: readonly string[]
@@ -117,6 +173,7 @@ export abstract class Gear {
 class GateShield extends Gear {
 	readonly id = 'gateShield'
 	readonly name = '門衛的盾'
+	readonly gist = '擋住別人的那一下，自己也站得更穩'
 	readonly slot = 'armor'
 	readonly heroes = ['paladin']
 	readonly traits = [new Planted(0.9)]
@@ -140,7 +197,87 @@ class GateShield extends Gear {
 	]
 }
 
-export const GEAR: Record<GearId, Gear> = { gateShield: new GateShield() }
+/** 山門的門閂磨成的劍：盾一舉不起來，就從縫裡撬進去 */
+class GateBar extends Gear {
+	readonly id = 'gateBar'
+	readonly name = '橫閂大劍'
+	readonly gist = '盾沒舉著時打得更重，走不遠'
+	readonly slot = 'weapon'
+	readonly heroes = ['knight']
+	readonly traits = [
+		new Plain({ might: 0.06, stride: -0.15 }),
+		new Opening(1.2, ({ foe }) => foe.statuses.some((s) => STATUSES[s.id].unguarded)),
+	]
+	readonly stages = []
+}
+/** 腰上的配件：每一件只有一個效果，都來自某一層的人留下的東西 */
+abstract class Charm extends Gear {
+	readonly slot = 'charm'
+	readonly heroes = ['knight', 'mage', 'archer', 'paladin']
+	readonly stages = []
+}
+/** 牌架上 4,112 個空鉤的其中一個 */
+class EmptyHook extends Charm {
+	readonly id = 'emptyHook'
+	readonly name = '空掛鉤'
+	readonly gist = '整套擋下來，回 8 點血'
+	readonly traits = [new Answer((ctx) => ctx.heal(8))]
+}
+/** 礦工拿來試毒氣的籠子，鳥早就不在了 */
+class BirdCage extends Charm {
+	readonly id = 'birdCage'
+	readonly name = '鳥籠'
+	readonly gist = '每回合退一層毒'
+	readonly traits = [
+		new Plain({ resists: { poison: 0.12 } }),
+		new Habit((ctx) => ctx.ease('poison', 1)),
+	]
+}
+class BlackQuill extends Charm {
+	readonly id = 'blackQuill'
+	readonly name = '黑羽'
+	readonly gist = '走動過再出手，多一成'
+	readonly traits = [new Opening(1.1, ({ moved }) => moved)]
+}
+/** 孩子坑道裡撿到的；救人的時候會多撐一會兒 */
+class RagDoll extends Charm {
+	readonly id = 'ragDoll'
+	readonly name = '布偶'
+	readonly gist = '救起來的人多兩成血'
+	readonly traits = [new Merciful(0.2)]
+}
+class WindingKey extends Charm {
+	readonly id = 'windingKey'
+	readonly name = '發條鑰匙'
+	readonly gist = '整套擋下來，下回合多一點'
+	readonly traits = [new Answer((ctx) => ctx.rally(1))]
+}
+/** 赫蘭換下王冠之後戴的那一個 */
+class ForemanBand extends Charm {
+	readonly id = 'foremanBand'
+	readonly name = '工頭的鐵箍'
+	readonly gist = '血越少，挨得越輕'
+	readonly traits = [new Cornered(0.6, 0.7)]
+}
+/** 有人用它在牆上一路做記號，剩這麼一小截 */
+class ChalkStub extends Charm {
+	readonly id = 'chalkStub'
+	readonly name = '石灰筆頭'
+	readonly gist = '從側面下手，多一成'
+	readonly traits = [new Opening(1.1, ({ flank }) => flank)]
+}
+
+export const GEAR: Record<GearId, Gear> = {
+	gateShield: new GateShield(),
+	gateBar: new GateBar(),
+	emptyHook: new EmptyHook(),
+	birdCage: new BirdCage(),
+	blackQuill: new BlackQuill(),
+	ragDoll: new RagDoll(),
+	windingKey: new WindingKey(),
+	foremanBand: new ForemanBand(),
+	chalkStub: new ChalkStub(),
+}
 const known = (id: unknown): id is GearId => typeof id === 'string' && Object.hasOwn(GEAR, id)
 
 /** 穿不穿得上：英雄拿得動，而且一個欄位一件。不認得的種類是 null */

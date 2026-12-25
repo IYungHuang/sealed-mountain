@@ -5,7 +5,7 @@ import { Reshape } from '../arenaChanges.js'
 import { AT_CRADLE, CRADLE } from '../arenas/cradle.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { DefeatLeader } from '../goals.js'
-import { Pull, Stagger } from '../moves.js'
+import { Afflict, Pull, Stagger } from '../moves.js'
 
 /** 照兩旁時偏開多少 */
 const SIDE = 0.75
@@ -85,7 +85,7 @@ export const EVE: FoeDef = {
 			name: '噓',
 			hitOffsetsMs: [1500],
 			dmg: 20,
-			effects: [new Stagger(1)],
+			effects: [new Stagger(1), new Afflict('daunted')],
 			aim: () => [[{ type: 'ring', from: 0, to: 6 }], [{ type: 'ring', from: 0, to: 6 }]],
 		},
 	],
@@ -97,11 +97,12 @@ export const CHILDREN: Encounter = {
 	...CRADLE,
 	goal: new DefeatLeader('eve'),
 	// 她用幻影騙人，這裡的灰也騙得了她
+	loot: ['ragDoll'],
 	packs: {
-		knight: { salve: 1, shade: 1 },
+		knight: { salve: 1, shade: 1, tea: 1 },
 		mage: { salve: 1, shade: 2 },
 		archer: { salve: 1, shade: 1 },
-		paladin: { salve: 1, shade: 1 },
+		paladin: { salve: 1, shade: 1, tea: 1 },
 	},
 	foes: [
 		{ id: 'eve', foe: EVE, at: AT_CRADLE[0], shade: 'real' },

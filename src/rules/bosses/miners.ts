@@ -4,7 +4,7 @@ import { Reshape, Rouse } from '../arenaChanges.js'
 import { AT_QUARTERS, QUARTERS } from '../arenas/quarters.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { DefeatLeader } from '../goals.js'
-import { Bolt, Leave, Pounce, Splash, Stagger } from '../moves.js'
+import { Afflict, Bolt, Leave, Pounce, Splash, Stagger } from '../moves.js'
 
 type Who = Scene['heroes'][number]
 const disc = (at: Vec, r: number): Shape => ({ type: 'disc', x: at.x, z: at.z, r })
@@ -169,7 +169,7 @@ export const GAFFER: FoeDef = {
 			name: '掄錘',
 			hitOffsetsMs: [1000, 1800],
 			dmg: 17,
-			effects: [new Stagger(1)],
+			effects: [new Stagger(1), new Afflict('rattled')],
 			fit: () => 4,
 			aim: (s) => {
 				const at = (a: number) =>
@@ -226,11 +226,12 @@ export const MINERS: Encounter = {
 	id: 'quarters',
 	name: '礦工住處',
 	...QUARTERS,
+	loot: ['birdCage'],
 	packs: {
 		knight: { salve: 1, antidote: 1, venom: 1 },
-		mage: { salve: 1, antidote: 1 },
+		mage: { salve: 1, antidote: 1, tea: 1 },
 		archer: { salve: 1, antidote: 1, venom: 1 },
-		paladin: { salve: 2, antidote: 1 },
+		paladin: { salve: 2, antidote: 1, lime: 1 },
 	},
 	foes: [
 		{ id: 'gaffer', foe: GAFFER, at: AT_QUARTERS.gaffer },

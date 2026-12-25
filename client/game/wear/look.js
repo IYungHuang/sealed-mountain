@@ -1,13 +1,15 @@
 // 一件裝備在每個演化階段的外觀資料與穿戴工廠。只是資料，不寫行為。
 import { Garment } from './garment.js'
 import { Held } from './held.js'
+import { Hung } from './hung.js'
 
 export const WEARABLE_KINDS = {
 	held: Held,
 	garment: Garment,
+	hung: Hung,
 }
 
-/** 擴充新的穿戴類別（例如掛件 Hung）時呼叫，不必改核心 */
+/** 擴充新的穿戴類別時呼叫，不必改核心 */
 export function registerWearableKind(kind, Ctor) {
 	WEARABLE_KINDS[kind] = Ctor
 }

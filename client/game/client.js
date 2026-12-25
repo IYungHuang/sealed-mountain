@@ -15,7 +15,7 @@ import { dressShade, lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { Troupe } from './decoys.js'
 import { LIVERIES } from './livery.js'
-import { GearPicker, titleOf } from './gearPick.js'
+import { GearPicker, picOf, titleOf } from './gearPick.js'
 import { discard, Dresser, frameHero, HERO_RIGS, temper } from './wear/index.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
@@ -45,7 +45,7 @@ import { Boom, CameraRattle, GroundBurst, ImpactField, SetTremor, Shock } from '
 import { onFloor } from '../../src/rules/arena.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
 import { gripOf } from '../../src/rules/soak.ts'
-import { ITEMS, itemsOf } from '../../src/rules/items.ts'
+import { ITEMS, itemsOf, packed } from '../../src/rules/items.ts'
 import { ITEM_LOOKS } from './itemLooks.js'
 import { createPost } from '../gfx/post.js'
 import { openWorld } from '../world/index.js'
@@ -74,6 +74,7 @@ import {
 	canCast,
 	canKindle,
 	canUse,
+	patientsFor,
 	throughGuard,
 	COST,
 	coverAt,
@@ -784,6 +785,7 @@ export const ready = (async () => {
 			live.add(id)
 			foe.minor = !!kind.body
 			foe.el.classList.toggle('minor', foe.minor)
+			foe.el.classList.toggle('pick', !!passing && !!canUse(S, myUid, passing, b.id))
 			foe.name.textContent = kind.name
 			foe.marks.innerHTML =
 				S.status === 'playing'
@@ -952,9 +954,10 @@ export const ready = (async () => {
 		sfx.ward()
 	}
 	/** 用藥：自己做個動作，好處落在用的人身上 */
-	function playItem({ item, target }, seat) {
+	function playItem({ item, target, foe }, seat) {
 		const look = ITEM_LOOKS[item]
-		stage3d.cine.dose(seat, seatOf(target), look)
+		if (foe) stage3d.cine.dust(seat, foe, look)
+		else stage3d.cine.dose(seat, seatOf(target), look)
 		sfx[look.sound]()
 	}
 	function playTodo() {
@@ -1373,17 +1376,18 @@ export const ready = (async () => {
 				use: kindleArrow,
 			})
 		// 開打前先看這一關會發什麼
-		const bag = {
-			items: (S.status === 'playing' ? me.items : defOf(S).packs?.[heroOf(p).id]) || {},
+		const carried = {
+			items:
+				(S.status === 'playing' ? me.items : packed(defOf(S).packs?.[heroOf(p).id], bag)) || {},
 		}
-		for (const it of itemsOf(bag))
+		for (const it of itemsOf(carried))
 			list.push({
 				id: it.id,
 				look: it.id,
 				pic: `/ui/item_${it.id}.png`,
 				flask: true,
 				name: it.name,
-				left: bag.items[it.id],
+				left: carried.items[it.id],
 				ready: isMyTurnReady() && allowed(S, 'item') && patients(it.id).length > 0,
 				on: passing === it.id,
 				use: () => takeItem(it.id),
@@ -1392,7 +1396,9 @@ export const ready = (async () => {
 	}
 	/** 這種藥現在能給誰；自己排第一個 */
 	const patients = (id) =>
-		[myUid, ...S.seatOrder.filter((u) => u !== myUid)].filter((u) => canUse(S, myUid, id, u))
+		patientsFor(S, ITEMS[id])
+			.sort((a, b) => (b === myUid) - (a === myUid))
+			.filter((u) => canUse(S, myUid, id, u))
 	/** 只有一個人用得上就直接用；不只一個時先拿在手上，點人就給他，再按一次用在自己身上 */
 	function takeItem(id) {
 		const who = isMyTurnReady() && allowed(S, 'item') ? patients(id) : []
@@ -1415,7 +1421,8 @@ export const ready = (async () => {
 	/** 指著誰：名牌底下的人都算點到，不必點準腳邊 */
 	function giveAt(x, y) {
 		const off = (u) => {
-			const r = tags[u] && tags[u].el.getBoundingClientRect()
+			const t = tags[u] || tags[foeTag({ id: u })],
+				r = t && t.el.getBoundingClientRect()
 			if (!r || y < r.top - 24 || y > r.bottom + 130) return Infinity
 			return Math.abs(x - r.left - r.width / 2)
 		}
@@ -2162,6 +2169,14 @@ export const ready = (async () => {
 					`<button type="button" class="boss-element ${o.look}${o.flask ? ' flask' : ''}${o.flask && !o.left ? ' empty' : ''}${o.on ? ' on' : ''}" data-element="${o.id}" aria-label="${o.name}${o.left === undefined ? '' : '，剩 ' + o.left}" aria-pressed="${o.on}"${o.ready ? '' : ' disabled'}>${offerFace(o)}</button>`,
 			)
 			.join('')
+		// 東西帶多了，這一排會碰到左下角的按鈕：真的碰到才往上讓
+		const bar = $('boss-turnbar'),
+			corner = document.querySelector('#party-bar .row')
+		if (corner && !menu)
+			bar.classList.toggle(
+				'lift',
+				bar.getBoundingClientRect().left < corner.getBoundingClientRect().right + 14,
+			)
 		$('boss-act').disabled = !ready || !canAct()
 		$('boss-act').textContent = mode === 'menu' ? '走位' : '出招'
 		$('boss-end').disabled = !ready
@@ -2273,7 +2288,8 @@ export const ready = (async () => {
 						'/' +
 						S.partyMaxHp +
 						'</div>'
-				for (const o of found) html += '<div class="boss-res-found">得到　' + titleOf(o) + '</div>'
+				for (const o of found)
+					html += `<div class="boss-res-found"><img src="${picOf(o.def)}" alt="" draggable="false">${titleOf(o)}</div>`
 				for (const uid of S.lesson ? [] : S.seatOrder) {
 					const p = S.players[uid]
 					if (p)
@@ -2343,6 +2359,8 @@ export const ready = (async () => {
 	const gearPick = new GearPicker()
 	/** 我收藏的裝備；found：這一場剛拿到的 */
 	let owned = [],
+		/** 自己帶著的藥 */
+		bag = {},
 		found = []
 	function takeOwned(list, status) {
 		if (!list) return
@@ -4956,6 +4974,7 @@ export const ready = (async () => {
 			if (msg && msg.type === 'tugboss' && msg.tugBoss) {
 				if (msg.serverNow) serverOffsetMs = msg.serverNow - Date.now()
 				takeOwned(msg.own, msg.tugBoss.status)
+				bag = msg.bag || {}
 				applyState(msg.tugBoss)
 			}
 		})

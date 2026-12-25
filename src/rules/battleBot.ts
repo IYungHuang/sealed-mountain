@@ -35,6 +35,7 @@ import {
 	MAX_AP,
 	moveOf,
 	oddsOfFirst,
+	patientsFor,
 	powerOf,
 	treads,
 	propNear,
@@ -232,6 +233,8 @@ const BURDEN: Partial<Record<StatusId, number>> = {
 	oiled: 3,
 	wet: 1,
 	snared: 4,
+	rattled: 3,
+	daunted: 3,
 }
 /** 每回合都會咬人的，一回合多少 */
 const GNAW: Partial<Record<StatusId, (s: StatusState) => number>> = {
@@ -411,9 +414,15 @@ function bestItem(
 	)
 	let best: { value: number; cost: number; act: BossSubmitInput } | null = null
 	for (const item of itemsOf(room.players[uid]))
-		for (const target of activeSeats(room)) {
+		for (const target of patientsFor(room, item)) {
 			if (!canUse(room, uid, item.id, target)) continue
-			const value = item.worth(room.players[target], { soaks, beset: beset(room, target) }) - THRIFT
+			const who = room.players[target]
+			const foe = who ? undefined : foeById(room, target)
+			// 分不出真假的，撒了多半浪費
+			if (foe && !discerns(room, foe)) continue
+			const allies = activeSeats(room).length
+			const value =
+				item.worth(who ?? foe!, { soaks, allies, beset: who ? beset(room, target) : 0 }) - THRIFT
 			if (value > (best?.value ?? 0))
 				best = { value, cost: item.cost, act: { kind: 'item', item: item.id, target } }
 		}

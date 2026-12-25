@@ -11,6 +11,8 @@ export interface MoveContext {
 	/** 下回合少幾點 */
 	stagger(uid: string, points: number): void
 	shield(): void
+	/** 挨打的人染上一種減益 */
+	afflict(uid: string, status: StatusId): void
 	/** 把元素潑在挨打的人身上 */
 	douse(uid: string, element: Element): void
 	/** 在這次實際打到的圓形範圍圓心留下元素 */
@@ -67,6 +69,15 @@ export class Splash extends MoveEffect {
 	}
 	override onStruck(ctx: MoveContext, uid: string): void {
 		ctx.douse(uid, this.soaks)
+	}
+}
+/** 挨了這一下，心裡或耳裡留下東西 */
+export class Afflict extends MoveEffect {
+	constructor(private readonly status: StatusId) {
+		super()
+	}
+	override onStruck(ctx: MoveContext, uid: string): void {
+		ctx.afflict(uid, this.status)
 	}
 }
 export class RaiseShield extends MoveEffect {

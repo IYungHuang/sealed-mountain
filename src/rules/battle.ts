@@ -98,6 +98,7 @@ import {
 	paceWith,
 	payTax,
 	shatter,
+	soothed,
 	slackWith,
 	slowed,
 	soiled,
@@ -2525,6 +2526,7 @@ function moveContext(
 		},
 		stagger: (uid, points) => (room.players[uid].stagger += points),
 		shield: () => (foe.shieldActive = true),
+		afflict: (uid, status) => addStatus(room.players[uid], status),
 		douse: (uid, element) => apply(room, planDouse(room, [element], room.players[uid])),
 		land() {
 			const go = travelOf(moveOf(room, foe))
@@ -3261,6 +3263,15 @@ function executeKindle(room: BossRoomState, uid: string): boolean {
 	room.players[uid].lit = true
 	return true
 }
+/** 道具用得到的人或敵人；倒下的不算 */
+function patientOf(room: BossRoomState, item: Item, id: string): BossPlayerState | FoeState | null {
+	if (item.hurls) return livingFoes(room).find((f) => f.id === id) ?? null
+	const who = Object.hasOwn(room.players, id) ? room.players[id] : undefined
+	return who && !who.downed ? who : null
+}
+/** 這種道具可能用在哪些人身上 */
+export const patientsFor = (room: BossRoomState, item: Item): string[] =>
+	item.hurls ? livingFoes(room).map((f) => f.id) : activeSeats(room)
 /** 道具用在誰身上；沒說就是自己。搆不到、用完、沒用處都回傳 null */
 export function canUse(
 	room: BossRoomState,
@@ -3271,8 +3282,9 @@ export function canUse(
 	const p = room.players[uid]
 	if (typeof id !== 'string' || !Object.hasOwn(ITEMS, id) || !canAct(room, uid)) return null
 	const item = ITEMS[id as ItemId]
-	const who = Object.hasOwn(room.players, target) ? room.players[target] : undefined
-	if (!who || who.downed || !p.items[item.id] || p.ap < item.cost || !item.helps(who)) return null
+	const who = patientOf(room, item, target)
+	if (!who || !p.items[item.id] || p.ap < item.cost || !item.helps(who)) return null
+	if (!isHero(who)) return edgeGap(room, who, p) <= item.hurls ? item : null
 	return who === p || (!item.own && dist(p, who) <= TOUCH) ? item : null
 }
 /** 在他站的地方留下一個假人 */
@@ -3290,7 +3302,7 @@ function executeItem(
 	const item = canUse(room, uid, input.item, input.target)
 	if (!item) return false
 	const p = room.players[uid]
-	const who = room.players[input.target ?? uid]
+	const who = patientOf(room, item, input.target ?? uid)!
 	p.ap -= item.cost
 	const left = p.items[item.id]! - 1
 	p.items = { ...p.items, [item.id]: left }
@@ -3301,11 +3313,16 @@ function executeItem(
 			give: (status) => addStatus(who, status),
 			cure: (element) =>
 				(who.statuses = who.statuses.filter((s) => STATUSES[s.id].coat !== element)),
-			mimic: (kind) => leaveDecoy(room, who, kind),
+			soothe: () => (who.statuses = soothed(who)),
+			mimic: (kind) => isHero(who) && leaveDecoy(room, who, kind),
 		},
 		who,
 	)
-	record(room, uid, now, { card: 'item', item: item.id, target: who.uid, reached: [who.uid] })
+	record(room, uid, now, {
+		card: 'item',
+		item: item.id,
+		...(isHero(who) ? { target: who.uid, reached: [who.uid] } : { foe: who.id }),
+	})
 	return true
 }
 function executeCast(

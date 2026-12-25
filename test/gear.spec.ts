@@ -21,7 +21,7 @@ const PALADIN = 3
 const own = (...path: string[]): Owned => ({ def: 'gateShield', path })
 /** 每件裝備的每一種走法 */
 const every = Object.values(GEAR).flatMap((g) =>
-	[[], ...g.stages[0].map((b) => [b.id])].map((path) => ({ g, path })),
+	[[], ...(g.stages[0] ?? []).map((b) => [b.id])].map((path) => ({ g, path })),
 )
 
 describe('每一件登記的裝備', () => {
@@ -40,6 +40,59 @@ describe('每一件登記的裝備', () => {
 			worn.riposte < bare.riposte ||
 			worn.might < bare.might
 		expect(loses).toBe(true)
+	})
+})
+
+describe('配件與門閂劍', () => {
+	const full = { hops: 0, hp: 100, maxHp: 100 }
+	const wear = (def: Owned['def'], hero = 0) => loadoutOf({ hero, gear: [{ def, path: [] }] })
+	const swing = (part = {}) => ({ moved: false, flank: false, foe: { statuses: [] }, ...part })
+	const ctx = () => {
+		const log: string[] = []
+		return {
+			log,
+			heal: (n: number) => void log.push('heal' + n),
+			give: (s: string) => void log.push(s),
+			ease: (e: string, n: number) => void log.push(e + n),
+			rally: (n: number) => void log.push('rally' + n),
+		}
+	}
+	it('四位英雄都有戴得上的配件，配件一次一件', () => {
+		for (const h of HEROES)
+			expect(
+				Object.values(GEAR).filter((g) => g.slot === 'charm' && g.heroes.includes(h.id)).length,
+			).toBeGreaterThan(3)
+		const one = equip([own()], { def: 'emptyHook', path: [] })
+		expect(one).toHaveLength(2)
+		expect(equip(one, { def: 'ragDoll', path: [] }).map((o) => o.def)).toEqual([
+			'gateShield',
+			'ragDoll',
+		])
+	})
+	it('合乎條件才更痛：黑羽要走動、筆頭要側面、門閂劍要盾沒舉著', () => {
+		expect(wear('blackQuill').dealt(swing())).toBe(1)
+		expect(wear('blackQuill').dealt(swing({ moved: true }))).toBeGreaterThan(1)
+		expect(wear('chalkStub').dealt(swing({ flank: true }))).toBeGreaterThan(1)
+		expect(wear('gateBar').dealt(swing())).toBe(1)
+		const open = { statuses: [{ id: 'opened' as const, left: 1 }] }
+		expect(wear('gateBar').dealt(swing({ foe: open }))).toBeGreaterThan(1)
+	})
+	it('整套格擋：掛鉤回血、發條多一點；輪到自己：鳥籠退一層毒', () => {
+		const c = ctx()
+		wear('emptyHook').onParried(c)
+		wear('windingKey').onParried(c)
+		wear('birdCage').onTurn(c)
+		expect(c.log).toEqual(['heal8', 'rally1', 'poison1'])
+	})
+	it('鐵箍越傷越硬，沒有一刀切的門檻', () => {
+		const at = (hp: number) => wear('foremanBand').taken({ ...full, hp })
+		expect(at(100)).toBe(1)
+		expect(at(60)).toBe(1)
+		expect(at(30)).toBeLessThan(at(50))
+		expect(at(1)).toBeGreaterThan(0.69)
+	})
+	it('布偶讓救起來的人多撐一會兒', () => {
+		expect(wear('ragDoll').mercy).toBeGreaterThan(loadoutOf({ hero: 0 }).mercy)
 	})
 })
 
@@ -111,7 +164,7 @@ describe('收藏', () => {
 			Object.assign(room.boss, { status: 'finished', winner: 'village' })
 			act(room, me, 'hero', { hero: PALADIN })
 		}
-		expect(vault.all(me.uid)).toEqual([own()])
+		expect(vault.all(me.uid).map((o) => o.def)).toEqual(ENCOUNTERS.hall.loot)
 		expect(act(room, me, 'wear', { gear: 'gateShield' }).ok).toBe(true)
 		expect(act(room, me, 'evolve', { gear: 'gateShield', branch: 'break' }).ok).toBe(true)
 		expect(act(room, me, 'evolve', { gear: 'gateShield', branch: 'keep' }).ok).toBe(false)

@@ -6,6 +6,7 @@ import { Rig } from './rig.js'
 export const HERO_RIGS = {
 	knight: {
 		file: 'hero_knight_courier_bare.glb',
+		belt: { y: 1.0, at: -112 },
 		legacyFile: 'hero_knight_courier.glb',
 		bounds: { min: [-0.7376, 0.1106, -0.3971], max: [0.7464, 1.913, 0.4878] },
 		sockets: {
@@ -28,6 +29,7 @@ export const HERO_RIGS = {
 	},
 	mage: {
 		file: 'hero_mage_timer.glb',
+		belt: { y: 1.02, at: 132 },
 		legacyFile: 'hero_mage_timer.glb',
 		sockets: {
 			handL: 'HandL',
@@ -43,6 +45,7 @@ export const HERO_RIGS = {
 	},
 	archer: {
 		file: 'hero_archer_warden.glb',
+		belt: { y: 1.0, at: -116 },
 		legacyFile: 'hero_archer_warden.glb',
 		keepOrigin: true,
 		sockets: {
@@ -59,6 +62,7 @@ export const HERO_RIGS = {
 	},
 	paladin: {
 		file: 'hero_paladin_crier_bare.glb',
+		belt: { y: 1.02, at: -122 },
 		legacyFile: 'hero_paladin_crier.glb',
 		bounds: { min: [-0.6628, 0, -0.4699], max: [0.6628, 1.9794, 0.4699] },
 		sockets: {
@@ -76,6 +80,24 @@ export const HERO_RIGS = {
 		},
 	},
 }
+
+/** 腰上的配件：全部收在同一個檔，一件一個節點，誰都戴得了 */
+const CHARM_FILE = 'charms.glb'
+/** 比實物大：隔著平常的鏡頭距離也要認得出掛了什麼，跟腰上的瓶子一般大 */
+const CHARM_SIZE = 1.75
+const charm = (id, name) =>
+	new Look({
+		id,
+		name,
+		slot: 'charm',
+		heroes: Object.keys(HERO_RIGS),
+		stages: {
+			'': {
+				name: '原樣',
+				parts: [{ kind: 'hung', file: CHARM_FILE, node: id, socket: 'waist', size: CHARM_SIZE }],
+			},
+		},
+	})
 
 /** 所有裝備的外觀定義（包含初始外觀與規則裝備） */
 export const LOOKS = {
@@ -208,11 +230,26 @@ export const LOOKS = {
 			},
 		},
 	}),
+	emptyHook: charm('emptyHook', '空掛鉤'),
+	birdCage: charm('birdCage', '鳥籠'),
+	blackQuill: charm('blackQuill', '黑羽'),
+	ragDoll: charm('ragDoll', '布偶'),
+	windingKey: charm('windingKey', '發條鑰匙'),
+	foremanBand: charm('foremanBand', '工頭的鐵箍'),
+	chalkStub: charm('chalkStub', '石灰筆頭'),
 }
 
 /** 對照 src/rules/gear.ts 的 GearId */
 export const GEAR_LOOKS = {
 	gateShield: LOOKS.gateShield,
+	gateBar: LOOKS.knightGreatsword,
+	emptyHook: LOOKS.emptyHook,
+	birdCage: LOOKS.birdCage,
+	blackQuill: LOOKS.blackQuill,
+	ragDoll: LOOKS.ragDoll,
+	windingKey: LOOKS.windingKey,
+	foremanBand: LOOKS.foremanBand,
+	chalkStub: LOOKS.chalkStub,
 }
 
 export function rigOf(hero, root) {

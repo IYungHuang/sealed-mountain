@@ -202,6 +202,13 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `models/trinkets.glb` | mint.gg mine-cart、iron-lantern、medieval-wooden-bucket | 減面、縮貼圖，見 `tools/world/trinkets.py` |
 | `ui/item_antidote.png` | mint.gg garlic-bulb | 染色後算圖，見 `tools/world/item_icons.py` |
 | `ui/item_venom.png` | mint.gg medieval-war-horn | 同上 |
+| `models/charms.glb` | mint.gg domed-bird-cage、white-bird-feather、cloth-rag-doll、medieval-iron-key；空掛鉤、鐵箍、石灰筆頭自製 | 減面、縮貼圖、改色、加繩，見 `tools/livery/charms.py` |
+| `ui/gear_*.png` | 遊戲裡的穿戴模型 | 算圖，見 `tools/livery/gear_icons.py` |
+| `ui/item_quill.png` | mint.gg white-bird-feather | 同 `item_venom.png` |
+| `ui/item_crust.png` | mint.gg quartz-crystal-cluster | 同上 |
+| `ui/item_tea.png` | mint.gg enamel-camping-kettle | 同上 |
+| `ui/item_mortar.png` | mint.gg masonry-trowel | 同上 |
+| `ui/item_lime.png` | mint.gg climbing-chalk-bag | 同上 |
 | `ui/item_shade.png` | mint.gg gold-coin-pouch | 同上 |
 
 `models/quarters.glb` 由 `tools/world/build_quarters.py`（屋頂擺設在 `rooftop.py`）產生，沒有外部來源。

@@ -21,6 +21,13 @@ export type StatusId =
 	| 'envenomed'
 	| 'snared'
 	| 'mending'
+	| 'fleet'
+	| 'crusted'
+	| 'keen'
+	| 'mortared'
+	| 'dusted'
+	| 'rattled'
+	| 'daunted'
 /** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
@@ -264,6 +271,65 @@ class Mending extends StatusEffect {
 	override readonly mends = 14
 }
 
+/** 抹了羽粉：腳步輕，走得遠 */
+class Fleet extends StatusEffect {
+	readonly id = 'fleet'
+	readonly mark = '輕'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly pace = 1.35
+}
+/** 身上結了一層鹽殼：下一次挨打輕一半，挨過就碎 */
+class Crusted extends StatusEffect {
+	readonly id = 'crusted'
+	readonly mark = '殼'
+	override readonly shelf = 'potion'
+	override readonly taken = 0.5
+	override readonly brittle = true
+}
+/** 喝了濃茶：看得清刀怎麼來 */
+class Keen extends StatusEffect {
+	readonly id = 'keen'
+	readonly mark = '醒'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly slack = 35
+}
+/** 糊了灰漿：打不痛也推不動，但走不遠 */
+class Mortared extends StatusEffect {
+	readonly id = 'mortared'
+	readonly mark = '漿'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly taken = 0.8
+	override readonly pace = 0.75
+	override readonly source = { origin: 'potion', resists: { wind: 0.3 } } as const
+}
+/** 沾了滿身石灰：哪裡有縫看得一清二楚 */
+class Dusted extends StatusEffect {
+	readonly id = 'dusted'
+	readonly mark = '灰'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly taken = 1.2
+}
+/** 耳鳴：格擋與閃避的時機變窄。出手時染上的撐到下一次挨打 */
+class Rattled extends StatusEffect {
+	readonly id = 'rattled'
+	readonly mark = '鳴'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly slack = -30
+}
+/** 手在抖：下一回合打不重 */
+class Daunted extends StatusEffect {
+	readonly id = 'daunted'
+	readonly mark = '懼'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly dealt = 0.82
+}
+
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
@@ -283,6 +349,13 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	envenomed: new Envenomed(),
 	snared: new Snared(),
 	mending: new Mending(),
+	fleet: new Fleet(),
+	crusted: new Crusted(),
+	keen: new Keen(),
+	mortared: new Mortared(),
+	dusted: new Dusted(),
+	rattled: new Rattled(),
+	daunted: new Daunted(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>
@@ -328,6 +401,12 @@ const clings = (s: StatusState): boolean => SOILS.includes(STATUSES[s.id].shelf)
 export const soiled = (h: StatusHost): boolean => h.statuses.some(clings)
 /** 沾上的全部拿掉，只留增益與減益 */
 export const cleansed = (h: StatusHost): StatusState[] => h.statuses.filter((s) => !clings(s))
+/** 身上有沒有減益 */
+export const ailing = (h: StatusHost): boolean =>
+	h.statuses.some((s) => STATUSES[s.id].shelf === 'bane')
+/** 減益全部退掉 */
+export const soothed = (h: StatusHost): StatusState[] =>
+	h.statuses.filter((s) => STATUSES[s.id].shelf !== 'bane')
 /** 全部狀態乘起來的倍率 */
 export const dealtWith = (h: StatusHost): number =>
 	h.statuses.reduce((k, s) => k * STATUSES[s.id].dealt, 1)

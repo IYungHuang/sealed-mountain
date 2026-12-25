@@ -2,6 +2,7 @@
 export { frameHero, Rig, SOCKET_NAMES, temper } from './rig.js'
 export { bindTo, Wearable } from './wearable.js'
 export { Held } from './held.js'
+export { Hung } from './hung.js'
 export { Garment } from './garment.js'
 export { createWearable, Look, lookKey, registerWearableKind, WEARABLE_KINDS } from './look.js'
 export { Outfit } from './outfit.js'

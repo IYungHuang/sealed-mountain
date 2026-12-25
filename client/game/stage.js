@@ -3713,7 +3713,10 @@ BossCine.createStage = (THREE, env) => {
 		aloft: (i) => pours.some((p) => p.way && p.o.seat === i && p.step === 0),
 		/** 骨架算完之後：腰上的瓶子、手上與飛行中的元素、碎片 */
 		carry(dv) {
-			for (const v of heroes) if (v.belt) v.belt.step(dv / 1000, v.group.visible, stageRig)
+			for (const v of heroes) {
+				if (v.belt) v.belt.step(dv / 1000, v.group.visible, stageRig)
+				v.dresser?.sway(dv / 1000)
+			}
 			stepPours(dv)
 			vessels.step(dv / 1000)
 		},
@@ -3748,6 +3751,57 @@ BossCine.createStage = (THREE, env) => {
 				life: 1,
 				size: 0.026,
 				spread: 0.5,
+			})
+		},
+		/** 把一把粉撒在敵人身上：從手上潑出去，罩住他，慢慢落下來 */
+		dust(seat, id, look) {
+			heroReact[seat] = { kind: 'Parry', t: 0, dir: 1, from: null }
+			const v = heroes[seat],
+				at = bodyAt(id)
+			if (v && v.group.visible) {
+				const { x, z } = v.group.position
+				sparks({
+					x,
+					y: 1.2,
+					z,
+					count: 18,
+					speed: 1.2,
+					dy: 0.6,
+					color: look.color,
+					life: 0.5,
+					size: 0.024,
+					spread: 0.2,
+				})
+			}
+			// 罩在他靠撒粉的人這一側，才不會被身體擋住
+			const o = v ? v.group.position : at,
+				d = Math.hypot(o.x - at.x, o.z - at.z) || 1,
+				near = { x: at.x + ((o.x - at.x) / d) * 0.7, z: at.z + ((o.z - at.z) / d) * 0.7 }
+			for (const [side, up] of [
+				[0, 0.5],
+				[-0.5, 0],
+				[0.5, 0.1],
+				[0, -0.5],
+			])
+				smoke({
+					x: near.x + side,
+					y: at.y + up,
+					z: near.z,
+					size: 2.4,
+					color: look.color,
+					vy: -0.3,
+					life: 1500,
+				})
+			sparks({
+				...at,
+				...near,
+				count: 54,
+				speed: 1.4,
+				dy: look.rise,
+				color: look.color,
+				life: 1.3,
+				size: 0.026,
+				spread: 0.9,
 			})
 		},
 		/** 兵器砍在舉著的盾上：火花往砍的人那邊噴，盾整個震一下 */

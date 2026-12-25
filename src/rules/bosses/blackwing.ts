@@ -127,11 +127,12 @@ export const WIND_SHAFT: Encounter = {
 	id: 'shaft',
 	name: '黑翼',
 	...SHAFT,
+	loot: ['blackQuill'],
 	packs: {
-		knight: { salve: 1, pitch: 1 },
-		mage: { salve: 1, warmth: 1 },
+		knight: { salve: 1, quill: 1 },
+		mage: { salve: 1, mortar: 1 },
 		archer: { salve: 1, frostSalt: 1 },
-		paladin: { salve: 2 },
+		paladin: { salve: 2, lime: 1 },
 	},
 	foes: [{ id: 'blackwing', foe: BLACKWING, at: AT_SHAFT }],
 }

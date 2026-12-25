@@ -8,5 +8,10 @@ export const ITEM_LOOKS = {
 	venom: { color: 0xb9c83e, rise: 1, sound: 'pour_poison' },
 	shade: { color: 0xa79fb8, rise: 0.6, sound: 'toss' },
 	moss: { color: 0x9db27a, rise: 1, sound: 'rally' },
+	quill: { color: 0xdfe8f2, rise: 1.6, sound: 'rally' },
+	crust: { color: 0xf1e6da, rise: 0.8, sound: 'ward' },
+	tea: { color: 0xd98f56, rise: 2.2, sound: 'rally' },
+	mortar: { color: 0xb3aea4, rise: 0.7, sound: 'ward' },
+	lime: { color: 0xe9e3d4, rise: 0.5, sound: 'toss' },
 	frostSalt: { color: 0xc4f0ff, rise: 0.8, sound: 'frost' },
 }
