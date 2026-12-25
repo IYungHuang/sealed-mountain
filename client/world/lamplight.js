@@ -1,7 +1,8 @@
 // 會熄、會移動的燈光：幾塊圓形的光池，規則說哪裡照得到，這裡就亮哪裡。
 // 不加燈：主光只從這些地方漏得下來。每一幀只改數值，不重編著色器。
 import * as THREE from 'three/webgpu'
-import { float, uniform } from 'three/tsl'
+import { float, positionWorld, uniform, vec3 } from 'three/tsl'
+import { cloud } from '../gfx/cloud.js'
 
 /** 同時最多幾塊 */
 const MOST = 7
@@ -29,6 +30,22 @@ export class Pool {
 export const POOLS = Array.from({ length: MOST }, () => new Pool())
 /** 某一處有多亮 0～1（TSL 節點） */
 export const poolsAt = (p) => POOLS.reduce((sum, q) => sum.add(q.at(p)), float(0)).min(1)
+
+/** 主光的形狀：只從光池漏下來，邊緣被石頭的稜角咬得不整齊。
+ * leak：照不到的地方剩多少；top：多高以上是沒挖過的岩體，燈照不到 */
+export function lamplight({ color, power, leak, top }) {
+	const p = positionWorld
+	const ragged = cloud(p.xz.add(p.y.mul(0.6)).mul(1.1))
+		.sub(0.5)
+		.mul(0.9)
+	const c = new THREE.Color(color).multiplyScalar(power)
+	return vec3(c.r, c.g, c.b).mul(
+		poolsAt(p.add(ragged))
+			.mul(p.y.smoothstep(top, top + 0.8).oneMinus())
+			.mul(1 - leak)
+			.add(leak),
+	)
+}
 
 const keyOf = (l) => `${l.x.toFixed(1)},${l.z.toFixed(1)}`
 /** lights：規則的 lightsOf()；time：秒 */

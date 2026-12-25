@@ -10,7 +10,7 @@ import {
 	YardLadders,
 	rebuildYard,
 } from './corner.js'
-import { CradleFloor, CradleTimber, Lamps } from './cradle.js'
+import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
@@ -50,7 +50,7 @@ export const PIECES = {
 	shaftmoult: ShaftMoult,
 	cradlefloor: CradleFloor,
 	cradletimber: CradleTimber,
-	lamps: Lamps,
+	lamps: CradleLamps,
 	sealedfloor: SealedFloor,
 	sealedwalls: SealedWalls,
 	sealedtraces: SealedTraces,

@@ -1,9 +1,8 @@
 // 第 17 層，孩子們待的坑道：矮、窄、近黑。只有燈照得到的地方有暖色與長影子，其他地方只剩石頭的輪廓。
-import { Group, Color } from 'three/webgpu'
-import { Fn, mix, positionWorld, smoothstep, vec3 } from 'three/tsl'
-import { cloud } from '../gfx/cloud.js'
+import { Group } from 'three/webgpu'
+import { Fn, mix, smoothstep, vec3 } from 'three/tsl'
 import { Dust, Mist } from './air.js'
-import { POOLS, poolsAt, resetPools } from './lamplight.js'
+import { POOLS, lamplight, resetPools } from './lamplight.js'
 import { fadeable, World } from './world.js'
 
 const BASE = 0.45
@@ -15,22 +14,6 @@ const LEAK = 0.035
 const airColor = Fn(([dir]) =>
 	mix(vec3(0.006, 0.0055, 0.006), vec3(0.021, 0.019, 0.021), smoothstep(-0.5, 0.5, dir.y)),
 )
-/** 燈光的邊緣被石頭的稜角咬得不整齊 */
-function lamplight() {
-	const p = positionWorld
-	const ragged = cloud(p.xz.add(p.y.mul(0.6)).mul(1.1))
-		.sub(0.5)
-		.mul(0.9)
-	const c = new Color(LAMP).multiplyScalar(POWER)
-	return vec3(c.r, c.g, c.b).mul(
-		poolsAt(p.add(ragged))
-			// 牆頂以上是沒挖過的岩體，燈照不到
-			.mul(p.y.smoothstep(2.9, 3.7).oneMinus())
-			.mul(1 - LEAK)
-			.add(LEAK),
-	)
-}
-
 export class CradleWorld extends World {
 	sky = [0x8f94a8, 0x2a2420, 1.75]
 	/** 低低地從斜後方來：影子朝鏡頭拖長，誰有影子一眼看得到 */
@@ -72,7 +55,7 @@ export class CradleWorld extends World {
 		super(env)
 		this.masonry = env.masonry
 		resetPools()
-		this.key.shape = lamplight()
+		this.key.shape = lamplight({ color: LAMP, power: POWER, leak: LEAK, top: 2.9 })
 	}
 	airColor(dir) {
 		return airColor(dir)
