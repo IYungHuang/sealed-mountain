@@ -10,6 +10,7 @@ import {
 	joinBossRoom,
 	leadFoe,
 	newBossRoom,
+	planDevice,
 	resetBossToLobby,
 	startBossMatch,
 	submitBossBeat,
@@ -90,6 +91,25 @@ describe('割弦', () => {
 		cut(room)
 		expect(room.players.b.hp).toBeLessThan(hp)
 		expect(onFloor(defOf(room).floor, room.players.b)).toBe(true)
+	})
+	it('先看得到會怎樣，看了不算用；真的割下去跟看到的一樣', () => {
+		const room = fight(),
+			foe = leadFoe(room)
+		Object.assign(foe, MIDDLE)
+		Object.assign(room.players.b, MIDDLE)
+		expect(planDevice(room, 'a', 'cut-mid')).toBeNull()
+		Object.assign(room.players.a, CUTTER)
+		const was = structuredClone(room),
+			plan = planDevice(room, 'a', 'cut-mid')!
+		expect(room).toEqual(was)
+		cut(room)
+		expect(plan).toEqual({
+			cost: 2,
+			foes: { stringer: was.foes[0].hp - foe.hp },
+			hurt: { b: was.players.b.hp - room.players.b.hp },
+		})
+		expect(planDevice(room, 'a', 'cut-mid')).toBeNull()
+		expect(planDevice(room, 'a', '沒這個')).toBeNull()
 	})
 	it('重新開打，弦都接回來', () => {
 		const room = fight()

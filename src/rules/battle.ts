@@ -3875,6 +3875,33 @@ function executeDevice(
 	return true
 }
 
+export interface DevicePlan {
+	cost: number
+	/** 誰會少多少血 */
+	foes: Record<string, number>
+	hurt: Record<string, number>
+}
+/** 現在用這個機關會怎樣；用不了是 null。在一份拷貝上真的用一次，預覽與結果不會是兩套算法 */
+export function planDevice(room: BossRoomState, uid: string, id: string): DevicePlan | null {
+	const then = structuredClone(room)
+	if (!room.players[uid] || !executeDevice(then, uid, { kind: 'device', device: id }, 0))
+		return null
+	const lost = (was: { hp: number }, now?: { hp: number }) => was.hp - (now?.hp ?? 0)
+	const drops = <T extends { hp: number }>(
+		was: [string, T][],
+		now: (id: string) => T | undefined,
+	) =>
+		Object.fromEntries(was.map(([k, v]) => [k, lost(v, now(k))] as const).filter(([, n]) => n > 0))
+	return {
+		cost: room.players[uid].ap - then.players[uid].ap,
+		foes: drops(
+			room.foes.map((f) => [f.id, f]),
+			(k) => foeById(then, k),
+		),
+		hurt: drops(Object.entries(room.players), (k) => then.players[k]),
+	}
+}
+
 /** 救起身旁倒地的隊友；剛被救起的人這回合不行動 */
 function executeRescue(
 	room: BossRoomState,

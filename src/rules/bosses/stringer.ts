@@ -62,10 +62,10 @@ const SCATTER: BossMove = {
 		return [[cone(s, all[0])], [cone(s, all.at(-1), 2.4)]]
 	},
 }
-/** 鑽頭在前，整個人盪過來：落在誰面前，誰就有機會近身打他 */
-const DRILL: BossMove = {
-	id: 'drill',
-	name: '鑽臂',
+/** 鉤著弦盪過來，槍柄的鐵墩往下砸：落在誰面前，誰就有機會近身打他 */
+const DROP: BossMove = {
+	id: 'drop',
+	name: '墜鉤',
 	hitOffsetsMs: [1150, 1600],
 	dmg: 13,
 	effects: [new Pounce(), new Stagger(1)],
@@ -87,28 +87,28 @@ export const STRINGER: FoeDef = {
 	near: 3,
 	foot: 0.9,
 	reach: 3,
-	// 鉛衣擋火擋毒，怕水：灌進頭盔就看不見
+	// 鉛衣擋火擋毒，怕水：鉛布吸飽了水又重又冷，弦鼓也會打滑
 	resists: { fire: 0.2, poison: 0.25, water: -0.15, ice: -0.1 },
 	phases: [
 		{
 			below: 1,
-			moves: ['along', 'scatter', 'drill'],
-			cycle: [['scatter'], ['drill'], ['along']],
+			moves: ['along', 'scatter', 'drop'],
+			cycle: [['scatter'], ['drop'], ['along']],
 			reach: 0,
 			quick: 0.15,
 			patience: 24_000,
 		},
 		{
 			below: 0.5,
-			moves: ['along', 'chord', 'scatter', 'drill'],
-			cycle: [['drill'], ['along', 'chord'], ['scatter'], ['chord']],
+			moves: ['along', 'chord', 'scatter', 'drop'],
+			cycle: [['drop'], ['along', 'chord'], ['scatter'], ['chord']],
 			opener: 'chord',
 			reach: 1,
 			quick: 0.35,
 			patience: 17_000,
 		},
 	],
-	moves: [ALONG, CHORD, SCATTER, DRILL],
+	moves: [ALONG, CHORD, SCATTER, DROP],
 }
 
 export const STRINGER_FIGHT: Encounter = {

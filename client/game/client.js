@@ -106,6 +106,7 @@ import {
 	propNear,
 	sourceFor,
 	reachOf,
+	planDevice,
 	planMove,
 	planGust,
 	planWind,
@@ -793,7 +794,7 @@ export const ready = (async () => {
 	}
 	function renderTags() {
 		renderBossHp()
-		const aim = hover && (hover.pour || hover.tread || hover.gust),
+		const aim = hover && (hover.pour || hover.tread || hover.gust || hover.device),
 			live = new Set(S.seatOrder)
 		for (const b of S.foes) {
 			// 還沒進場的不透露名字
@@ -1374,11 +1375,14 @@ export const ready = (async () => {
 		lockCast(600)
 		sendBossPayload({ kind: 'end' })
 	}
-	/** 點到操作點、自己也站得夠近，就用那個機關 */
+	/** 指著哪個機關 */
+	const deviceAt = (at) =>
+		devicesOf(defOf(S)).find((d) => Math.hypot(at.x - d.at.x, at.z - d.at.z) <= 0.8)
+	/** 點到操作點、自己也站得夠近，就用那個機關；用不了就當成要走過去 */
 	function useDevice(at) {
 		if (!S || !isMyTurnReady()) return false
-		const spec = devicesOf(defOf(S)).find((d) => Math.hypot(at.x - d.at.x, at.z - d.at.z) <= 0.8)
-		if (!spec) return false
+		const spec = deviceAt(at)
+		if (!spec || !allowed(S, 'device') || !planDevice(S, myUid, spec.id)) return false
 		sfx.select()
 		lockCast(500)
 		sendBossPayload({ kind: 'device', device: spec.id })
@@ -2239,9 +2243,7 @@ export const ready = (async () => {
 					? CAST_COST
 					: passing
 						? ITEMS[passing].cost
-						: hover && hover.plan
-							? hover.plan.cost
-							: 0,
+						: ((hover?.plan || hover?.device)?.cost ?? 0),
 			key = [me.ap, want, ready, mode, canAct(), me.hero, fieldCue()]
 				.concat(own.map((o) => [o.id, o.left, o.ready, o.on]))
 				.join('/')
@@ -2289,6 +2291,16 @@ export const ready = (async () => {
 	}
 	// ── 俯視走位：滑到哪裡就預覽哪裡 ──
 	let hover = null // { x, z, plan, hot, gain }
+	/** 指著用得了的機關：要花幾點、誰會受傷；要斷的那條弦先抖一下 */
+	function aimDevice(p) {
+		const spec = p && allowed(S, 'device') && deviceAt(p),
+			plan = spec && planDevice(S, myUid, spec.id)
+		if (!plan) return false
+		if (hover?.device?.id !== spec.id && spec.string)
+			stage3d?.terrain.tell({ type: 'pluck', string: spec.string, power: 0.6 })
+		hover = { ...spec.at, plan: null, device: { id: spec.id, statuses: {}, heroes: {}, ...plan } }
+		return true
+	}
 	function aimAt(p) {
 		if (!p || !allowed(S, 'move')) {
 			hover = null
@@ -2330,7 +2342,7 @@ export const ready = (async () => {
 	function drawCursor(x, y, on) {
 		const el = $('boss-cursor')
 		if (!el) return
-		const plan = on && hover && hover.plan
+		const plan = on && hover && (hover.plan || hover.device)
 		el.style.display = plan ? '' : 'none'
 		if (!plan) return
 		el.style.transform = 'translate(' + Math.round(x + 18) + 'px,' + Math.round(y - 14) + 'px)'
@@ -3500,7 +3512,7 @@ export const ready = (async () => {
 			const on =
 				inside && mode === 'field' && isMyTurnReady() && fieldCam.settled && !overBar && !turning
 			if (!on) {
-				const marked = hover && (hover.pour || hover.tread || hover.gust)
+				const marked = hover && (hover.pour || hover.tread || hover.gust || hover.device)
 				hover = null
 				pointed = null
 				aimKey = ''
@@ -3515,9 +3527,11 @@ export const ready = (async () => {
 					if (pouring) aimPour(q)
 					else if (passing && ITEMS[passing].force) aimGust(q)
 					else {
-						const was = hover && hover.tread
-						aimAt(q && q.foe ? null : q)
-						if (was || (hover && hover.tread)) renderTags()
+						const shown = () => hover && (hover.tread || hover.device),
+							was = shown(),
+							to = q && q.foe ? null : q
+						if (!aimDevice(to)) aimAt(to)
+						if (was || shown()) renderTags()
 					}
 					pointed = (q && q.foe) || null
 					if (pouring) stageEl.style.cursor = hover ? 'crosshair' : 'default'
@@ -3527,9 +3541,11 @@ export const ready = (async () => {
 								? canAct()
 									? 'pointer'
 									: 'default'
-								: hover && hover.plan
-									? 'crosshair'
-									: 'default'
+								: hover && hover.device
+									? 'pointer'
+									: hover && hover.plan
+										? 'crosshair'
+										: 'default'
 				}
 			}
 			drawCursor(ptrPx, ptrPy, on)
