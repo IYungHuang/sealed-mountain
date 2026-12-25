@@ -22,6 +22,7 @@ const PIECE_IDS = [
 	'shaftbreak',
 	'shaftgear',
 	'shaftwind',
+	'shaftflock',
 	'causeway',
 	'shoulder',
 	'high',

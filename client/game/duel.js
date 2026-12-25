@@ -202,3 +202,16 @@ export class SkyDuel extends Duel {
 	}
 	push = 0.16
 }
+
+/** 被一群東西圍住：人往畫面中間站、鏡頭退一點，留出頭上那一團的位置 */
+export class SwarmDuel extends Duel {
+	lens = (g) => {
+		const k = smooth(1.7, 3, g.d)
+		return Object.assign({}, g, {
+			d: g.d + 1.3 * k,
+			fov: g.fov + 6 * k,
+			n: [lerp(g.n[0], g.n[0] * 0.55, k), lerp(g.n[1], -0.42, k)],
+		})
+	}
+	push = 0.12
+}

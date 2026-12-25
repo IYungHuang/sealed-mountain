@@ -1,8 +1,10 @@
 // 第 11 層風井的布景：棧道、吊橋、絞盤台、繫繩柱、絞盤。模型在 tools/world/build_shaft.py，座標就是場上的位置
 import * as THREE from 'three/webgpu'
 import { vec4 } from 'three/tsl'
+import LEDGES from './shaftLedges.json'
 import { shy } from '../gfx/matter/shy.js'
 import { fadeable } from '../world/world.js'
+import { Onlookers } from './onlookers.js'
 import { DeckSkin, Piece } from './piece.js'
 import { AirDrift, ClothStrip, GaleLines, RopeSway, nextGust } from './wind.js'
 
@@ -243,6 +245,54 @@ export class ShaftWind extends Piece {
 		if (event.type !== 'wind') return
 		this.now = event.now
 		this.next = nextGust(event.gale, event.now)
+	}
+}
+
+/** 井壁離中心多遠 */
+const WALL = 11.15
+/** 井壁舊棧板上的一點：along 沿牆，out 離牆多遠 */
+const onLedge = ({ wall, at, y }, along, out) => {
+	const far = WALL - out
+	return {
+		x: wall === 'N' ? at + along : wall === 'W' ? -far : far,
+		y: y + 0.04,
+		z: wall === 'N' ? -far : at + along,
+	}
+}
+
+/** 井壁上的舊棧板與停在上面的小黑翼 */
+export class ShaftFlock extends Onlookers {
+	id = 'shaftflock'
+	model = 'flock_wing.glb'
+	build(kit) {
+		const boards = kit.fetch(MODEL).then((res) => {
+			if (!res) return
+			const wood = kit.plank?.colorNode ? shy(woodOf(kit), { near: 2.6, far: 5 }) : kit.plank
+			for (const wall of ['N', 'E', 'W']) kit.stageRig.add(lay(kit, res, `ledges${wall}`, wood))
+		})
+		return Promise.all([boards, super.build(kit)])
+	}
+	roost() {
+		const perches = LEDGES.flatMap((s) => {
+			const n = Math.floor(s.long / 0.62)
+			return Array.from({ length: n }, (_, i) =>
+				onLedge(s, ((i + 0.5) / n - 0.5) * s.long * 0.94, 0.55),
+			)
+		})
+		// 離打鬥遠的幾根繫繩柱頂也停
+		for (const [x, z] of [
+			[-5.55, -4.4],
+			[2.65, -4.4],
+			[5.66, 1.6],
+		])
+			perches.push({ x, y: 1.72, z })
+		return {
+			perches,
+			count: 24,
+			sky: { x: 0, z: -1, r: 7.5, low: 5, high: 10.5, pen: 9.8 },
+			centre: { x: 0, z: 0.5 },
+			size: [0.36, 0.5],
+		}
 	}
 }
 

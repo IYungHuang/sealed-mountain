@@ -4,7 +4,7 @@ import { createCloth } from './cloth.js'
 import { BossCine } from './core.js'
 import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
-import { Duel, GiantFrame, STRAIGHT, SkyDuel } from './duel.js'
+import { Duel, GiantFrame, STRAIGHT, SkyDuel, SwarmDuel } from './duel.js'
 import { space } from './camera/space.js'
 import { Route } from './route.js'
 import { Buttress } from './buttress.js'
@@ -140,6 +140,13 @@ export class FoeActor {
 	frameFor(home, at) {
 		if (!space().aimGiant) return STRAIGHT
 		return new GiantFrame(home, at || this.at, this.look.chest, this.env.sight)
+	}
+	/** 代打的招：主角是被圍住的人，敵人留在後面看。鏡頭只跟人身前那一團轉 */
+	helpedFrame(home) {
+		const x = this.at.x - home.x,
+			z = this.at.z - home.z,
+			k = Math.min(1, 3 / (Math.hypot(x, z) || 1))
+		return new SwarmDuel(home, { x: home.x + x * k, z: home.z + z * k }, 2.1, this.env.sight)
 	}
 	/** 推一把。a：後仰的幅度；side：往側；stop：先頂住多久 */
 	rock(a, side, stop) {

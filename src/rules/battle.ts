@@ -294,6 +294,8 @@ export interface FoeState extends Vec {
 	patience: number | null
 	/** 場地已經隨牠變到第幾階段 */
 	arenaStage: number
+	/** 哪些階段的開場招已經出過 */
+	opened?: number
 	/** 這回合打不到任何人，只靠過去 */
 	holding?: boolean
 	/** 最近一次走過來的路線與流水號，畫面用 */
@@ -1264,7 +1266,7 @@ export function moveAtTurn(
 }
 
 /** 每個敵人公布這回合的招名與兩個候選範圍 */
-function announce(room: BossRoomState): void {
+export function announce(room: BossRoomState): void {
 	const { gale } = defOf(room)
 	if (gale) room.gust = gustAt(gale, room.turnNo, rollBossSlot(room.seed, 0, 70, 0))
 	const script = scriptOf(room)
@@ -1274,7 +1276,8 @@ function announce(room: BossRoomState): void {
 		const def = kindOf(room, foe)
 		const last = room.turnNo > 1 ? foe.move : undefined
 		const scene = sceneFor(room, foe)
-		const told = def.moves.find((m) => m.id === script?.move)
+		const told =
+			def.moves.find((m) => m.id === script?.move) ?? (script ? undefined : openerOf(room, foe))
 		const fit = told ?? fittest(room, foe, scene, last)
 		foe.holding = fit === null
 		if (fit === null) continue
@@ -1287,6 +1290,13 @@ function announce(room: BossRoomState): void {
 		}
 		foe.candidates = move.aim(scene)
 	}
+}
+/** 剛進入新的階段：先出這一階段的開場招 */
+function openerOf(room: BossRoomState, foe: FoeState): BossMove | undefined {
+	const { opener } = phaseOf(room, foe)
+	if (!opener || (foe.opened ?? -1) >= foe.stage) return undefined
+	foe.opened = foe.stage
+	return kindOf(room, foe).moves.find((m) => m.id === opener)
 }
 function sceneFor(room: BossRoomState, foe: FoeState): Scene {
 	const def = defOf(room)

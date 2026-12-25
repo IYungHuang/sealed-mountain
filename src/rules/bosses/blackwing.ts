@@ -43,6 +43,7 @@ export const BLACKWING: FoeDef = {
 			quick: 0.3,
 			patience: 18_000,
 			enter: [new Reshape('broken')],
+			opener: 'mob',
 		},
 	],
 	moves: [
@@ -98,6 +99,21 @@ export const BLACKWING: FoeDef = {
 				const near = all.slice(0, 2).map((h) => disc(h, 1.7))
 				const far = all.slice(-2).map((h) => disc(h, 1.7))
 				// 只有一個人時，另一種是落在他身後：往前站才躲得掉
+				const behind = all.length === 1 ? [disc({ x: all[0].x, z: all[0].z + 2 }, 2.2)] : far
+				return [near, behind]
+			},
+		},
+		{
+			// 看熱鬧的小黑翼被叫下來，全撲上去一次：每一下都輕，沒擋住的人手忙腳亂，下回合少做一點事
+			id: 'mob',
+			name: '群襲',
+			hitOffsetsMs: [900, 1250, 1600, 1950],
+			dmg: 4,
+			effects: [new Stagger(1), new Soar('high', HIGH)],
+			aim: (s) => {
+				const all = byGap(s)
+				const near = all.slice(0, 2).map((h) => disc(h, 2.2))
+				const far = all.slice(-2).map((h) => disc(h, 2.2))
 				const behind = all.length === 1 ? [disc({ x: all[0].x, z: all[0].z + 2 }, 2.2)] : far
 				return [near, behind]
 			},

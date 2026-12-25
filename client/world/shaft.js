@@ -120,6 +120,12 @@ export class ShaftWorld extends World {
 				// 天光從井裡往下照，上面那節不必投影
 				above.castShadow = false
 				row.add(above)
+				const collar = res.scene.getObjectByName(name.replace('wall', 'collar'))
+				if (collar) {
+					collar.material = this.plank
+					collar.position.y += BASE
+					row.add(collar)
+				}
 			}
 			this.root.add(row)
 			if (name.startsWith('wall')) this.near.push({ object: row, mats: fadeable(row) })

@@ -30,6 +30,8 @@ export class BossLook {
 	walk = null
 	/** 兵器很重的才有，見 core.js 的 bossPose */
 	heft = null
+	/** 哪些招是場上別的東西代打的，見 set/onlookers.js */
+	helpers = []
 	/** 打在地上不震的招，或特別重的：{ 招式: 倍數 } */
 	force = {}
 	/** 多有份量：1 是一個站起來兩人高的人掄著大鎚 */
@@ -439,7 +441,10 @@ class BlackWing extends BossLook {
 	}
 	/** 各招式對應的 Windup / Strike 後綴 */
 	swoops = { rake: { alt: 0.9, short: 1.7 } }
-	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter' }
+	helpers = ['mob']
+	// 羽毛落下來不震，風與爪子其次，撞下來最重
+	force = { stoop: 1, gale: 0.8, rake: 0.7, scatter: 0.3, mob: 0 }
+	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter', mob: 'Scatter' }
 	arm(move) {
 		return this.arms[move] || ''
 	}

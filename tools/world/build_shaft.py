@@ -186,6 +186,56 @@ def fallen_bridge():
     return t.mesh()
 
 
+def collar(face):
+    """井框：撐住井壁的一圈粗木，正好壓在兩節井壁的交接處"""
+    t = Timber("collar" + face)
+    turn = {"N": 0, "W": 1, "S": 2, "E": 3}[face]
+
+    def put(along, out, up=0.0):
+        x, z = along, -(WALL - out)
+        for _ in range(turn):
+            x, z = z, -x
+        return g(x, MOUTH + up, z)
+
+    flat = put(0, 1) - put(0, 0)
+    side = WALL + 0.1
+    for up, out, wide in ((0.0, 0.34, 0.62), (0.46, 0.22, 0.4), (-0.44, 0.24, 0.4)):
+        t.plank(put(-side, out, up), put(side, out, up), flat, wide, 0.44, WOOD, seed=turn + up * 3, n=40)
+    for k in range(-3, 4):
+        x = k * 3.1 + 0.4 * math.sin(k * 5 + turn)
+        t.tube([put(x, 0.3, 0.3), put(x + 0.04, 0.62, -0.2), put(x, 0.12, -1.7)], 0.13, WOOD, seg=8, rough=0.16)
+    return t.mesh()
+
+
+def ledges(face):
+    """井壁上廢棄的舊棧板：兩根樑頭插在牆裡，上面剩一兩片板。位置與畫面共用 client/set/shaftLedges.json"""
+    import json
+
+    with open(os.path.join(os.path.dirname(__file__), "../../client/set/shaftLedges.json")) as f:
+        spots = json.load(f)
+    t = Timber("ledges" + face)
+    for n, s in enumerate(spots):
+        if s["wall"] != face:
+            continue
+        half, y, at = s["long"] / 2, s["y"], s["at"]
+
+        def put(along, out, up=0.0, wall=s["wall"], at=at, y=y):
+            """along：沿牆；out：離牆多遠"""
+            far = WALL - out
+            x, z = {"N": (at + along, -far), "W": (-far, at + along), "E": (far, at + along)}[wall]
+            return g(x, y + up, z)
+
+        flat = Vector((0, 1, 0)) if s["wall"] == "N" else Vector((1, 0, 0))
+        for k in (-0.72, 0.68):
+            t.tube([put(half * k, -0.4, -0.11), put(half * k + 0.03, 0.95, -0.13)], 0.075, WOOD, seg=8, rough=0.16)
+            t.tube([put(half * k, 0.0, -0.75), put(half * k, 0.62, -0.17)], 0.045, WOOD, seg=6, rough=0.14)
+        t.plank(put(-half, 0.55), put(half, 0.57), flat, 0.27, 0.055, WOOD, seed=n * 0.7)
+        # 外側那片斷了一截，或只剩一頭還架著
+        end = half * (0.25 + 0.3 * (n % 3))
+        t.plank(put(-half * 0.95, 0.84), put(end, 0.85, -0.05 * (n % 2)), flat, 0.25, 0.05, WOOD, seed=n * 0.9 + 3)
+    return t.mesh()
+
+
 def shaft_wall(name, x0, x1, place):
     """井壁又高又寬，體素比大廳粗一點，不然重網格要跑好幾分鐘"""
     ob = rock(name, courses(x0, x1, MOUTH - DEEP), (0, 0, 0), 0.22, 7000, 0.85)
@@ -235,6 +285,13 @@ PARTS = {
     "frame": frame,
     "fallenWest": fallen_west,
     "fallenBridge": fallen_bridge,
+    "collarN": lambda: collar("N"),
+    "collarE": lambda: collar("E"),
+    "collarS": lambda: collar("S"),
+    "collarW": lambda: collar("W"),
+    "ledgesN": lambda: ledges("N"),
+    "ledgesE": lambda: ledges("E"),
+    "ledgesW": lambda: ledges("W"),
     "wallN": lambda: shaft_wall("wallN", -WALL - 0.3, WALL + 0.3, at(0, DEEP, -WALL)),
     "wallS": lambda: shaft_wall("wallS", -WALL - 0.3, WALL + 0.3, at(0, DEEP, WALL, math.pi)),
     "wallW": lambda: shaft_wall("wallW", -WALL - 0.3, WALL + 0.3, at(-WALL, DEEP, 0, math.pi / 2)),

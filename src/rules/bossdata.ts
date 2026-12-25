@@ -76,6 +76,8 @@ export interface BossPhase {
 	moves: readonly string[]
 	/** 固定的節奏：第幾回合從哪幾招裡挑，輪完重來。沒寫就是把 moves 洗牌輪替 */
 	cycle?: readonly (readonly string[])[]
+	/** 進入這個階段後的第一招，只出一次；平常輪不到 */
+	opener?: string
 	/** 每招最後幾段掃過全場，站在範圍外也要擋 */
 	reach: number
 	/** 出快刀的機率 */

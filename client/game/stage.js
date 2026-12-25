@@ -3476,7 +3476,9 @@ BossCine.createStage = (THREE, env) => {
 		const from = f.defending && f.attacker ? foeOf(f.attacker.id) : null
 		if (!f.defending && defW < 0.02) guard = null
 		else if (from && (!guard || guard.key !== f.attacker.seq)) {
-			const frame = from.frameFor(me0.home, f.attacker.land),
+			const frame = f.attacker.helped
+					? from.helpedFrame(me0.home)
+					: from.frameFor(me0.home, f.attacker.land),
 				at = (n) =>
 					BossCine.guardCam(frame.into(me0.home), camera.aspect, me0.kind, n, frame.lens).pos
 			guard = {

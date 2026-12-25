@@ -26,7 +26,7 @@ import { spreadTags } from './tags.js'
 import { Heartbeat, Inhale, Menace } from './menace.js'
 import { BossRing } from './ring.js'
 import { createMusic, createSampler, RECIPES } from './sound.js'
-import { inkModel, makeEmber, makeSmolder, makeHitLight } from '../gfx/ink.js'
+import { inkModel, makeEmber, makeSmolder, makeHitLight, toInk } from '../gfx/ink.js'
 import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
 import { laddersOf } from './ladder.js'
 import { RubblePool } from './rubble.js'
@@ -411,6 +411,12 @@ export const ready = (async () => {
 			hiss(0.9, 0.42, 'lowpass', 500, 2600, 0.7)
 			tone(70, 0.5, 0.16, 'sine', 120)
 		},
+		/** 一群翅膀：一下下短促的風聲疊在一起，越多隻越密 */
+		flutter(count = 12) {
+			const n = Math.min(18, 5 + Math.round(count * 0.7))
+			for (let i = 0; i < n; i++)
+				hiss(0.07, 0.13, 'bandpass', 620 + (i % 5) * 130, 300, 0.9, i * 0.062 + (i % 3) * 0.017)
+		},
 		gust() {
 			hiss(1.5, 0.34, 'bandpass', 260, 900, 0.7)
 			hiss(1.1, 0.16, 'highpass', 1400, 2600, 0.4, 0.12)
@@ -595,6 +601,7 @@ export const ready = (async () => {
 					stage3d.terrain.topple(p.post.i, stage3d.foeSpot(p.foe))
 				strikeSound(p, 0)
 			}
+			if (act) jolt(act)
 			if (act) syncBossHp()
 		},
 		onBeat(p, i) {
@@ -1811,6 +1818,33 @@ export const ready = (async () => {
 			d = s.type === 'beam' ? 7 : (s.from + Math.min(s.to, 12)) / 2 + 1
 		return { x: foe.x + Math.sin(a) * d, z: foe.z + Math.cos(a) * d, y: 0 }
 	}
+	/** 自己人打出很重的一擊：場上的東西也會嚇到。power 1 是一口氣打掉一成血 */
+	function jolt(act) {
+		if (!stage3d || !act.foe || !act.damage) return
+		const foe = foeById(S, act.foe),
+			power = Math.min(1.6, act.damage / (foe.maxHp * 0.1))
+		if (power > 0.6)
+			stage3d.terrain.tell({ type: 'shock', at: { x: foe.x, z: foe.z }, power, step: false })
+	}
+	/** 這一招是不是場上別的東西代打的 */
+	const helped = ({ foe, id }) => {
+		const kind = defOf(S).foes.find((f) => f.id === foe)?.foe.id
+		return !!kind && lookOf(kind).helpers.includes(id)
+	}
+	/** 這一招是場上別的東西代打的：叫牠們照出手的時鐘去打範圍裡的人 */
+	function callHelpers(pat, session) {
+		if (!stage3d || !helped(pat)) return
+		const foe = foeById(S, pat.foe),
+			inside = S.seatOrder
+				.map((u) => S.players[u])
+				.filter((q) => q && !q.downed && threatened(foe, pat.shapes, q, q.uid))
+		stage3d.terrain.tell({
+			type: 'swarm',
+			hits: pat.hits,
+			preys: (inside.length ? inside : [session.to]).map(({ x, z }) => ({ x, z })),
+			el: () => (defSession === session ? nowMs() - session.startedAt : null),
+		})
+	}
 	/** 按鍵節奏只在第一關慢下來教；第二關教的是站位 */
 	const coached = () => !!S.lesson && lessonOf(S).side !== 'field'
 	function startBossDefenseSession(pat) {
@@ -1847,6 +1881,7 @@ export const ready = (async () => {
 			coach: coached() && mine ? new GuardCoach(S.lesson.guided, lessonOf(S).modes) : null,
 		}
 		sfx.roar()
+		callHelpers(pat, defSession)
 		if (!mine) return
 		const bar = $('boss-defend-bar')
 		if (bar)
@@ -2617,6 +2652,7 @@ export const ready = (async () => {
 			earth: matterOf('earth').ground(attribute('color')),
 			plank,
 			cloth: matterOf('cloth').mesh(),
+			feather: (m) => toInk(m, { flat: 0.2, sat: 0.55, gain: 2.1, brush: 5, rim: 1.8 }),
 			def,
 			load: loadGlb,
 			flames,
@@ -2644,7 +2680,7 @@ export const ready = (async () => {
 			hooks: {
 				sparks: (o) => cine.sparks(o),
 				smoke: (o) => cine.smoke(o),
-				sound: (n) => sfx[n](),
+				sound: (n, ...more) => sfx[n](...more),
 				onRubble: (big, id) => {
 					cine.onRubble(big, id)
 					sfx.slam()
@@ -3385,7 +3421,8 @@ export const ready = (async () => {
 		function attacker() {
 			if (!S || !S.strike) return null
 			const { seq, foe: id } = S.strike
-			if (!swing || swing.seq !== seq) swing = { id, seq, land: leapOf(S) }
+			if (!swing || swing.seq !== seq)
+				swing = { id, seq, land: leapOf(S), helped: helped({ foe: id, id: S.strike.id }) }
 			return swing
 		}
 		/** 每個敵人現在站哪、朝哪、倒下了沒 */
