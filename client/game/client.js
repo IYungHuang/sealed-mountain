@@ -2,21 +2,14 @@
 import { BossCine } from './core.js'
 import './stage.js'
 import './terrain.js'
-import { createCloth } from './cloth.js'
-import { Belt, VesselKit, VESSELS } from './vessels.js'
-import { AimLayer } from './pose/aim.js'
-import { BOW_AIM, BowLayer } from './pose/bow.js'
-import { planArms } from './pose/armPlan.js'
-import { armPlanFor } from './pose/plans/index.js'
-import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
-import { ClimbLayer as ClimbPose, HERO_STOWS } from './pose/climb.js'
-import { PoseStack } from './pose/layer.js'
+import { VesselKit, VESSELS } from './vessels.js'
 import { dressShade, lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { Troupe } from './decoys.js'
-import { LIVERIES } from './livery.js'
 import { GearPicker, picOf, titleOf } from './gearPick.js'
-import { discard, Dresser, frameHero, HERO_RIGS, temper } from './wear/index.js'
+import { discard, frameHero } from './wear/index.js'
+import { animRig } from './animRig.js'
+import { makeHero } from './heroBody.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
 import { place } from './setpieces.js'
@@ -2694,50 +2687,11 @@ export const ready = (async () => {
 		// GLB 載入與正規化工具（防暗金屬吃光）
 		const loader = new GLTFLoader()
 		const mixers = []
+		/** 裝上動作，並排進每幀要更新的那一串 */
 		function attachAnimRig(root, animations) {
-			if (!animations || !animations.length || !THREE.AnimationMixer) return null
-			const mixer = new THREE.AnimationMixer(root)
-			const actions = {},
-				weights = {}
-			for (const clip of animations) {
-				const act = mixer.clipAction(clip)
-				act.play()
-				act.setEffectiveWeight(clip.name === 'Idle' ? 1 : 0)
-				// 除了 Idle，其餘 clip 都由演出時間軸直接指定時間（命中幀才能對準判定）
-				if (clip.name !== 'Idle') act.paused = true
-				actions[clip.name] = act
-				weights[clip.name] = clip.name === 'Idle' ? 1 : 0
-			}
-			mixers.push(mixer)
-			let want = 'Idle',
-				wantSnap = false,
-				wantSoft = false
-			return {
-				mixer,
-				/** soft：換起手式時慢慢轉過去 */
-				drive(name, time, snap, soft) {
-					const alias = name && !actions[name] ? BossCine.CLIP_FALLBACK[name] : name
-					want = alias && actions[alias] ? alias : 'Idle'
-					wantSnap = !!snap
-					wantSoft = !!soft
-					if (want !== 'Idle') actions[want].time = Math.min(time, actions[want].getClip().duration)
-				},
-				/** 這些動作現在佔多少（0～1） */
-				share(names) {
-					return Math.min(
-						1,
-						names.reduce((sum, n) => sum + (weights[n] || 0), 0),
-					)
-				},
-				/** 權重用真實時間收斂，頓幀當下也會貼到命中姿勢 */
-				blend(realDt) {
-					const k = wantSnap ? 1 : 1 - Math.exp(-realDt * (wantSoft ? 9 : 20))
-					for (const n in actions) {
-						weights[n] += ((n === want ? 1 : 0) - weights[n]) * k
-						actions[n].setEffectiveWeight(weights[n])
-					}
-				},
-			}
+			const rig = animRig(root, animations)
+			if (rig) mixers.push(rig.mixer)
+			return rig
 		}
 		const pending = []
 		function loadGlb(file) {
@@ -2921,20 +2875,16 @@ export const ready = (async () => {
 			const vEntry = villagers[i],
 				ticket = ++vEntry.load
 			vEntry.kind = kind
-			const livery = LIVERIES[kind],
-				worn = livery.wear()
 			vEntry.dresser?.retire()
-			const dresser = (vEntry.dresser = new Dresser(livery.hero, {
+			const making = makeHero(kind, gear, {
 				load: loadGlb,
-				finish: (scene) => temper(inkModel(scene, worn.paint)),
-			}))
-			Promise.all([
-				loadGlb(livery.bare || livery.file),
-				armPlanFor(livery.file),
-				dresser.prepare(gear),
-			]).then(([res, plan, clothes]) => {
+				vessels,
+				climbing: () => climbing(vEntry.climb),
+			})
+			vEntry.dresser = making.dresser
+			making.ready.then((build) => {
 				// 還沒載完又換了人：舊的作廢
-				if (!res || !res.scene || ticket !== vEntry.load) return
+				if (!build || ticket !== vEntry.load) return
 				if (vEntry.body) {
 					cine.dropHero(i)
 					vEntry.belt.dispose()
@@ -2942,38 +2892,9 @@ export const ready = (async () => {
 					mixers.splice(mixers.indexOf(vEntry.anim.mixer), 1)
 					discard(vEntry.body)
 				}
-				vEntry.mats = []
-				vEntry.worn = worn
-				inkModel(res.scene, worn.paint)
-				// 外框照原本整套衣服的量，換了裝備站位也不會漂
-				const heroWrap = frameHero(THREE, res.scene, HERO_RIGS[livery.hero], 2.05)
-				// 載入時就開啟點狀透明，之後只改 opacity：隊友擋住特寫時淡出，不重編著色器
-				res.scene.traverse((o) => {
-					if (o.isMesh)
-						for (const m of [].concat(o.material)) {
-							m.alphaHash = true
-							vEntry.mats.push(m)
-						}
-				})
-				vEntry.group.add(heroWrap)
-				vEntry.body = heroWrap
-				vEntry.anim = attachAnimRig(
-					res.scene,
-					planArms(THREE, res.scene, res.animations, HERO_WRISTS[kind], plan),
-				)
-				// 布料最後解算，才會避開修正過的手臂
-				vEntry.cloth = createCloth(THREE, res.scene)
-				const bow = BowLayer.create(THREE, res.scene),
-					aim = bow && AimLayer.create(THREE, res.scene, BOW_AIM, bow)
-				const wrists = WristLayer.create(THREE, res.scene, HERO_WRISTS[kind], bow)
-				// 先轉上半身對準，再把弦黏到手上，手的位置定了才解手腕，最後是披風
-				const climb = ClimbPose.create(THREE, res.scene, wrists, HERO_STOWS[kind], {
-					now: () => climbing(vEntry.climb),
-				})
-				vEntry.pose = new PoseStack([aim, bow, wrists, climb, vEntry.cloth])
-				dresser.mount(res.scene)
-				dresser.wear(clothes)
-				vEntry.belt = new Belt(vessels, kind, res.scene)
+				Object.assign(vEntry, build())
+				vEntry.group.add(vEntry.body)
+				mixers.push(vEntry.anim.mixer)
 				cine.addHero(i)
 				// 載入期間裝備又變了的話，現在補上
 				syncHeroes(S)
