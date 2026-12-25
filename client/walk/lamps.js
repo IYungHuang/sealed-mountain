@@ -1,5 +1,5 @@
 // 沿路的燈：照到哪裡、什麼顏色。掛在哪由各段路自己的那一份決定，光、霧、間接光與模型都讀它。
-import { Color } from 'three/webgpu'
+import { Color, Vector3 } from 'three/webgpu'
 import { positionWorld, uniform, vec3 } from 'three/tsl'
 import { cloud } from '../gfx/cloud.js'
 
@@ -12,9 +12,13 @@ export class Lamp {
 		Object.assign(this, { at, floor, r, gain, tint, kind, flicker, away })
 		this.level = uniform(1)
 	}
+	/** 光的中心（TSL 節點） */
+	get heart() {
+		return vec3(this.at[0], this.floor + 0.6, this.at[2])
+	}
 	/** p 這個點有多亮 0～1（TSL 節點）；air.js 的光柱也是這個介面 */
 	at_(p) {
-		const off = p.sub(vec3(this.at[0], this.floor + 0.6, this.at[2])).mul(vec3(1, 0.7, 1))
+		const off = p.sub(this.heart).mul(vec3(1, 0.7, 1))
 		return off
 			.length()
 			.smoothstep(this.r * 0.22, this.r)
@@ -26,6 +30,20 @@ export class Lamp {
 	/** 給霧與塵當光柱用 */
 	get beam() {
 		return { at: (p) => this.at_(p) }
+	}
+}
+
+/** 會被帶著走的光：看不到掛在哪，位置每幀都可以變 */
+export class Carried extends Lamp {
+	constructor(spec) {
+		super({ kind: 'none', ...spec })
+		this.place = uniform(new Vector3(this.at[0], this.floor + 0.6, this.at[2]))
+	}
+	get heart() {
+		return this.place
+	}
+	move({ x, y, z }) {
+		this.place.value.set(x, y, z)
 	}
 }
 

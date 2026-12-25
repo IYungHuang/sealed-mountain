@@ -105,8 +105,10 @@ export class TunnelView extends WalkWorld {
 	/** 照這段路的燈擺上燈具與火苗；put 的那一箱要有 lamp 與 candle */
 	hangLamps(put) {
 		const fires = []
+		this.wicking = []
 		for (const l of this.lamps) {
-			const [x, y, z] = l.at
+			const [x, y, z] = l.at,
+				first = fires.length
 			if (l.kind === 'hung') {
 				const m = put('lamp', x, y - 0.2, z, x)
 				// 主光從斜上方來，燈自己的影子會跑到不對的地方
@@ -129,8 +131,25 @@ export class TunnelView extends WalkWorld {
 					h: 0.17,
 					gain: 1.5,
 				})
+			for (let i = first; i < fires.length; i++) this.wicking.push([l, fires[i]])
 		}
-		this.root.add(flames(fires))
+		this.fire = flames(fires)
+		this.root.add(this.fire)
+		this.trim()
+	}
+	/** 火苗的大小照每一盞還剩多少 */
+	trim() {
+		const size = this.fire?.geometry.getAttribute('aSize')
+		if (!size) return
+		this.wicking.forEach(([{ lit = 1 }, f], i) => size.setXY(i, f.w * lit, f.h * lit))
+		size.needsUpdate = true
+	}
+	/** 讓一盞燈剩下 k 成；熄掉之後那盞真的燈就不再靠過去 */
+	dim(lamp, k) {
+		if (lamp.lit === k) return
+		lamp.lit = k
+		this.trim()
+		if (!k) this.wicks = this.lamps.filter((l) => l.kind !== 'none' && l.lit !== 0).map(wickOf)
 	}
 	/** 撿得到的東西：put(觸發的 id, 哪一箱, 節點名, [x, y, z], { size, turn }) */
 	async pickups() {

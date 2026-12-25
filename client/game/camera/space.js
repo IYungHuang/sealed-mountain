@@ -297,6 +297,12 @@ export class CradleSpace extends HallSpace {
 	shadow = { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 34 }
 }
 
+/** 封牆前面的矮廳：鏡頭從進來的那一側看進去 */
+export class QueueSpace extends CradleSpace {
+	overhead = { near: 0.72, centre: { z: 0.6 } }
+	bounds = { box: { x0: -8.4, x1: 8.4, z0: -6, z1: 13 }, ceiling: 14 }
+}
+
 /** 風井：四面井壁，中間懸空。飛獸在空中時鏡頭要抬得夠高，人與獸都在畫面裡 */
 export class ShaftSpace extends HallSpace {
 	aimGiant = true

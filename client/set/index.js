@@ -13,6 +13,7 @@ import {
 import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
+import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
 import { SealedFloor, SealedTraces, SealedWalls } from './sealed.js'
 import { ShaftBreak, ShaftFlock, ShaftGear, ShaftMoult, ShaftWalk, ShaftWind } from './shaft.js'
@@ -51,6 +52,10 @@ export const PIECES = {
 	cradlefloor: CradleFloor,
 	cradletimber: CradleTimber,
 	lamps: CradleLamps,
+	queuefloor: QueueFloor,
+	queuetimber: QueueTimber,
+	queuegoods: QueueGoods,
+	queuelamps: QueueLamps,
 	sealedfloor: SealedFloor,
 	sealedwalls: SealedWalls,
 	sealedtraces: SealedTraces,
@@ -130,6 +135,17 @@ export const SHAFT_SET = {
 export const CRADLE_SET = {
 	live: true,
 	pieces: [{ type: 'cradlefloor' }, { type: 'cradletimber' }, { type: 'lamps' }],
+}
+
+/** 封牆前面的矮廳 */
+export const QUEUE_SET = {
+	live: true,
+	pieces: [
+		{ type: 'queuefloor' },
+		{ type: 'queuetimber' },
+		{ type: 'queuegoods' },
+		{ type: 'queuelamps' },
+	],
 }
 
 /** 砌死坑道 */

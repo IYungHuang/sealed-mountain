@@ -2321,17 +2321,23 @@ export const ready = (async () => {
 							'</div>'
 				}
 				const up = win && !S.lesson && getMe() ? nextStop(S) : null
+				/** 半路上打起來的：贏了就接著走，沒有再打一次這回事 */
+				const onward = win && getMe() && api.getState().detour
 				html +=
 					'<div class="boss-res-actions">' +
 					doors() +
+					(onward ? '<button class="btn pri sm" id="boss-climb">繼續走</button>' : '') +
 					(up
 						? `<button class="btn pri sm" id="boss-climb">${up.floor}・${ENCOUNTERS[up.stage].name}</button>`
 						: '') +
-					'<button class="btn sm' +
-					(S.lesson || up ? '' : ' pri') +
-					'" id="boss-again">' +
-					lookOf(defOf(S).foes[0].foe.id).again +
-					'</button><button class="btn sm" id="boss-back">回大廳</button></div></div>'
+					(onward
+						? ''
+						: '<button class="btn sm' +
+							(S.lesson || up ? '' : ' pri') +
+							'" id="boss-again">' +
+							lookOf(defOf(S).foes[0].foe.id).again +
+							'</button>') +
+					'<button class="btn sm" id="boss-back">回大廳</button></div></div>'
 				res.innerHTML = html
 				res.classList.remove('hidden')
 			} else {

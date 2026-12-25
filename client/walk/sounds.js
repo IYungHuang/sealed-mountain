@@ -16,6 +16,11 @@ const recipes = {
 	knock: [L('wall_knock', 2, 0.6), L('grit', 2, 0.22, 0.05)],
 	knockFar: [L('wall_knock_far', 1, 0.55)],
 	lantern: [L('lantern_ring', 2, 0.3)],
+	/** 燈芯抖、燈熄掉 */
+	wick: [L('wick', 2, 0.5)],
+	snuff: [L('hush', 2, 0.22, 0, 1.3), L('wick', 2, 0.3, 0.02, 0.7)],
+	coughFar: [L('cough', 2, 0.2, 0.3, 0.92)],
+	grit: [L('grit', 2, 0.24)],
 	pick: [L('pick', 2, 0.24, 0, 0.8)],
 }
 export const WALK_SOUNDS = {

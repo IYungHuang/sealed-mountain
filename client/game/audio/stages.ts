@@ -409,3 +409,43 @@ registerAmbienceSpec({
 		},
 	],
 })
+
+/** 風井底下到孩子坑道：越走越悶，燈芯的細響，偶爾一聲很遠的敲牆 */
+for (const [id, label, bedGain] of [
+	['dimming', '漸暗', 0.62],
+	['queue', '排隊的人', 0.74],
+] as const) {
+	registerAmbienceSpec({
+		id,
+		label,
+		bedUrl: '/sfx/amb_cradle.m4a',
+		bedGain,
+		lowpassHz: 860,
+		cues: [
+			{
+				id: 'wick',
+				label: '燈芯細響',
+				layers: [L('wick', 2, 0.15, 0, 0.94)],
+				every: [5.5, 12],
+				lowpassHz: 2600,
+				panSpread: 0.4,
+			},
+			{
+				id: 'drip',
+				label: '岩縫滴水',
+				layers: [L('drip', 3, 0.17, 0, 0.86)],
+				every: [6, 13],
+				lowpassHz: 2400,
+				panSpread: 0.7,
+			},
+			{
+				id: 'farKnock',
+				label: '很遠的敲牆',
+				layers: [L('wall_knock_far', 1, 0.16, 0, 0.9)],
+				every: [15, 27],
+				lowpassHz: 520,
+				panSpread: 0.2,
+			},
+		],
+	})
+}

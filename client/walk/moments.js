@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu'
 export class Moment {
 	/** 演多久（秒）；這段時間不能走 */
 	long = 3
-	/** 過去的已經演過：直接變成演完的樣子 */
+	/** 過去的已經演過：直接變成演完的樣子。env.past：已經發生的全部 */
 	settle(_env) {}
 	start(_env) {}
 	/** t：演了幾秒 */
@@ -32,7 +32,7 @@ export class MomentPlayer {
 			this.seen.add(id)
 			const beat = this.beats[id]
 			if (!beat) continue
-			if (first) beat.settle(this.env)
+			if (first) beat.settle({ ...this.env, past })
 			else this.line.push(beat)
 		}
 	}

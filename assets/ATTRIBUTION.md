@@ -207,6 +207,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `models/mess.glb` | mint.gg medieval-tavern-table、wooden-bench、three-legged-wooden-stool、wooden-workbench、wooden-beer-tankard、wooden-salad-bowl、crusty-bread-loaf、medieval-candle-holder、enamel-camping-kettle、witch-iron-cauldron、medieval-wooden-bucket、medieval-wooden-supply-crate、leather-work-boot、coiled-hemp-rope、box-of-white-chalk、iron-lantern | 減面、縮貼圖、改色，見 `tools/world/build_mess_props.py` |
 | `models/gate_leaves.glb` | 由 `gate_back.glb` 切出石拱與左右門板 | 見 `tools/world/build_gate_leaves.py` |
 | `models/passage.glb` | 自製 | 見 `tools/world/build_passage.py` |
+| `models/dimming.glb` | 自製 | 見 `tools/world/build_dimming.py` |
 | `models/charms.glb` | mint.gg domed-bird-cage、white-bird-feather、cloth-rag-doll、medieval-iron-key；空掛鉤、鐵箍、石灰筆頭自製 | 減面、縮貼圖、改色、加繩，見 `tools/livery/charms.py` |
 | `ui/gear_*.png` | 遊戲裡的穿戴模型 | 算圖，見 `tools/livery/gear_icons.py` |
 | `ui/item_quill.png` | mint.gg white-bird-feather | 同 `item_venom.png` |

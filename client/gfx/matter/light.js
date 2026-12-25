@@ -68,6 +68,15 @@ export class PassageRig extends DaylightRig {
 	ray = [0.72, 0.52, 0.28]
 }
 
+/** 漸暗：快熄的燈是橘紅的，其餘是井底帶進來的冷藍灰 */
+export class DimmingRig extends DaylightRig {
+	fireDir = [-0.4, 0.68, -0.6]
+	fireRim = [0.4, 0.2, 0.09]
+	coldDir = [0.35, 0.62, 0.7]
+	coldRim = [0.13, 0.18, 0.25]
+	ray = [0.36, 0.22, 0.13]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

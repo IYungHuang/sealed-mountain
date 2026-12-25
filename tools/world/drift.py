@@ -175,7 +175,7 @@ def chalk(folder, level, marks, draw, seed=31):
                 for i, p in enumerate(spine)
             ]
             # 石灰乾擦在粗石上，濃淡不勻
-            tone = lambda r, c, p: [v * dice.uniform(0.55, 1.05) * (0.7 if c in (0, 3) else 1) for v in LIME]  # noqa: E731
+            tone = lambda r, c, p: [v * k for k in (dice.uniform(0.55, 1.05) * (0.7 if c in (0, 3) else 1),) for v in LIME]  # noqa: E731
             kit.patch(rows, tone)
             kit.patch([r[::-1] for r in rows], tone)
 

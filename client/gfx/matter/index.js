@@ -13,6 +13,8 @@ const SHAFT_TONE = [0.92, 1.02, 1.08]
 const SOOT = [1.06, 0.98, 0.9]
 /** 門後的坑道：帶一點赭的褐灰 */
 const OCHRE = [1.16, 1.08, 0.94]
+/** 漸暗：青灰的板岩，沒有燈的時候只剩冷色 */
+const SLATE = [1.02, 1.05, 1.02]
 /** 砌死坑道：覆了石灰粉的低飽和冷灰白岩盤（#5C5E63） */
 const LIME_FLOOR = [1.36, 1.26, 0.95]
 const LIME_ROCK = [1.18, 1.1, 0.85]
@@ -28,6 +30,8 @@ export const MATTERS = {
 	sootWall: Object.assign(new Masonry(), { id: 'sootWall', tone: SOOT }),
 	ochreStone: Object.assign(new Flagstone(), { id: 'ochreStone', tone: OCHRE }),
 	ochreWall: Object.assign(new Masonry(), { id: 'ochreWall', tone: OCHRE }),
+	slateStone: Object.assign(new Flagstone(), { id: 'slateStone', tone: SLATE }),
+	slateWall: Object.assign(new Masonry(), { id: 'slateWall', tone: SLATE }),
 	limeStone: Object.assign(new Flagstone(), { id: 'limeStone', tone: LIME_FLOOR }),
 	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
 	bridgeRock: rock('bridgeRock', {
@@ -120,6 +124,7 @@ export {
 	LightRig,
 	lightRig,
 	LIT,
+	DimmingRig,
 	PassageRig,
 	SealedRig,
 	ShaftRig,

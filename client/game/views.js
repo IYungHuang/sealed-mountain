@@ -4,11 +4,19 @@ import {
 	CradleSpace,
 	HallSpace,
 	QuartersSpace,
+	QueueSpace,
 	SealedSpace,
 	ShaftSpace,
 	YardSpace,
 } from './camera/space.js'
-import { DampRig, DaylightRig, LampRig, SealedRig, ShaftRig } from '../gfx/matter/index.js'
+import {
+	DampRig,
+	DaylightRig,
+	DimmingRig,
+	LampRig,
+	SealedRig,
+	ShaftRig,
+} from '../gfx/matter/index.js'
 import { BlockLook, ColumnLook } from './propLooks.js'
 import { Breach, LaidCrown } from './setpieces.js'
 import { BraceLook, CourseLook } from '../set/sealedLooks.js'
@@ -18,6 +26,7 @@ import {
 	FIELD_SET,
 	HALL_SET,
 	QUARTERS_SET,
+	QUEUE_SET,
 	SEALED_SET,
 	SHAFT_SET,
 	YARD_SET,
@@ -74,6 +83,14 @@ const VIEWS = {
 		stone: { floor: 'sootStone', wall: 'sootWall' },
 		light: new LampRig(),
 		cues: { dim: { at: { x: 1.4, y: 0.9, z: 0.8 }, from: { x: -4, y: 4.4, z: 10.6 } } },
+	},
+	queue: {
+		space: QueueSpace,
+		set: QUEUE_SET,
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'slateStone', wall: 'slateWall' },
+		light: new DimmingRig(),
 	},
 	sealed: {
 		space: SealedSpace,
