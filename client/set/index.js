@@ -15,7 +15,7 @@ import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
-import { SealedFloor, SealedTraces, SealedWalls } from './sealed.js'
+import { SealedFloor, SealedRelics, SealedTraces, SealedWalls } from './sealed.js'
 import { ShaftBreak, ShaftFlock, ShaftGear, ShaftMoult, ShaftWalk, ShaftWind } from './shaft.js'
 import { GreyDock, GreyFloor, GreyHoist, GreyLadder, GreyWalk, rebuildGrey } from './yard.js'
 
@@ -59,6 +59,7 @@ export const PIECES = {
 	sealedfloor: SealedFloor,
 	sealedwalls: SealedWalls,
 	sealedtraces: SealedTraces,
+	sealedrelics: SealedRelics,
 }
 
 export function pieceOf(type) {
@@ -151,7 +152,12 @@ export const QUEUE_SET = {
 /** 砌死坑道 */
 export const SEALED_SET = {
 	live: true,
-	pieces: [{ type: 'sealedfloor' }, { type: 'sealedwalls' }, { type: 'sealedtraces' }],
+	pieces: [
+		{ type: 'sealedfloor' },
+		{ type: 'sealedwalls' },
+		{ type: 'sealedtraces' },
+		{ type: 'sealedrelics' },
+	],
 }
 
 export { rebuildGrey, rebuildYard }

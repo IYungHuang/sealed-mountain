@@ -34,6 +34,7 @@ const PIECE_IDS = [
 	'sealedfloor',
 	'sealedwalls',
 	'sealedtraces',
+	'sealedrelics',
 	'causeway',
 	'shoulder',
 	'high',

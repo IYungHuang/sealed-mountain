@@ -14,16 +14,19 @@ import { BridgeSpace, SealedSpace, useSpace } from '../client/game/camera/space.
 import { viewOf } from '../client/game/views.js'
 import { matterOf, SealedRig } from '../client/gfx/matter/index.js'
 import { buildSet, PIECES, rebuildSet, SEALED_SET, SetKit } from '../client/set/index.js'
+import { RelicPiece } from '../client/set/relics.js'
 import { phaseOf, SealedWalls } from '../client/set/sealed.js'
 import { openWorld } from '../client/world/index.js'
 import { SealedWorld } from '../client/world/sealed.js'
 import { GATE } from '../src/rules/arenas/gate.js'
 import { SEALED, SEALED_LAYOUTS } from '../src/rules/arenas/sealed.js'
 import { lay } from '../src/rules/decks.js'
+import { loadHero } from './helpers.js'
 
 afterEach(() => useSpace(new BridgeSpace({ zones: GATE.zones })))
 
 const GLB_PATH = resolve(import.meta.dirname, '../assets/models/sealed.glb')
+const RELICS_PATH = resolve(import.meta.dirname, '../assets/models/sealed_relics.glb')
 
 function loadSealedGlb(): Promise<{ scene: THREE.Group }> {
 	const buf = readFileSync(GLB_PATH)
@@ -51,7 +54,8 @@ function makeKit(layoutIndex = 0) {
 		stone: mat,
 		masonry: mat,
 		plank: mat,
-		load: () => loadSealedGlb(),
+		load: (name: string) =>
+			name === 'sealed_relics.glb' ? loadHero('sealed_relics') : loadSealedGlb(),
 		relief: { top: new Float32Array(16), stamp() {} },
 		fx: {
 			smoke: (o: object) => smokes.push(o),
@@ -193,6 +197,7 @@ describe('砌死坑道的畫面與鏡頭', () => {
 			'sealedfloor',
 			'sealedwalls',
 			'sealedtraces',
+			'sealedrelics',
 		])
 		const { scene } = await loadSealedGlb()
 		const mat = new THREE.MeshStandardMaterial()
@@ -265,5 +270,56 @@ describe('砌死坑道的畫面與鏡頭', () => {
 		const sight = { crowd: () => 0, clear: (p: { y: number }) => p.y }
 		const duel = new Duel({ x: 2.4, z: 5 }, { x: 0, z: -1 }, 1.55, sight)
 		expect(Math.abs(duel.inside({ x: 9, y: 1.5, z: 4 }).x)).toBeLessThan(x1)
+	})
+
+	it('sealed_relics.glb 含四件流程工廠裝飾資產，RelicPiece 可由純資料複用並隨階段收起側洞／後段擺設', async () => {
+		expect(readFileSync(RELICS_PATH).byteLength).toBeLessThanOrEqual(2.8 * 1024 * 1024)
+		const relics = await loadHero('sealed_relics')
+		for (const node of [
+			'prop_lamp_niche',
+			'prop_council_stele',
+			'prop_pulley_hoist',
+			'prop_cave_bats',
+		]) {
+			expect(relics.scene.getObjectByName(node), `缺少 ${node}`).toBeTruthy()
+		}
+
+		// 驗證場景內核心擺設常駐、側洞與北端擺設於 sealed 階段自動收起
+		const { kit, stageRig } = makeKit(0)
+		await Promise.all(buildSet(kit, SEALED_SET))
+		expect(stageRig.getObjectByName('relic_stele_fore')!.visible).toBe(true)
+		expect(stageRig.getObjectByName('relic_stele_north')!.visible).toBe(true)
+		expect(stageRig.getObjectByName('relic_niche_alcove_w')!.visible).toBe(true)
+
+		kit.def = { ...SEALED, ...lay(SEALED_LAYOUTS[2].decks) }
+		rebuildSet(kit, SEALED_SET)
+		expect(stageRig.getObjectByName('relic_stele_fore')!.visible).toBe(true)
+		expect(stageRig.getObjectByName('relic_hoist_east')!.visible).toBe(true)
+		expect(stageRig.getObjectByName('relic_bats_mid')!.visible).toBe(true)
+		expect(stageRig.getObjectByName('relic_stele_north')!.visible).toBe(false)
+		expect(stageRig.getObjectByName('relic_niche_alcove_w')!.visible).toBe(false)
+		expect(stageRig.getObjectByName('relic_hoist_north_w')!.visible).toBe(false)
+
+		// 證明 RelicPiece 可僅憑資料在任意其他場地複用
+		const customRig = new THREE.Group()
+		const customPiece = new (class extends RelicPiece {
+			model = 'sealed_relics.glb'
+			placements = [{ name: 'only_one', node: 'prop_lamp_niche', x: 1, y: 0, z: 2, scope: 'side' }]
+			visibleIn(k: { open?: boolean }, scope: string) {
+				return scope !== 'side' || Boolean(k.open)
+			}
+		})()
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const dummyKit: any = new SetKit({
+			THREE,
+			stageRig: customRig,
+			open: true,
+			load: () => loadHero('sealed_relics'),
+		})
+		await customPiece.build(dummyKit)
+		expect(customRig.getObjectByName('only_one')!.visible).toBe(true)
+		dummyKit.open = false
+		customPiece.on({ type: 'reshape', kit: dummyKit })
+		expect(customRig.getObjectByName('only_one')!.visible).toBe(false)
 	})
 })

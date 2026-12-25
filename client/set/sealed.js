@@ -14,6 +14,7 @@ import {
 } from 'three/tsl'
 import { InkMaterial } from '../gfx/ink.js'
 import { DeckSkin, Piece } from './piece.js'
+import { RelicPiece } from './relics.js'
 
 const MODEL = 'sealed.glb'
 const ALL_FLOORS = ['fore', 'mid', 'back', 'west', 'east']
@@ -349,5 +350,115 @@ export class SealedTraces extends Piece {
 	}
 	on(event) {
 		if (event.type === 'reshape') this.settle(event.kit)
+	}
+}
+
+/** 流程工廠產出的封坑裝飾擺設：靠岩壁邊緣與高處岩頂擺放，絕不佔用可走格；後段與側洞砌死時同步收起 */
+export const SEALED_RELIC_SPOTS = [
+	// 東側前中段岩壁旁：議會封印石碑（朝坑道內微偏南，迎向進場視線）
+	{
+		name: 'relic_stele_fore',
+		node: 'prop_council_stele',
+		x: 4.08,
+		y: 0.35,
+		z: 3.15,
+		yaw: -Math.PI / 2 + 0.22,
+		scale: 0.96,
+		scope: 'core',
+	},
+	// 北端封牆左翼：第二座殘破封印石碑（第三階段 z=-3 封牆升起後隱藏）
+	{
+		name: 'relic_stele_north',
+		node: 'prop_council_stele',
+		x: -3.86,
+		y: 0.35,
+		z: -6.85,
+		yaw: 0.28,
+		scale: 0.95,
+		scope: 'alcove',
+	},
+	// 西牆與東牆實心岩壁邊緣：熄滅的封坑石燈龕
+	{
+		name: 'relic_niche_west',
+		node: 'prop_lamp_niche',
+		x: -4.18,
+		y: 0.35,
+		z: 3.35,
+		yaw: Math.PI / 2,
+		scale: 0.95,
+		scope: 'core',
+	},
+	{
+		name: 'relic_niche_east',
+		node: 'prop_lamp_niche',
+		x: 4.18,
+		y: 0.35,
+		z: 0.15,
+		yaw: -Math.PI / 2,
+		scale: 0.95,
+		scope: 'core',
+	},
+	// 西側洞深處石燈龕（隨側洞砌死收起）
+	{
+		name: 'relic_niche_alcove_w',
+		node: 'prop_lamp_niche',
+		x: -7.08,
+		y: 0.35,
+		z: -0.35,
+		yaw: Math.PI / 2,
+		scale: 0.95,
+		scope: 'alcove',
+	},
+	// 東側高處岩壁與西側後段高岩壁：吊運封石用的滑輪麻繩吊組（牛腿石座嵌入 x=±4.55 實心 6.2m 岩壁，配重底高 > 2.8m）
+	{
+		name: 'relic_hoist_east',
+		node: 'prop_pulley_hoist',
+		x: 4.44,
+		y: 4.95,
+		z: 1.45,
+		yaw: -Math.PI / 2 + 0.08,
+		scale: 0.88,
+		scope: 'core',
+	},
+	{
+		name: 'relic_hoist_north_w',
+		node: 'prop_pulley_hoist',
+		x: -4.44,
+		y: 5.05,
+		z: -4.65,
+		yaw: Math.PI / 2 - 0.08,
+		scale: 0.86,
+		scope: 'alcove',
+	},
+	// 高處實心岩壁突岩下：倒掛棲息的洞穴蝙蝠群（岩帽半嵌入 x=±4.55 實心 6.2m 岩壁段，避開側洞開口與北磚牆）
+	{
+		name: 'relic_bats_mid',
+		node: 'prop_cave_bats',
+		x: -4.28,
+		y: 4.55,
+		z: 4.65,
+		yaw: Math.PI / 2 - 0.15,
+		scale: 0.95,
+		scope: 'core',
+	},
+	{
+		name: 'relic_bats_north',
+		node: 'prop_cave_bats',
+		x: 4.28,
+		y: 4.7,
+		z: -6.05,
+		yaw: -Math.PI / 2 + 0.18,
+		scale: 0.98,
+		scope: 'alcove',
+	},
+]
+
+export class SealedRelics extends RelicPiece {
+	id = 'sealedrelics'
+	model = 'sealed_relics.glb'
+	ink = { flat: 0.34, sat: 0.62, gain: 0.78, brush: 5.5, rim: uprightRim() }
+	placements = SEALED_RELIC_SPOTS
+	visibleIn(kit, scope) {
+		return scope === 'core' || phaseOf(kit) !== 'sealed'
 	}
 }
