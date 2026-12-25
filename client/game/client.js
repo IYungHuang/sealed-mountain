@@ -9,6 +9,7 @@ import { Troupe } from './decoys.js'
 import { GearPicker, picOf, titleOf } from './gearPick.js'
 import { discard, frameHero } from './wear/index.js'
 import { animRig } from './animRig.js'
+import { ITEM_ACTS, ItemKit } from './itemActs/index.js'
 import { makeHero } from './heroBody.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
@@ -950,13 +951,16 @@ export const ready = (async () => {
 		stage3d.cine.clang(foe.id, who)
 		sfx.ward()
 	}
-	/** 用藥：自己做個動作，好處落在用的人身上 */
+	/** 用藥／用道具：交給 ItemStage 演出手持模型、肢體動作與特效 */
 	function playItem({ item, target, foe }, seat) {
-		const look = ITEM_LOOKS[item]
-		if (foe && ITEMS[item].force) stage3d.cine.gust(seat, foe, look)
-		else if (foe) stage3d.cine.dust(seat, foe, look)
-		else stage3d.cine.dose(seat, seatOf(target), look)
-		sfx[look.sound]()
+		const act = ITEM_ACTS[item]
+		if (!act) return
+		const toSeat = target ? seatOf(target) : seat
+		if (stage3d.cine.useItem) stage3d.cine.useItem(seat, { item, target: toSeat, foe })
+		else if (foe && ITEMS[item].force) stage3d.cine.gust(seat, foe, act)
+		else if (foe) stage3d.cine.dust(seat, foe, act)
+		else stage3d.cine.dose(seat, toSeat, act)
+		sfx[act.sound]()
 	}
 	function playTodo() {
 		playFollowing()
@@ -2919,6 +2923,7 @@ export const ready = (async () => {
 				load: loadGlb,
 				vessels,
 				climbing: () => climbing(vEntry.climb),
+				itemHand: () => vEntry.itemHand || null,
 			})
 			vEntry.dresser = making.dresser
 			making.ready.then((build) => {
@@ -3157,6 +3162,7 @@ export const ready = (async () => {
 			ladders,
 			chain: gate.drag,
 			vessels,
+			itemKit: ItemKit.forLoader(loadGlb),
 			waiting: (i) => todo[i].length > 0,
 			own: () => director.own(),
 			counter: () => director.counter(),

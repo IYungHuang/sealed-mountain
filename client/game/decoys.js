@@ -56,8 +56,10 @@ export class Figure {
 const ashen = (node) =>
 	vec4(vec3(0.3, 0.285, 0.34).mul(luminance(node.rgb).mul(2.2).add(0.42)), node.a)
 
-/** 影灰：定在留下那一刻的姿勢，灰灰的，沒有影子 */
+/** 影灰：定在留下那一刻的姿勢，灰灰的，沒有影子；現身時從地上的灰裡升起來 */
 export class AshFigure extends Figure {
+	inner = null
+	lead = 0
 	pose(from) {
 		const body = clone(from)
 		body.traverse((o) => {
@@ -73,7 +75,26 @@ export class AshFigure extends Figure {
 			})
 			o.material = Array.isArray(o.material) ? own : own[0]
 		})
+		this.inner = body
 		this.group.add(body)
+	}
+	step(dt) {
+		if (!this.leaving && this.lead > 0) {
+			this.lead = Math.max(0, this.lead - dt)
+			if (this.inner) {
+				this.inner.position.y = -0.42
+				this.inner.scale.y = 0.38
+			}
+			for (const m of this.mats) m.opacity = 0
+			return true
+		}
+		const alive = super.step(dt)
+		if (this.inner) {
+			const e = this.leaving ? this.shown : 1 - Math.pow(1 - this.shown, 2)
+			this.inner.position.y = -0.42 * (1 - e)
+			this.inner.scale.y = 0.38 + 0.62 * e
+		}
+		return alive
 	}
 	puff(count, vy) {
 		const { x, z } = this.group.position
@@ -101,6 +122,8 @@ export class AshFigure extends Figure {
 		})
 	}
 	appear() {
+		// 先等影灰袋子倒出一層灰，再從灰中升起
+		this.lead = 200
 		this.puff(9, 0.9)
 	}
 	vanish() {

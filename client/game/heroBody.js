@@ -9,6 +9,7 @@ import { AimLayer } from './pose/aim.js'
 import { planArms } from './pose/armPlan.js'
 import { BOW_AIM, BowLayer } from './pose/bow.js'
 import { ClimbLayer, HERO_STOWS } from './pose/climb.js'
+import { ItemPoseLayer } from './itemActs/pose.js'
 import { PoseStack } from './pose/layer.js'
 import { armPlanFor } from './pose/plans/index.js'
 import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
@@ -25,7 +26,7 @@ const TALL = 2.05
  * @param {any[] | undefined} gear 身上的裝備（Owned[]）
  * @param {{ load: (file: string) => Promise<any>, vessels: any, climbing: () => any }} env
  */
-export function makeHero(kind, gear, { load, vessels, climbing }) {
+export function makeHero(kind, gear, { load, vessels, climbing, itemHand }) {
 	const livery = LIVERIES[kind],
 		worn = livery.wear()
 	const dresser = new Dresser(livery.hero, {
@@ -60,7 +61,15 @@ export function makeHero(kind, gear, { load, vessels, climbing }) {
 			const wrists = WristLayer.create(THREE, root, HERO_WRISTS[kind], bow)
 			// 先轉上半身對準，再把弦黏到手上，手的位置定了才解手腕，最後是披風
 			const climb = ClimbLayer.create(THREE, root, wrists, HERO_STOWS[kind], { now: climbing })
-			const pose = new PoseStack([aim, bow, wrists, climb, cloth])
+			const itemPose = ItemPoseLayer.create(
+				THREE,
+				root,
+				wrists,
+				HERO_STOWS[kind],
+				kind,
+				itemHand || (() => null),
+			)
+			const pose = new PoseStack([aim, bow, wrists, climb, itemPose, cloth])
 			dresser.mount(root)
 			dresser.wear(clothes)
 			return { body, mats, worn, anim, cloth, pose, belt: new Belt(vessels, kind, root) }
