@@ -211,7 +211,7 @@ export class ShaftWind extends Piece {
 		// 下一陣：井沿柱上較淡的布，只指向接下來要吹的方向
 		this.nextMarks = []
 		const nextCloth = cloth.clone()
-		nextCloth.transparent = true
+		if (!kit.plank?.colorNode) nextCloth.transparent = true
 		nextCloth.opacity = 0.7
 		nextCloth.side = THREE.DoubleSide
 		for (const [x, z] of [

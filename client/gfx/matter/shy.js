@@ -4,7 +4,8 @@ import { cameraPosition, materialOpacity, positionWorld, smoothstep } from 'thre
 /** 回傳一份會讓開的材質；near 以內完全看不到，far 以外完全看得到（公尺） */
 export function shy(material, { near = 2.2, far = 4.6 } = {}) {
 	const m = material.clone()
-	m.transparent = true
+	// 抖點剔除，不是半透明：看不見的地方也不能留下深度，後製會把它當成有東西
+	m.alphaHash = true
 	m.opacityNode = materialOpacity.mul(smoothstep(near, far, positionWorld.distance(cameraPosition)))
 	return m
 }
