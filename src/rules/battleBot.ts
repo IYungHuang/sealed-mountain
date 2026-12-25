@@ -25,6 +25,7 @@ import {
 	kindOf,
 	discerns,
 	livingFoes,
+	meritOf,
 	swingingFoe,
 	PARRY_AP,
 	REACH_SCALE,
@@ -192,7 +193,7 @@ function bestStrike(room: BossRoomState, uid: string, at: Vec, ap: number): Blow
 	for (const foe of [...foes.filter((f) => !blurred.includes(f) && !f.echo), ...guess]) {
 		const sure = !blurred.includes(foe)
 		const lost = foe.shieldActive ? 12 : 0
-		const k = sure ? 1 : 1 / blurred.length
+		const k = (sure ? 1 : 1 / blurred.length) * meritOf(room, foe)
 		offer('steady', k * damageFrom(room, uid, 'steady', at, foe), foe.id)
 		offer('power', k * damageFrom(room, uid, 'power', at, foe), foe.id)
 		offer('smash', k * damageFrom(room, uid, 'smash', at, foe) + lost, foe.id)

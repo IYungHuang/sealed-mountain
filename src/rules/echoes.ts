@@ -19,7 +19,7 @@ export const lightsOf = ({
 	lamps?: readonly Lamp[]
 	surfaces: readonly Surface[]
 }): Lamp[] => [
-	...lamps.map(({ x, z, r }) => ({ x, z, r })),
+	...lamps.map(({ x, z, r, id }) => (id ? { x, z, r, id } : { x, z, r })),
 	...surfaces.filter((s) => s.kind === 'fire').map(({ x, z, r }) => ({ x, z, r: r + FIRELIGHT })),
 ]
 /** 這裡照不照得到光 */

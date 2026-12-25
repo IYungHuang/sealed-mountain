@@ -14,6 +14,7 @@ import type { PropKind } from './props.js'
 import type { Resists } from './resist.js'
 import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
+import type { Throng } from './throng.js'
 import type { GaleSpec } from './wind.js'
 
 /** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
@@ -206,6 +207,8 @@ export interface Encounter extends ArenaDef {
 	foes: readonly [FoePlacement, ...FoePlacement[]]
 	/** 沒寫就是全部打倒 */
 	goal?: Goal
+	/** 一大群人，輪流提燈、輪流動手 */
+	throng?: Throng
 	/** 分成幾幕；有寫就不看 goal */
 	acts?: readonly [Act, ...Act[]]
 	/** 最多幾人，含 AI；沒寫就是滿隊 */

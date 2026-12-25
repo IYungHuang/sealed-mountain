@@ -20,6 +20,8 @@ export interface DeviceSpot {
 /** 一盞燈：照得到的範圍裡看得出誰有影子 */
 export interface Lamp extends Vec {
 	r: number
+	/** 會被提著走的才有：畫面靠它認出是同一盞 */
+	id?: string
 }
 
 export interface Layout {

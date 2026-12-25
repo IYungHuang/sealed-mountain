@@ -127,6 +127,7 @@ import {
 	SURFACE_R,
 	SURFACE_TURNS,
 } from './surfaces.js'
+import type { Relay } from './throng.js'
 import { type Target, targetOf } from './targets.js'
 import type { Arrival, Travel } from './travel.js'
 import {
@@ -346,7 +347,7 @@ export interface FoeState extends Vec {
 	echo?: string
 	/** 還沒到場：不在場上，也不能打 */
 	absent?: boolean
-	/** 分身被打散後，還要幾回合才再出現 */
+	/** 分身被打散、群眾倒下後，還要幾回合才再出現 */
 	fading?: number
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
 	threat: Record<string, number>
@@ -504,6 +505,8 @@ export interface BossRoomState {
 	strike: Strike | null
 	/** 這回合還沒出手的敵人，依序 */
 	queue: string[]
+	/** 群眾的燈傳到哪裡；只有 Throng 的場合才有 */
+	relay?: Relay
 	/** 這回合出過手的：留在地上的東西要等全部揮完才放 */
 	/** parts：把好幾招併在一起打的時候才有 */
 	swung: { foe: string; shapes: Shape[]; parts?: Errand[] }[]
@@ -554,18 +557,37 @@ export const defOf = (room: BossRoomState): Encounter => {
 // ── 敵人 ──────────────────────────────────────────
 
 export const livingFoes = (room: BossRoomState): FoeState[] => room.foes.filter((f) => f.hp > 0)
+/** 群眾裡提著燈的那一個；沒有群眾的場合一律沒有 */
+export const bearerOf = (room: BossRoomState): FoeState | undefined => {
+	const foe = room.relay?.bearer ? foeById(room, room.relay.bearer) : undefined
+	return foe && foe.hp > 0 ? foe : undefined
+}
+/** 有人提著走的那盞燈 */
+export const CARRIED = 'carried'
+/** 場上的燈，包括有人提著走的 */
+const lampsOf = (room: BossRoomState): readonly Lamp[] => {
+	const { lamps = [], throng } = defOf(room)
+	const foe = throng && bearerOf(room)
+	return foe ? [...lamps, { id: CARRIED, x: foe.x, z: foe.z, r: throng.glow }] : lamps
+}
+/** 打這一個有多少進展 0～1：群眾裡只有提燈的算數。AI 挑對象用 */
+export const meritOf = (room: BossRoomState, foe: FoeState): number => {
+	const { throng } = defOf(room)
+	if (!throng || !room.relay || bearerOf(room) === foe) return 1
+	return throng.still(foe.id, room.relay) ? 0.05 : 0.3
+}
 /** 這個人分不分得出這是本尊還是分身：照得到光就看得見影子。沒有分身的場合一律分得出 */
 export const discerns = (room: BossRoomState, foe: FoeState): boolean =>
-	!room.foes.some((f) => f.echo) ||
-	litAt(foe, { lamps: defOf(room).lamps, surfaces: room.surfaces })
+	!room.foes.some((f) => f.echo) || litAt(foe, { lamps: lampsOf(room), surfaces: room.surfaces })
 /** 場上照得出影子的光，給畫面用 */
 export const roomLights = (room: BossRoomState): Lamp[] =>
-	lightsOf({ lamps: defOf(room).lamps, surfaces: room.surfaces })
+	lightsOf({ lamps: lampsOf(room), surfaces: room.surfaces })
 /** 這個敵人是真的還是誰的分身：分身的血、蓄力都照本尊顯示，介面才不會露餡 */
 export const trueSelf = (room: BossRoomState, foe: FoeState): FoeState =>
 	(foe.echo && foeById(room, foe.echo)) || foe
-/** 主角：第一個還站著的；都倒了就是第一個 */
-export const leadFoe = (room: BossRoomState): FoeState => livingFoes(room)[0] ?? room.foes[0]
+/** 主角：提燈的那一個，沒有就是第一個還站著的；都倒了就是第一個 */
+export const leadFoe = (room: BossRoomState): FoeState =>
+	bearerOf(room) ?? livingFoes(room)[0] ?? room.foes[0]
 export const foeById = (room: BossRoomState, id: unknown): FoeState | undefined =>
 	room.foes.find((f) => f.id === id)
 /** 離某處最近、還站著的敵人 */
@@ -884,8 +906,8 @@ export const stayMult = (p: BossPlayerState, at: Vec): number =>
 
 /** 看不清楚時打得到幾成：挨打的站得越亮越清楚，敵我都一樣。不暗的場地都是 1 */
 export const seenThrough = (room: BossRoomState, at: Vec): number => {
-	const { murk = 0, lamps } = defOf(room)
-	return murk ? 1 - murk * (1 - lightAt(at, { lamps, surfaces: room.surfaces })) : 1
+	const { murk = 0 } = defOf(room)
+	return murk ? 1 - murk * (1 - lightAt(at, { lamps: lampsOf(room), surfaces: room.surfaces })) : 1
 }
 
 /** 從某處出這一招的傷害（節奏「好」）；打不到是 0 */
@@ -1030,7 +1052,7 @@ export function leanOf(
 export const beliefOf = (room: BossRoomState, foe: FoeState, d: DecoyState): number =>
 	DECOYS[d.kind].belief(
 		resistOf(soakedFoe(room, foe).resists, 'magic'),
-		litAt(d, { lamps: defOf(room).lamps, surfaces: room.surfaces }),
+		litAt(d, { lamps: lampsOf(room), surfaces: room.surfaces }),
 	)
 /** 假人站在哪一個候選裡，就把牠往那邊推；兩邊都有或都沒有就不影響 */
 function swayOf(
@@ -1153,6 +1175,11 @@ function clearMatch(room: BossRoomState): void {
 	delete room.curtain
 	const party = room.seatOrder.length
 	room.foes = def.foes.filter((f) => party >= (f.crew ?? 0)).map((f, i) => freshFoe(f, i, party))
+	if (def.throng) {
+		room.relay = { bearer: def.throng.first(room.foes), passed: 0, held: 0 }
+		// 開場時每個人都還背對著來的人
+		for (const f of room.foes) f.facing = Math.PI
+	} else delete room.relay
 	room.phase = 'player_turn'
 	room.phaseStartedAt = 0
 	room.turnNo = 1
@@ -1463,9 +1490,17 @@ export function announce(room: BossRoomState): void {
 	const { gale } = defOf(room)
 	if (gale) room.gust = gustAt(gale, room.turnNo, rollBossSlot(room.seed, 0, 70, 0))
 	const script = scriptOf(room)
+	const duty = onDuty(room)
 	for (const foe of room.foes) {
 		foe.candidates = null
 		if (foe.hp <= 0) continue
+		if (duty) {
+			const turn = duty.indexOf(foe.id)
+			foe.holding = turn < 0
+			if (foe.holding) continue
+			// 一個接一個，不會同時撲上來
+			foe.patience = patienceOf(kindOf(room, foe), foe.stage, turn * defOf(room).throng!.lag)
+		}
 		if (foe.echo) {
 			mimic(room, foe)
 			continue
@@ -1491,6 +1526,61 @@ export function announce(room: BossRoomState): void {
 		}
 		foe.candidates = move.aim(scene)
 	}
+}
+/** 群眾裡這回合輪到誰動手；沒有群眾就是 null，人人都動 */
+function onDuty(room: BossRoomState): string[] | null {
+	const { throng } = defOf(room)
+	if (!throng || !room.relay) return null
+	return throng.duty(
+		room.foes,
+		room.relay,
+		activeSeats(room).map((u) => room.players[u]),
+	)
+}
+/** 有人倒下：群眾過幾回合才站得起來；倒的是提燈的，燈就往下傳 */
+function dropLamp(room: BossRoomState, foe: FoeState): void {
+	const { throng } = defOf(room)
+	const { relay } = room
+	if (!throng || !relay) return
+	foe.fading = throng.rest
+	if (relay.bearer !== foe.id || relay.last) return
+	relay.passed += 1
+	relay.held = -1
+	relay.bearer = throng.heir(room.foes, foe)
+}
+/** 群眾裡倒著的人從原地站起來 */
+function standUp(room: BossRoomState, foe: FoeState): void {
+	const at = { x: foe.x, z: foe.z }
+	const slot = room.foes.indexOf(foe)
+	const place = defOf(room).foes.find((f) => f.id === foe.id)!
+	const next = freshFoe(place, slot, room.seatOrder.length)
+	next.hp = Math.ceil(next.maxHp * defOf(room).throng!.share)
+	next.facing = foe.facing
+	room.foes[slot] = next
+	Object.assign(next, clearSpot(room, next, at))
+}
+/** 新的一回合：躺夠久的站起來，沒有人提的燈有人撿 */
+function stirThrong(room: BossRoomState): void {
+	const { throng } = defOf(room)
+	const { relay } = room
+	if (!throng || !relay) return
+	relay.held += 1
+	for (const f of [...room.foes]) {
+		// 最後一個人自己倒下就是結束，不會再站起來
+		if (f.hp > 0 || (relay.last && f.id === relay.bearer)) continue
+		f.fading = (f.fading ?? 1) - 1
+		if (f.fading <= 0) standUp(room, f)
+	}
+	if (!relay.last && !bearerOf(room)) relay.bearer = throng.heir(room.foes, room.foes[0])
+}
+/** 倒著的全部叫起來；last：燈交給這個人，不再往下傳 */
+function muster(room: BossRoomState, last?: string): void {
+	const { relay } = room
+	if (!relay) return
+	if (last) Object.assign(relay, { bearer: last, held: 0, last: true })
+	for (const f of [...room.foes]) if (f.hp <= 0 && f.id !== relay.bearer) standUp(room, f)
+	const head = last && foeById(room, last)
+	if (head) turnFoe(room, head)
 }
 const DRAWS = 12
 /** 行程不夠長就往後排，並照第一項預告這回合 */
@@ -1650,7 +1740,7 @@ function checkEnd(room: BossRoomState, now: number): boolean {
 	if (room.status !== 'playing') return true
 	const { acts, goal } = defOf(room)
 	const act = acts?.[room.act ?? 0]
-	const met = (act?.goal ?? goal ?? DEFEAT_ALL).met(room.foes)
+	const met = (act?.goal ?? goal ?? DEFEAT_ALL).met(room.foes, room.relay, room.seatOrder.length)
 	const alive = activeSeats(room).length > 0
 	const next = acts?.[(room.act ?? 0) + 1]
 	if (met && next && alive) {
@@ -1721,6 +1811,7 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.queue = []
 	room.swung = []
 	startClock(room, now)
+	stirThrong(room)
 	for (const f of room.foes) {
 		f.threat = {}
 		delete f.touchedBy
@@ -2262,6 +2353,7 @@ function roadsFor(floor: readonly Rect[], girth: number): readonly Rect[] {
 /** 沿著路走向這回合打牠最痛的人，沒有就找最近的 */
 function approachFoe(room: BossRoomState, foe: FoeState): void {
 	const { gait, body = 0 } = kindOf(room, foe)
+	if (room.relay && defOf(room).throng?.still(foe.id, room.relay)) return
 	if (!gait || foe.y || boundBy(foe) || hasStatus(foe, 'frozen')) return
 	const floor = roadsFor(defOf(room).floor, gait.girth)
 	const solids: Solid[] = [...room.props.filter((c) => c.standing), ...bodiesOf(room, foe)].map(
@@ -2288,7 +2380,7 @@ function approachFoe(room: BossRoomState, foe: FoeState): void {
 	// 夠近還不算到，要看得到人
 	const close = (p: Vec) => dist(p, to) <= gait.gap && inSight(defOf(room), p, to)
 	let at: Vec = pick(foe)
-	let left = gait.pace * paceWith(foe) * (foe.holding ? HURRY : 1)
+	let left = gait.pace * paceWith(foe) * (foe.holding && !room.relay ? HURRY : 1)
 	for (const next of way) {
 		while (dist(at, next) > 1e-6 && left > 0 && (back || !close(at))) {
 			const k = Math.min(1, WALK_STEP / dist(at, next))
@@ -2310,7 +2402,7 @@ const HURRY = 1.5
 
 /** 轉向這回合打牠最痛的人 */
 function turnFoe(room: BossRoomState, foe: FoeState): void {
-	if (boundBy(foe)) return
+	if (boundBy(foe) || (room.relay && defOf(room).throng?.still(foe.id, room.relay))) return
 	const worst = Object.entries(foe.threat).sort((a, b) => b[1] - a[1])[0]?.[0]
 	if (kindOf(room, foe).body) {
 		const near = activeSeats(room)
@@ -2339,6 +2431,10 @@ function arenaContext(room: BossRoomState, now: number): ArenaContext {
 		leave: (element, at) => spill(room, '', element, at, now),
 		rouse: (kind, share) => rouse(room, kind, share),
 		rise: (id, stage, share, mark) => rise(room, id, stage, share, mark),
+		muster(bearer, stage) {
+			rise(room, bearer, stage, 1)
+			muster(room, bearer)
+		},
 		reshape: (id) => reshape(room, id),
 	}
 }
@@ -2604,6 +2700,7 @@ function moveContext(
 			if (reactions.length) publish(room, { by: '', element: 'fire', at: reactions[0] }, now, plan)
 			else apply(room, plan)
 		},
+		muster: () => muster(room),
 		raise(kind) {
 			for (const s of shapes) if (s.type === 'disc') raiseProp(room, kind, s)
 		},
@@ -3132,7 +3229,9 @@ export function wearOf(room: BossRoomState, foe: FoeState): number {
 }
 
 function hurtFoe(room: BossRoomState, b: FoeState, dmg: number): void {
+	const up = b.hp > 0
 	b.hp = Math.max(0, roundHp(b.hp - dmg))
+	if (up && b.hp <= 0) dropLamp(room, b)
 	if (b.echo) {
 		// 一碰就散，過幾回合又從別的地方出來
 		if (b.hp <= 0) b.fading = ECHO_REST

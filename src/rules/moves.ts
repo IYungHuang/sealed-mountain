@@ -29,6 +29,8 @@ export interface MoveContext {
 	blow(uid: string, force: number): void
 	/** 把地上的火、毒與蒸汽往外吹散 */
 	sweep(force: number): void
+	/** 倒著的群眾立刻站起來 */
+	muster(): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
 }
@@ -46,6 +48,12 @@ export abstract class MoveEffect {
 	onDone(_ctx: MoveContext): void {}
 }
 
+/** 把倒著的同伴全部叫起來 */
+export class Summon extends MoveEffect {
+	override onDone(ctx: MoveContext): void {
+		ctx.muster()
+	}
+}
 export class Pull extends MoveEffect {
 	constructor(private readonly to: number) {
 		super()
