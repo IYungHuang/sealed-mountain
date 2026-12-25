@@ -85,7 +85,7 @@ export class FieldLayer extends OrbitLayer {
 	}
 	/** 有東西飛在天上時，退開、放平一點、往上看，人與牠才都在畫面裡 */
 	static SOAR = { back: 0.34, flat: 0.36, up: 2.9, wide: 12 }
-	/** 現在為天上的東西讓了多少 0～1 */
+	/** 現在為天上的東西讓了多少：1 是一般大小的飛到最高，更大的到 1.5 */
 	soar = 0
 	shot(f) {
 		const { back, flat, up, wide } = FieldLayer.SOAR,
@@ -99,7 +99,7 @@ export class FieldLayer extends OrbitLayer {
 		)
 	}
 	step(f) {
-		const high = Math.min(1, (f.aloft || 0) / 4.6)
+		const high = Math.min(1.5, (f.aloft || 0) / 4.6)
 		this.soar += (high - this.soar) * (f.reduced || !this.w ? 1 : near(2.2, f.rdt))
 		const to = f.field ? 1 : 0
 		if (f.field && (f.sway < 0.5 || f.reduced)) this.w = 1
@@ -154,7 +154,7 @@ export class FarewellLayer extends CameraLayer {
 	static NEAR = 1.43
 	static TIME = 5
 	/** 正面被人或柱子擋住時，往兩旁找 */
-	static TURNS = [-0.35, 0.35, -0.7, 0.7, -1.05, 1.05]
+	static TURNS = [-0.35, 0.35, -0.7, 0.7, -1.05, 1.05, -1.5, 1.5]
 	constructor() {
 		super('farewell')
 		this.t = 0
@@ -167,7 +167,8 @@ export class FarewellLayer extends CameraLayer {
 		else this.turn ??= this.pick(f.fallen)
 	}
 	/** 站在 a 這個方向、離 d 公尺 */
-	eye({ x, z, tall }, a, d) {
+	eye({ x, z, tall }, a, far) {
+		const d = Math.min(far, space().roomBehind({ x, z }, a))
 		return { x: x + Math.sin(a) * d, y: tall * 0.51, z: z + Math.cos(a) * d }
 	}
 	/** 盡量從正面看；他背對著來路時停在側面，背景仍然是他守的東西 */
@@ -178,6 +179,8 @@ export class FarewellLayer extends CameraLayer {
 		const cost = (turn) => {
 			const p = this.eye(fallen, front + turn, FarewellLayer.FAR * tall)
 			let n = Math.abs(turn) * 0.5 + (space().free(p, 0.3) ? 0 : 6)
+			// 牆太近退不開，會貼在身上拍
+			n += Math.max(0, 1.4 - space().roomBehind(fallen, front + turn) / tall) * 4
 			n += Math.min(3, space().relief ? space().relief.clear(p, [at]) - p.y : 0) * 2
 			for (const b of blocks) n += Math.max(0, (b.r || 1.5) - BossCine.segDist(p, at, b)) * 4
 			return n

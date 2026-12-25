@@ -148,6 +148,10 @@ export class FoeActor {
 			k = Math.min(1, 3 / (Math.hypot(x, z) || 1))
 		return new SwarmDuel(home, { x: home.x + x * k, z: home.z + z * k }, 2.1, this.env.sight)
 	}
+	/** 看全場的鏡頭要當牠有多高（公尺）：規則說的高度，加上比一般大出來的部分 */
+	get towers() {
+		return (this.high || 0) + (this.look.size - 1) * 7
+	}
 	/** 推一把。a：後仰的幅度；side：往側；stop：先頂住多久 */
 	rock(a, side, stop) {
 		const b = this.body
@@ -797,7 +801,14 @@ export class Flyer extends Walker {
 		return this.airborne ? this.alt + this.look.hover + air.chest - air.y : ground.chest
 	}
 	frameFor(home, at) {
-		return new SkyDuel(home, at || this.at, this.breast, this.env.sight, this.alt * (at ? 0.6 : 1))
+		return new SkyDuel(
+			home,
+			at || this.at,
+			this.breast,
+			this.env.sight,
+			this.alt * (at ? 0.6 : 1),
+			this.look.size,
+		)
 	}
 	/** 飛著的時候血條掛在爪子底下：頭頂常常在畫面外，也不該蓋住臉 */
 	tagAt() {

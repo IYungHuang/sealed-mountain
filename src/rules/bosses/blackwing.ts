@@ -15,14 +15,16 @@ const HIGH = 4.6
 export const BLACKWING: FoeDef = {
 	id: 'blackwing',
 	name: '黑翼',
-	hp: [380, 740, 1110, 1500],
+	hp: [420, 890, 1380, 1920],
 	power: [2.2, 2.35, 2.6, 2.9],
 	turn: 1,
-	body: 1.3,
+	body: 1.6,
+	// 頭與喙伸出去很長，太近會整個蓋住人
+	berth: 3.5,
 	reel: 2300,
-	near: 3.6,
-	foot: 1.3,
-	reach: 3.6,
+	near: 4.2,
+	foot: 1.9,
+	reach: 4.2,
 	resists: { fire: -0.15, ice: -0.2, water: 0.1, oil: -0.05, poison: 0.15 },
 	phases: [
 		{

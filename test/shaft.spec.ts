@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { SHAFT, SHAFT_LAYOUTS } from '../src/rules/arenas/shaft.js'
 import { groundOf, layoutOf } from '../src/rules/layout.js'
 import { viewOf } from '../client/game/views.js'
-import { ShaftSpace } from '../client/game/camera/space.js'
+import { ShaftSpace, YardSpace } from '../client/game/camera/space.js'
 import { matterOf } from '../client/gfx/matter/index.js'
 import { PIECES, SHAFT_SET, pieceOf } from '../client/set/index.js'
 import { ShaftBreak, ShaftWalk, ShaftWind } from '../client/set/shaft.js'
@@ -146,6 +146,10 @@ describe('風井', () => {
 		expect(s.bounds.box.x0).toBeLessThan(-8)
 		expect(s.bounds.box.x1).toBeGreaterThan(8)
 		expect(s.bounds.ceiling).toBeGreaterThanOrEqual(18)
+		// 送別的鏡頭退到牆前就停
+		expect(s.roomBehind({ x: 0, z: 3.2 }, 0)).toBeCloseTo(7.2)
+		expect(s.roomBehind({ x: 0, z: 0 }, -Math.PI / 2)).toBeCloseTo(10.4)
+		expect(new YardSpace().roomBehind({ x: 0, z: 0 }, 1)).toBe(Infinity)
 		expect(s.aimGiant).toBe(true)
 		expect(s.free({ x: 0, y: 8, z: 0 })).toBe(true)
 	})

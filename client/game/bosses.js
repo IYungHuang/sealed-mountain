@@ -43,6 +43,8 @@ export class BossLook {
 	}
 	/** 倒下後重新站起來要多久（毫秒） */
 	rise = 300
+	/** 體型倍率：外觀的長度與鏡頭退多開都看它 */
+	size = 1
 	/** 腳底的位置與前傾 */
 	at = [0, 0, -5.8]
 	pitch = 0
@@ -398,18 +400,20 @@ class Gaffer extends Digger {
 
 /** 黑翼：第 11 層風井的巨型飛獸；三種高度各用哪個待機、特殊演出動作都寫成資料，不寫死在 foes.js */
 class BlackWing extends BossLook {
+	/** 體型倍率（使用者 2026-12-25 要求放大五成）；底下的長度都乘上它 */
+	size = 1.5
 	walks = true
 	rooted = true
 	lunge = 2.0
-	gap = 4.0
+	gap = 4.0 * this.size
 	jump = 2.6
 	rise = 1500
 	linger = 2200
 	model = 'boss_blackwing.glb'
-	// 依展翅總高縮放：5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸約 3.4m）
-	height = 5.085
-	chest = 3.0
-	tagY = 5.4
+	// 依展翅總高縮放：倍率 1 時 5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸約 3.4m）
+	height = 5.085 * this.size
+	chest = 3.0 * this.size
+	tagY = 5.4 * this.size
 	heart = [0, 1.18, 0.34]
 	gaze = { ...GAZE, yaw: 0.65, down: 0.35, up: 0.3, wander: 0.2 }
 	ink = { flat: 0.25, sat: 0.55, gain: 2.3, brush: 6, rim: 2, glow: 4 }
@@ -418,29 +422,37 @@ class BlackWing extends BossLook {
 	hover = 0.2
 	/** 三種高度各對應哪個待機動作、高度偏移、命中點、血條高度與受擊／倒下版本 */
 	altitudes = {
-		air: { clip: 'Idle', length: 2.4, y: 2.6, chest: 3.4, tagY: 5.8, hit: 'Hit', fall: 'Fall' },
+		air: {
+			clip: 'Idle',
+			length: 2.4,
+			y: 2.6 * this.size,
+			chest: 3.4 * this.size,
+			tagY: 5.8 * this.size,
+			hit: 'Hit',
+			fall: 'Fall',
+		},
 		perch: {
 			clip: 'IdlePerch',
 			length: 2.8,
-			y: 3.2,
-			chest: 3.2,
-			tagY: 5.2,
-			perchOffset: [0, -0.3, -0.8],
+			y: 3.2 * this.size,
+			chest: 3.2 * this.size,
+			tagY: 5.2 * this.size,
+			perchOffset: [0, -0.3, -0.8].map((v) => v * this.size),
 			hit: 'Hit',
 			fall: 'Fall',
 		},
 		ground: {
 			clip: 'IdleGround',
 			length: 2.8,
-			y: -0.35,
-			chest: 2.6,
-			tagY: 4.5,
+			y: -0.35 * this.size,
+			chest: 2.6 * this.size,
+			tagY: 4.5 * this.size,
 			hit: 'HitGround',
 			fall: 'FallGround',
 		},
 	}
 	/** 各招式對應的 Windup / Strike 後綴 */
-	swoops = { rake: { alt: 0.9, short: 1.7 } }
+	swoops = { rake: { alt: 0.9, short: 1.7 * this.size } }
 	helpers = ['mob']
 	// 羽毛落下來不震，風與爪子其次，撞下來最重
 	force = { stoop: 1, gale: 0.8, rake: 0.7, scatter: 0.3, mob: 0 }

@@ -3857,7 +3857,8 @@ export const ready = (async () => {
 					ladder: (field && walk && walk.ladderWithin(1.6)) || null,
 					hero: mv ? mv.home : { x: 0, z: 0 },
 					// 規則說牠要飛多高，不看飛到哪了：鏡頭跟牠一起到
-					aloft: S ? Math.max(0, ...S.foes.map((x) => (x.hp > 0 && x.y) || 0)) : 0,
+					// 飛在天上的，或大到站著也高過鏡頭的
+					aloft: Math.max(0, ...foes.map((a) => (a.sink < 0.5 ? a.towers : 0))),
 					lead: swinger ? cutIn.lead(nowMs()) : 0,
 					leadTo: swinger ? { x: swinger.x, y: 2, z: swinger.z } : null,
 					camX: cine.camX,

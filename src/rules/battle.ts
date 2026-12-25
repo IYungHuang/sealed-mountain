@@ -2088,8 +2088,8 @@ function raiseProp(room: BossRoomState, kind: PropKind, near: Vec): void {
 
 /** 跳到這裡會落在哪：不壓到人、東西與別的敵人，也不上高台 */
 export function landingOf(room: BossRoomState, foe: FoeState, at: Vec): Vec {
-	const { body = 0 } = kindOf(room, foe)
-	const near = body + HERO_R + 0.1
+	const { body = 0, berth = body + HERO_R + 0.1 } = kindOf(room, foe)
+	const near = berth
 	const d = dist(foe, at)
 	// 落在朝自己來的那一側：砸中人，但不會越過他頭頂
 	return clearSpot(

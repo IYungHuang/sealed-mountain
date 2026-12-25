@@ -52,6 +52,17 @@ export class CameraSpace {
 	offLedge(_home) {
 		missing('offLedge')
 	}
+	/** 四面都是實牆的場地：特寫不能退到牆外。{ x0, x1, z0, z1 }；沒有就不限 */
+	walls = null
+	/** 從 p 往 angle 退，到牆前還有多遠 */
+	roomBehind({ x, z }, angle) {
+		if (!this.walls) return Infinity
+		const { x0, x1, z0, z1 } = this.walls,
+			s = Math.sin(angle),
+			c = Math.cos(angle),
+			to = (at, dir, lo, hi) => (Math.abs(dir) < 1e-6 ? Infinity : ((dir > 0 ? hi : lo) - at) / dir)
+		return Math.max(0, Math.min(to(x, s, x0, x1), to(z, c, z0, z1)))
+	}
 	/** 俯視走位的鏡頭：拉近幾倍、看著哪裡（沒寫就照預設） */
 	overhead = { near: 1, centre: {} }
 }
@@ -276,6 +287,7 @@ export class ShaftSpace extends HallSpace {
 	aimGiant = true
 	overhead = { near: 0.58, centre: { z: 0.8 } }
 	bounds = { box: { x0: -13, x1: 13, z0: -12.5, z1: 13.5 }, ceiling: 22 }
+	walls = { x0: -10.4, x1: 10.4, z0: -10.4, z1: 10.4 }
 	shadow = { left: -16, right: 16, top: 18, bottom: -16, near: 2, far: 72 }
 	orbit = { yaw: 0, sweep: Math.PI / 2.4, zoom: [0.5, 1.05], tilt: [-0.08, 0.42] }
 	constructor(opts = {}) {
