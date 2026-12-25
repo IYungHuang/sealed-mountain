@@ -157,7 +157,7 @@ describe('計時者的動作', () => {
 		}
 		action.stop()
 		const measured = 2 * (zMax - zMin) * (look.height / 2)
-		expect(Math.abs(measured - look.walk.stride)).toBeLessThan(0.35)
+		expect(Math.abs(measured - look.walk.stride)).toBeLessThan(0.2)
 	})
 
 	it('所有動作逐幀取樣都沒有關節翻轉', () => {

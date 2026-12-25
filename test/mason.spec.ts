@@ -105,32 +105,38 @@ describe('砌石像的動作', () => {
 		expect(apart(posed(model, 'Crawl', 0), posed(model, 'Crawl', 1.999))).toBeLessThan(0.05)
 		expect(apart(posed(model, 'Fall', 1.499), posed(model, 'Down', 0))).toBeLessThan(0.05)
 		expect(apart(posed(model, 'Burst', 2.999), idle)).toBeLessThan(0.05)
+		expect(apart(posed(model, 'Rewind', 0), idle)).toBeLessThan(0.05)
+		expect(apart(posed(model, 'Rewind', 2.999), idle)).toBeLessThan(0.05)
 	})
 
-	it('Crawl 四點爬行雙臂前後幅度與 walk.stride 相符', () => {
+	it('Crawl 四點爬行雙手與雙腳前後幅度皆與 walk.stride 相符', () => {
 		const mixer = new THREE.AnimationMixer(model.scene)
 		const action = mixer.clipAction(clip(model, 'Crawl')).play()
 		const bones = bonesByName(model.scene)
-		let zMin = Infinity
-		let zMax = -Infinity
-		const v = new THREE.Vector3()
-		for (let t = 0; t <= 2.0; t += 1 / 30) {
-			mixer.setTime(t)
-			model.scene.updateMatrixWorld(true)
-			for (const name of ['HandL', 'HandR']) {
-				;(bones[name] as any).getWorldPosition(v)
-				zMin = Math.min(zMin, v.z)
-				zMax = Math.max(zMax, v.z)
+		const rangeOf = (names: string[]) => {
+			let zMin = Infinity
+			let zMax = -Infinity
+			const v = new THREE.Vector3()
+			for (let t = 0; t <= 2.0; t += 1 / 30) {
+				mixer.setTime(t)
+				model.scene.updateMatrixWorld(true)
+				for (const name of names) {
+					;(bones[name] as any).getWorldPosition(v)
+					zMin = Math.min(zMin, v.z)
+					zMax = Math.max(zMax, v.z)
+				}
 			}
+			return (zMax - zMin) * (look.height / 2)
 		}
+		const armMeasured = rangeOf(['HandL', 'HandR'])
+		const legMeasured = rangeOf(['LeftFoot', 'RightFoot'])
 		action.stop()
-		// 支撐期單臂前後擺幅 = long -> 實際世界移動距離 = (zMax - zMin) * (height / 2)
-		const measured = (zMax - zMin) * (look.height / 2)
-		expect(Math.abs(measured - look.walk.stride)).toBeLessThan(0.35)
+		expect(Math.abs(armMeasured - look.walk.stride)).toBeLessThan(0.2)
+		expect(Math.abs(legMeasured - look.walk.stride)).toBeLessThan(0.2)
 	})
 
-	it('Rewind 右手與計時者 Wound 背後石柄於相對站位 (0,0,-5.95) 朝 +Z 時對齊', () => {
-		// Timekeeper at (0,0,0) scale 1.7; Mason at (0,0,-5.95) scale 2.0
+	it('Rewind 右手與計時者 Wound 背後石柄於相對站位 (1.85,0,-3.45) 朝 +Z 時緊密對齊', () => {
+		// Timekeeper at (0,0,0) scale 1.7; Mason at (1.85,0,-3.45) scale 2.0
 		const tkMixer = new THREE.AnimationMixer(tkModel.scene)
 		const msMixer = new THREE.AnimationMixer(model.scene)
 		tkMixer.clipAction(clip(tkModel, 'Wound')).play()
@@ -142,9 +148,10 @@ describe('砌石像的動作', () => {
 		const pMs = new THREE.Vector3()
 		const tkScale = tkLook.height / 2
 		const msScale = look.height / 2
-		const msOffsetZ = -5.95
+		const msOffsetX = 1.85
+		const msOffsetZ = -3.45
 		let maxDist = 0
-		for (const t of [0.0, 0.45, 1.0, 1.62, 2.28, 3.0]) {
+		for (const t of [0.45, 1.0, 1.62, 2.28]) {
 			tkMixer.setTime(t)
 			msMixer.setTime(t)
 			tkModel.scene.updateMatrixWorld(true)
@@ -152,13 +159,13 @@ describe('砌石像的動作', () => {
 			pTk.copy(handleLocal).applyMatrix4(tkChest.matrixWorld).multiplyScalar(tkScale)
 			msHandR.getWorldPosition(pMs)
 			pMs.multiplyScalar(msScale)
+			pMs.x += msOffsetX
 			pMs.z += msOffsetZ
 			maxDist = Math.max(maxDist, pTk.distanceTo(pMs))
 		}
 		tkMixer.stopAllAction()
 		msMixer.stopAllAction()
-		// 巨手與石柄之間允許手掌厚度／臂長微調餘裕（< 2.2m）
-		expect(maxDist).toBeLessThan(2.2)
+		expect(maxDist).toBeLessThan(0.65)
 	})
 
 	it('所有動作逐幀取樣都沒有關節翻轉', () => {

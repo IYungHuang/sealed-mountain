@@ -118,11 +118,11 @@ def pre_stretch_and_subdiv(glb):
     over = pos[:, 1] > 1.56
     pos[over, 1] = 1.56 + (pos[over, 1] - 1.56) * 0.34
     pos[:, 1] = np.minimum(pos[:, 1], 1.94)
-    # 臉部整面削平，做成未砌完石牆的平面輪廓（徹底消除猩猩口鼻與眼窩）
-    front_head = smooth(1.68, 1.88, pos[:, 2]) * smooth(1.12, 1.32, pos[:, 1]) * smooth(0.65, 0.25, abs(pos[:, 0]))
+    # 臉部整面削平，延伸至 y=0.92 徹底消除猩猩嘴唇與下巴黑亮凸塊
+    front_head = smooth(1.62, 1.84, pos[:, 2]) * smooth(0.92, 1.15, pos[:, 1]) * smooth(0.72, 0.25, abs(pos[:, 0]))
     step_offset = np.where(pos[:, 1] > 1.54, -0.06, 0.0) + np.where(pos[:, 0] > 0.12, 0.04, -0.02)
-    pos[:, 2] = pos[:, 2] * (1.0 - front_head * 0.85) + (2.02 + step_offset) * (front_head * 0.85)
-    pos[:, 1] -= front_head * 0.12
+    pos[:, 2] = pos[:, 2] * (1.0 - front_head * 0.90) + (2.00 + step_offset) * (front_head * 0.90)
+    pos[:, 1] -= front_head * 0.10
     pos[:, 1] = np.maximum(pos[:, 1], 0.0)
 
     # 選擇性 1-to-4 中點細分上半身（y > 1.05）讓砌石凹凸銳利，目標總面數 ~34k–38k
@@ -258,8 +258,8 @@ class MasonryPaint(Bend):
             orm = np.asarray(Image.open(io.BytesIO(glb.image(r_idx))).convert("RGB"), "f4") / 255
             o_out = orm.copy()
             o_out[used, 0] = 0.88 - mortar * 0.30
-            # 石塊高霧面 (0.93)，未乾灰漿略帶濕潤光澤 (0.44)，金屬度永遠為 0
-            o_out[used, 1] = np.clip(0.93 * (1.0 - mortar) + 0.44 * mortar, 0.40, 0.98)
+            # 石塊高霧面 (0.94)，未乾灰漿微潤霧面 (0.72)，徹底消除背部油亮高光
+            o_out[used, 1] = np.clip(0.94 * (1.0 - mortar) + 0.72 * mortar, 0.68, 0.98)
             o_out[used, 2] = 0.0
             buf2 = io.BytesIO()
             Image.fromarray((np.clip(o_out, 0, 1) * 255).astype("u1")).save(buf2, "JPEG", quality=90)
@@ -297,10 +297,12 @@ def gear():
         CouncilEmblem(
             "emblem_back",
             "Chest",
-            (0.0, 1.945, 0.72),
-            size=0.24,
-            depth=0.022,
+            (0.0, 1.948, 0.72),
+            size=0.28,
+            depth=0.026,
             turn=np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], "f8"),
+            color=np.clip(STONE_LIGHT * 1.25, 0, 1) ** 2.2,
+            rough=0.84,
         ),
     ]
 
@@ -348,29 +350,32 @@ def crawl_pose(phase):
     )
 
 
-WIND_DEF = pose((0, 0.06, -0.10), back=-8, yaw=-10, arms={"Right": ((0.06, 0.72, 0.14), (0.04, 0.42, 0.06), (0, 0.3, 0.95))})
-HIT_DEF = pose((0, -0.16, 0.18), back=12, yaw=6, arms={"Right": ((0.04, -0.02, 0.42), (0.02, -0.04, 0.24), (0, -0.2, 0.98))})
+WIND_DEF = pose((0, 0.10, -0.14), back=-10, yaw=-12, arms={"Right": ((0.08, 0.88, 0.18), (0.06, 0.50, 0.08), (0, 0.35, 0.94))})
+HIT_DEF = pose((0, -0.18, 0.22), back=14, yaw=8, arms={"Right": ((0.04, -0.04, 0.46), (0.02, -0.04, 0.26), (0, -0.22, 0.97))})
 
+# Lay（砌牆）：雙前臂高舉內聚抱石 → 雙掌重壓鋪地
 WIND_LAY = pose(
-    (0, 0.04, -0.12), back=-6, head=-4,
+    (0, 0.12, -0.18), back=-12, head=-10,
     arms={
-        "Left": ((-0.08, 0.46, 0.04), (0.0, 0.26, 0.0), (0, 0.1, 0.99)),
-        "Right": ((0.08, 0.46, 0.04), (0.0, 0.26, 0.0), (0, 0.1, 0.99)),
+        "Left": ((-0.22, 0.72, 0.10), (-0.06, 0.42, 0.02), (-0.25, 0.22, 0.94)),
+        "Right": ((0.22, 0.72, 0.10), (0.06, 0.42, 0.02), (0.25, 0.22, 0.94)),
     },
 )
 HIT_LAY = pose(
-    (0, -0.10, 0.24), back=8, head=4,
+    (0, -0.16, 0.30), back=14, head=8,
     arms={
-        "Left": ((-0.10, 0.40, 0.56), (0.0, 0.18, 0.32), (0, -0.1, 0.99)),
-        "Right": ((0.10, 0.40, 0.56), (0.0, 0.18, 0.32), (0, -0.1, 0.99)),
+        "Left": ((-0.12, 0.08, 0.62), (0.0, 0.02, 0.34), (0, -0.25, 0.96)),
+        "Right": ((0.12, 0.08, 0.62), (0.0, 0.02, 0.34), (0, -0.25, 0.96)),
     },
 )
 
-WIND_PUSH = pose((0.10, -0.08, -0.24), back=4, yaw=-16, roll=-8)
-HIT_PUSH = pose((-0.08, -0.10, 0.34), back=10, yaw=12, roll=10)
+# Push（肩撞）：大角度側身壓低蓄力瞄準 → 猛力前頂急煞
+WIND_PUSH = pose((0.14, -0.10, -0.32), back=6, yaw=-28, roll=-14, head=14)
+HIT_PUSH = pose((-0.10, -0.10, 0.42), back=12, yaw=16, roll=12, head=-8)
 
-WIND_RAKE = pose((0, -0.04, -0.06), back=2, yaw=-18, arms={"Right": ((-0.42, 0.14, 0.02), (-0.28, 0.08, -0.12), (-0.5, -0.1, 0.85))})
-HIT_RAKE = pose((0, -0.08, 0.14), back=6, yaw=16, arms={"Right": ((0.44, 0.06, 0.46), (0.18, 0.02, 0.24), (0.55, -0.1, 0.82))})
+# Rake（橫掃）：右巨臂大幅外展超出軀幹輪廓 → 貼地橫掃過身前
+WIND_RAKE = pose((0, -0.04, -0.08), back=2, yaw=-24, arms={"Right": ((-0.75, 0.22, 0.04), (-0.42, 0.12, -0.14), (-0.55, -0.08, 0.82))})
+HIT_RAKE = pose((0, -0.08, 0.18), back=8, yaw=20, arms={"Right": ((0.58, 0.06, 0.52), (0.22, 0.02, 0.26), (0.58, -0.10, 0.80))})
 
 WIND_BREATH = pose((0, 0.08, -0.14), back=-10, head=-16)
 HIT_BREATH = pose((0, -0.12, 0.14), back=14, head=20)
@@ -394,13 +399,16 @@ BURST_2 = pose((0, 0.02, -0.10), back=-2, head=-2, arms={"Left": ((0, 0.08, 0.18
 
 
 def build_rewind_clip(track_path):
-    """Rewind（3.0 秒）：砌石像伸右手握住並一格一格轉動計時者背後的石柄。
-    兩隻相對站位（世界座標，單位公尺）：
+    """Rewind（3.0 秒）：砌石像側後方站位伸右手握住並轉動計時者背後的石柄，首尾皆平滑接回 IDLE。
+    兩隻相對站位（世界座標，單位公尺，文碼一致）：
       - 計時者 Timekeeper：(0, 0, 0)，朝向 +Z（yaw = 0），scale = 1.7（高 3.4m）
-      - 砌石像 Mason：     (0, 0, -4.60)，朝向 +Z（yaw = 0），scale = 2.0（背高 4.0m）
+      - 砌石像 Mason：     (1.85, 0, -3.45)，朝向 +Z（yaw = 0），scale = 2.0（背高 4.0m）
+    偏移 x=+1.85m 讓砌石像的頭完全避開計時者後腦勺且不遮擋視線，右手臂直接探向石柄！
     """
-    RATIO = 1.7 / 2.0
-    OFFSET_Z = 5.95
+    TK_SCALE = 1.7
+    MS_SCALE = 2.0
+    OFFSET_X = 1.85
+    OFFSET_Z = 3.45
     if track_path:
         pts = json.load(open(track_path))
     else:
@@ -415,14 +423,21 @@ def build_rewind_clip(track_path):
 
     def sample(t):
         row = min(pts, key=lambda r: abs(r["t"] - t))["p"]
-        return np.array([row[0] * RATIO, row[1] * RATIO, (row[2] * 1.7 + OFFSET_Z) / 2.0], "f8")
+        return np.array(
+            [
+                (row[0] * TK_SCALE - OFFSET_X) / MS_SCALE,
+                (row[1] * TK_SCALE) / MS_SCALE,
+                (row[2] * TK_SCALE + OFFSET_Z) / MS_SCALE,
+            ],
+            "f8",
+        )
 
     def rewind_pose(t, twist_deg):
         target = sample(t)
         h0 = np.array(STEPS.hand_r, "f8")
         delta = target - h0
-        lean_z = float(np.clip(delta[2] - 0.55, 0.0, 0.65))
-        hips = (0.0, 0.06, lean_z)
+        lean_z = float(np.clip(delta[2] - 0.50, 0.0, 0.65))
+        hips = (0.0, 0.04, lean_z)
         ang = np.radians(twist_deg)
         way = (float(np.sin(ang) * 0.18), float(0.12 + delta[1] * 0.35), 0.90)
         de = (0.14, 0.36 + delta[1] * 0.45, lean_z * 0.72)
@@ -437,28 +452,30 @@ def build_rewind_clip(track_path):
             },
         )
 
-    times = [
-        (0.00, 0),
-        (0.30, 0),
-        (0.45, 38),
-        (0.85, 38),
-        (1.00, 0),
-        (1.45, 0),
-        (1.62, 42),
-        (2.10, 42),
-        (2.28, 0),
-        (2.70, 0),
-        (3.00, 32),
-    ]
-    return Clip("Rewind", *[(t, rewind_pose(t, deg)) for t, deg in times])
+    return Clip(
+        "Rewind",
+        (0.00, IDLE),
+        (0.30, rewind_pose(0.30, 0)),
+        (0.45, rewind_pose(0.45, 38)),
+        (0.85, rewind_pose(0.85, 38)),
+        (1.00, rewind_pose(1.00, 0)),
+        (1.45, rewind_pose(1.45, 0)),
+        (1.62, rewind_pose(1.62, 42)),
+        (2.10, rewind_pose(2.10, 42)),
+        (2.28, rewind_pose(2.28, 0)),
+        (2.60, rewind_pose(2.60, 0)),
+        (3.00, IDLE),
+    )
 
 
 def raising(name, top):
     return Clip(name, (0, IDLE), (0.033, IDLE), (0.45, top), (0.733, top))
 
 
-def striking(name, top, hit):
-    return Clip(name, (0, top), (0.033, top), (0.267, hit), (0.4, hit), (0.667, IDLE))
+def striking(name, top, hit, heavy=False):
+    # 重招（預設／Lay／Push）蓄力停頓至 0.15s 再末瞬加速砸下
+    hold = [(0.15, top)] if heavy else []
+    return Clip(name, (0, top), (0.033, top), *hold, (0.267, hit), (0.4, hit), (0.667, IDLE))
 
 
 def make_clips(track_path):
@@ -467,11 +484,11 @@ def make_clips(track_path):
         Clip("IdleRage", (0, RAGE_A), (0.8, RAGE_B), (1.6, RAGE_A), (2.4, RAGE_A)),
         STRIDE.clip("Crawl", crawl_pose, steps=16),
         raising("Windup", WIND_DEF),
-        striking("Strike", WIND_DEF, HIT_DEF),
+        striking("Strike", WIND_DEF, HIT_DEF, heavy=True),
         raising("WindupLay", WIND_LAY),
-        striking("StrikeLay", WIND_LAY, HIT_LAY),
+        striking("StrikeLay", WIND_LAY, HIT_LAY, heavy=True),
         raising("WindupPush", WIND_PUSH),
-        striking("StrikePush", WIND_PUSH, HIT_PUSH),
+        striking("StrikePush", WIND_PUSH, HIT_PUSH, heavy=True),
         raising("WindupRake", WIND_RAKE),
         striking("StrikeRake", WIND_RAKE, HIT_RAKE),
         raising("WindupBreath", WIND_BREATH),

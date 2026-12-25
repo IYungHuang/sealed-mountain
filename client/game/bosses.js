@@ -539,7 +539,7 @@ class Mason extends BossLook {
 	linger = 2600
 	model = 'boss_mason.glb'
 	height = 4.0
-	walk = { clip: 'Crawl', length: 2.0, stride: 2.2, speed: 1.4, beats: [0, 0.25, 0.5, 0.75] }
+	walk = { clip: 'Crawl', length: 2.0, stride: 1.98, speed: 1.4, beats: [0, 0.25, 0.5, 0.75] }
 	heft = { windup: 900, stick: 140, tail: 900 }
 	force = { lay: 1.15, push: 1.35, rake: 0.9, breath: 0.35 }
 	chest = 2.6
