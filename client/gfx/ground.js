@@ -5,12 +5,14 @@ import {
 	cameraViewMatrix,
 	float,
 	Fn,
+	If,
 	Loop,
 	max,
 	mix,
 	mx_noise_float,
 	normalViewGeometry,
 	positionWorld,
+	property,
 	step,
 	uniform,
 	uniformArray,
@@ -49,13 +51,43 @@ const soak = Fn(([p]) => {
 	return sum
 })
 
-/** 把地面元素加進石材。dry：原本的顏色與粗糙度 */
+/** 一個像素沾了什麼、長什麼樣。顏色那一步算好，其餘各步直接取用 */
+const SOAKED = {
+	color: property('vec3', 'soakColor'),
+	rough: property('float', 'soakRough'),
+	glow: property('vec3', 'soakGlow'),
+	normal: property('vec3', 'soakNormal'),
+	still: property('float', 'soakStill'),
+	mirror: property('float', 'soakMirror'),
+}
+
+/** 把地面元素加進石材。dry：原本的顏色與粗糙度。元素很貴，乾的地方整段跳過 */
 export function soakStone(m, dry, rough) {
-	const p = toStage.mul(vec4(positionWorld, 1)).xyz.toVar()
-	const s = soak(p).toVar()
+	m.colorNode = Fn(() => {
+		SOAKED.color.assign(dry)
+		SOAKED.rough.assign(rough)
+		SOAKED.glow.assign(vec3(0))
+		SOAKED.normal.assign(normalViewGeometry)
+		SOAKED.still.assign(0)
+		SOAKED.mirror.assign(0)
+		const p = toStage.mul(vec4(positionWorld, 1)).xyz.toVar()
+		const s = soak(p).toVar()
+		If(max(max(s.x, s.y), max(s.z, s.w)).greaterThan(0), () => drench(p.xz, s, rough))
+		return vec4(SOAKED.color, 1)
+	})()
+	m.roughnessNode = SOAKED.rough
+	m.emissiveNode = SOAKED.glow
+	m.normalNode = SOAKED.normal
+	// 反射沒有環境貼圖可用，由光照模型補上門的火光與天光
+	m.ink.still = SOAKED.still
+	m.ink.mirror = SOAKED.mirror
+}
+
+/** q：舞台上的位置；s：水、油、冰、火各有多濃 */
+function drench(q, s, rough) {
+	const dry = SOAKED.color.toVar()
 	const [water, oil, ice, fire] = [s.x, s.y, s.z, s.w]
 	const wet = max(water, oil).toVar()
-	const q = p.xz
 
 	// 油膜：緩慢流動的虹彩，只有薄薄一層
 	const swirl = mx_noise_float(
@@ -89,8 +121,8 @@ export function soakStone(m, dry, rough) {
 	c = mix(c, vec3(0.003, 0.0025, 0.002), oil.mul(0.98))
 	c = mix(c, frosty, ice.mul(0.94))
 	c = mix(c, vec3(0.008, 0.006, 0.006), fire.mul(0.88))
-	m.colorNode = vec4(c, 1)
-	m.roughnessNode = mix(mix(float(rough), 0.16, wet), 0.22, ice)
+	SOAKED.color.assign(c)
+	SOAKED.rough.assign(mix(mix(float(rough), 0.16, wet), 0.22, ice))
 
 	// 整座場景都泡在橘光裡，水和冰得自己帶一點冷色才認得出來
 	const lap = mx_noise_float(vec3(q.mul(vec2(1.5, 3.2)), fxTime.mul(0.35)))
@@ -107,10 +139,12 @@ export function soakStone(m, dry, rough) {
 	const ember = vec3(1.1, 0.17, 0.018).mul(crack.mul(pulse).add(0.03)).mul(fire.pow(2))
 	// 從俯視鏡頭看，隔著一層火光與霧，顏色要更濃才分得出是什麼
 	const far = positionWorld.distance(cameraPosition).smoothstep(11, 19)
-	m.emissiveNode = ember
-		.add(chill.mul(far.mul(3.4).add(1)))
-		.add(sheen.mul(far.mul(1.6).add(1)))
-		.add(cold.mul(far.mul(1.8).add(1)))
+	SOAKED.glow.assign(
+		ember
+			.add(chill.mul(far.mul(3.4).add(1)))
+			.add(sheen.mul(far.mul(1.6).add(1)))
+			.add(cold.mul(far.mul(1.8).add(1))),
+	)
 
 	// 液體把石頭的起伏填平，只剩水面的波紋；油更稠，幾乎不動
 	const t = fxTime
@@ -122,8 +156,7 @@ export function soakStone(m, dry, rough) {
 	const calm = vec3(swirl.mul(0.05), 1, swirl.mul(-0.05))
 	const flat = mix(ripple, calm, oil.sub(water).clamp())
 	const up = cameraViewMatrix.mul(vec4(flat, 0)).xyz.normalize()
-	m.normalNode = mix(normalViewGeometry, up, max(wet, ice.mul(0.75))).normalize()
-	// 反射沒有環境貼圖可用，由光照模型補上門的火光與天光
-	m.ink.still = max(wet, ice.mul(0.85))
-	m.ink.mirror = max(water, max(oil.mul(0.45), ice.mul(0.5)))
+	SOAKED.normal.assign(mix(normalViewGeometry, up, max(wet, ice.mul(0.75))).normalize())
+	SOAKED.still.assign(max(wet, ice.mul(0.85)))
+	SOAKED.mirror.assign(max(water, max(oil.mul(0.45), ice.mul(0.5))))
 }
