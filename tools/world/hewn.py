@@ -2,10 +2,10 @@
 import random
 
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from masonry import blunt
-from stonework import cells, inset, paving, rock, tidy
+from stonework import TOP, cells, inset, paving, rock, tidy
 
 
 def ground(name, x0, x1, z0, z1, count, tris):
@@ -64,3 +64,20 @@ def roof(name, x0, x1, z0, z1, high, count, tris, voxel=0.13):
         r, g, _, a = c.color
         c.color = (r, g, max(0.0, min(0.6, (v.co.z - high + 0.05) * 1.6)), a)
     return ob
+
+
+def bedrock(name, hollow, high, back, span=(-20, 20, -17, 13), count=150):
+    """坑道是從山裡挖出來的：牆頂以外全是沒挖過的岩體，剖開來看才知道人在多深的地方。
+    hollow：挖空的地方 [(x0, x1, z0, z1)]；high：牆高；back：從哪個 z 開始往後堆高"""
+    stones = []
+    for poly in cells(*span, count):
+        mid = sum(poly, Vector((0, 0))) / len(poly)
+        gap = min(max(x0 - mid.x, mid.x - x1, z0 - mid.y, mid.y - z1) for x0, x1, z0, z1 in hollow)
+        if gap < 0.55:
+            continue
+        # 離坑道越遠隆得越高，往山裡去
+        y = TOP + high - 0.35 + min(2.6, gap * 0.34) + random.uniform(-0.3, 0.3)
+        # 後面一路往上堆進黑暗裡，低角度才不會看到一片石頭地
+        y += max(0, back - mid.y) * 1.15
+        stones.append((tidy(inset(poly, 0.015)) or poly, y, y - 4.6))
+    return rock(name, stones, (0, 0, 0), 0.2, 15000, 1.0)

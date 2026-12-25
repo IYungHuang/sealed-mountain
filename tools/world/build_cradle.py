@@ -12,7 +12,7 @@ import sys
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hewn import ground, hewn, join, stand
+from hewn import bedrock, ground, hewn, join, stand
 from masonry import at, courses, heap, run
 from stonework import TOP, cells, inset, rock, tidy
 from timber import WOOD, Timber
@@ -133,21 +133,8 @@ def crumbs():
 
 
 def cap():
-    """坑道是從山裡挖出來的：牆頂以外全是沒挖過的岩體，剖開來看才知道人在多深的地方"""
     # 挖空的地方，往外留一點牆的厚度
-    hollow = ((-6.1, 6.1, -4.2, 30), (-2.3, 2.3, -7.6, 0), (-9.1, 9.1, -2, 2.8))
-    stones = []
-    for poly in cells(-20, 20, -17, 13, 150):
-        mid = sum(poly, Vector((0, 0))) / len(poly)
-        gap = min(max(x0 - mid.x, mid.x - x1, z0 - mid.y, mid.y - z1) for x0, x1, z0, z1 in hollow)
-        if gap < 0.55:
-            continue
-        # 離坑道越遠隆得越高，往山裡去
-        y = TOP + HIGH - 0.35 + min(2.6, gap * 0.34) + random.uniform(-0.3, 0.3)
-        # 後面一路往上堆進黑暗裡，低角度才不會看到一片石頭地
-        y += max(0, -5 - mid.y) * 1.15
-        stones.append((tidy(inset(poly, 0.015)) or poly, y, y - 4.6))
-    return rock("cap", stones, (0, 0, 0), 0.2, 15000, 1.0)
+    return bedrock("cap", ((-6.1, 6.1, -4.2, 30), (-2.3, 2.3, -7.6, 0), (-9.1, 9.1, -2, 2.8)), HIGH, -5)
 
 
 PARTS = {
