@@ -1,5 +1,7 @@
 # 分工單：用專門的 3D 生成模型做兩尊石像
 
+**已收回**：使用者自己處理這兩尊的白模。第六節的規格與第七節的檢查仍可用來收件。
+
 給接手的 agent。這張單子只要**白模、貼圖、骨架綁定**；動作、材質微調、接進遊戲由主線做。
 
 - 資料夾：`/Users/appgongyong/front_end/sealed-mountain-sculpt`，分支 `feat/sculpt`
