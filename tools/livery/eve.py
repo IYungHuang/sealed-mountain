@@ -10,7 +10,7 @@ from PIL import Image
 from apose import APose, X, Y, Z
 from gear import Borrowed
 from glb import Glb
-from riser import Chain, Riser, Solid
+from riser import Chain, Riser
 from stance import Clip, Pose, Reach, Rig, Stand, perform
 from steps import noise, rgb, smooth
 from swell import Bend, Dye, Skin, Swell
@@ -26,7 +26,7 @@ BODY = APose(
     ankle=(0.105, 0.10, 0.02),
     grip=(0.27, 0.94, 0.05),
     # y < 0.85 的裙襬內緣拉出 0.55，徹底防止下半身裙襬被誤綁給 HandL／HandR；手腕與手臂在 y >= 0.85 獨立分離
-    armpit=((0.83, 0.55), (0.86, 0.245), (0.98, 0.238), (1.10, 0.235), (1.25, 0.22), (1.42, 0.20), (1.58, 0.19)),
+    armpit=((0.83, 0.55), (0.86, 0.245), (0.98, 0.242), (1.10, 0.235), (1.25, 0.22), (1.42, 0.20), (1.58, 0.19)),
     soft=(0.08, 0.08, 0.06),
     crotch=(1.00, 0.82),
 )
@@ -38,9 +38,6 @@ REGIONS = [
     *BODY.regions(),
     Chain(["Hips"], [], Y, lambda p: SKIRT_TOP(p) * 0.65),
     Chain(["RightUpperLeg", "LeftUpperLeg"], [(0.0, 0.08)], X, lambda p: SEAM(p) * 0.55),
-    # 露在袖口外的雙手與手指 100% 綁定 HandL / HandR（|x| > 0.248 嚴格避開右側切包接縫與裙身）
-    Solid("HandL", lambda p: smooth(1.01, 0.98, Y(p)) * smooth(0.84, 0.87, Y(p)) * smooth(0.248, 0.266, X(p))),
-    Solid("HandR", lambda p: smooth(1.01, 0.98, Y(p)) * smooth(0.84, 0.87, Y(p)) * smooth(0.248, 0.266, -X(p))),
 ]
 
 # ── 外觀遮罩 ──
@@ -88,8 +85,33 @@ class FlattenNormal(Bend):
         glb.json["images"][img_idx]["mimeType"] = "image/png"
 
 
+def _keep_largest_component(p, tris):
+    """焊接重合頂點後做連通分量分析，只留下主體（最大連通分量），保證零殘骸破片。"""
+    keys, weld = np.unique((p * 1e4).round().astype("i8"), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    parent = np.arange(len(keys))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b, c in weld[tris]:
+        ra, rb, rc = find(a), find(b), find(c)
+        if ra != rb:
+            parent[rb] = ra
+        if ra != rc:
+            parent[rc] = ra
+    roots = np.array([find(i) for i in range(len(keys))])
+    tri_roots = roots[weld[tris[:, 0]]]
+    vals, cnts = np.unique(tri_roots, return_counts=True)
+    main_root = vals[int(np.argmax(cnts))]
+    return tris[tri_roots == main_root].astype("u4")
+
+
 class CutBag(Bend):
-    """以左右鏡射對稱距離切除右側小包包與提把，並只保留最大連通分量以杜絕任何懸空碎片。"""
+    """以左右鏡射對稱距離切除右側小包包與提把，並清除切口處混合權重的細長殘條，再保留最大連通分量。"""
 
     def apply(self, riser):
         p = riser.rest
@@ -104,30 +126,21 @@ class CutBag(Bend):
         )
         gone = np.zeros(len(p), dtype=bool)
         gone[Ridx[md > 0.018]] = True
+        # 額外切除右側切包開口處（x ∈ [-0.256, -0.220]、y ∈ [0.85, 1.015]）的混合權重窄條，杜絕舉手時垂直拉絲
+        arm_r = BODY.arm(-1)(p)
+        rim = (
+            (p[:, 0] > -0.256)
+            & (p[:, 0] < -0.220)
+            & (p[:, 1] > 0.85)
+            & (p[:, 1] < 1.015)
+            & (p[:, 2] > -0.05)
+            & (p[:, 2] < 0.13)
+            & (arm_r > 0.08)
+            & (arm_r < 0.92)
+        )
+        gone |= rim
         tris = riser.tris[~gone[riser.tris].any(1)]
-
-        # 焊接重合頂點後做連通分量分析，只留下主體（最大連通分量），保證零殘骸破片
-        keys, weld = np.unique((p * 1e4).round().astype("i8"), axis=0, return_inverse=True)
-        weld = weld.ravel()
-        parent = np.arange(len(keys))
-
-        def find(x):
-            while parent[x] != x:
-                parent[x] = parent[parent[x]]
-                x = parent[x]
-            return x
-
-        for a, b, c in weld[tris]:
-            ra, rb, rc = find(a), find(b), find(c)
-            if ra != rb:
-                parent[rb] = ra
-            if ra != rc:
-                parent[rc] = ra
-        roots = np.array([find(i) for i in range(len(keys))])
-        tri_roots = roots[weld[tris[:, 0]]]
-        vals, cnts = np.unique(tri_roots, return_counts=True)
-        main_root = vals[int(np.argmax(cnts))]
-        riser.tris = tris[tri_roots == main_root].astype("u4")
+        riser.tris = _keep_largest_component(p, tris)
 
 
 class ClothDye(Dye):
@@ -475,7 +488,7 @@ KNOCK_HIT = eve_pose(
     neck=(-20, 0, 0),
     head=(-14, 0, 0),
     left=((0.42, 0.94, 0.12), (0.58, 1.06, -0.12), (0.0, -0.20, 0.98)),
-    right=((-0.06, 0.22, 0.44), (-0.42, 0.72, 0.20), (0.0, -0.92, 0.39)),
+    right=((-0.16, 0.14, 0.48), (-0.44, 0.64, 0.24), (0.0, -0.92, 0.39)),
     legs={
         "Left": Stand((0.14, 0.10, -0.14), (0.12, 0, 1), (0, 6, 0)),
         "Right": Stand((-0.14, 0.10, 0.18), (-0.12, 0, 1), (0, -6, 0)),
@@ -540,8 +553,8 @@ GATHER_CLASP = eve_pose(
     chest=(14, 0, 0),
     neck=(-8, 0, 0),
     head=(6, 0, 0),
-    left=((0.18, 1.16, 0.48), (0.50, 1.14, 0.28), (-0.52, -0.05, 0.85)),
-    right=((-0.18, 1.16, 0.48), (-0.50, 1.14, 0.28), (0.52, -0.05, 0.85)),
+    left=((0.18, 1.12, 0.48), (0.48, 1.04, 0.28), (-0.48, -0.05, 0.87)),
+    right=((-0.18, 1.12, 0.48), (-0.48, 1.04, 0.28), (0.48, -0.05, 0.87)),
 )
 
 # 招式 4：Hush（挺身舉指於唇前 → 整個人往前壓近，右手始終停在嘴唇正前方）
@@ -580,7 +593,7 @@ KNEEL = eve_pose(
     chest=(12, 0, 0),
     neck=(8, 0, 0),
     head=(10, 0, 0),
-    left=((0.26, 0.56, 0.30), (0.48, 0.90, 0.14), (0.0, -0.35, 0.94)),
+    left=((0.26, 0.52, 0.34), (0.48, 0.86, 0.18), (0.0, -0.15, 0.99)),
     right=((-0.22, 0.76, 0.20), (-0.48, 1.02, 0.06), (0.0, -0.35, 0.94)),
     legs={
         "Left": Stand((0.14, 0.10, -0.28), (0.12, -0.10, 1), (36, 4, 0)),
@@ -588,14 +601,14 @@ KNEEL = eve_pose(
     },
 )
 DOWN = eve_pose(
-    hips=(0, -0.34, 0.02),
-    spine=(14, 0, 0),
-    chest=(16, 0, 0),
-    neck=(10, 0, 0),
-    head=(14, 0, 0),
-    # 左手輕輕放下，讓熄掉的礦燈底座平落在地面 y=0
-    left=((0.24, 0.34, 0.36), (0.48, 0.76, 0.18), (0.0, -0.40, 0.92)),
-    right=((-0.22, 0.54, 0.24), (-0.46, 0.86, 0.08), (0.0, -0.48, 0.88)),
+    hips=(0, -0.42, 0.02),
+    spine=(18, 0, 0),
+    chest=(20, 0, 0),
+    neck=(8, 0, 0),
+    head=(12, 0, 0),
+    # 左手輕輕放下，讓熄掉的礦燈垂直平落在地面 y=0
+    left=((0.28, 0.06, 0.42), (0.50, 0.48, 0.22), (0.0, -0.05, 1.00)),
+    right=((-0.22, 0.44, 0.26), (-0.46, 0.78, 0.08), (0.0, -0.48, 0.88)),
     legs={
         "Left": Stand((0.14, 0.10, -0.36), (0.14, -0.10, 1), (56, 4, 0)),
         "Right": Stand((-0.14, 0.10, -0.36), (-0.14, -0.10, 1), (56, -4, 0)),
