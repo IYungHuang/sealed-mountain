@@ -41,6 +41,15 @@ export class ShaftRig extends DaylightRig {
 	ray = [0.62, 0.74, 0.8]
 }
 
+/** 孩子坑道：低低的暖燈從側面來，暗處只剩一點冷灰的輪廓 */
+export class LampRig extends DaylightRig {
+	fireDir = [-0.55, 0.5, -0.65]
+	fireRim = [0.34, 0.22, 0.12]
+	coldDir = [0.5, 0.7, -0.4]
+	coldRim = [0.12, 0.13, 0.17]
+	ray = [0.7, 0.45, 0.22]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

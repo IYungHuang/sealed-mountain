@@ -77,7 +77,10 @@ import {
 	foresee,
 	hitsAt,
 	leapOf,
+	discerns,
 	nearestFoe,
+	roomLights,
+	trueSelf,
 	reelOf,
 	kindOf,
 	COUNTER_SHOW_MS,
@@ -663,7 +666,12 @@ export const ready = (async () => {
 	}
 	const foeTag = (x) => 'foe-' + x.id
 	function renderBossHp() {
-		if (S) for (const x of S.foes) fillTag(foeTag(x), seenHp(x), x.maxHp)
+		if (S)
+			for (const x of S.foes) {
+				// 分身顯示本尊的血，才不會露餡
+				const real = trueSelf(S, x)
+				fillTag(foeTag(x), seenHp(real), real.maxHp)
+			}
 	}
 	// ── 隨身血條 ──  跟著本人走，畫面角落不留任何血量。marks：身上的狀態，一字一個
 	const tags = {}
@@ -1156,7 +1164,8 @@ export const ready = (async () => {
 		renderHud()
 	}
 	function nextFoe(d) {
-		const list = livingFoes(S),
+		// 照左右排，不照編號：本尊永遠是第一個
+		const list = livingFoes(S).sort((a, b) => a.x - b.x || a.z - b.z),
 			i = list.indexOf(targetFoe())
 		if (list.length > 1) aimFoe(list[(i + d + list.length) % list.length].id)
 	}
@@ -2880,7 +2889,7 @@ export const ready = (async () => {
 					life: 600,
 				}),
 		})
-		const foes = def.foes.map(({ id, foe, at, shade }) => {
+		const foes = def.foes.map(({ id, foe, at, shade, echo }) => {
 			const look = lookOf(foe.id),
 				worn = look.shadeOf(shade),
 				hit = makeHitLight(),
@@ -2888,6 +2897,7 @@ export const ready = (async () => {
 				actor = new (actorFor(look))({
 					THREE,
 					id,
+					echo,
 					look,
 					at,
 					parent: stageRig,
@@ -3046,7 +3056,7 @@ export const ready = (async () => {
 					actor = foe ? actorOf(id.slice(4)) : null,
 					v = foe ? null : villagers[S.seatOrder.indexOf(id)],
 					hurt = t.at && now - t.at < TAG_SHOW
-				let show = on && (foe ? actor.sink < 0.15 : v && v.group.visible)
+				let show = on && (foe ? actor.sink < 0.15 && actor.veil > 0.5 : v && v.group.visible)
 				if (view === 'shot') show = show && foe && hurt
 				else if (view === 'guard') show = show && id === myUid
 				else if (view === 'menu') show = show && (foe ? actor.id === targetFoe().id : id === myUid)
@@ -3456,7 +3466,7 @@ export const ready = (async () => {
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
 						phase: x.stage,
-						wear: wearOf(S, x),
+						wear: wearOf(S, trueSelf(S, x)),
 						watch: watchedBy(x),
 						coats: S.status === 'playing' ? gripsOf(x) : [],
 						move: x.move,
@@ -3467,6 +3477,8 @@ export const ready = (async () => {
 							won ||
 							(x.hp <= 0 && (S.status === 'playing' ? seenHp(x) <= 0 : actorOf(x.id).sink > 0)),
 					}
+			// 這一場沒來的：人數不夠時少幾個分身
+			for (const a of foes) o[a.id] ??= { spot: { ...a.at }, facing: 0, absent: true }
 			return o
 		}
 		/** 這個敵人盯著誰：預告的範圍跟著哪個人就是他，不然是最近的；每個人的畫面都一樣 */
@@ -3752,7 +3764,20 @@ export const ready = (async () => {
 					!S.swung.some((q) => q.foe === x.id) &&
 					!(S.strike && S.strike.foe === x.id),
 				burntOf = (x) => fuses.find((q) => q.id === x.id)?.k || 0,
-				rest = fighting ? S.foes.slice(1).filter(waiting) : []
+				rest = fighting ? S.foes.slice(1).filter((x) => !x.echo && waiting(x)) : [],
+				// 還分不出真假的分身：和本尊畫得一模一樣
+				ghosts =
+					(told || defSession) && fighting
+						? S.foes
+								.filter((x) => x.echo && x.hp > 0 && x.candidates && !discerns(S, x))
+								.map((x) => ({
+									id: x.id,
+									x: x.x,
+									z: x.z,
+									a: x.candidates[defSession ? S.strike?.pick || 0 : 0],
+									b: defSession ? null : x.candidates[1],
+								}))
+						: []
 			impacts.step(realDt)
 			rubble.step(director.clock.dVis / 1000, !!(cine.shot || cine.guard))
 			glower.step(realDt, {
@@ -3767,12 +3792,17 @@ export const ready = (async () => {
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
 				burn: fighting ? burntOf(S.foes[0]) : 0,
+				ghosts,
+				lights: S ? roomLights(S) : [],
 				others: rest.flatMap((x) => x.candidates[0]),
 				othersBurn: rest.flatMap((x) => x.candidates[0].map(() => burntOf(x))),
 				odds: told ? oddsOfFirst(S, S.foes[0]) : 0.5,
 				hot: !!defSession,
 				menace: menace.of[S?.foes[0].id] || 0,
-				restless: Math.max(0, ...(S ? S.foes.slice(1).map((x) => menace.of[x.id] || 0) : [])),
+				restless: Math.max(
+					0,
+					...(S ? S.foes.slice(1).map((x) => (x.echo ? 0 : menace.of[x.id] || 0)) : []),
+				),
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
 				gust: windAhead(),
@@ -3962,7 +3992,7 @@ export const ready = (async () => {
 							Math.hypot(tmpV.x - g.x, tmpV.z - g.z) < 1.8),
 					to = block ? 0 : 1
 				a.seen = cutNow ? to : a.seen + (to - a.seen) * (1 - Math.exp(-rdt * 12))
-				for (const m of a.mats) m.opacity = a.seen
+				for (const m of a.mats) m.opacity = a.seen * a.veil
 			}
 			// 石柱、斷牆、上空鎖鏈、右側岩塊：淡出只在 Clearance 決定
 			if (walls) {

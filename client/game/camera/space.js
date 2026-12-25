@@ -290,6 +290,13 @@ export class QuartersSpace extends HallSpace {
 	bounds = { box: { x0: -11, x1: 11, z0: -6, z1: 16 }, ceiling: 16 }
 }
 
+/** 孩子坑道：矮而窄，鏡頭壓低一點，兩側岩壁擋到就淡出 */
+export class CradleSpace extends HallSpace {
+	overhead = { near: 0.76, centre: { z: 1.6 } }
+	bounds = { box: { x0: -8.4, x1: 8.4, z0: -6.6, z1: 13 }, ceiling: 14 }
+	shadow = { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 34 }
+}
+
 /** 風井：四面井壁，中間懸空。飛獸在空中時鏡頭要抬得夠高，人與獸都在畫面裡 */
 export class ShaftSpace extends HallSpace {
 	aimGiant = true

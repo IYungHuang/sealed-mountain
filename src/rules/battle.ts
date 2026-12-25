@@ -25,7 +25,7 @@ import {
 } from './arena.js'
 import type { ArenaContext } from './arenaChanges.js'
 import { deviceOf, devicesOf, type DeviceView } from './devices.js'
-import { groundOf, type Laid, layoutOf, layoutsOf } from './layout.js'
+import { groundOf, type Laid, type Lamp, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
 import type {
 	BossMove,
@@ -39,7 +39,7 @@ import type {
 import { GATE_HALL } from './bosses/brann.js'
 import { WIND_SHAFT } from './bosses/blackwing.js'
 import { CHILDREN } from './bosses/eve.js'
-import { CHILL, ECHO_REST, litAt } from './echoes.js'
+import { CHILL, ECHO_REST, lightsOf, litAt } from './echoes.js'
 import { MINERS } from './bosses/miners.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
@@ -509,6 +509,9 @@ export const livingFoes = (room: BossRoomState): FoeState[] => room.foes.filter(
 export const discerns = (room: BossRoomState, foe: FoeState): boolean =>
 	!room.foes.some((f) => f.echo) ||
 	litAt(foe, { lamps: defOf(room).lamps, surfaces: room.surfaces })
+/** 場上照得出影子的光，給畫面用 */
+export const roomLights = (room: BossRoomState): Lamp[] =>
+	lightsOf({ lamps: defOf(room).lamps, surfaces: room.surfaces })
 /** 這個敵人是真的還是誰的分身：分身的血、蓄力都照本尊顯示，介面才不會露餡 */
 export const trueSelf = (room: BossRoomState, foe: FoeState): FoeState =>
 	(foe.echo && foeById(room, foe.echo)) || foe
@@ -1684,7 +1687,7 @@ export function chargeOf(room: BossRoomState, foe: FoeState, now: number): numbe
 }
 /** 離這個敵人出手還有幾毫秒 */
 export const fuseOf = (room: BossRoomState, foe: FoeState, now: number): number =>
-	(foe.patience ?? Infinity) * (1 - chargeOf(room, foe, now))
+	(trueSelf(room, foe).patience ?? Infinity) * (1 - chargeOf(room, foe, now))
 /** 沒有人在催時，離逾時還有幾毫秒；null 是這一場沒有時限 */
 export const graceOf = (room: BossRoomState, now: number): number | null =>
 	room.status !== 'playing' ||

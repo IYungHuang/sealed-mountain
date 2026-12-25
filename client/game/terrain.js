@@ -88,7 +88,19 @@ BossCine.createTerrain = (THREE, env) => {
 	const others = fxMesh(geo, 'zones', 5)
 	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
 	stageRig.add(others)
+	/** 好幾組疊在一起時各畫淡一點，地面與影子才看得見 */
+	const SHARE = 0.6
+	let crowd = 1
 	let shownOthers = 0
+	// 分身的預告：和本尊同一種畫法、同一個亮度，看不出差別。被照穿的由 update 的呼叫端拿掉
+	const ghosts = def.foes
+		.filter((q) => q.echo)
+		.map(({ id }) => {
+			const mesh = fxMesh(geo, 'zones', 5)
+			mesh.visible = false
+			stageRig.add(mesh)
+			return { id, mesh, on: 0 }
+		})
 	/** 地上範圍的呼吸：越快出手越急越亮。各組敵人各有一個，才看得出是誰要來了 */
 	class Pulse {
 		at = 0
@@ -471,10 +483,26 @@ BossCine.createTerrain = (THREE, env) => {
 		shown.a += ((f.a ? (f.hot ? 1.2 : strong(f.odds) * beat) : 0) - shown.a) * k
 		shown.b += ((f.b ? strong(1 - f.odds) * beat : 0) - shown.b) * k
 		shown.hot += ((f.hot ? 1 : 0) - shown.hot) * k
-		u.uOnA.value = shown.a
-		u.uOnB.value = shown.b
+		crowd += ((f.ghosts?.length ? SHARE : 1) - crowd) * k
+		u.uOnA.value = shown.a * crowd
+		u.uOnB.value = shown.b * crowd
 		u.uHot.value = shown.hot
 		ground.visible = shown.a > 0.01 || shown.b > 0.01
+		for (const g of ghosts) {
+			const x = f.ghosts?.find((q) => q.id === g.id),
+				w = g.mesh.fx
+			g.on += ((x ? 1 : 0) - g.on) * k
+			g.mesh.visible = g.on > 0.01
+			if (x) {
+				w.uBoss.value.set(x.x, 0, x.z)
+				put(x.a, w.uA0, w.uA1)
+				if (x.b) put(x.b, w.uB0, w.uB1)
+			}
+			w.uOnA.value = shown.a * g.on * crowd
+			w.uOnB.value = shown.b * g.on * crowd
+			w.uHot.value = shown.hot
+			w.uBurn.value.setScalar(f.hot ? 0 : f.burn || 0)
+		}
 		const rest = f.others || []
 		// 火線從源頭往外燒，燒到邊就是出手的時候
 		const burn = f.hot ? 0 : f.burn || 0

@@ -10,6 +10,7 @@ import {
 	YardLadders,
 	rebuildYard,
 } from './corner.js'
+import { CradleFloor, CradleTimber, Lamps } from './cradle.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
@@ -46,6 +47,9 @@ export const PIECES = {
 	shaftwind: ShaftWind,
 	shaftflock: ShaftFlock,
 	shaftmoult: ShaftMoult,
+	cradlefloor: CradleFloor,
+	cradletimber: CradleTimber,
+	lamps: Lamps,
 }
 
 export function pieceOf(type) {
@@ -116,6 +120,12 @@ export const SHAFT_SET = {
 		{ type: 'shaftflock' },
 		{ type: 'ladders' },
 	],
+}
+
+/** 孩子坑道 */
+export const CRADLE_SET = {
+	live: true,
+	pieces: [{ type: 'cradlefloor' }, { type: 'cradletimber' }, { type: 'lamps' }],
 }
 
 export { rebuildGrey, rebuildYard }

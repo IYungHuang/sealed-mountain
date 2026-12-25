@@ -9,6 +9,8 @@ const iron = (id, ink) => Object.assign(new Iron(), { id, ink })
 const MOSS = [1.12, 1.2, 0.92]
 /** 風井：青灰的冷石，天光從井口下來 */
 const SHAFT_TONE = [0.92, 1.02, 1.08]
+/** 孩子坑道：燻過的褐灰岩盤，暖光底下才有顏色 */
+const SOOT = [1.06, 0.98, 0.9]
 
 export const MATTERS = {
 	flagstone: new Flagstone(),
@@ -17,6 +19,8 @@ export const MATTERS = {
 	mossWall: Object.assign(new Masonry(), { id: 'mossWall', tone: MOSS }),
 	shaftStone: Object.assign(new Flagstone(), { id: 'shaftStone', tone: SHAFT_TONE }),
 	shaftWall: Object.assign(new Masonry(), { id: 'shaftWall', tone: SHAFT_TONE }),
+	sootStone: Object.assign(new Flagstone(), { id: 'sootStone', tone: SOOT }),
+	sootWall: Object.assign(new Masonry(), { id: 'sootWall', tone: SOOT }),
 	bridgeRock: rock('bridgeRock', {
 		flat: 0.5,
 		sat: 0.25,
@@ -96,6 +100,7 @@ export { Blend } from './blend.js'
 export {
 	DampRig,
 	DaylightRig,
+	LampRig,
 	GATE_LIGHT,
 	LightRig,
 	lightRig,

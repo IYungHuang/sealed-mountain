@@ -11,10 +11,17 @@ export const ECHO_REST = 2
 /** 火光照多遠（公尺，從火的邊緣算） */
 const FIRELIGHT = 1.2
 
+/** 場上所有照得出影子的光：燈，加上正在燒的火。畫面的光池與下面的 litAt 都用這一份 */
+export const lightsOf = ({
+	lamps = [],
+	surfaces,
+}: {
+	lamps?: readonly Lamp[]
+	surfaces: readonly Surface[]
+}): Lamp[] => [
+	...lamps.map(({ x, z, r }) => ({ x, z, r })),
+	...surfaces.filter((s) => s.kind === 'fire').map(({ x, z, r }) => ({ x, z, r: r + FIRELIGHT })),
+]
 /** 這裡照不照得到光 */
-export const litAt = (
-	at: Vec,
-	{ lamps = [], surfaces }: { lamps?: readonly Lamp[]; surfaces: readonly Surface[] },
-): boolean =>
-	lamps.some((l) => dist(l, at) <= l.r) ||
-	surfaces.some((s) => s.kind === 'fire' && dist(s, at) <= s.r + FIRELIGHT)
+export const litAt = (at: Vec, from: Parameters<typeof lightsOf>[0]): boolean =>
+	lightsOf(from).some((l) => dist(l, at) <= l.r)

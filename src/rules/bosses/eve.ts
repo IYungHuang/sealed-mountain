@@ -52,7 +52,7 @@ export const EVE: FoeDef = {
 			name: '敲壁',
 			hitOffsetsMs: [900, 1500, 2100],
 			dmg: 13,
-			aim: () => [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 3.4, to: 14 }]],
+			aim: () => [[{ type: 'ring', from: 0, to: 4 }], [{ type: 'ring', from: 3.4, to: 7 }]],
 		},
 		{
 			// 燈照著誰，或照著誰的兩旁
@@ -77,7 +77,7 @@ export const EVE: FoeDef = {
 			hitOffsetsMs: [1200, 2000],
 			dmg: 16,
 			effects: [new Pull(2)],
-			aim: () => [[{ type: 'ring', from: 0, to: 3.6 }], [{ type: 'ring', from: 3, to: 14 }]],
+			aim: () => [[{ type: 'ring', from: 0, to: 3.6 }], [{ type: 'ring', from: 3, to: 7 }]],
 		},
 		{
 			// 熄燈之後的第一招：所有的她一起要人安靜

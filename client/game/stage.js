@@ -3388,7 +3388,8 @@ BossCine.createStage = (THREE, env) => {
 				time: uTime.value,
 				shakeT,
 				red,
-				strike: D0 && foeOf(D0.foe) === a ? D0 : null,
+				// 分身跟著本尊做一樣的動作
+				strike: D0 && (foeOf(D0.foe) === a || a.echo === D0.foe) ? D0 : null,
 				el: f.defElapsed,
 				since,
 				reel,

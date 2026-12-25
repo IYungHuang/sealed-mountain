@@ -215,7 +215,10 @@ export function toInk(
 	// 拉開明暗：暗處更暗，中間調留住
 	let c = mix(vec3(lum), paint, sat).mul(smoothstep(-0.05, 0.3, lum).mul(0.6).add(0.55))
 	if (tint) c = mix(c, vec3(new THREE.Color(tint)).mul(lum.mul(1.5)), tintBy)
-	m.colorNode = vec4(c.max(0).mul(gain), 1)
+	// 貼花：透明的地方要照樣透明，不然會變成一整塊黑
+	const decal = src.transparent || src.alphaTest > 0
+	m.colorNode = vec4(c.max(0).mul(gain), decal ? sharp.a : 1)
+	if (decal) m.alphaHash = true
 	if (glow) {
 		// 有發光貼圖的模型照貼圖：r 是受熱才亮的裂紋，g 是一直亮著的眼睛；沒有的看哪裡是藍的
 		const mask = ember && src.emissiveMap ? texture(src.emissiveMap, uv()) : null

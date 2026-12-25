@@ -1,9 +1,24 @@
 // 哪一場遭遇戰用哪個鏡頭空間與布景。新場地＝這裡一筆，加上資料
-import { BridgeSpace, HallSpace, QuartersSpace, ShaftSpace, YardSpace } from './camera/space.js'
-import { DampRig, DaylightRig, ShaftRig } from '../gfx/matter/index.js'
+import {
+	BridgeSpace,
+	CradleSpace,
+	HallSpace,
+	QuartersSpace,
+	ShaftSpace,
+	YardSpace,
+} from './camera/space.js'
+import { DampRig, DaylightRig, LampRig, ShaftRig } from '../gfx/matter/index.js'
 import { BlockLook, ColumnLook } from './propLooks.js'
 import { Breach, LaidCrown } from './setpieces.js'
-import { BRIDGE_SET, FIELD_SET, HALL_SET, QUARTERS_SET, SHAFT_SET, YARD_SET } from '../set/index.js'
+import {
+	BRIDGE_SET,
+	CRADLE_SET,
+	FIELD_SET,
+	HALL_SET,
+	QUARTERS_SET,
+	SHAFT_SET,
+	YARD_SET,
+} from '../set/index.js'
 
 const BRIDGE = { space: BridgeSpace, set: BRIDGE_SET, causeway: true, setpieces: [] }
 /** 赫蘭站的直橋：他腳下的缺口與放在一旁的王冠 */
@@ -47,6 +62,15 @@ const VIEWS = {
 		stone: { floor: 'shaftStone', wall: 'shaftWall' },
 		light: new ShaftRig(),
 		cues: { broken: { at: { x: -2.8, y: -0.4, z: 0.4 }, from: { x: 3.6, y: 6.6, z: 8.4 } } },
+	},
+	cradle: {
+		space: CradleSpace,
+		set: CRADLE_SET,
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'sootStone', wall: 'sootWall' },
+		light: new LampRig(),
+		cues: { dim: { at: { x: 1.4, y: 0.9, z: 0.8 }, from: { x: -4, y: 4.4, z: 10.6 } } },
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

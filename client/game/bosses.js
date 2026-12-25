@@ -115,6 +115,9 @@ export class BossLook {
 	 * 分身／幻影外觀差異資料；建立實例時一次決定 castShadow 與隱藏子網格，不可在執行中切換。
 	 * @type {Record<string, { castShadow: boolean, hide?: string[], rim?: number, [k: string]: any }> | null}
 	 */
+	/** 換位置不用走的 */
+	blinks = false
+	/** @type {Record<string, { castShadow: boolean, hide?: string[], rim?: number }> | null} */
 	shades = null
 	shadeOf(kind = 'real') {
 		return this.shades?.[kind] || this.shades?.real || null
@@ -492,6 +495,8 @@ class Eve extends BossLook {
 	gap = 2.2
 	rise = 1500
 	linger = 2400
+	/** 換位置時熄一下，從別處再亮起來 */
+	blinks = true
 	model = 'boss_eve.glb'
 	height = 4.0
 	walk = { clip: 'Walk', length: 1.2, stride: 2.0, speed: 2.2, beats: [0, 0.5] }
@@ -499,7 +504,7 @@ class Eve extends BossLook {
 	tagY = 4.3
 	heart = [0, 1.38, 0.08]
 	gaze = { ...GAZE, yaw: 0.55, down: 0.25, up: 0.25, wander: 0.25 }
-	ink = { flat: 0.22, sat: 0.4, gain: 1.35, brush: 6, rim: 1.3, glow: 3 }
+	ink = { flat: 0.22, sat: 0.4, gain: 0.82, brush: 6, rim: 0.9, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
 	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]

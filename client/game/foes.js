@@ -22,6 +22,10 @@ export class FoeActor {
 	constructor(env) {
 		this.env = env
 		this.id = env.id
+		/** 誰的分身；沒有就是本尊 */
+		this.echo = env.echo
+		/** 看得見多少 0～1：分身散掉、換位置時化進黑暗裡 */
+		this.veil = 1
 		this.look = env.look
 		this.hit = env.hit
 		/** 腳下的位置；會移動的敵人每幀更新 */
@@ -193,6 +197,7 @@ export class FoeActor {
 	 *      stage（忍到第幾段，見 temper.js）, phase（打到第幾階段，規則說的）, watch（盯著誰，舞台座標）, move（預告的招式） }
 	 */
 	step(f) {
+		this.fade(f)
 		this.follow(f)
 		const D = f.strike,
 			reach = (D && this.reaches[D.id]) || null
@@ -317,6 +322,26 @@ export class FoeActor {
 		})
 		this.place(f)
 		reach?.step(D, f.el, f.dv)
+	}
+	/** 換了位置的不用走的，熄一下再從別處亮起來；散掉的分身就此不見。走過去會讓人一路盯著本尊 */
+	fade(f) {
+		const gone = f.absent || (this.echo && f.down),
+			{ spot } = f
+		if (gone && this.veil === 1 && !f.absent) this.crumble({ ...this.at, y: 1.6 }, 0)
+		if (this.echo) f.down = false
+		const moved =
+			this.look.blinks &&
+			!f.strike &&
+			spot &&
+			Math.hypot(spot.x - this.at.x, spot.z - this.at.z) > 0.8
+		this.veil = clamp(this.veil + (gone || moved ? -f.dv / 340 : f.dv / 480), 0, 1)
+		if (!moved) return
+		if (this.veil > 0) f.spot = { ...this.at }
+		else {
+			Object.assign(this.at, spot)
+			if (this.home) Object.assign(this.home, spot)
+			this.facing = f.facing
+		}
 	}
 	place(_f) {}
 	/** 沒事的時候擺什麼姿勢 { clip, length } */
@@ -619,7 +644,7 @@ export class Walker extends FoeActor {
 			this.at.z - c * back - s * (jit + body.x * 0.12),
 		)
 		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
-		this.group.visible = sk < 1
+		this.group.visible = sk < 1 && this.veil > 0.02
 	}
 	tagAt() {
 		const p = this.group.position
@@ -793,7 +818,7 @@ export class Flyer extends Walker {
 			this.at.z - c * back - s * body.x * 0.12,
 		)
 		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
-		this.group.visible = sk < 1
+		this.group.visible = sk < 1 && this.veil > 0.02
 	}
 	/** 胸口離地多高：鏡頭與命中的火花跟著飛上去 */
 	get breast() {
