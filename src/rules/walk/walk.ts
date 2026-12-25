@@ -26,6 +26,8 @@ export class Walk {
 	constructor(
 		readonly area: Area,
 		private readonly collect: Collect,
+		/** 前面那一場做好了沒有；還沒有就走到底也不離開 */
+		private readonly ready = true,
 	) {}
 	join(uid: string, now: number): void {
 		if (Object.hasOwn(this.people, uid)) return
@@ -75,7 +77,7 @@ export class Walk {
 				collect: (who, what) => this.collect(who, `${this.area.id}/${t.id}`, what),
 				happen: () => !this.past.includes(t.id) && !!this.past.push(t.id),
 				gathered: (zone: Box) => Object.values(this.people).every((q) => inBox(zone, q)),
-				leave: () => void (this.over = true),
+				leave: () => (this.over = this.ready),
 				fight: (stage) => {
 					if (this.past.includes(t.id)) return false
 					this.battle = { trigger: t.id, stage }

@@ -156,6 +156,8 @@ export const ready = (async () => {
 			}
 		},
 	})
+	/** 坐著的時候鏡頭放哪 */
+	let seat = null
 	const finds = new Finds({ area, el: $('walk-prompt'), camera, press: () => touch() })
 	async function touch() {
 		const t = finds.near
@@ -167,6 +169,7 @@ export const ready = (async () => {
 		if (!got.ok) return
 		if (t instanceof Rest) {
 			sound('sit')
+			seat = world.seatShot(t)
 			panel.toggle(true)
 			return
 		}
@@ -269,6 +272,7 @@ export const ready = (async () => {
 		const { x, y } = keys.look(dt)
 		if (!moments.busy) cam.turn(x, y)
 		moments.step(dt)
+		if (!moments.busy) cam.lend(panel.open ? seat : null)
 		const lead = mine()
 		// 帶路的先走，跟的人才追得到這一格的位置
 		const heels = (p) => (p.pilot instanceof Heel ? 1 : 0),

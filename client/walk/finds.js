@@ -3,6 +3,8 @@ import * as THREE from 'three/webgpu'
 import { Find, Rest } from '../../src/rules/walk/index.ts'
 import { picOf } from '../game/gearPick.js'
 
+/** 坐在哪一種地方 → 提示的圖 */
+const SEATS = { stool: '/ui/gear_windingKey.png', campfire: '/ui/seat_campfire.png' }
 const itemPic = (id) => `/ui/item_${id}.png`
 /** 這一樣東西的圖 */
 export const picsOf = ({ gear, items = {} }) => [
@@ -49,7 +51,7 @@ export class Finds {
 			el.innerHTML =
 				'<kbd>E</kbd>' +
 				(near instanceof Rest
-					? '<img src="/ui/gear_windingKey.png" alt="">'
+					? `<img src="${SEATS[near.seat]}" alt="">`
 					: picsOf(near.what)
 							.map((p) => `<img src="${p}" alt="">`)
 							.join(''))

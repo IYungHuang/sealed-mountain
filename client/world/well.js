@@ -13,22 +13,49 @@ const BASE = 0.45
 /** 東牆的長縫：與 tools/world/build_well.py 的 SLIT 一致 */
 const SLIT = { x: 8.5, z: -2.2, half: 0.62, low: 3.4, top: 9.6 }
 const GOLD = 0xffc878
-const from = (z, y) => [SLIT.x, y + BASE, SLIT.z + z]
 /** 光從縫裡出來散成一把扇子，掃過兩座橋，落在岩棚上 */
-const BEAMS = [
-	new Beam({ from: from(0, 7.2), to: [0, BASE, -0.6], r: 2.9, gain: 1 }),
-	new Beam({ from: from(0.2, 8.6), to: [-6, BASE + 0.4, 0.6], r: 2.2, gain: 0.85 }),
-	new Beam({ from: from(0.2, 5.6), to: [3.2, BASE, 3.8], r: 2, gain: 0.5 }),
-	new Beam({ from: from(-0.2, 7), to: [-2.6, BASE, -5.4], r: 1.8, gain: 0.7 }),
+const RAYS = [
+	{ from: [0, 7.2], to: [0, 0, -0.6], r: 2.9, gain: 1 },
+	{ from: [0.2, 8.6], to: [-6, 0.4, 0.6], r: 2.2, gain: 0.85 },
+	{ from: [0.2, 5.6], to: [3.2, 0, 3.8], r: 2, gain: 0.5 },
+	{ from: [-0.2, 7], to: [-2.6, 0, -5.4], r: 1.8, gain: 0.7 },
 ]
+/** 同一把扇子，搬到原點在 (x, y, z) 的地方；more：只有那裡才看得到的幾道 */
+export const wellBeams = ([x, y, z], more = []) =>
+	[...RAYS, ...more].map(
+		({ from: [side, high], to, r, gain }) =>
+			new Beam({
+				from: [SLIT.x + x, high + y, SLIT.z + side + z],
+				to: [to[0] + x, to[1] + y, to[2] + z],
+				r,
+				gain,
+			}),
+	)
+const BEAMS = wellBeams([0, BASE, 0])
 
-const airColor = Fn(([dir]) => {
+export const wellAir = Fn(([dir]) => {
 	const up = smoothstep(-0.7, 0.9, dir.y)
 	const toSlit = dir.dot(vec3(0.86, 0.42, -0.2).normalize()).smoothstep(0.45, 1)
 	return mix(vec3(0.0045, 0.008, 0.013), vec3(0.022, 0.032, 0.045), up).add(
 		vec3(0.06, 0.04, 0.016).mul(toSlit),
 	)
 })
+
+/** 長縫外面：看不到火，只看得到一片很亮的銅色 */
+export function gleam([x, y, z]) {
+	const m = new THREE.NodeMaterial()
+	m.fog = false
+	m.side = THREE.DoubleSide
+	const v = uv().y
+	m.fragmentNode = vec4(
+		mix(vec3(1.5, 0.72, 0.2), vec3(2.6, 1.85, 0.85), v.smoothstep(0.1, 0.75)),
+		1,
+	)
+	const mesh = new THREE.Mesh(new THREE.PlaneGeometry(SLIT.half * 5, SLIT.top - SLIT.low + 1.6), m)
+	mesh.rotation.y = -Math.PI / 2
+	mesh.position.set(SLIT.x + 0.75 + x, y + (SLIT.low + SLIT.top) / 2, SLIT.z + z)
+	return mesh
+}
 
 export class WellWorld extends World {
 	sky = [0x8fa4bc, 0x2c2218, 1.5]
@@ -92,7 +119,7 @@ export class WellWorld extends World {
 		this.masonry = env.masonry
 	}
 	airColor(dir) {
-		return airColor(dir)
+		return wellAir(dir)
 	}
 	flicker(t, heat) {
 		// 光是從爐子那邊來的：很慢地一明一暗，像在呼吸
@@ -110,26 +137,8 @@ export class WellWorld extends World {
 			gain: 0.8,
 		}))
 		if (fires.length) this.root.add(flames(fires))
-		this.root.add(this.gleam())
+		this.root.add(gleam([0, BASE, 0]))
 		return [this.well()]
-	}
-	/** 長縫外面：看不到火，只看得到一片很亮的銅色 */
-	gleam() {
-		const m = new THREE.NodeMaterial()
-		m.fog = false
-		m.side = THREE.DoubleSide
-		const v = uv().y
-		m.fragmentNode = vec4(
-			mix(vec3(1.5, 0.72, 0.2), vec3(2.6, 1.85, 0.85), v.smoothstep(0.1, 0.75)),
-			1,
-		)
-		const mesh = new THREE.Mesh(
-			new THREE.PlaneGeometry(SLIT.half * 5, SLIT.top - SLIT.low + 1.6),
-			m,
-		)
-		mesh.rotation.y = -Math.PI / 2
-		mesh.position.set(SLIT.x + 0.75, BASE + (SLIT.low + SLIT.top) / 2, SLIT.z)
-		return mesh
 	}
 	async well() {
 		const res = await this.load(WELL_MODEL)
@@ -147,7 +156,7 @@ export class WellWorld extends World {
 			[['wall_N', 'mains'], false],
 			[['wall_W'], true],
 			[['wall_E', 'pipes', 'ribs'], true],
-			[['wall_S'], true],
+			[['wall_S', 'walk_S'], true],
 		]) {
 			const row = new THREE.Group()
 			for (const name of parts) row.add(part(name, name.startsWith('wall') ? this.masonry : metal))

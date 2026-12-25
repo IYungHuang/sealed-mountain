@@ -38,6 +38,10 @@ const recipes = {
 		L('stone_groan', 2, 0.35, 0.05, 0.6),
 		L('rockfall', 3, 0.16, 0.3, 0.8),
 	],
+	/** 導管裡還有東西在流；很多條弦一起低低地響；一條弦自己響 */
+	conduit: [L('hum_deep', 1, 0.4, 0, 1.4), L('lantern_ring', 2, 0.1, 0.4, 0.6)],
+	strings: [L('hum_deep', 1, 0.6, 0, 0.8), L('rig_strain', 2, 0.2, 0.3, 0.5)],
+	string: [L('hum_deep', 1, 0.5, 0, 2.1), L('rig_strain', 2, 0.18, 0, 1.6)],
 	embers: [L('fire', 2, 0.24, 0, 0.6)],
 	pick: [L('pick', 2, 0.24, 0, 0.8)],
 }

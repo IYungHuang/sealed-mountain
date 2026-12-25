@@ -1,8 +1,7 @@
 // 用走的一段路：站得住的地方、撿東西、劇情、出口；以及伺服器怎麼把它接在兩場之間
 import { describe, expect, it, vi } from 'vitest'
 import { act, type Client, enter, exit, vault } from '../server/rooms.js'
-import { ACT_ONE } from '../src/rules/journey.js'
-import { ENCOUNTERS } from '../src/rules/battle.js'
+import { TOWER } from '../src/rules/journey.js'
 import { AREAS, areaOf, Exit, Find, inBox, RUN, type Spot, Walk } from '../src/rules/walk/index.js'
 
 /** 從一點走到另一點：在格子上找路。找不到是 null */
@@ -44,7 +43,7 @@ describe('每一段路', () => {
 	for (const area of Object.values(AREAS)) {
 		const { entry, triggers, leads, grounds } = area.def
 		it(`${area.def.name}：站得住、走得到每一處、接得到下一場`, () => {
-			expect(ENCOUNTERS).toHaveProperty(leads)
+			expect(TOWER.stops.find((s) => s.stage === leads)?.way).toBe(area.id)
 			for (const s of entry.spots) expect(area.stands(s)).toBe(true)
 			for (const t of triggers)
 				expect(
@@ -64,8 +63,7 @@ describe('每一段路', () => {
 		})
 	}
 	it('路上登記的段落都存在，而且接到同一場', () => {
-		for (const s of ACT_ONE.stops)
-			if (s.way) expect(areaOf(s.way)?.def.leads, s.stage).toBe(s.stage)
+		for (const s of TOWER.stops) if (s.way) expect(areaOf(s.way)?.def.leads, s.stage).toBe(s.stage)
 	})
 	it('牆與桌子擋得住，貼著牆會滑過去', () => {
 		const { passage } = AREAS
@@ -74,6 +72,27 @@ describe('每一段路', () => {
 		expect(passage.stands({ x: -13, z: -27.5 })).toBe(false)
 		const at = passage.slide({ x: 1.7, z: -12 }, { x: 2, z: -12.3 })
 		expect(at).toEqual({ x: 1.7, z: -12.3 })
+	})
+})
+
+describe('井邊的棧道', () => {
+	const { flue } = AREAS
+	it('鏡頭可以懸在井上，腳不行', () => {
+		const over = { x: 5, z: -36.5 }
+		expect(flue.open(over, 0.3)).toBe(true)
+		expect(flue.stands(over)).toBe(false)
+		expect(flue.clear({ x: 5, z: -26.5 }, { x: 5, z: -31 })).toBe(false)
+	})
+	it('前面那一場還沒做好，走到底也不離開', () => {
+		const end = flue.trigger('in')!.zone,
+			at = { x: 1, z: (end.z0 + end.z1) / 2, turn: 0, at: 0 }
+		for (const ready of [true, false]) {
+			const w = new Walk(flue, () => true, ready)
+			w.join('a', 0)
+			w.people.a = at
+			w.move('a', { ...at, x: 1.2 }, 1000)
+			expect(w.over).toBe(ready)
+		}
 	})
 })
 

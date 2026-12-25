@@ -83,6 +83,10 @@ export class WalkWorld extends World {
 	}
 	/** 每幀：會動的擺設 */
 	step(_dt, _t) {}
+	/** 坐在 rest 那裡時鏡頭放哪：{ eye, look, fov }；null 是不動 */
+	seatShot(_rest) {
+		return null
+	}
 	/** 撿得到的東西擺成什麼樣子；回傳 { object, y } 或 null（用預設） */
 	propFor(_trigger) {
 		return null

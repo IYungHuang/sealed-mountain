@@ -78,7 +78,13 @@ export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 /** 開一段路，隊伍裡的真人都站到入口 */
 function setOut(room: Room, id: unknown, now = Date.now()): void {
 	const area = areaOf(id)
-	room.walk = area && new Walk(area, (uid, find, what) => vault.collect(uid, find, what))
+	room.walk =
+		area &&
+		new Walk(
+			area,
+			(uid, find, what) => vault.collect(uid, find, what),
+			Object.hasOwn(ENCOUNTERS, area.def.leads),
+		)
 	for (const uid of humanSeats(room.boss)) room.walk?.join(uid, now)
 }
 /** 走完了就到下一場的大廳 */

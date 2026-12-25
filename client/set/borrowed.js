@@ -16,6 +16,13 @@ export class Room {
 		m.position.z -= this.at.z
 		return m
 	}
+	/** 反過來：戰場的零件搬到走路的座標 */
+	toWalk(m) {
+		m.position.x += this.at.x
+		m.position.y += this.at.y - TOP
+		m.position.z += this.at.z
+		return m
+	}
 	part(res, name) {
 		const m = res.scene.getObjectByName(name)
 		if (!m) throw new Error(`${this.model} 裡沒有「${name}」`)

@@ -10,7 +10,7 @@ import bpy
 from mathutils import Vector
 
 from hewn import ground, hewn, join, roof, stand
-from masonry import at
+from masonry import at, quad
 from stonework import TOP
 from timber import Timber
 
@@ -35,8 +35,10 @@ def WZ(z, x0, x1, face, high, base=0.0):
 class Drifts:
     """rooms：{名字: (x0, x1, z0, z1)}；high：牆高；level：{名字: (x, z) → 地面高度}；walls：{名字: [WX/WZ…]}"""
 
-    def __init__(self, rooms, high, level, walls, fine=()):
+    def __init__(self, rooms, high, level, walls, fine=(), backed=False):
         self.rooms, self.high, self.level, self.walls = rooms, high, level, walls
+        #: 岩壁後面墊一片，石塊之間的空隙看到的是石頭
+        self.backed = backed
         #: 地面要多細：大房間不寫也夠
         self.fine = dict(fine)
 
@@ -61,6 +63,21 @@ class Drifts:
             if holes:
                 stones = [s for s in stones if not holes(x, z, sum(p.x for p in s[0]) / len(s[0]), sum(p.y for p in s[0]) / len(s[0]))]
             parts.append(stand(f"w{i}", stones, at(x, TOP - 0.12 + base, z, yaw), max(260, int(95 * wide * high)), 0.1 if high < 6 else 0.13))
+            if self.backed:
+                # 走路時貼著牆看：掉了石塊的地方只壓暗，不塗成黑洞
+                for c in parts[-1].data.color_attributes["Color"].data:
+                    r, g, b, a = c.color
+                    c.color = (r, g, min(b, 0.24), a)
+                # 自成一塊才會照自己的邊緣上色；跟石塊一起雕會被當成石縫塗黑
+                # 一段一段跟著 hewn 的外傾走，凹進去的地方才不會越高越深
+                rows = [high * n / 6 for n in range(7)]
+                back = [(quad(-wide / 2, wide / 2, lo, hi), ((lo + hi) / 2 / high) ** 2 * 0.45 - 0.06, -0.6) for lo, hi in zip(rows, rows[1:])]
+                # 不動用石塊的亂數，加不加墊片石塊都排得一樣
+                kept = random.getstate()
+                parts.append(stand(f"b{i}", back, at(x, TOP - 0.12 + base, z, yaw), max(80, int(14 * wide * high)), 0.13))
+                random.setstate(kept)
+                for c in parts[-1].data.color_attributes["Color"].data:
+                    c.color = (0.85, 0.6, 0, 1)
         return parts
 
     def lid(self, room):

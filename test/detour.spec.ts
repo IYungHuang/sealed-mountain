@@ -15,7 +15,7 @@ import {
 	submitBossBeat,
 } from '../src/rules/battle.js'
 import { lightAt } from '../src/rules/echoes.js'
-import { ACT_ONE } from '../src/rules/journey.js'
+import { TOWER } from '../src/rules/journey.js'
 import { Ambush, AREAS } from '../src/rules/walk/index.js'
 
 const person = (uid: string) => {
@@ -49,7 +49,7 @@ describe('路上的遭遇戰', () => {
 				if (t instanceof Ambush) {
 					expect(ENCOUNTERS).toHaveProperty(t.stage)
 					expect(ENCOUNTERS[t.stage].loot).toBeUndefined()
-					expect(ACT_ONE.stops.some((s) => s.stage === t.stage)).toBe(false)
+					expect(TOWER.stops.some((s) => s.stage === t.stage)).toBe(false)
 				}
 	})
 	it('踏進去就開打：隊伍原班人馬，畫面切到戰場', () => {

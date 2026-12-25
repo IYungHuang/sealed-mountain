@@ -31,6 +31,14 @@ export class FollowCam {
 		this.pitch = Math.max(PITCH[0], Math.min(PITCH[1], this.pitch + dy))
 		this.idle = 0
 	}
+	/** 把鏡頭借出去：shot 是 { eye: [x, y, z], look: [x, y, z], fov }，null 是還回來 */
+	lend(shot) {
+		this.loan = shot && {
+			fov: shot.fov,
+			eye: new THREE.Vector3(...shot.eye),
+			look: new THREE.Vector3(...shot.look),
+		}
+	}
 	/** 直接就位，不要從別處滑過來 */
 	snap(walker) {
 		this.yaw = walker.turn

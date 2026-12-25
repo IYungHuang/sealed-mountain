@@ -1,6 +1,5 @@
 // 一段劇情怎麼演：鏡頭看哪、什麼時候響、什麼東西動。沒有一個字的說明，看得懂就是看得懂。
 // 新的一段＝新的子類別，由那段路的場景登記（views/）。
-import * as THREE from 'three/webgpu'
 
 export class Moment {
 	/** 演多久（秒）；這段時間不能走 */
@@ -49,11 +48,7 @@ export class MomentPlayer {
 		now.t += dt
 		now.beat.step(env, now.t, dt)
 		const shot = now.t < now.beat.long ? now.beat.shot(env, now.t) : null
-		env.cam.loan = shot && {
-			fov: shot.fov,
-			eye: new THREE.Vector3(...shot.eye),
-			look: new THREE.Vector3(...shot.look),
-		}
+		env.cam.lend(shot)
 		if (now.t >= now.beat.long) this.now = null
 	}
 }

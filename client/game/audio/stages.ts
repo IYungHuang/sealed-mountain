@@ -451,3 +451,43 @@ for (const [id, label, bedGain] of [
 		],
 	})
 }
+
+/** 煙道到豎井：整座塔的弦在很遠的地方低低地響，鐵被拉得吃力，偶爾有東西滑進井裡 */
+for (const [id, label, bedGain, lowpassHz] of [
+	['flue', '煙道', 0.5, 900],
+	['well', '豎井', 0.72, 1600],
+] as const) {
+	registerAmbienceSpec({
+		id,
+		label,
+		bedUrl: '/sfx/amb_shaft.m4a',
+		bedGain,
+		lowpassHz,
+		cues: [
+			{
+				id: 'hum',
+				label: '弦鳴',
+				layers: [L('hum_deep', 1, 0.3, 0, 0.8)],
+				every: [6, 12],
+				lowpassHz: 900,
+				panSpread: 0.5,
+			},
+			{
+				id: 'strain',
+				label: '鐵被拉緊',
+				layers: [L('rig_strain', 2, 0.13, 0, 0.6)],
+				every: [9, 18],
+				lowpassHz: 1800,
+				panSpread: 0.7,
+			},
+			{
+				id: 'grit',
+				label: '碎屑掉進井裡',
+				layers: [L('grit', 2, 0.14, 0, 0.8)],
+				every: [11, 22],
+				lowpassHz: 2000,
+				panSpread: 0.7,
+			},
+		],
+	})
+}

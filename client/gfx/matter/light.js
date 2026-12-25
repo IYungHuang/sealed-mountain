@@ -86,6 +86,15 @@ export class HeatRig extends DaylightRig {
 	ray = [0.6, 0.24, 0.11]
 }
 
+/** 煙道：頭頂沒有燈，只有一點冷灰的輪廓；背後留著火門的紅 */
+export class FlueRig extends DaylightRig {
+	fireDir = [0, 0.3, 0.95]
+	fireRim = [0.34, 0.13, 0.06]
+	coldDir = [0.3, 0.8, -0.5]
+	coldRim = [0.12, 0.16, 0.22]
+	ray = [0.4, 0.3, 0.2]
+}
+
 /** 門後的豎井：黃銅色的光從東牆的長縫橫掃進來，背後是鐵的冷藍 */
 export class WellRig extends DaylightRig {
 	fireDir = [0.84, 0.42, -0.34]
@@ -106,4 +115,15 @@ export function useLight(next) {
 	current = next
 	for (const k in LIT) LIT[k].value.fromArray(next[k])
 	return current
+}
+/** 走著走著換光：路上的幾站 [離起點多遠, LightRig]，由近到遠；at 落在兩站之間就照比例混 */
+export function blendLight(stops, at) {
+	const i = Math.max(
+			0,
+			stops.findLastIndex(([d]) => d <= at),
+		),
+		[from, a] = stops[i],
+		[to, b] = stops[Math.min(i + 1, stops.length - 1)],
+		k = to > from ? Math.max(0, Math.min(1, (at - from) / (to - from))) : 0
+	for (const key in LIT) LIT[key].value.fromArray(a[key].map((v, n) => v + (b[key][n] - v) * k))
 }

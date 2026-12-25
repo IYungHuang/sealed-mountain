@@ -11,6 +11,8 @@ export interface AreaDef {
 	/** 走完接到哪一場 */
 	readonly leads: string
 	readonly grounds: readonly Ground[]
+	/** 腳踩不到、但鏡頭可以越過去的空處（井、崖邊） */
+	readonly vistas?: readonly Box[]
 	/** 桌子、爐子這些繞著走的 */
 	readonly solids: readonly Box[]
 	/** 四個位子站哪、朝哪 */
@@ -33,8 +35,15 @@ export class Area {
 	height(p: Spot): number {
 		return this.under(p)?.height(p) ?? 0
 	}
-	/** 四周都還在地面範圍內；桌子這種矮的不算擋（鏡頭用） */
+	/** 鏡頭放得下：四周都在地面或空處上方；桌子這種矮的不算擋 */
 	open(p: Spot, girth: number): boolean {
+		return this.around(
+			p,
+			girth,
+			(q) => !!this.under(q) || !!this.def.vistas?.some((b) => inBox(b, q)),
+		)
+	}
+	private around(p: Spot, girth: number, ok: (q: Spot) => boolean): boolean {
 		for (const [dx, dz] of [
 			[0, 0],
 			[girth, 0],
@@ -42,12 +51,15 @@ export class Area {
 			[0, girth],
 			[0, -girth],
 		])
-			if (!this.under({ x: p.x + dx, z: p.z + dz })) return false
+			if (!ok({ x: p.x + dx, z: p.z + dz })) return false
 		return true
 	}
 	/** 站得住：身體四周都踩在地上，也沒有卡進東西裡 */
 	stands(p: Spot, girth = GIRTH): boolean {
-		return this.open(p, girth) && !this.def.solids.some((b) => inBox(b, p, -girth))
+		return (
+			this.around(p, girth, (q) => !!this.under(q)) &&
+			!this.def.solids.some((b) => inBox(b, p, -girth))
+		)
 	}
 	/** 從 a 直直走到 b 走得通嗎 */
 	clear(a: Spot, b: Spot, girth = GIRTH): boolean {

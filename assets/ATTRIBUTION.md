@@ -215,6 +215,9 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `models/passage.glb` | 自製 | 見 `tools/world/build_passage.py` |
 | `models/dimming.glb` | 自製 | 見 `tools/world/build_dimming.py` |
 | `models/haulway.glb` | 自製 | 見 `tools/world/build_haulway.py` |
+| `models/flue.glb` | 自製 | 見 `tools/world/build_flue.py` |
+| `models/shaft_camp.glb` | 自製 | 營火、行囊、斷弦錨座與黃銅導管，原始檔在 repo 外的 `prop-library/` |
+| `ui/seat_campfire.png` | 自製 | 用同一個營火模型在 Blender 算圖 |
 | `models/cart.glb` | 自製 | 見 `tools/world/build_cart.py` |
 | `models/foe_hauler.glb` | 同 `guard_stone.glb` | 加上走路與推車的動作，見 `tools/livery/hauler.py` |
 | `models/charms.glb` | mint.gg domed-bird-cage、white-bird-feather、cloth-rag-doll、medieval-iron-key；空掛鉤、鐵箍、石灰筆頭自製 | 減面、縮貼圖、改色、加繩，見 `tools/livery/charms.py` |

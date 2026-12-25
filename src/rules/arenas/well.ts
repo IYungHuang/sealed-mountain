@@ -6,6 +6,9 @@ import { type Deck, lay } from '../decks.js'
 import type { DeviceSpot, Layout } from '../layout.js'
 import type { TautString } from '../strings.js'
 
+/** 這個場地在走路座標的哪裡（y 是平台的高度） */
+export const WELL_AT = { x: 5.1, y: 4, z: -35.8 } as const
+
 const DECKS: readonly Deck[] = [
 	{ id: 'south', at: { x0: -7, x1: 4.4, z0: 3, z1: 6.8 } },
 	{ id: 'step', at: { x0: 4.4, x1: 7, z0: 3, z1: 4.2 } },

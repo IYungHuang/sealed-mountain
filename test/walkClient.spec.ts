@@ -27,6 +27,16 @@ describe('跟在背後的鏡頭', () => {
 		for (let i = 0; i < 90; i++) cam.step(1 / 60, w, { party: true, moving: false, reduced: false })
 		return cam.camera.position
 	}
+	it('借出去之後停在指定的位置，還回來又跟在背後', () => {
+		const w = walkerAt(0, 0),
+			cam = make()
+		cam.snap(w)
+		const home = settle(cam, w).clone()
+		cam.lend({ eye: [1, 2, 3], look: [0, 1, 0], fov: 50 })
+		expect(settle(cam, w).distanceTo(new THREE.Vector3(1, 2, 3))).toBeLessThan(0.01)
+		cam.lend(null)
+		expect(settle(cam, w).distanceTo(home)).toBeLessThan(0.01)
+	})
 	it('背貼著牆時拉近，不會穿到牆後面', () => {
 		const w = walkerAt(0, 2.3),
 			cam = make()
@@ -99,7 +109,7 @@ describe('劇情', () => {
 		const a = new Beat(),
 			b = new Beat(),
 			c = new Beat(),
-			player = new MomentPlayer({ a, b, c }, { cam: {} })
+			player = new MomentPlayer({ a, b, c }, { cam: { lend: () => {} } })
 		player.sync(['c'], true)
 		player.sync(['c', 'a', 'b'])
 		player.sync(['c', 'a', 'b'])

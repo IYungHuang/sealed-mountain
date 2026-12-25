@@ -11,8 +11,8 @@ export interface WalkContext {
 	happen(): boolean
 	/** 還在場的真人是不是都站在這一塊裡 */
 	gathered(zone: Box): boolean
-	/** 走完這一段 */
-	leave(): void
+	/** 走完這一段；前面還沒有路就是 false */
+	leave(): boolean
 	/** 原地打一場，打贏了才算發生過；已經打贏過是 false */
 	fight(stage: string): boolean
 }
@@ -47,12 +47,16 @@ export class Find extends Trigger {
 		return ctx.collect(uid, this.what)
 	}
 }
+/** 找張凳子坐，或是圍著營火 */
+export type Seat = 'stool' | 'campfire'
 /** 坐下來整理身上的東西。畫面打開裝備欄，規則沒有要做的 */
 export class Rest extends Trigger {
 	readonly by = 'touch'
 	constructor(
 		id: string,
 		readonly at: Spot,
+		/** 坐在哪：畫面照這個決定提示的圖與鏡頭 */
+		readonly seat: Seat = 'stool',
 	) {
 		super(id, around(at, 2))
 	}
@@ -87,7 +91,6 @@ export class Exit extends Trigger {
 	readonly by = 'step'
 	fire(ctx: WalkContext): boolean {
 		if (!ctx.gathered(this.zone)) return false
-		ctx.leave()
-		return true
+		return ctx.leave()
 	}
 }

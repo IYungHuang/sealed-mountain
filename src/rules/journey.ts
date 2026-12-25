@@ -25,11 +25,16 @@ export class Ascent extends Journey {
 }
 
 /** 第一幕：山門到火門 */
-export const ACT_ONE = new Ascent([
+const ACT_ONE: readonly Stop[] = [
 	{ stage: 'hall', floor: '第 5 層' },
 	{ stage: 'quarters', floor: '第 6 層', way: 'passage' },
 	{ stage: 'shaft', floor: '第 11 層' },
 	{ stage: 'cradle', floor: '第 12 層', way: 'dimming' },
 	{ stage: 'sealed', floor: '第 18 層' },
 	{ stage: 'yard', floor: '第 23 層', way: 'haulway' },
-])
+]
+/** 第二幕：弦庫 */
+const ACT_TWO: readonly Stop[] = [{ stage: 'well', floor: '第 26 層', way: 'flue' }]
+
+/** 整座塔，一站接一站 */
+export const TOWER = new Ascent([...ACT_ONE, ...ACT_TWO])

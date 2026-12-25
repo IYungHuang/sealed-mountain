@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from drift import WX, Drifts
 from hewn import hewn, join, stand
 from masonry import at, courses, run
-from ironwork import BRASS, Ironwork
+from ironwork import BRASS, HEMP, WIRE, Ironwork
 from smith import IRON, WORN
 from stonework import TOP, rock  # noqa: F401
 
@@ -27,6 +27,9 @@ PERCH, PERCH_Y = (4.4, 7, 4.2, 6.8), 1.3
 #: 井壁：西邊貼著岩棚，北邊退開，讓主弦從平台後面通過
 WEST_AT, EAST_AT, NORTH_AT, SOUTH_AT = -7.35, 8.5, -9.6, 10.9
 DEEP, HIGH = -10, 18
+#: 走進來的地方：南牆上的門（中心 x、半寬、多高）、沿牆的棧道、接到平台的那一截；與 walk/areas/flue.ts 一致
+DOOR = (6.2, 1.3, 2.95)
+WALK, LINK = (-6.7, 7.7, 8.7, 10.7), (-6.7, -5.05, 6.8, 8.7)
 #: 光從東牆這道長縫掃進來：中心 z、半寬、從多高到多高
 SLIT = (-2.2, 0.62, 3.4, 9.6)
 
@@ -93,8 +96,41 @@ def rails():
             t.bar((x, TOP - 0.05, z), (x + t.dice.uniform(-0.03, 0.03), TOP + 1.02, z + t.dice.uniform(-0.03, 0.03)), 0.06, 0.06, (1, 0, 0), IRON, 6)
             t.sleeve(x, TOP + 1.0, z, 0.05, 0.1)
         for a, b in zip(posts, posts[1:]):
+            if z > 0 and a < LINK[1] - 0.3:
+                continue  # 棧道從這裡接上來
             for h, sag in ((0.98, 0.09), (0.55, 0.13)):
                 t.rope([(a + (b - a) * k / 10, TOP + h - sag * (1 - (k / 5 - 1) ** 2), z) for k in range(11)], 0.014, seg=5)
+    return t.done()
+
+
+def walkway():
+    """從門口沿著南牆到平台的鐵棧道：樑插進牆裡，外側一道鋼索欄杆，有人在欄杆上又牽了一條麻繩"""
+    t = kit("walk_S", 15)
+    x0, x1, z0, z1 = WALK
+    y = TOP - 0.06
+    t.plating(WALK)
+    t.plating(LINK)
+    for z in (z0 + 0.1, z1 - 0.1):
+        t.girder((x0, y, z), (x1, y, z), 0.2)
+    for x in (LINK[0] + 0.1, LINK[1] - 0.1):
+        t.girder((x, y, LINK[2] + 0.05), (x, y, z0), 0.2)
+    for i in range(8):
+        x = x0 + 0.3 + (x1 - x0 - 0.6) * i / 7
+        t.girder((x, y - 0.02, z0), (x, y - 0.02, SOUTH_AT + 0.2), 0.18)
+        t.bar((x, y - 0.22, z0 + 0.2), (x, y - 2.1, SOUTH_AT + 0.1), 0.11, 0.08, (1, 0, 0), IRON, 10)
+    # 欄杆：外側一整排、兩頭、接平台那一截的兩邊
+    runs = [((LINK[1], z0 + 0.06), (x1 - 0.05, z0 + 0.06), 7), ((x1 - 0.05, z0 + 0.06), (x1 - 0.05, z1 - 0.1), 1), ((LINK[1], LINK[2] + 0.15), (LINK[1], z0 + 0.06), 1), ((x0 + 0.05, LINK[2] + 0.15), (x0 + 0.05, z1 - 0.1), 2)]
+    for (ax, az), (bx, bz), n in runs:
+        posts = [(ax + (bx - ax) * i / n, az + (bz - az) * i / n) for i in range(n + 1)]
+        for x, z in posts:
+            t.bar((x, TOP - 0.05, z), (x + t.dice.uniform(-0.03, 0.03), TOP + 1.02, z), 0.06, 0.06, (1, 0, 0), IRON, 6)
+            t.sleeve(x, TOP + 1.0, z, 0.05, 0.1)
+        for (px, pz), (qx, qz) in zip(posts, posts[1:]):
+            for h, sag, r, col in ((0.98, 0.09, 0.014, WIRE), (0.55, 0.13, 0.014, WIRE), (1.04, 0.2, 0.021, HEMP)):
+                pts = [(px + (qx - px) * k / 12, TOP + h - sag * (1 - (k / 6 - 1) ** 2), pz + (qz - pz) * k / 12) for k in range(13)]
+                t.rope(pts, r, col, seg=6 if r > 0.02 else 5)
+            # 麻繩在每根柱子上繞一圈
+            t.rope([(px + math.cos(a / 8 * math.tau) * 0.048, TOP + 1.03 - 0.008 * a, pz + math.sin(a / 8 * math.tau) * 0.048) for a in range(17)], 0.019, HEMP, seg=6)
     return t.done()
 
 
@@ -321,6 +357,15 @@ def masonry_wall(name, x0, x1, place, tris, hole=None):
     return stand(name, courses(x0, x1, HIGH - DEEP, hole), place, tris, 0.19, 0.85)
 
 
+def door(y):
+    """南牆的門：高到 DOOR 的高度，上緣收一點弧"""
+    _, half, tall = DOOR
+    up = y + DEEP - TOP
+    if not -0.2 < up < tall:
+        return 0
+    return half * min(1, (tall - up) / 0.6 + 0.55)
+
+
 def slit(y):
     y += DEEP
     z, half, low, top = SLIT
@@ -338,6 +383,7 @@ PARTS = {
     "hung_east": lambda: bridge("hung_east", "east", EAST, 17),
     "hung_perch": basket,
     "rails": rails,
+    "walk_S": walkway,
     **{"post_" + n: lambda n=n: cutter(n) for n in STRINGS},
     **{"pin_" + n: lambda n=n: pin(n) for n in STRINGS},
     "anchors": anchors,
@@ -347,7 +393,7 @@ PARTS = {
     "ribs": ribs,
     "wall_W": rock_west,
     "wall_N": lambda: masonry_wall("wall_N", -8.2, 8.9, at(0, DEEP, NORTH_AT), 8000),
-    "wall_S": lambda: masonry_wall("wall_S", -8.9, 8.2, at(0, DEEP, SOUTH_AT, math.pi), 5200),
+    "wall_S": lambda: masonry_wall("wall_S", DOOR[0] - 8.9, DOOR[0] + 8.2, at(DOOR[0], DEEP, SOUTH_AT, math.pi), 5600, door),
     "wall_E": lambda: masonry_wall("wall_E", -7.8, 13.4, at(EAST_AT, DEEP, SLIT[0], -math.pi / 2), 8500, slit),
 }
 
