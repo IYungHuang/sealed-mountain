@@ -45,6 +45,8 @@ describe('衣服', () => {
 	])('%s 改裝沒有動到骨架與動作', async (from, to) => {
 		const [before, after] = [await loadHero(from), await loadHero(to)]
 		const clips = (m: any) => m.animations.map((a: any) => [a.name, a.duration, a.tracks.length])
-		expect(clips(after)).toEqual(clips(before))
+		// 走路是改裝之後才加的，原本的模型沒有；其餘要一模一樣
+		const added = ['Walk']
+		expect(clips(after).filter(([name]: [string]) => !added.includes(name))).toEqual(clips(before))
 	})
 })
