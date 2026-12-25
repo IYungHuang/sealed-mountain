@@ -38,6 +38,7 @@ const PIECE_IDS = [
 	'freightworks',
 	'freightgoods',
 	'freightfire',
+	'sealedrelics',
 	'causeway',
 	'shoulder',
 	'high',
