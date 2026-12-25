@@ -4,6 +4,7 @@ import { CameraDirector } from '../client/game/camera/director.js'
 import { CameraLayer } from '../client/game/camera/layer.js'
 import { FieldLayer, LeadLayer, ObserveLayer } from '../client/game/camera/layers.js'
 import { Orbit } from '../client/game/camera/orbit.js'
+import { ShaftSpace, YardSpace } from '../client/game/camera/space.js'
 
 const DT = 1 / 60
 const orbit = () => new Orbit({ yaw: 0, sweep: 0.5, zoom: [0.5, 1], tilt: [0, 0.3] })
@@ -131,5 +132,21 @@ describe('切進格擋', () => {
 		expect([c.cut(1000), c.lead(1000), c.done(1110)]).toEqual([true, 0, true])
 		c.clear()
 		expect([c.on, c.key, c.cut(9999), c.done(9999)]).toEqual([false, null, false, false])
+	})
+	it('場地自己說能平移到哪裡；左右不穿過井壁', () => {
+		const o = new Orbit({
+			yaw: 0,
+			sweep: 0.5,
+			zoom: [0.5, 1],
+			tilt: [0, 0.3],
+			pan: { x: [-2, 2], z: [-4, 1] },
+		})
+		o.push = { x: 1, z: 1 }
+		for (let i = 0; i < 200; i++) o.step(1 / 60, false)
+		expect(o.want.x).toBe(2)
+		expect(o.want.z).toBe(1)
+		const well = new ShaftSpace()
+		expect(well.keep({ x: 15, y: 9, z: 14 })).toEqual({ x: 8.6, y: 9, z: 14 })
+		expect(new YardSpace().keep({ x: 15, y: 9, z: 14 }).x).toBe(15)
 	})
 })

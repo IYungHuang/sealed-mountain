@@ -63,6 +63,14 @@ export class CameraSpace {
 			to = (at, dir, lo, hi) => (Math.abs(dir) < 1e-6 ? Infinity : ((dir > 0 ? hi : lo) - at) / dir)
 		return Math.max(0, Math.min(to(x, s, x0, x1), to(z, c, z0, z1)))
 	}
+	/** 玩家轉視角時機位最多到哪裡：左右不穿過牆，正面那道牆本來就讓開 */
+	keep(eye) {
+		if (!this.walls) return eye
+		// 貼著牆拍，牆會佔掉半個畫面
+		const { x0, x1 } = this.walls,
+			off = 1.8
+		return { ...eye, x: Math.max(x0 + off, Math.min(x1 - off, eye.x)) }
+	}
 	/** 俯視走位的鏡頭：拉近幾倍、看著哪裡（沒寫就照預設） */
 	overhead = { near: 1, centre: {} }
 }
@@ -289,7 +297,14 @@ export class ShaftSpace extends HallSpace {
 	bounds = { box: { x0: -13, x1: 13, z0: -12.5, z1: 13.5 }, ceiling: 22 }
 	walls = { x0: -10.4, x1: 10.4, z0: -10.4, z1: 10.4 }
 	shadow = { left: -16, right: 16, top: 18, bottom: -16, near: 2, far: 72 }
-	orbit = { yaw: 0, sweep: Math.PI / 2.4, zoom: [0.5, 1.05], tilt: [-0.08, 0.42] }
+	orbit = {
+		yaw: 0,
+		sweep: Math.PI / 3.4,
+		zoom: [0.5, 1.05],
+		tilt: [-0.08, 0.42],
+		// 井不大：往後退會看到牆的斷面
+		pan: { x: [-3.5, 3.5], z: [-6, 0.6] },
+	}
 	constructor(opts = {}) {
 		super(opts)
 		if (!opts.relief) {

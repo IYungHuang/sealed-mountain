@@ -49,7 +49,7 @@ class OrbitLayer extends CameraLayer {
 	}
 	shot(f) {
 		const at = this.orbit.pivot(this.centre, f.hero)
-		return this.place(this.orbit.eye(at, this.pitch, this.far), at, this.fov)
+		return this.place(space().keep(this.orbit.eye(at, this.pitch, this.far)), at, this.fov)
 	}
 	get share() {
 		return BossCine.smooth(0, 1, this.w)
@@ -93,7 +93,13 @@ export class FieldLayer extends OrbitLayer {
 			at = this.orbit.pivot({ ...this.centre, ...space().overhead.centre }, f.hero)
 		at.y += up * k
 		return this.place(
-			this.orbit.eye(at, this.pitch - flat * k, this.far * space().overhead.near * (1 + back * k)),
+			space().keep(
+				this.orbit.eye(
+					at,
+					this.pitch - flat * k,
+					this.far * space().overhead.near * (1 + back * k),
+				),
+			),
 			at,
 			this.fov + wide * k,
 		)
