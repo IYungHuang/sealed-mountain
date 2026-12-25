@@ -83,6 +83,18 @@ class RackLook extends TimberLook {
 		return ((i * 37) % 9) * 0.05 - 0.2
 	}
 }
+/** 藤蔓：活的，保留自己的顏色；燒起來跟木架一樣 */
+class VineLook extends RackLook {
+	file = 'vine.glb'
+	dust = 0x8fae52
+	/** 從地裡長出來要多久 */
+	grows = 900
+	size = [2, 2, 2]
+	drops = false
+	dress(scene, tools) {
+		return tools.living(scene)
+	}
+}
 class BarrelLook extends TimberLook {
 	file = 'barrel.glb'
 	spread = 0.3
@@ -102,4 +114,5 @@ export const PROP_LOOKS = {
 	rack: new RackLook(),
 	barrel: new BarrelLook(),
 	load: new LoadLook(),
+	vine: new VineLook(),
 }

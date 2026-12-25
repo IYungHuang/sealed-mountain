@@ -276,7 +276,40 @@ class WaterSkin(Ware):
         return [(flat, tris, [mix(c, (0.02, 0.02, 0.03), 0.35) for c in cols])]
 
 
-WARES = {"fire": FireFlask(), "oil": OilJar(), "water": WaterSkin()}
+class SeedPouch(Ware):
+    """種子袋：粗麻小袋，袋口冒出幾根等不及的芽"""
+
+    source, tall, neck, girth, smooth = "Bag", 0.27, 0.76, 0.044, 1
+
+    def shape(self, p):
+        # 矮胖、一邊鼓出來：裡面裝的是一顆顆種子
+        k = p.z / self.tall
+        lump = 1 + 0.13 * noise.noise(p * 26) * (1 - step(0.6, 0.8, k))
+        return V((p.x * 0.78 * lump + 0.012 * math.sin(k * math.pi), p.y * 0.62 * lump, p.z))
+
+    def tone(self, k, lum, p):
+        weave = 0.86 + 0.14 * math.sin(p.z * 520) * math.sin(math.atan2(p.y, p.x) * 60)
+        sack = mix((0.1, 0.085, 0.045), (0.46, 0.4, 0.24), lum)
+        damp = step(0.4, 0.0, k) * 0.45
+        return tuple(x * weave for x in mix(sack, (0.09, 0.12, 0.05), damp))
+
+    def cord(self):
+        top = (1 - self.neck) * self.tall
+        sprouts = []
+        for i, (a, long) in enumerate(((0.4, 0.1), (2.3, 0.075), (4.4, 0.09))):
+            out = V((math.cos(a), math.sin(a), 0))
+            path = [out * (0.008 + 0.05 * t * t) + V((0, 0, top - 0.03 + long * t)) for t in [k / 7 for k in range(8)]]
+            sprouts.append(self.tube(path, 0.0055))
+        return (*super().cord(), *sprouts)
+
+    def broken(self):
+        """不會碎：剩一張掀開的麻布"""
+        verts, tris, cols = self.body
+        flat = [V((p.x * 1.3, p.y * 0.2 + 0.018 * math.sin(p.z * 30 + p.x * 21), p.z)) for p in verts]
+        return [(flat, tris, cols)]
+
+
+WARES = {"fire": FireFlask(), "oil": OilJar(), "water": WaterSkin(), "wood": SeedPouch()}
 
 
 def material(name):
@@ -345,7 +378,7 @@ def icons(path, folder):
     sc.collection.objects.link(c)
     sc.camera = c
     os.makedirs(folder, exist_ok=True)
-    kinds = ("fire", "oil", "water")
+    kinds = tuple(WARES)
     for name in kinds:
         for o in sc.objects:
             o.hide_render = o.name != name

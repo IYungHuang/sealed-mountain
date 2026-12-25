@@ -128,6 +128,42 @@ export class Festering extends Coat {
 		})
 	}
 }
+/** 被根鬚纏住：根本身是實體，見 roots.js；這裡只有掙扎時抖落的碎屑 */
+export class Rooted extends Coat {
+	every = 420
+	emit(at, { sparks }) {
+		sparks({
+			...somewhere({ ...at, y: at.y - at.h * 0.3, h: at.h * 0.4 }),
+			count: 2,
+			speed: 0.4,
+			dy: -0.7,
+			color: ELEMENT_COLOR.wood,
+			life: 0.9,
+			size: 0.03,
+			spread: 0.2,
+		})
+	}
+}
+/** 苔敷慢慢發作：身上浮起淡淡的綠點 */
+export class Mending extends Coat {
+	every = 260
+	tint = 0x9db27a
+	pulse(time) {
+		return 0.05 + 0.04 * Math.sin(time * 2.1)
+	}
+	emit(at, { sparks }) {
+		sparks({
+			...somewhere(at),
+			count: 1,
+			speed: 0.12,
+			dy: 0.55,
+			color: 0xb9d28a,
+			life: 1.2,
+			size: 0.026,
+			spread: 0.2,
+		})
+	}
+}
 const COATS = {
 	burning: new Burning(),
 	oiled: new Dripping(ELEMENT_COLOR.oil, 110),
@@ -135,6 +171,8 @@ const COATS = {
 	chilled: new Frosted(170, 0.08),
 	frozen: new Frosted(80, 0.26),
 	poisoned: new Festering(),
+	snared: new Rooted(),
+	mending: new Mending(),
 }
 
 /** 把咬得多緊拉開一點，兩成的差別才看得出來 */

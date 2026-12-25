@@ -5,10 +5,16 @@ import { onFloor } from '../../src/rules/arena.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
 import { createMiasma } from './miasma.js'
 import { Rack } from './rack.js'
-import { SURFACE_R } from '../../src/rules/surfaces.ts'
+import { Roots } from './roots.js'
+import { MAX_SURFACES, SURFACE_R } from '../../src/rules/surfaces.ts'
 
 const TOP = 0.35
 const FLAMES = 18
+/** 根鬚的格子：規則上限再加幾塊正在枯掉的；最多同時纏住幾個人 */
+const ROOT_SPOTS = MAX_SURFACES + 3
+const BOUND = 8
+/** 不畫在石材裡的，各用自己的格子 */
+const BAYS = { poison: 'gas', wood: 'root' }
 /** 同時最多幾塊毒氣：倒出來的上限加上所有地縫，再留幾塊給正在散掉的 */
 export const GAS_SPOTS = 20
 /** 普通的火只用前幾叢，油火才全開 */
@@ -20,12 +26,13 @@ export const ELEMENT_COLOR = {
 	oil: 0xc9912e,
 	ice: 0xa8ecff,
 	poison: 0xb9c83e,
+	wood: 0x8fae52,
 }
 
 /** env：stageRig、lift、floor、flames（火焰面片工廠） */
 export function createGround(THREE, { stageRig, lift, floor, flames }) {
 	// 毒氣浮在地上，不用石材的濃度格；地縫冒的不算在規則的上限裡，要多留
-	const rack = new Rack({ stone: SPOTS, gas: GAS_SPOTS }),
+	const rack = new Rack({ stone: SPOTS, gas: GAS_SPOTS, root: ROOT_SPOTS }),
 		{ slots } = rack
 	// 火舌的落點：中間一叢、外圍一圈，固定位置才不會每次長得不一樣
 	const spread = Array.from({ length: FLAMES }, (_, i) => {
@@ -42,6 +49,14 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 		fireSize = fire.geometry.getAttribute('aSize')
 	const miasma = createMiasma({ count: GAS_SPOTS })
 	stageRig.add(miasma.mesh)
+	const roots = new Roots({
+		parent: stageRig,
+		spots: ROOT_SPOTS,
+		bodies: BOUND,
+		lift,
+		floor: (x, z) => onFloor(floor, { x, z }),
+		top: TOP,
+	})
 	const quad = new THREE.PlaneGeometry(2, 2)
 	const puffs = Array.from({ length: 18 }, (_, i) => {
 		const m = fxMesh(quad, 'smoke', 21)
@@ -70,7 +85,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 				slot.thick = s.dose || 1
 				continue
 			}
-			slot = rack.free(s.kind === 'poison' ? 'gas' : 'stone')
+			slot = rack.free(BAYS[s.kind] || 'stone')
 			if (!slot) continue
 			Object.assign(slot, s, {
 				key,
@@ -92,8 +107,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			}
 	}
 
-	/** dv：畫面時間；close：特寫中，火舌壓低才不會擋住人 */
-	function update(dv, close) {
+	/** dv：畫面時間；close：特寫中，火舌壓低才不會擋住人；bound：被根鬚纏住的人，見 Roots.grip */
+	function update(dv, close, bound = []) {
 		stageRig.updateWorldMatrix(true, false)
 		toStage.value.copy(stageRig.matrixWorld).invert()
 		const steam = []
@@ -109,6 +124,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 				r = here ? q.r * (1 - Math.pow(1 - q.grow, 3)) : 0
 			if (here) q.dense += ((q.thick || 1) - (q.dense || 1)) * (1 - Math.exp(-dv * 0.002))
 			if (q.bay === 'gas') return miasma.set(i - SPOTS, here ? q : null, r, close)
+			if (q.bay === 'root') return roots.set(i - SPOTS - GAS_SPOTS, here ? q : null, q.r)
 			spotAt[i].set(q.x || 0, q.y || -99, q.z || 0, r)
 			spotOf[i].set(0, 0, 0, 0)
 			if (here && CHANNEL[q.kind]) spotOf[i][CHANNEL[q.kind]] = q.on
@@ -144,6 +160,8 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 			}
 		})
 		miasma.flush()
+		roots.grip(dv, bound)
+		roots.flush()
 		fireAt.needsUpdate = fireSize.needsUpdate = true
 		puffs.forEach((m, i) => {
 			const q = steam.length ? steam[i % steam.length] : null,

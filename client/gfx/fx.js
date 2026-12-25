@@ -177,6 +177,13 @@ const KINDS = {
 			}
 		},
 	},
+	tally: {
+		init: { uOn: 0, uCount: 1, uBurn: 0 },
+		make: () => ({
+			fragment: glow(shade.tally(uv(), fxTime, num('uOn'), num('uCount'), num('uBurn')), 1.6),
+			...FLAT,
+		}),
+	},
 	pour: {
 		init: { uHot: 0, uCol: C },
 		make: () => ({ fragment: glow(shade.pour(uv(), fxTime, num('uHot'), col()), 1.8), ...FLAT }),

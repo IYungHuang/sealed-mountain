@@ -89,11 +89,31 @@ class SkinVessel extends Vessel {
 		})
 	}
 }
+/** 種子袋：掀開之後剩一張麻布，種子撒出來 */
+class SeedVessel extends SkinVessel {
+	burst(at, { sparks, smoke }) {
+		sparks({ ...at, count: 30, speed: 2.6, dy: 2.2, color: 0xc9b57a, life: 0.7, size: 0.034 })
+		smoke({ ...at, size: 0.8, color: 0x5d5236, vy: 0.4, life: 520 })
+	}
+	trail(at, { sparks }) {
+		sparks({
+			...at,
+			count: 2,
+			speed: 0.3,
+			dy: -1,
+			color: 0xc9b57a,
+			life: 0.5,
+			size: 0.03,
+			spread: 0.1,
+		})
+	}
+}
 /** 元素 → 裝它的東西。冰沒有瓶子，只能施法 */
 export const VESSELS = {
 	fire: new GlassVessel('fire'),
 	oil: new ClayVessel('oil'),
 	water: new SkinVessel('water'),
+	wood: new SeedVessel('wood'),
 }
 
 /** 掛著的東西：往下垂，移動時拖在後面 */

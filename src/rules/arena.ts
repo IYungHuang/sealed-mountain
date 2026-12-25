@@ -84,6 +84,15 @@ export function inShape(shape: Shape, boss: Vec, p: Vec, uid = ''): boolean {
 export const inAny = (shapes: readonly Shape[], boss: Vec, p: Vec, uid = ''): boolean =>
 	shapes.some((s) => inShape(s, boss, p, uid))
 
+/** 這個範圍靠玩家那一側、離邊 inset 的地方，畫面拿來放標記。點名的沒有固定位置，算在敵人身前 */
+export function brinkOf(s: Shape, boss: Vec, inset = 1): Vec {
+	if (s.type === 'disc') return { x: s.x, z: s.z + Math.max(0, s.r - inset) }
+	if (s.type === 'slab') return { x: s.x, z: s.z + Math.max(0, s.hz - inset) }
+	if (s.type === 'mark') return { x: boss.x, z: boss.z + 2 }
+	const a = s.type === 'beam' ? s.angle : 0
+	const d = s.type === 'beam' ? 6 : (s.from + Math.min(s.to, 12)) / 2 + 0.8
+	return { x: boss.x + Math.sin(a) * d, z: boss.z + Math.cos(a) * d }
+}
 /** 從頭上來的，躲在東西後面沒有用 */
 export const fromAbove = (s: Shape): boolean =>
 	s.type === 'disc' || s.type === 'slab' || s.type === 'mark'

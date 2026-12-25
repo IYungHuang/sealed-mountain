@@ -918,6 +918,9 @@ body {
 .boss-element.fire {
 	--c: #ff8a4a;
 }
+.boss-element.wood {
+	--c: #a3c069;
+}
 .boss-element.water {
 	--c: #6db9f2;
 }

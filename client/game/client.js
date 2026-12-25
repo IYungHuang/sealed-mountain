@@ -18,6 +18,7 @@ import { LIVERIES } from './livery.js'
 import { actorFor } from './foes.js'
 import { HookShot, Lifeline, Plunge, Skid } from './buffet.js'
 import { place } from './setpieces.js'
+import { Tallies } from './errands.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
@@ -127,7 +128,7 @@ export const ready = (async () => {
 		{ id: 'guard', name: '守護姿態', cat: 'skill' },
 		{ id: 'rally', name: '戰吼', cat: 'skill' },
 	]
-	const ELEMENTS = { fire: '火', water: '水', oil: '油', ice: '冰' }
+	const ELEMENTS = { fire: '火', water: '水', oil: '油', ice: '冰', wood: '木' }
 	// 四個角色：名稱、代表色、普攻名稱與按法（判定規則在 BossCine.PATTERNS）
 	const HEROES = [
 		{
@@ -1840,7 +1841,7 @@ export const ready = (async () => {
 	function shapeAt(pat, foe) {
 		const s = pat.shapes[pat.shapes.length - 1]
 		if (!s || s.type === 'mark') return { x: 0, z: 2, y: 0 }
-		if (s.type === 'disc') return { x: s.x, z: s.z, y: 0 }
+		if (s.type === 'disc' || s.type === 'slab') return { x: s.x, z: s.z, y: 0 }
 		const a = s.type === 'beam' ? s.angle : 0,
 			d = s.type === 'beam' ? 7 : (s.from + Math.min(s.to, 12)) / 2 + 1
 		return { x: foe.x + Math.sin(a) * d, z: foe.z + Math.cos(a) * d, y: 0 }
@@ -2708,6 +2709,8 @@ export const ready = (async () => {
 					return unit
 				},
 				wood: (o) => matterOf('timber').paint(o),
+				/** 活的植物：照頂點色，不換成木料 */
+				living: (o) => inkModel(o, { brush: 7, rim: 1.4 }),
 			},
 			ink: (o, wood) => matterOf(wood ? 'ladder' : 'bridgeRock').paint(o),
 			hooks: {
@@ -2721,6 +2724,32 @@ export const ready = (async () => {
 			},
 		})
 		const ground = createGround(THREE, { stageRig, lift: terrain.lift, floor: def.floor, flames })
+		const tallies = new Tallies({ stageRig, lift: terrain.lift })
+		const snared = (x) => wornBy(x).some((s) => STATUSES[s.id].binds)
+		/** 此刻被根鬚纏住的人與敵人，畫在他們現在的位置 */
+		const boundNow = () =>
+			!S || S.status !== 'playing'
+				? []
+				: [
+						...S.foes
+							.filter((x) => x.hp > 0 && !x.y && snared(x))
+							.map((x) => {
+								const { foot } = kindOf(S, x)
+								return {
+									key: x.id,
+									x: x.x,
+									z: x.z,
+									r: Math.max(0.5, foot * 0.8),
+									h: 0.8 + foot * 0.6,
+								}
+							}),
+						...S.seatOrder.flatMap((u, i) => {
+							const v = villagers[i]
+							if (!v?.group.visible || !snared(S.players[u])) return []
+							const { x, z } = v.group.position
+							return [{ key: u, x, z, r: 0.34, h: 0.7 }]
+						}),
+					]
 		for (const piece of view.setpieces)
 			place({ parent: stageRig, load: loadGlb, stone: stonework, ink: inkModel }, piece)
 		const ladders = laddersOf(def.floor, terrain.lift)
@@ -3826,6 +3855,7 @@ export const ready = (async () => {
 				move: fighting ? defSession?.pat.id || S.foes[0].move : null,
 				a: defSession ? defSession.pat.shapes : told && told[0],
 				b: told && told[1],
+				later: told && S.foes[0].agenda ? S.foes[0].agenda.slice(2).flatMap((e) => e.shapes) : null,
 				burn: fighting ? burntOf(S.foes[0]) : 0,
 				ghosts,
 				lights: S ? roomLights(S) : [],
@@ -3847,7 +3877,13 @@ export const ready = (async () => {
 						? S.lesson.goal
 						: null,
 			})
-			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuCam.leads))
+			ground.update(director.clock.dVis, !!(cine.shot || cine.guard || menuCam.leads), boundNow())
+			tallies.step(
+				director.clock.dVis,
+				told && !cine.shot && !cine.guard && S.foes[0].agenda ? S.foes[0] : null,
+				fighting ? burntOf(S.foes[0]) : 0,
+				S ? S.props : [],
+			)
 			const spot = (hover && hover.pour) || shoveAim(),
 				// 示範時手上拿著元素，就讓該丟的對象自己亮
 				show = spot ? spot.foe : pouring && S.lesson ? S.foes[0].id : null

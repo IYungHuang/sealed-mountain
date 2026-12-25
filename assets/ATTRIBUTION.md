@@ -165,6 +165,7 @@
 | 弓手的 `Riposte`、法師的 `Repel`（`tools/rigging/mocap/dodge_back.json`、`magic2h.json`） | Adobe Mixamo「Standing Dodge Backward」「Standing 2H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
 | 四位角色的 `Throw`、法師的 `Invoke`（`tools/rigging/mocap/throw.json`、`magic1h.json`） | Adobe Mixamo「Throw Object」「Standing 1H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
 | 瓶罐 `models/flasks.glb` 與按鈕圖示 `ui/flask_*.png` | Quaternius「Fantasy Props MegaKit」（CC0），取自 OpenGameArt | 用其中的藥水瓶、陶罐與袋子改形、重新上色、切出碎片，見 `tools/world/build_flasks.py`；原始素材包不放進版控 |
+| 藤蔓 `models/vine.glb` | 自製 | 程式產生，見 `tools/world/build_vine.py` |
 
 ## 第 5 層山門
 

@@ -8,11 +8,14 @@ import { PROP_LOOKS } from './propLooks.js'
 import { buildSet, rebuildSet, SetKit } from '../set/index.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
+const SLAB = 10
 export function shapeVec(s, heroes) {
 	if (!s) return [0, 0, 0, 0]
 	if (s.type === 'ring') return [1, s.from, s.to, 0]
 	if (s.type === 'beam') return [2, s.angle, s.half, s.far || 0]
 	if (s.type === 'disc') return [3, s.x, s.z, s.r]
+	// 第一個數放不下種類以外的東西：長方形的半寬加在種類上
+	if (s.type === 'slab') return [SLAB + s.hx, s.x, s.z, s.hz]
 	const at = heroes[s.uid]
 	return at ? [3, at.x, at.z, 0.95] : [0, 0, 0, 0]
 }
@@ -88,6 +91,11 @@ BossCine.createTerrain = (THREE, env) => {
 	const others = fxMesh(geo, 'zones', 5)
 	const OTHERS = ['uA0', 'uA1', 'uB0', 'uB1']
 	stageRig.add(others)
+	/** 排在後面的行程：已經公布、還沒輪到，畫得很淡 */
+	const later = fxMesh(geo, 'zones', 4)
+	later.visible = false
+	stageRig.add(later)
+	let shownLater = 0
 	/** 好幾組疊在一起時各畫淡一點，地面與影子才看得見 */
 	const SHARE = 0.6
 	let crowd = 1
@@ -188,7 +196,18 @@ BossCine.createTerrain = (THREE, env) => {
 		const g = new THREE.Group()
 		g.visible = false
 		stageRig.add(g)
-		const P0 = { group: g, chunks: [], mats: [], x: 0, z: 0, state: 'none', seen: 1, look, fall: 0 }
+		const P0 = {
+			group: g,
+			chunks: [],
+			mats: [],
+			x: 0,
+			z: 0,
+			state: 'none',
+			seen: 1,
+			look,
+			fall: 0,
+			grow: 0,
+		}
 		P0.burn = P0.heat = P0.puff = 0
 		pillars.push(P0)
 		const p = proto.clone(true)
@@ -423,6 +442,8 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.z = c.z
 				P0.state = 'intact'
 				P0.fall = instant || !P0.look.drops ? 0 : FALL + FALL_GAP * falling++
+				P0.grow = instant ? 0 : P0.look.grows || 0
+				P0.group.scale.setScalar(P0.grow ? 0.001 : 1)
 				P0.group.position.set(c.x, TOP - 0.06 + (P0.fall ? 9 : 0), c.z)
 				P0.group.visible = true
 				for (const k of P0.chunks) {
@@ -514,6 +535,13 @@ BossCine.createTerrain = (THREE, env) => {
 		shownOthers += ((rest.length ? 0.85 * beatOther : 0) - shownOthers) * k
 		others.fx.uOnA.value = others.fx.uOnB.value = shownOthers
 		others.visible = shownOthers > 0.01
+		if (f.later) {
+			later.fx.uBoss.value.copy(u.uBoss.value)
+			put(f.later, later.fx.uA0, later.fx.uA1)
+		}
+		shownLater += ((f.later ? 0.2 : 0) - shownLater) * k
+		later.fx.uOnA.value = shownLater
+		later.visible = shownLater > 0.01
 		mark(f.plan)
 		blow(f.gust)
 		if (f.goal) lay(beacon, f.goal.x, f.goal.z, 1.7 + 0.8 * Math.sin(uTime.value * 4.5))
@@ -543,6 +571,15 @@ BossCine.createTerrain = (THREE, env) => {
 				size: 0.03,
 			})
 			hooks.sound(P0.look.sound)
+		}
+		for (const P0 of pillars) {
+			if (!P0.grow) continue
+			P0.grow = Math.max(0, P0.grow - dv)
+			// 先往上竄，再往旁邊撐開，尾巴稍微過頭再縮回來
+			const q = 1 - P0.grow / P0.look.grows,
+				up = 1 - (1 - q) ** 3,
+				out = q + Math.sin(q * Math.PI) * 0.14
+			P0.group.scale.set(0.3 + 0.7 * out, Math.max(0.02, up), 0.3 + 0.7 * out)
 		}
 		for (const P0 of pillars) P0.hold = Math.max(0, (P0.hold || 0) - dv)
 		burnProps(dv, f.close)
@@ -644,7 +681,7 @@ BossCine.createTerrain = (THREE, env) => {
 			FLOOR = def.floor
 			kit.def = def
 			const old = ground.geometry
-			ground.geometry = others.geometry = sheet()
+			ground.geometry = others.geometry = later.geometry = sheet()
 			old.dispose()
 			rebuildSet(kit, env.set)
 			space().zones = def.zones

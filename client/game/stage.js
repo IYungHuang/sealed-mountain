@@ -1018,7 +1018,41 @@ BossCine.createStage = (THREE, env) => {
 		const at = { x, y: 0.5 + up, z },
 			ground = !up
 		if (BLASTS[type]) explode(BLASTS[type], { x, z, r }, up)
-		else if (type === 'flare') {
+		else if (type === 'bloom') {
+			// 喝到水：碎土被頂開，嫩芽往上竄
+			sparks({
+				...at,
+				count: 46,
+				speed: 2.4,
+				dy: 4.2,
+				color: 0xa9c766,
+				life: 1,
+				size: 0.038,
+				spread: r,
+			})
+			sparks({
+				...at,
+				count: 26,
+				speed: 3,
+				dy: 2.4,
+				color: 0x7a6448,
+				life: 0.7,
+				size: 0.045,
+				spread: r * 0.7,
+			})
+			for (let i = 0; i < 5; i++) {
+				const a = i * 1.26 + z
+				smoke({
+					x: x + Math.cos(a) * r * 0.6,
+					y: 0.35 + up,
+					z: z + Math.sin(a) * r * 0.6,
+					size: 1.1,
+					color: 0x6a5c44,
+					vy: 0.7,
+					life: 900,
+				})
+			}
+		} else if (type === 'flare' || type === 'wildfire') {
 			// 油倒進火裡：火舌往上竄，沒有衝擊波
 			star({ x, y: 1.2 + up, z, size: 3.4, color: 0xffa040, life: 320 })
 			sparks({
@@ -2647,7 +2681,16 @@ BossCine.createStage = (THREE, env) => {
 		}
 		for (const s of shapes) {
 			if (s.type === 'disc') burst(s.x, s.z, s.r * 1.15, 70)
-			else if (s.type === 'beam')
+			else if (s.type === 'slab') {
+				// 長的那一邊排開幾處，整塊地才都有揚塵
+				const wide = s.hx > s.hz,
+					n = Math.max(1, Math.round(Math.max(s.hx, s.hz) / 1.8)),
+					small = Math.min(s.hx, s.hz)
+				for (let i = 0; i < n; i++) {
+					const k = n > 1 ? ((i / (n - 1)) * 2 - 1) * (Math.max(s.hx, s.hz) - small * 0.6) : 0
+					burst(s.x + (wide ? k : 0), s.z + (wide ? 0 : k), small * 1.1, Math.round(90 / n))
+				}
+			} else if (s.type === 'beam')
 				for (const d of [4.4, 7.6, 10.8])
 					burst(boss.x + Math.sin(s.angle) * d, boss.z + Math.cos(s.angle) * d, s.half * 1.4, 34)
 			else if (s.type === 'ring' && s.to < 20)

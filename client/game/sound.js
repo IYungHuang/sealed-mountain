@@ -38,6 +38,17 @@ export const RECIPES = {
 	break_clay: [L('rockbreak', 2, 0.34, 0, 1.9), L('frost', 2, 0.12, 0, 0.7)],
 	pour_fire: [L('fire', 2, 0.42, 0, 0.9), L('burst', 1, 0.12, 0, 1.4)],
 	pour_ice: [L('frost', 2, 0.42, 0, 1.1)],
+	pour_wood: [L('rockfall', 3, 0.26, 0, 1.9), L('swing', 3, 0.16, 0.05, 0.7)],
+	wildfire: [
+		L('fire', 2, 0.5, 0, 0.7),
+		L('rockbreak', 2, 0.12, 0.06, 2),
+		L('fire', 2, 0.3, 0.16, 1.1),
+	],
+	bloom: [
+		L('rockfall', 3, 0.3, 0, 1.5),
+		L('charge', 2, 0.16, 0.04, 0.7),
+		L('swing', 3, 0.14, 0.1, 0.6),
+	],
 	burn: [L('fire', 2, 0.34, 0, 1.15)],
 	flare: [L('fire', 2, 0.5, 0, 0.8), L('fire', 2, 0.34, 0.09, 1.2)],
 	freeze: [L('frost', 2, 0.55, 0, 0.7), L('rockbreak', 2, 0.16, 0.05, 1.5)],
