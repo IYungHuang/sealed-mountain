@@ -3,13 +3,16 @@ import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
-import { act, type Client, enter, exit, tick } from './rooms.js'
+import { FileVault } from './fileVault.js'
+import { keyFrom, uidOf } from './identity.js'
+import { act, type Client, enter, exit, tick, useVault } from './rooms.js'
 
 const HOST = '127.0.0.1'
 const PORT = Number(process.env.PORT) || 5280
 const PROD = process.env.NODE_ENV === 'production'
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const DIST = join(ROOT, 'dist')
+useVault(new FileVault(join(process.env.SAVE_DIR || join(ROOT, 'save'), 'vault.json')))
 const TYPES: Record<string, string> = {
 	'.html': 'text/html; charset=utf-8',
 	'.js': 'text/javascript; charset=utf-8',
@@ -52,12 +55,13 @@ http.on('upgrade', (req, socket, head) => {
 	// 別的網站不能從使用者的瀏覽器連進來
 	const origin = req.headers.origin
 	const room = clean(url.searchParams.get('room'), 24)
-	const uid = clean(url.searchParams.get('uid'), 40)
+	const key = keyFrom(req.headers['sec-websocket-protocol'])
 	const stage = clean(url.searchParams.get('stage'), 24)
-	if (!room || !uid || (origin && new URL(origin).host !== req.headers.host)) {
+	if (!room || !key || (origin && new URL(origin).host !== req.headers.host)) {
 		socket.destroy()
 		return
 	}
+	const uid = uidOf(key)
 	wss.handleUpgrade(req, socket, head, (ws) => {
 		const client: Client = {
 			uid,

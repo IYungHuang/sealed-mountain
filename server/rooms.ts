@@ -35,7 +35,9 @@ export type Reply = { ok: boolean; error?: string }
 const LEAVE_MS = 15_000
 const MAX_ROOMS = 200
 const rooms = new Map<string, Room>()
-export const vault: Vault = new MemoryVault()
+export let vault: Vault = new MemoryVault()
+/** 啟動時換成會存檔的 */
+export const useVault = (v: Vault): void => void (vault = v)
 /** 打贏的人各得一份；重送不會重複給 */
 function award({ boss }: Room): void {
 	const { loot } = ENCOUNTERS[boss.bossId]

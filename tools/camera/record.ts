@@ -1,6 +1,7 @@
 // 錄下一場固定戰鬥每一幀的鏡頭：位置、旋轉（含滾轉）、視角、作主的是哪一層，以及替鏡頭讓路的東西淡到多少。
 // 規則與畫面共用同一個虛擬時鐘、逐格推進，亂數固定，所以同一份程式錄兩次必須完全相同。
 //   PLAYWRIGHT=<playwright 套件路徑> tsx tools/camera/record.ts <dist> <場次> <輸出.json>
+import { uidOf } from '../../server/identity.js'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { extname, join } from 'node:path'
@@ -54,7 +55,8 @@ function lookAt(n: number): Look {
 
 const FRAME = 1000 / 60
 const T0 = 1_800_000_000_000
-const ME = 'me'
+const KEY = '0'.repeat(32),
+	ME = uidOf(KEY)
 const TYPES: Record<string, string> = {
 	'.html': 'text/html',
 	'.js': 'text/javascript',
@@ -219,7 +221,7 @@ await page.route('**/*', (route: any) => {
 	}
 })
 await page.addInitScript(
-	`globalThis.__name=(f)=>f;localStorage.setItem('bossCineDebug','1');sessionStorage.uid='${ME}';(${takeOver})(${T0})`,
+	`globalThis.__name=(f)=>f;localStorage.setItem('bossCineDebug','1');sessionStorage.selfKey='${KEY}';(${takeOver})(${T0})`,
 )
 await page.goto(
 	`http://record.localhost/?room=r&name=A${scene.stage ? `&stage=${scene.stage}` : ''}`,

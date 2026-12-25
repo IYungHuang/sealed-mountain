@@ -1,4 +1,6 @@
 // 入口：建立本機身分與連線，再載入對戰主體
+import { whoAmI } from './identity.js'
+
 const params = new URLSearchParams(location.search)
 const randomId = () => crypto.randomUUID().replaceAll('-', '').slice(0, 12)
 
@@ -9,7 +11,11 @@ if (!room) {
 	params.set('room', room)
 	history.replaceState(null, '', '?' + params)
 }
-const uid = (sessionStorage.uid ||= 'g' + randomId())
+const { key, uid } = await whoAmI({
+	locks: navigator.locks,
+	local: localStorage,
+	session: sessionStorage,
+})
 const name = params.get('name') || (localStorage.playerName ||= '旅人' + uid.slice(-3))
 
 let ws = null
@@ -19,9 +25,10 @@ const waiting = new Map()
 const listeners = new Set()
 
 function connect() {
-	const query = new URLSearchParams({ room, uid, name, stage: params.get('stage') || '' })
+	const query = new URLSearchParams({ room, name, stage: params.get('stage') || '' })
 	ws = new WebSocket(
 		`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?${query}`,
+		'key.' + key,
 	)
 	ws.onmessage = (e) => {
 		const msg = JSON.parse(e.data)

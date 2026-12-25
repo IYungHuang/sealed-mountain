@@ -1,5 +1,5 @@
 // 每個人收集到的裝備。伺服器決定給什麼、能不能演化；前端只送「我要換這一件」。
-// 現在只記在這個程序的記憶體裡，重啟就沒了；之後接存檔＝多一個 Vault 子類別。
+// 記在哪裡是子類別的事：測試用記憶體，正式用檔案（fileVault.ts）。
 import { evolve, GEAR, type GearId, type Owned } from '../src/rules/gear.js'
 
 export abstract class Vault {
