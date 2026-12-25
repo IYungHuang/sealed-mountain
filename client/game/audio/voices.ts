@@ -750,6 +750,85 @@ export class MasonVoice extends SampledVoice {
 	}
 }
 
+/** 守弦槍手（stringer.ts）：皮帶、鐵扣與絞弦。槍聲本身跟著槍口的火光走，見 shots.js，這裡只有扳機與跳彈 */
+export class StringerVoice extends SampledVoice {
+	private static readonly COCK = {
+		layers: [L('gate_latch', 2, 0.34, 0, 1.5), L('armor', 2, 0.2, 0.05, 1.1)],
+	}
+	private static readonly RICOCHET = {
+		layers: [L('clang', 3, 0.22, 0, 1.5), L('grit', 2, 0.2, 0.03, 1.1)],
+	}
+	static readonly SPEC: SampledVoiceSpec = {
+		id: 'stringer',
+		label: '守弦槍手',
+		moves: {
+			// 沿弦 [1300]：先把弦絞緊
+			along: {
+				charge: {
+					layers: [L('chain', 2, 0.32, 0, 1.3), L('gate_latch', 2, 0.32, 0.3, 1.4)],
+				},
+				release: StringerVoice.COCK,
+				land: StringerVoice.RICOCHET,
+			},
+			// 齊鳴 [1300, 2000]：所有的弦一起響
+			chord: {
+				charge: {
+					layers: [L('hum_deep', 1, 0.36, 0, 1.5), L('chain', 2, 0.36, 0.06, 1.1)],
+				},
+				release: { perHit: true, ...StringerVoice.COCK },
+				land: {
+					layers: [L('clang', 3, 0.22, 0, 1.4), L('hum_deep', 1, 0.24, 0.02, 1.8)],
+				},
+			},
+			// 散射 [900, 1450]
+			scatter: {
+				charge: {
+					layers: [L('gate_latch', 2, 0.36, 0, 1.6), L('gate_latch', 2, 0.26, 0.16, 1.75)],
+				},
+				release: { perHit: true, ...StringerVoice.COCK },
+				land: StringerVoice.RICOCHET,
+			},
+			// 墜鉤 [1150, 1600]：鉤著弦滑過來，槍柄的鐵墩砸下去
+			drop: {
+				charge: {
+					layers: [L('chain', 2, 0.42, 0, 1.5), L('armor', 2, 0.3, 0.1, 0.9)],
+				},
+				release: {
+					perHit: true,
+					layers: [L('swing', 3, 0.34, 0, 0.7), L('chain', 2, 0.26, 0.03, 1.2)],
+				},
+				land: {
+					layers: [L('slam', 3, 0.5, 0, 0.7), L('clang', 3, 0.26, 0.01, 0.7)],
+				},
+			},
+		},
+		events: {
+			hurt: {
+				layers: [L('armor', 2, 0.36, 0, 0.84), L('cough', 2, 0.22, 0.05, 0.8)],
+			},
+			// 捲盤的蓋子鬆脫，弦整捲甩出來
+			phase: {
+				layers: [
+					L('gate_latch', 2, 0.44, 0, 0.8),
+					L('chain', 2, 0.48, 0.1, 1.5),
+					L('hum_deep', 1, 0.36, 0.2, 1.3),
+				],
+			},
+			down: {
+				layers: [
+					L('chain', 2, 0.4, 0, 0.8),
+					L('armor', 2, 0.42, 0.2, 0.72),
+					L('slam', 3, 0.34, 0.5, 0.6),
+				],
+			},
+		},
+	}
+
+	constructor(env: AudioEnv, bank: BufferBank, pool: VoicePool) {
+		super(env, bank, pool, StringerVoice.SPEC)
+	}
+}
+
 registerVoice('brann', (env, bank, pool) => new BrannVoice(env, bank, pool))
 registerVoice('gaffer', (env, bank, pool) => new GafferVoice(env, bank, pool))
 registerVoice('miner', (env, bank, pool) => new MinerVoice(env, bank, pool))
@@ -798,3 +877,4 @@ for (const [id, label] of [
 		},
 	})
 }
+registerVoice('stringer', (env, bank, pool) => new StringerVoice(env, bank, pool))

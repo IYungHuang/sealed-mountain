@@ -1,15 +1,23 @@
 // 剝落：身上一塊塊的外殼，到了某個階段就掉下來。外殼是什麼（岩殼、鎧甲、樹皮）由角色的資料決定。
+import { boxOf, Dropped, keepDrawn } from './dropped.js'
 import { type BoneLike, bonesByName, type PoseContext, PoseLayer } from './layer.js'
+
+/** 倒下時才掉的，階段寫這個 */
+export const FALLEN = 99
 
 export interface ShedPlan {
 	/** 到第幾階段時掉 */
 	phase: number
 	/** 這塊骨頭算不算在內 */
 	takes(bone: string): boolean
+	/** 整件的東西（面罩、蓋子）：不碎，掉到地上躺著；不寫就是碎石，縮小消失 */
+	readonly whole?: boolean
 }
 export interface ShedEvents {
 	/** 有一塊鬆脫了；at 是世界座標 */
 	onLoose?(at: { x: number; y: number; z: number }): void
+	/** 整件的東西落地 */
+	onLand?(at: { x: number; y: number; z: number }): void
 }
 
 /** 一塊從鬆脫到完全看不見要多久（秒） */
@@ -18,6 +26,8 @@ const FALL = 1.7
 const SPREAD = 1.3
 const PULL = 11
 const GONE = 1e-4
+/** 整件的東西鬆脫後幾乎直直掉下來（公尺／秒） */
+const STRAIGHT = 0.35
 
 interface Plate {
 	bone: BoneLike & { scale: any }
@@ -28,6 +38,9 @@ interface Plate {
 	/** 掉了多久；負的是還在等，Infinity 是早就沒了 */
 	since: number
 	loose: boolean
+	/** 整件掉的才有：零件的盒子 */
+	box: any
+	dropped: Dropped | null
 }
 
 export class SheddingLayer extends PoseLayer {
@@ -65,9 +78,12 @@ export class SheddingLayer extends PoseLayer {
 						spin: new THREE.Vector3(Math.cos(a), Math.sin(a * 1.7), Math.sin(a)).normalize(),
 						since: -Infinity,
 						loose: false,
+						box: plan.whole ? boxOf(THREE, root, bone) : null,
+						dropped: null,
 					}
 				}),
 		)
+		for (const p of plates) if (p.box) keepDrawn(root, p.bone)
 		return plates.length ? new SheddingLayer(THREE, root, plates, events) : null
 	}
 
@@ -80,6 +96,7 @@ export class SheddingLayer extends PoseLayer {
 			if (play && off && p.phase > this.phase) p.since = -p.delay
 			else if (!play) {
 				p.since = off ? Infinity : -Infinity
+				p.dropped = null
 				p.loose = off
 			}
 		}
@@ -90,7 +107,7 @@ export class SheddingLayer extends PoseLayer {
 		return this.plates.filter((p) => p.since < 0).length
 	}
 
-	protected solve({ dt }: PoseContext): void {
+	protected solve({ dt, floorY }: PoseContext): void {
 		const { THREE } = this
 		const at = new THREE.Vector3()
 		const turn = new THREE.Quaternion()
@@ -104,6 +121,15 @@ export class SheddingLayer extends PoseLayer {
 			if (!p.loose) {
 				p.loose = true
 				this.events.onLoose?.(at.setFromMatrixPosition((p.bone as any).matrixWorld))
+			}
+			if (p.box && p.since < Infinity) {
+				if (!p.dropped) {
+					at.copy(p.drift).setY(0).normalize().multiplyScalar(STRAIGHT)
+					at.applyQuaternion(this.root.getWorldQuaternion(turn))
+					p.dropped = new Dropped(THREE, p.bone, p.box, at.clone(), floorY, this.events.onLand)
+				}
+				p.dropped.step(dt)
+				continue
 			}
 			if (p.since >= FALL) {
 				p.bone.scale.setScalar(GONE)

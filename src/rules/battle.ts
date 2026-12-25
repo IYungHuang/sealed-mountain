@@ -57,6 +57,7 @@ import {
 import { CHILL, ECHO_REST, lightsOf, lightAt, litAt } from './echoes.js'
 import { MINERS } from './bosses/miners.js'
 import { QUEUE } from './bosses/queue.js'
+import { STRINGER_FIGHT } from './bosses/stringer.js'
 import { WALLED_UP } from './bosses/timekeeper.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
@@ -170,6 +171,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[CHILDREN.id]: CHILDREN,
 	[WALLED_UP.id]: WALLED_UP,
 	[QUEUE.id]: QUEUE,
+	[STRINGER_FIGHT.id]: STRINGER_FIGHT,
 }
 
 // ── 數值 ──

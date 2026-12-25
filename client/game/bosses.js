@@ -2,7 +2,10 @@
 import { ButtressLook } from './buttress.js'
 import { Breath, Fissure, Hurled, Quake, Trundled } from './reach.js'
 import { Weathering } from './rubble.js'
+import { Fired } from './shots.js'
+import { Grown, Tether } from './trappings.js'
 import { GAZE } from './pose/gaze.js'
+import { FALLEN } from './pose/shedding.ts'
 import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
 
 const pair = (s) => [
@@ -71,8 +74,14 @@ export class BossLook {
 	drapes = false
 	/** 各階段會剝落的外殼，見 pose/shedding.ts */
 	sheds = []
+	/** 剝落時會不會帶出碎石；鐵做的不會 */
+	rocky = true
 	/** 隔著距離打過去的招：{ 招式: (actor) => Reach }，見 reach.js */
 	reaches = {}
+	/** 身上會動的配件：[(actor) => Trapping]，見 trappings.js */
+	trappings = []
+	/** 換落腳處時不用走的：整段盪過去的動作 { clip, length（秒）, up（最高離地多少）, from、to（這段動作的幾成到幾成在移動） }；見 foes.js 的 Swinger */
+	swings = null
 	/** 提著東西時手舉在哪：{ at（從腳底算，面朝 +z）, limb }；沒有就不舉 */
 	lifts = null
 	/** 站著時手撐在牆上：{ at（手腕，舞台座標）, until（第幾階段以前）, limb }，見 leaning.js；沒有是 null */
@@ -655,6 +664,61 @@ class Mason extends BossLook {
 	}
 }
 
+/** 槍口：右手握骨座標（模型單位） */
+const LONG_MUZZLE = { bone: 'HandR', at: [0.008, -0.965, 0.215] }
+/** 守弦槍手：把自己當成錨座的人。左手的鉤掛在弦上，槍一直很穩 */
+class Stringer extends BossLook {
+	model = 'boss_stringer.glb'
+	walks = true
+	rooted = true
+	height = 2.9
+	chest = 1.9
+	tagY = 3.2
+	jump = 1.9
+	gap = 1.9
+	rise = 1500
+	linger = 2800
+	heart = [0, 1.35, 0.12]
+	gaze = { ...GAZE, yaw: 0.5, down: 0.3, wander: 0.18 }
+	ink = { flat: 0.25, sat: 0.8, gain: 1.35, brush: 7, rim: 1.3, glow: 5 }
+	anyWave = []
+	temper = new Vigil()
+	heft = { windup: 750, stick: 90, tail: 700 }
+	force = { along: 0.4, chord: 0.4, scatter: 0.3, drop: 1.3 }
+	walk = { clip: 'Walk', length: 1.3, stride: 1.55, speed: 2.4, beats: [0, 0.5] }
+	swings = { clip: 'Shift', length: 1.2, up: 1.3, from: 0.2, to: 0.8 }
+	// 第二階段：弦纏上前臂，整個人被往上吊著
+	stances = [{ phase: 1, clip: 'IdleBound', length: 2.4 }]
+	sheds = [
+		{ phase: 1, whole: true, takes: (bone) => bone === 'Lid' || bone === 'Plate' },
+		// 倒下才第一次看到臉，左手也終於鬆開
+		{ phase: FALLEN, whole: true, takes: (bone) => bone === 'Mask' || bone === 'Hook' },
+	]
+	rocky = false
+	trappings = [
+		(a) => new Grown(a, { bone: 'Coil', phase: 1 }),
+		(a) =>
+			new Tether(a, {
+				from: { bone: 'Chest', at: [0.15, 0.3, -0.32] },
+				via: { bone: 'Hook', at: [0.02, 0, 0.27] },
+			}),
+	]
+	reaches = Object.fromEntries(
+		['along', 'chord', 'scatter'].map((id) => [id, (a) => new Fired(a, { muzzle: LONG_MUZZLE })]),
+	)
+	win = '守弦槍手鬆手了'
+	again = '再下豎井'
+	arm(move, i) {
+		if (move === 'chord') return i % 2 ? 'ChordWide' : 'Chord'
+		if (move === 'scatter') return i % 2 ? 'ScatterBack' : 'Scatter'
+		if (move === 'drop') return i ? 'Rake' : 'Hook'
+		return ''
+	}
+	sinkAt() {
+		return 0
+	}
+}
+
 /** 照 shades 的一份資料改造載入好的模型。只在建立時做一次：執行中切換投影會重編著色器 */
 export function dressShade(root, { castShadow = true, hide = [] }) {
 	root.traverse((o) => {
@@ -677,6 +741,7 @@ const LOOKS = {
 	mason: new Mason(),
 	miner: new Miner(),
 	sentinel: new Sentinel(),
+	stringer: new Stringer(),
 	timekeeper: new Timekeeper(),
 	waiting: new Waiting(),
 	warden: new Warden(),

@@ -12,7 +12,7 @@ import { Buttress } from './buttress.js'
 import { GazeLayer } from './pose/gaze.js'
 import { PoseStack } from './pose/layer.js'
 import { PressLayer } from './pose/press.js'
-import { SheddingLayer } from './pose/shedding.js'
+import { FALLEN, SheddingLayer } from './pose/shedding.js'
 
 const { clamp, lerp, smooth } = BossCine
 const TINT = new Color()
@@ -103,9 +103,14 @@ export class FoeActor {
 		this.anim = anim
 		this.model = model
 		for (const r of Object.values(this.reaches)) r.dress(model)
+		this.trappings = this.look.trappings.map((make) => make(this))
+		for (const t of this.trappings) t.dress(model)
 		const { THREE } = this.env
 		this.shell = SheddingLayer.create(THREE, model, this.look.sheds, {
-			onLoose: (at) => this.crumble(this.env.parent.worldToLocal(AT.copy(at))),
+			onLoose: (at) => {
+				if (this.look.rocky) this.crumble(this.env.parent.worldToLocal(AT.copy(at)))
+			},
+			onLand: () => this.env.fx.sound?.('clatter'),
 		})
 		this.pose = new PoseStack([
 			GazeLayer.create(
@@ -312,7 +317,7 @@ export class FoeActor {
 			this.raised = t
 			this.raisedRear = this.rear
 		} else if (!D || (bp && bp.hit > 0)) this.raised = this.raisedRear = 0
-		this.shell?.enter(f.phase || 0)
+		this.shell?.enter(f.down && this.sink > 0.45 ? FALLEN : f.phase || 0)
 		this.stepBody(f.dv)
 		this.lit *= Math.exp(-f.dv * 0.014)
 		this.hit.value
@@ -374,6 +379,8 @@ export class FoeActor {
 		})
 		this.place(f)
 		reach?.step(D, f.el, f.dv)
+		for (const t of this.trappings ?? [])
+			t.step({ dv: f.dv, phase: f.phase || 0, down: f.down && this.sink > 0.45 })
 	}
 	/** 換了位置的不用走的，熄一下再從別處亮起來；散掉的分身就此不見。走過去會讓人一路盯著本尊 */
 	fade(f) {
@@ -722,6 +729,48 @@ export class Walker extends FoeActor {
 	}
 }
 
+/** 吊著盪到下一個落腳處的敵人：規則直接換了位置、又沒說是走過去的，就演一整段 */
+export class Swinger extends Walker {
+	constructor(env) {
+		super(env)
+		/** 正在盪 { from, to, t } */
+		this.arc = null
+	}
+	get walking() {
+		return !!this.arc || super.walking
+	}
+	gait() {
+		return this.arc ? { clip: this.look.swings.clip, t: this.arc.t } : super.gait()
+	}
+	travel(f) {
+		const walked = this.seen0 !== null && f.steps !== this.seen0
+		super.travel(f)
+		if (f.down) this.arc = null
+		if (this.arc || walked || f.strike || f.down || this.going || this.landed) return
+		if (Math.hypot(f.spot.x - this.at.x, f.spot.z - this.at.z) < 1) return
+		// 剛載入或重連：直接站在那裡
+		if (this.placed) this.arc = { from: { ...this.at }, to: { ...f.spot }, t: 0 }
+	}
+	place(f) {
+		const { arc, look } = this
+		if (arc) {
+			const { length, up, from, to } = look.swings
+			arc.t += (f.dv / 1000) * (f.strike ? 4 : 1)
+			const k = smooth(from, to, arc.t / length)
+			this.home.x = this.at.x = lerp(arc.from.x, arc.to.x, k)
+			this.home.z = this.at.z = lerp(arc.from.z, arc.to.z, k)
+			this.lifted = Math.sin(k * Math.PI) * up
+			if (arc.t >= length) {
+				this.arc = null
+				this.env.onImpact?.({ at: { ...this.at }, power: look.weight * 0.35, kind: 'step' })
+			}
+		} else this.lifted = 0
+		this.placed = true
+		super.place(f)
+		this.group.position.y += this.lifted
+	}
+}
+
 /** 會飛的敵人：規則說牠離地多高，這裡負責飛上去、撲下來、摔下來。姿勢與高度偏移在 BossLook.altitudes */
 export class Flyer extends Walker {
 	constructor(env) {
@@ -908,4 +957,5 @@ export class Flyer extends Walker {
 	}
 }
 /** 這種敵人在場上怎麼動 */
-export const actorFor = (look) => (look.altitudes ? Flyer : look.walks ? Walker : Colossus)
+export const actorFor = (look) =>
+	look.altitudes ? Flyer : look.swings ? Swinger : look.walks ? Walker : Colossus

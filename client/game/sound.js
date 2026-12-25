@@ -9,6 +9,8 @@ export const RECIPES = {
 	slash: [L('swing', 3, 0.42), L('swing', 3, 0.16, 0.04, 1.3)],
 	clash: [L('clang', 3, 0.3), L('slam', 3, 0.3)],
 	knock: [L('wall_knock', 2, 0.6), L('grit', 2, 0.2, 0.05)],
+	// 鐵片掉在鐵板上，彈一下
+	clatter: [L('clang', 3, 0.16, 0, 0.8), L('clang', 3, 0.07, 0.16, 1.1)],
 	parry: [L('clang', 3, 0.5), L('clang', 3, 0.18, 0.015, 1.35), L('slam', 3, 0.22)],
 	dodge: [L('swing', 3, 0.35, 0, 0.82)],
 	slam: [L('slam', 3, 0.55), L('rockfall', 3, 0.25, 0.04, 0.85)],

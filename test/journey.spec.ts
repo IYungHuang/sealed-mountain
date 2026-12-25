@@ -41,7 +41,7 @@ describe('往上走', () => {
 			seen.push(s.stage)
 		}
 		expect(new Set(seen).size).toBe(seen.length)
-		expect(seen.at(-1)).toBe('yard')
+		expect(seen.at(-1)).toBe('well')
 	})
 	it('換到下一層：隊伍原班人馬，敵人換新，回到大廳', () => {
 		const room = won('hall')
@@ -63,7 +63,7 @@ describe('往上走', () => {
 		room.winner = 'village'
 		room.status = 'playing'
 		expect(climbBossRoom(room, 'a')).toBe(false)
-		expect(climbBossRoom(won('yard'), 'a')).toBe(false)
+		expect(climbBossRoom(won('well'), 'a')).toBe(false)
 	})
 	it('兩個人同時按，只往上一層', () => {
 		const sent: string[] = [],

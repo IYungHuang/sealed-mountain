@@ -158,6 +158,10 @@ export class WellStrings extends Piece {
 			this.settle(kit, true)
 		})
 	}
+	/** 還繃著的弦 */
+	wires() {
+		return WELL_STRINGS.filter((_, i) => this.hung[i]?.t < 0).map(({ id }) => ({ id, ...ENDS[id] }))
+	}
 	settle(kit, instant = false) {
 		for (const h of this.hung) {
 			if (holds(kit, h.holds)) h.mend()

@@ -190,6 +190,15 @@ export const ready = (async () => {
 				guard: { name: '煙幕' },
 				rally: { name: '信號箭' },
 			},
+			// 換了拿法的武器，招式跟著換名字
+			held: {
+				gun: {
+					steady: '三連發',
+					power: '屏息',
+					smash: '連珠彈',
+					rally: '信號彈',
+				},
+			},
 		},
 		{
 			name: '聖騎士',
@@ -209,9 +218,11 @@ export const ready = (async () => {
 			},
 		},
 	]
-	/** 這個角色的這一招叫什麼；沒有專屬設計的用共用卡名 */
-	function actOf(kind, card) {
-		const h = HEROES[kind]
+	/** 這個角色的這一招叫什麼；沒有專屬設計的用共用卡名。how：手上的武器怎麼拿 */
+	function actOf(kind, card, how = null) {
+		const h = HEROES[kind],
+			held = h.held?.[how]?.[card]
+		if (held) return { look: '', ...h.acts[card], name: held }
 		if (card === 'steady') return { name: h.basic, look: '' }
 		return (
 			(h.acts && h.acts[card]) || {
@@ -1271,7 +1282,7 @@ export const ready = (async () => {
 			add(
 				c.id,
 				c.cat,
-				actOf(myKind(), c.id).name,
+				actOf(myKind(), c.id, stage3d?.handling(seatOf(myUid))).name,
 				c.id === 'guard'
 					? guardHelps(S, myUid)
 					: c.cat === 'skill' || damageFrom(S, myUid, c.id, undefined, targetFoe()) > 0,
@@ -3161,7 +3172,13 @@ export const ready = (async () => {
 					},
 					rubble,
 					onImpact: (shock) => impacts.strike(new Shock(shock)),
-					fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
+					fx: {
+						sparks: (o) => cine.sparks(o),
+						smoke: (o) => cine.smoke(o),
+						sound: (name) => sfx[name]?.(),
+					},
+					wires: terrain.wires,
+					tell: terrain.tell,
 					sight: { crowd: crowding, clear: (pos, to) => terrain.relief.clear(pos, to) },
 				})
 			loadCast(look.model).then((res) => {
@@ -3957,7 +3974,9 @@ export const ready = (async () => {
 						)
 					else
 						flashQuality(
-							card === 'rescue' ? '救起' : actOf(who ? who.hero : 0, card).name,
+							card === 'rescue'
+								? '救起'
+								: actOf(who ? who.hero : 0, card, stage3d?.handling(seatOf(resolveAct.uid))).name,
 							'boss-q-good',
 						)
 				}
@@ -4171,7 +4190,11 @@ export const ready = (async () => {
 			)
 			if (lamp) gate.carry(lamp.flameAt(), lamp.level)
 			for (const a of foes)
-				if (a.pose && a.group.visible) a.pose.step({ dt: director.clock.dVis / 1000, floorY: 0 })
+				if (a.pose && a.group.visible)
+					a.pose.step({
+						dt: director.clock.dVis / 1000,
+						floorY: a.group.parent.position.y + 0.35 + terrain.lift(a.at.x, a.at.z),
+					})
 			villagers.forEach((v, i) => {
 				if (v.belt) v.belt.set(carriedBy(i, v.kind))
 			})

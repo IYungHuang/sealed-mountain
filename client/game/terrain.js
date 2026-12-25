@@ -786,6 +786,8 @@ BossCine.createTerrain = (THREE, env) => {
 	return {
 		ready,
 		sync,
+		/** 頭上還繃著的弦 [{ id, from, to }]（舞台座標） */
+		wires: () => kit.pieces.flatMap((piece) => piece.wires?.() ?? []),
 		/** 告訴場上每一件零件發生了什麼，見 Piece.on */
 		tell(event) {
 			for (const piece of kit.pieces) piece.on(event)
