@@ -53,6 +53,8 @@ export abstract class GroundBehaviour {
 	reach(_s: Surface, _other: Surface): Surface | null {
 		return null
 	}
+	/** 被風捲起來時起哪一種反應；捲走之後地上就沒了 */
+	readonly whips: ReactionType | null = null
 	/** 被風吹：變成什麼、移動多遠；null 是散掉。水、油、冰貼著地，吹不動 */
 	blown(s: Surface, _force: number): { surface: Surface; far: number } | null {
 		return { surface: s, far: 0 }

@@ -96,6 +96,8 @@ import {
 	hasStatus,
 	mendingOf,
 	paceWith,
+	confusedBy,
+	glideWith,
 	payTax,
 	shatter,
 	soothed,
@@ -851,10 +853,11 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	const stride = strideOf(p)
 	const far = len - icyLength(room.surfaces, p, path, (q) => isHigh(def, q))
 	const walk = moveCost(far, p.spare, stride)
+	const paid = Math.max(0, walk - (p.hops ? 0 : glideWith(p)))
 	const zone = zoneAt(def, to)
 	const climb = climbCost(p, zoneAt(def, p), zone)
-	if (walk + climb > p.ap) return null
-	return { path, cost: walk + climb, spare: Math.max(0, p.spare + walk * stride - far) }
+	if (paid + climb > p.ap) return null
+	return { path, cost: paid + climb, spare: Math.max(0, p.spare + walk * stride - far) }
 }
 
 /** 牠沒面向的那一側 */
@@ -991,7 +994,24 @@ export function oddsOfFirst(room: BossRoomState, foe: FoeState): number {
 	const { agenda } = phaseOf(room, foe)
 	if (agenda) return 1 - (sluggish(room, foe) ? 0 : agenda.haste(foe.beats ?? 0))
 	const base = clamp(0.55 + 0.075 * (stayIn(room, foe, a) - stayIn(room, foe, b)), 0.3, 0.7)
-	return room.decoys?.length ? clamp(base + swayOf(room, foe, a, b), 0.1, 0.9) : base
+	const muddle = confusedBy(foe)
+	if (!room.decoys?.length && !muddle) return base
+	return clamp(base + swayOf(room, foe, a, b) - muddle * leanOf(room, foe, a, b), 0.1, 0.9)
+}
+/** 看錯人的時候偏向人少的那邊：a 那邊多站幾成的人，-1～1，照魔力抗性打折 */
+export function leanOf(
+	room: BossRoomState,
+	foe: FoeState,
+	a: readonly Shape[],
+	b: readonly Shape[],
+): number {
+	const seats = activeSeats(room)
+	const side = seats.reduce((n, u) => {
+		const p = room.players[u]
+		return n + +threatened(foe, a, p, u) - +threatened(foe, b, p, u)
+	}, 0)
+	const resist = resistOf(soakedFoe(room, foe).resists, 'magic')
+	return (side / Math.max(1, seats.length)) * (1 - resist)
 }
 /** 牠有幾成把這個假人當真 */
 export const beliefOf = (room: BossRoomState, foe: FoeState, d: DecoyState): number =>

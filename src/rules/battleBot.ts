@@ -60,7 +60,7 @@ import { deviceOf, devicesOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
+import { glideWith, hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
 import { itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { loadoutOf } from './loadout.js'
@@ -500,7 +500,9 @@ export function readBoard(
 		const ladders =
 			za === zb ? undefined : def.floor.find((r) => r.ladders && (r0(r, a) || r0(r, b)))?.ladders
 		const len = ladders ? Math.min(...ladders.map((l) => dist(a, l) + dist(l, b))) : dist(a, b)
-		return moveCost(len, spare, strideOf(p)) + climbCost(p, za, zb)
+		// 靴油只省這回合的第一步
+		const free = a === p && !p.hops ? glideWith(p) : 0
+		return Math.max(0, moveCost(len, spare, strideOf(p)) - free) + climbCost(p, za, zb)
 	}
 	// 留下的點數最多帶 2 點到下回合，超過就浪費了
 	const keep = (ap: number) => Math.min(ap, MAX_AP - TURN_AP) * 5

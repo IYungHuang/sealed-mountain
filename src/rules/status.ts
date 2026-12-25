@@ -107,6 +107,12 @@ export abstract class StatusEffect {
 	readonly unguarded: boolean = false
 	/** 翅膀太沉，飛不起來 */
 	readonly grounds: boolean = false
+	/** 每回合第一次走動省幾點 */
+	readonly glide: number = 0
+	/** 看錯人：把「打哪一邊」往人少的那邊推多少 */
+	readonly confuse: number = 0
+	/** 不是沾上去的東西碰到元素：洗掉，或多撐幾回合（最多到 cap）。敵我都一樣 */
+	readonly touched: Partial<Record<Element, 'rinsed' | { more: number; cap: number }>> = {}
 	/** 格擋的時機寬多少毫秒 */
 	readonly slack: number = 0
 	/** 下一次出手打幾段 */
@@ -420,6 +426,21 @@ export const sourcesWith = (h: StatusHost): ResistSource[] =>
 /** 兵器上帶著的元素 */
 export const edgeOn = (h: StatusHost): StatusEffect | undefined =>
 	h.statuses.map((s) => STATUSES[s.id]).find((s) => s.edge)
+/** 身上原本就有的藥、粉與泥，被這種元素碰到之後剩下什麼 */
+export const touchedBy = (list: readonly StatusState[], element: Element): StatusState[] =>
+	list.flatMap((s) => {
+		const fate = STATUSES[s.id].touched[element]
+		if (!fate) return [s]
+		if (fate === 'rinsed') return []
+		if (s.left === null || s.left >= fate.cap) return [s]
+		return [{ ...s, left: Math.min(fate.cap, s.left + fate.more) }]
+	})
+/** 每回合第一次走動省幾點 */
+export const glideWith = (h: StatusHost): number =>
+	h.statuses.reduce((n, s) => Math.max(n, STATUSES[s.id].glide), 0)
+/** 看錯人的程度，0 是看得清楚 */
+export const confusedBy = (h: StatusHost): number =>
+	h.statuses.reduce((n, s) => Math.max(n, STATUSES[s.id].confuse * heftOf(s)), 0)
 /** 挨了一下：脆的狀態碎掉 */
 export function shatter(h: StatusHost): void {
 	for (const s of [...h.statuses]) if (STATUSES[s.id].brittle) endStatus(h, s.id)
