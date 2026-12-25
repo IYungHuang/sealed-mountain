@@ -1,10 +1,11 @@
 // 走路的段落登記表：新的一段＝一份資料加這裡一筆
 import type { Area } from './area.js'
 import { DIMMING } from './areas/dimming.js'
+import { HAULWAY } from './areas/haulway.js'
 import { PASSAGE } from './areas/passage.js'
 
 export const AREAS: Record<string, Area> = Object.fromEntries(
-	[PASSAGE, DIMMING].map((a) => [a.id, a]),
+	[PASSAGE, DIMMING, HAULWAY].map((a) => [a.id, a]),
 )
 export const areaOf = (id: unknown): Area | null =>
 	typeof id === 'string' && Object.hasOwn(AREAS, id) ? AREAS[id] : null

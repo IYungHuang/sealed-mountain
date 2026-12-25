@@ -781,6 +781,7 @@ registerVoice('mason', (env, bank, pool) => new MasonVoice(env, bank, pool))
 for (const [id, label] of [
 	['herlan', '閉門王 赫蘭'],
 	['guard', '石衛'],
+	['hauler', '搬石衛'],
 	['sentinel', '石像守衛'],
 	['warden', '封道石像'],
 ] as const) {

@@ -303,6 +303,12 @@ export class QueueSpace extends CradleSpace {
 	bounds = { box: { x0: -8.4, x1: 8.4, z0: -6, z1: 13 }, ceiling: 14 }
 }
 
+/** 卸貨場：矮而寬，兩條軌道從近處通到最裡面 */
+export class FreightSpace extends CradleSpace {
+	overhead = { near: 0.76, centre: { z: 0.4 } }
+	bounds = { box: { x0: -8.6, x1: 8.6, z0: -5.9, z1: 13.4 }, ceiling: 14 }
+}
+
 /** 風井：四面井壁，中間懸空。飛獸在空中時鏡頭要抬得夠高，人與獸都在畫面裡 */
 export class ShaftSpace extends HallSpace {
 	aimGiant = true

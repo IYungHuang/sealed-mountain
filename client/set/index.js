@@ -11,6 +11,7 @@ import {
 	rebuildYard,
 } from './corner.js'
 import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
+import { FreightFire, FreightFloor, FreightGoods, FreightWorks } from './freight.js'
 import { FallenAisle, HallBeams, HallFloor } from './hall.js'
 import { laySet } from './lay.js'
 import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
@@ -56,6 +57,10 @@ export const PIECES = {
 	queuetimber: QueueTimber,
 	queuegoods: QueueGoods,
 	queuelamps: QueueLamps,
+	freightfloor: FreightFloor,
+	freightworks: FreightWorks,
+	freightgoods: FreightGoods,
+	freightfire: FreightFire,
 	sealedfloor: SealedFloor,
 	sealedwalls: SealedWalls,
 	sealedtraces: SealedTraces,
@@ -145,6 +150,18 @@ export const QUEUE_SET = {
 		{ type: 'queuetimber' },
 		{ type: 'queuegoods' },
 		{ type: 'queuelamps' },
+	],
+}
+
+/** 卸貨場 */
+export const FREIGHT_SET = {
+	live: true,
+	pieces: [
+		{ type: 'freightfloor' },
+		{ type: 'freightworks' },
+		{ type: 'ladders' },
+		{ type: 'freightgoods' },
+		{ type: 'freightfire' },
 	],
 }
 

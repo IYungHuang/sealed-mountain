@@ -15,6 +15,8 @@ export class PropLook {
 	fires = []
 	/** 著火時冒煙的間隔（毫秒）；0 是不冒 */
 	smoke = 0
+	/** 有輪子的：換位置是滾過去，不是重新掉下來。數字是輪子的半徑；輪子的節點名以 wheel 開頭 */
+	wheel = 0
 	/** 第 i 個要轉幾度，才不會每個都一樣 */
 	turn(i) {
 		return 0.6 + i * 1.9
@@ -119,6 +121,22 @@ class BarrelLook extends TimberLook {
 class LoadLook extends BoulderLook {
 	size = [1.7, 1.15, 1.7]
 }
+/** 礦車：在軌道上滾，煤燒起來從口上冒火 */
+class CartLook extends TimberLook {
+	file = 'cart.glb'
+	drops = false
+	wheel = 0.2
+	fires = [
+		{ x: -0.16, y: 0.98, z: -0.36, w: 0.6, h: 0.95 },
+		{ x: 0.18, y: 1.02, z: -0.08, w: 0.66, h: 1.2 },
+		{ x: -0.12, y: 1.02, z: 0.2, w: 0.6, h: 1.05 },
+		{ x: 0.12, y: 0.96, z: 0.44, w: 0.5, h: 0.8 },
+	]
+	smoke = 260
+	turn() {
+		return 0
+	}
+}
 export const PROP_LOOKS = {
 	pillar: new PillarLook(),
 	boulder: new BoulderLook(),
@@ -126,4 +144,5 @@ export const PROP_LOOKS = {
 	barrel: new BarrelLook(),
 	load: new LoadLook(),
 	vine: new VineLook(),
+	cart: new CartLook(),
 }

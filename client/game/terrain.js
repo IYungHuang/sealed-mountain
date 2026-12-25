@@ -236,8 +236,10 @@ BossCine.createTerrain = (THREE, env) => {
 				P0.mats.push(o.material)
 			}
 		})
+		P0.wheels = []
+		p.traverse((o) => o.name.startsWith('wheel') && P0.wheels.push(o))
 		P0.tall = new THREE.Box3().setFromObject(proto).max.y || 1
-		fracture(P0, p)
+		if (!look.wheel) fracture(P0, p)
 		if (ruin) {
 			P0.ruin = ruin.clone(true)
 			P0.ruin.rotation.y = p.rotation.y
@@ -281,7 +283,8 @@ BossCine.createTerrain = (THREE, env) => {
 				for (const m of P0.mats) m.color.setScalar(1 - 0.72 * P0.heat * (P0.burn > 1 ? 0.6 : 1))
 			for (const f of P0.look.fires) {
 				const lit = P0.state === 'intact' ? P0.heat : 0
-				at.setXYZ(n, P0.x + f.x, lit > 0.02 ? P0.group.position.y + f.y : -50, P0.z + f.z)
+				const { x, y, z } = P0.group.position
+				at.setXYZ(n, x + f.x, lit > 0.02 ? y + f.y : -50, z + f.z)
 				size.setXYZW(n, f.w * lit, f.h * lit * (close ? 0.6 : 1), n * 3.71, 0.8)
 				n++
 			}
@@ -453,6 +456,97 @@ BossCine.createTerrain = (THREE, env) => {
 		}
 	}
 
+	// ── 有輪子的：沿著軌道滾到新的地方 ──
+	/** 每毫秒幾公尺 */
+	const ROLL = 0.0125
+	/** 停在 at 的車頭朝哪：順著它底下那條軌道 */
+	function heading(at) {
+		const rail = (def.rails || []).find(
+			({ from, to }) =>
+				Math.abs((at.x - from.x) * (to.z - from.z) - (at.z - from.z) * (to.x - from.x)) <
+				0.3 * Math.hypot(to.x - from.x, to.z - from.z),
+		)
+		return rail ? Math.atan2(rail.to.x - rail.from.x, rail.to.z - rail.from.z) : 0
+	}
+	/** 第 i 個滾到 to，要花 ms 毫秒；hits：撞停在誰身上；spill：一路把貨甩到兩旁 */
+	function roll(i, to, ms, hits, spill) {
+		const P0 = pillars[i]
+		if (!P0?.look.wheel || P0.state !== 'intact') return
+		if (P0.x === to.x && P0.z === to.z) return
+		const from = { x: P0.group.position.x, z: P0.group.position.z },
+			far = Math.hypot(to.x - from.x, to.z - from.z)
+		P0.x = to.x
+		P0.z = to.z
+		P0.run = { from, to, far, ms: ms || far / ROLL, t: 0, hits, spill }
+		// 伺服器還沒回覆前，舊的現況不能把它拉回去
+		P0.hold = P0.run.ms + 1500
+		hooks.sound('trundle')
+	}
+	function stepRoll(P0, dv) {
+		const { run, group, look } = P0
+		if (!run) return
+		run.t += dv
+		const k = Math.min(1, run.t / run.ms),
+			// 一推就衝出去，路上不減速
+			q = k < 0.2 ? (k * k) / 0.4 / 0.9 : (k - 0.1) / 0.9,
+			gone = run.far * q,
+			way =
+				Math.sign(
+					(run.to.x - run.from.x) * Math.sin(heading(run.to)) +
+						(run.to.z - run.from.z) * Math.cos(heading(run.to)),
+				) || 1
+		group.position.x = lerp(run.from.x, run.to.x, q)
+		group.position.z = lerp(run.from.z, run.to.z, q)
+		// 接縫一節一節，車身跟著跳
+		group.position.y = TOP - 0.06 + Math.abs(Math.sin(gone * 2.6)) * 0.022
+		for (const w of P0.wheels) w.rotation.x = (P0.spun || 0) + (way * gone) / look.wheel
+		run.puff = (run.puff || 0) - dv
+		if (run.puff <= 0) {
+			run.puff = 45
+			const h = heading(run.to)
+			for (const s of [-0.42, 0.42])
+				hooks.sparks({
+					x: group.position.x + Math.cos(h) * s,
+					y: TOP + 0.12,
+					z: group.position.z - Math.sin(h) * s,
+					count: 5,
+					speed: 2.4,
+					dy: 1.2,
+					color: 0xffb060,
+					life: 0.35,
+					spread: 0.2,
+					size: 0.014,
+				})
+		}
+		if (run.spill && run.puff === 45) {
+			// 車上的煤一路往兩旁甩出去
+			const h = heading(run.to)
+			for (const s of [-1, 1])
+				hooks.smoke({
+					x: group.position.x + Math.cos(h) * s * 0.9,
+					y: TOP + 0.5,
+					z: group.position.z - Math.sin(h) * s * 0.9,
+					vx: Math.cos(h) * s * 3.4,
+					vz: -Math.sin(h) * s * 3.4,
+					vy: 0.3,
+					size: 0.9,
+					color: 0x2c2421,
+					life: 900,
+				})
+		}
+		if (k < 1) return
+		P0.spun = P0.wheels[0]?.rotation.x || 0
+		P0.run = null
+		P0.jolt = 1
+		hooks.onCrash(run.to, run.hits)
+	}
+	/** 急停：車尾翹一下再落回去 */
+	function settleCart(P0, dv) {
+		if (!P0.jolt) return
+		P0.jolt = Math.max(0, P0.jolt - dv / 420)
+		P0.group.rotation.x = Math.sin(P0.jolt * Math.PI) * 0.09 * P0.jolt
+	}
+
 	/** 對齊伺服器狀態。instant：剛載入或重開，不播演出 */
 	function sync(S, instant) {
 		if (!S || !S.props) return
@@ -463,8 +557,12 @@ BossCine.createTerrain = (THREE, env) => {
 			P0.burn = c.standing ? c.burn || 0 : 0
 			if (instant) P0.heat = P0.burn ? 1 : 0
 			if (c.standing) {
+				if (P0.hold > 0 && !instant && P0.look.wheel) return
 				if (P0.hold > 0 && !instant && P0.x === c.x && P0.z === c.z) return
 				if (P0.state === 'intact' && P0.x === c.x && P0.z === c.z) return
+				if (P0.state === 'intact' && P0.look.wheel && !instant) return roll(i, c)
+				P0.run = null
+				if (P0.look.wheel) P0.group.rotation.y = heading(c)
 				P0.x = c.x
 				P0.z = c.z
 				P0.state = 'intact'
@@ -627,6 +725,10 @@ BossCine.createTerrain = (THREE, env) => {
 			P0.grow = Math.max(0, P0.grow - dv)
 			raise(P0)
 		}
+		for (const P0 of pillars) {
+			stepRoll(P0, dv)
+			settleCart(P0, dv)
+		}
 		for (const P0 of pillars) P0.hold = Math.max(0, (P0.hold || 0) - dv)
 		burnProps(dv, f.close)
 		for (const { chunks } of pillars)
@@ -693,6 +795,16 @@ BossCine.createTerrain = (THREE, env) => {
 				for (const c of chunks) {
 					c.g.layers.mask = chunkHidden(cam, star, c.g.position, c.fling) ? 0 : 1
 				}
+		},
+		/** 推出去的車，見 roll。回傳幾毫秒之後到 */
+		roll(i, to, { ms, hits, spill } = {}) {
+			roll(i, to, ms, hits, spill)
+			return pillars[i]?.run?.ms || 0
+		},
+		/** 車從現在的地方跑到 to 要多久（毫秒） */
+		trip(i, to) {
+			const at = pillars[i]?.group.position
+			return at ? Math.hypot(to.x - at.x, to.z - at.z) / ROLL : 0
 		},
 		/** 推倒第 i 根：碎塊飛向 to */
 		topple(i, to) {

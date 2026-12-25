@@ -3,7 +3,7 @@ import { Group } from 'three/webgpu'
 import { Fn, attribute, mix, smoothstep, vec3, vec4 } from 'three/tsl'
 import { matterOf } from '../gfx/matter/index.js'
 import { Bounce, useBounces } from '../gfx/matter/bounce.js'
-import { toStage } from '../set/queue.js'
+import { QUEUE_ROOM } from '../set/queue.js'
 import { Dust, Mist } from './air.js'
 import { POOLS, lamplight, resetPools } from './lamplight.js'
 import { fadeable, World } from './world.js'
@@ -94,7 +94,7 @@ export class QueueWorld extends World {
 		]) {
 			const row = new Group()
 			for (const name of parts) {
-				const m = toStage(res.scene.getObjectByName(name))
+				const m = QUEUE_ROOM.toStage(QUEUE_ROOM.part(res, name))
 				m.material = name === 'seal' ? seal : this.masonry
 				m.position.y += BASE
 				m.receiveShadow = true

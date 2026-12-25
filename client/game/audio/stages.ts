@@ -414,6 +414,8 @@ registerAmbienceSpec({
 for (const [id, label, bedGain] of [
 	['dimming', '漸暗', 0.62],
 	['queue', '排隊的人', 0.74],
+	['haulway', '吊料道', 0.66],
+	['freight', '卸貨場', 0.74],
 ] as const) {
 	registerAmbienceSpec({
 		id,

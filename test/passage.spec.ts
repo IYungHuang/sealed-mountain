@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { DIMMING, DIMMING_ROOMS } from '../src/rules/walk/areas/dimming.js'
+import { HAULWAY, HAULWAY_ROOMS } from '../src/rules/walk/areas/haulway.js'
 import { PASSAGE, PASSAGE_ROOMS } from '../src/rules/walk/areas/passage.js'
 
 /** 每一段路：規則、範圍、哪一份模型 */
 const WAYS = [
 	{ name: 'passage', area: PASSAGE, rooms: PASSAGE_ROOMS },
 	{ name: 'dimming', area: DIMMING, rooms: DIMMING_ROOMS },
+	{ name: 'haulway', area: HAULWAY, rooms: HAULWAY_ROOMS },
 ]
 
 describe.each(WAYS)('$name：模型與規則同一份尺寸', ({ name, area, rooms }) => {
@@ -15,7 +17,9 @@ describe.each(WAYS)('$name：模型與規則同一份尺寸', ({ name, area, roo
 		table = script.slice(script.indexOf('ROOMS = {'), script.indexOf('#: 牆高'))
 	it.each(Object.entries(rooms))('%s 的範圍一致', (id, b) => {
 		const row = table.match(new RegExp(`"${id}": \\(([^)]+)\\)`))
-		expect(row?.[1].split(',').map(Number)).toEqual([b.x0, b.x1, b.z0, b.z1])
+		const made = row![1].split(',').map(Number)
+		expect(made).toHaveLength(4)
+		;[b.x0, b.x1, b.z0, b.z1].forEach((v, i) => expect(made[i]).toBeCloseTo(v, 6))
 	})
 	it('模型的地面就是規則的高度', () => {
 		const d = readFileSync(`assets/models/${name}.glb`)

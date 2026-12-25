@@ -87,6 +87,24 @@ describe('Clearance', () => {
 		).toBe(1)
 	})
 
+	it('正被推出去的車就是這一鏡的主角：貼著鏡頭也不收', () => {
+		const q = {
+			close: 'shot',
+			star: { x: 0, z: 4 },
+			cam: { x: 1.5, z: 3 },
+			post: { x: 1, z: 3 },
+			head: { x: 0, z: -4 },
+			foeWalks: true,
+			aim: null,
+			path: null,
+			observe: false,
+			mineY: 0,
+			mine: { x: 0, z: 4 },
+		}
+		expect(pillarWant(q)).toBe(0.06)
+		expect(pillarWant({ ...q, acting: true })).toBe(1)
+	})
+
 	it('換幕的鏡頭拍誰，擋在他前面的就讓開；沒在拍人的時候不動', () => {
 		const at = (post: { x: number; z: number }, subject: object | null) =>
 			pillarWant({

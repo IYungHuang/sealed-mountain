@@ -30,7 +30,7 @@ export function chunkHidden(cam, star, at, fling) {
 
 /**
  * 石柱要收到多少：0.06 藏、0.35 觀戰留輪廓、1 完整
- * @param {Record<string, any>} q subject：換幕鏡頭正在拍的人站哪
+ * @param {Record<string, any>} q subject：換幕鏡頭正在拍的人站哪；acting：它自己就是這一鏡的主角（正被推出去的車）
  */
 export function pillarWant({
 	close,
@@ -45,7 +45,9 @@ export function pillarWant({
 	mineY,
 	mine,
 	subject = null,
+	acting = false,
 }) {
+	if (acting) return 1
 	const cut =
 		subject &&
 		(BossCine.segDist(cam, subject, post) < 1.3 || Math.hypot(cam.x - post.x, cam.z - post.z) < 2.4)
@@ -116,6 +118,7 @@ export class Clearance {
 				mineY: f.mineY,
 				mine: f.mine,
 				subject: f.subject,
+				acting: !!post.run || post === terrain.pillars[f.held],
 			})
 			post.seen = f.cutNow ? to : post.seen + (to - post.seen) * (1 - Math.exp(-f.dt * 10))
 			terrain.seePillar(terrain.pillars.indexOf(post), post.seen)

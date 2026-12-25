@@ -4,6 +4,8 @@ import type { ArenaDef } from '../bossdata.js'
 import { type Deck, lay } from '../decks.js'
 import type { Rail } from '../rails.js'
 
+/** 卸貨場在 walk/areas/haulway.ts 裡的中心：走路與戰鬥是同一間 */
+export const FREIGHT_AT = { x: 0, z: -18.4, y: 2 } as const
 /** 卸貨台：整箱整箱的東西堆在上面，還沒有人來搬 */
 const DOCK: Deck = {
 	id: 'dock',

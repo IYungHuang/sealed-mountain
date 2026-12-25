@@ -457,6 +457,16 @@ export const ready = (async () => {
 		gleam() {
 			tone(2300, 0.09, 0.07, 'triangle', 3100)
 		},
+		/** 車在軌道上滾 */
+		trundle() {
+			hiss(0.7, 0.3, 'bandpass', 220, 420, 0.9)
+			for (let i = 0; i < 5; i++) tone(92, 0.09, 0.16, 'triangle', 60, i * 0.12)
+		},
+		/** 車撞停 */
+		buffer() {
+			tone(80, 0.4, 0.26, 'sawtooth', 34)
+			hiss(0.3, 0.26, 'bandpass', 900, 300, 1.1)
+		},
 		crumble() {
 			tone(120, 0.4, 0.2, 'sawtooth', 48)
 			tone(210, 0.22, 0.12, 'triangle', 70, 0.05)
@@ -630,8 +640,7 @@ export const ready = (async () => {
 			if (p) {
 				if (stage3d) stage3d.cine.onImpact(p)
 				clangShield(p)
-				if (p.style === 'shove' && stage3d && p.post)
-					stage3d.terrain.topple(p.post.i, stage3d.foeSpot(p.foe))
+				if (p.style === 'shove' && stage3d && p.post) shoved(p)
 				strikeSound(p, 0)
 			}
 			if (act) jolt(act)
@@ -1106,7 +1115,19 @@ export const ready = (async () => {
 		resolveAct = act
 		resolveShown = false
 		const post = act.prop === undefined ? null : S.props[act.prop]
-		director.action(act, seat, mine, post && { x: post.x, z: post.z, i: act.prop })
+		// 車已經在新的位置了：人是在原來的地方推的
+		const at = act.rolled ? stage3d?.terrain.pillars[act.prop] : post
+		director.action(
+			act,
+			seat,
+			mine,
+			post && {
+				x: at.x,
+				z: at.z,
+				i: act.prop,
+				rolled: act.rolled && { to: act.rolled, foe: act.foe },
+			},
+		)
 	}
 	/** 沒打到自己的那一擊：照樣揮完給人看，只是不用按 */
 	const watching = () => !!(defSession && defSession.watch)
@@ -1237,7 +1258,8 @@ export const ready = (async () => {
 			)
 		const post = propNear(S, me)
 		if (post >= 0 && allowed(S, 'topple'))
-			add('topple', 'field', '推倒' + propOf(S.props[post]).name, true)
+			// 推不動的車（頂到底、前面有東西）按不下去
+			add('topple', 'field', shoveVerb(post) + propOf(S.props[post]).name, !!shovePlan())
 		if (downedMate() && allowed(S, 'rescue')) add('rescue', 'field', '救起隊友', true)
 		return out
 	}
@@ -1583,6 +1605,24 @@ export const ready = (async () => {
 		const { foot } = kindOf(S, foeById(S, id))
 		return reactions.map((e) => ({ ...e, r: e.r + foot }))
 	}
+	/** 站在這裡推下去會怎樣 */
+	const shovePlan = () => planTopple(S, myUid, undefined, targetFoe())
+	/** 有輪子的是推，沒有的是推倒 */
+	const shoveVerb = (i) => (propOf(S.props[i]).rolls ? '推' : '推倒')
+	/** 推出去的那一下：車沿著軌道衝，其他的碎了飛過去 */
+	function shoved({ post, foe }) {
+		const { terrain, foeSpot } = stage3d
+		if (post.rolled) terrain.roll(post.i, post.rolled.to, { hits: post.rolled.foe })
+		else terrain.topple(post.i, foeSpot(foe))
+	}
+	/** 選單停在推車時，車會衝到哪；會撞到自己人就變紅 */
+	function cartAhead() {
+		if (mode !== 'menu' || qteActive || !isMyTurnReady() || ringSel() !== 'topple') return null
+		const plan = shovePlan()
+		if (!plan?.roll) return null
+		const { x, z } = S.props[plan.prop]
+		return { from: { x, z }, to: plan.roll.to, fell: !!plan.crushed, held: null, strong: true }
+	}
 	/** 選單停在「推倒」時，地上先畫出會潑成什麼樣子 */
 	function shoveAim() {
 		if (mode !== 'menu' || qteActive || !isMyTurnReady() || ringSel() !== 'topple') return null
@@ -1688,7 +1728,8 @@ export const ready = (async () => {
 	function startAttackQte(act, held) {
 		const seat = seatOf(myUid),
 			near = act === 'topple' ? propNear(S, getMe()) : -1,
-			post = near >= 0 ? { x: S.props[near].x, z: S.props[near].z, i: near } : null
+			rolled = act === 'topple' && near >= 0 ? shovePlan()?.roll : null,
+			post = near >= 0 ? { x: S.props[near].x, z: S.props[near].z, i: near, rolled } : null
 		const kind = myKind(),
 			foe = targetFoe().id,
 			pat = BossCine.patternOf(kind, act)
@@ -1963,6 +2004,14 @@ export const ready = (async () => {
 			sfx[look.sound]()
 		}
 		if (!act.crushed) return
+		// 被車撞到的：車到了才會倒
+		if (act.rolled) {
+			const ms = stage3d.terrain.trip(act.prop, act.rolled) * 0.6
+			setTimeout(() => {
+				for (const u in act.crushed) stage3d?.cine.react(seatOf(u), 'Hit')
+			}, ms)
+			return
+		}
 		stage3d.cavein(act.prop)
 		sfx.cavein()
 		for (const u in act.crushed) stage3d.cine.react(seatOf(u), 'Hit')
@@ -2834,6 +2883,12 @@ export const ready = (async () => {
 					cine.onRubble(big, id)
 					sfx.slam()
 				},
+				/** 車撞停了：hits 是撞在誰身上 */
+				onCrash: (at, hits) => {
+					sfx.buffer()
+					impacts.strike(new Shock({ at, power: hits ? 0.8 : 0.35, kind: 'blow' }))
+					if (hits) cine.jolt(hits)
+				},
 			},
 		})
 		const ground = createGround(THREE, { stageRig, lift: terrain.lift, floor: def.floor, flames })
@@ -3059,6 +3114,11 @@ export const ready = (async () => {
 							sfx.stir({ gain: 0.6 + 0.4 * stage, rate: 0.9 + 0.15 * stage })
 					},
 					lift: terrain.lift,
+					carts: {
+						at: (i) => terrain.pillars[i].group.position,
+						trip: terrain.trip,
+						roll: terrain.roll,
+					},
 					rubble,
 					onImpact: (shock) => impacts.strike(new Shock(shock)),
 					fx: { sparks: (o) => cine.sparks(o), smoke: (o) => cine.smoke(o) },
@@ -3896,6 +3956,7 @@ export const ready = (async () => {
 							aim: ds.face,
 							to: ds.to,
 							shapes: ds.pat.shapes,
+							rolled: ds.pat.rolled,
 							hits: ds.all,
 							feintAt: ds.pat.feintAt,
 							heavy: ds.pat.heavy,
@@ -4014,7 +4075,7 @@ export const ready = (async () => {
 				),
 				heroes: heroSpots(),
 				plan: hover && hover.plan ? { from: S.players[myUid], path: hover.plan.path } : null,
-				gust: windAhead(),
+				gust: cartAhead() || windAhead(),
 				me: fighting && fieldCam.leads && !mine.walk ? mine.home : null,
 				goal:
 					fighting && fieldCam.leads && S.phase === 'player_turn' && S.lesson
@@ -4230,6 +4291,7 @@ export const ready = (async () => {
 				for (const m of a.mats) m.opacity = a.seen * a.veil
 			}
 			// 石柱、斷牆、上空鎖鏈、右側岩塊：淡出只在 Clearance 決定
+			const held = director.perfs().find((p) => p.style === 'shove' && p.post?.rolled)?.post.i
 			if (walls) {
 				// 看鏡頭真正在哪與正要去哪，不看現在算誰的：滑進選單、從特寫滑回來的途中也不能擋
 				const inside = [menuCam, ...cine.layers].some((x) => x.w === 1),
@@ -4245,6 +4307,7 @@ export const ready = (async () => {
 					camY: camera.position.y,
 					close,
 					star,
+					held,
 					cutNow,
 					dt: rdt,
 					eyes: up ? [camera.position] : [camera.position, to.at.pos],
@@ -4283,6 +4346,7 @@ export const ready = (async () => {
 					camY: camera.position.y,
 					close,
 					star,
+					held,
 					cutNow,
 					dt: rdt,
 					side: { shot: cine.shot, path: cine.path, close, starX: star && star.home.x },

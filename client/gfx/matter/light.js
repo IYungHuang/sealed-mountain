@@ -77,6 +77,15 @@ export class DimmingRig extends DaylightRig {
 	ray = [0.36, 0.22, 0.13]
 }
 
+/** 卸貨場：熱從北邊的路口貼著地漫過來，暗紅；背後是坑道帶來的灰 */
+export class HeatRig extends DaylightRig {
+	fireDir = [-0.42, 0.34, -0.84]
+	fireRim = [0.62, 0.2, 0.08]
+	coldDir = [0.4, 0.68, 0.6]
+	coldRim = [0.17, 0.16, 0.17]
+	ray = [0.6, 0.24, 0.11]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

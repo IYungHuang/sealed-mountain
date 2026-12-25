@@ -214,6 +214,9 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `models/gate_leaves.glb` | 由 `gate_back.glb` 切出石拱與左右門板 | 見 `tools/world/build_gate_leaves.py` |
 | `models/passage.glb` | 自製 | 見 `tools/world/build_passage.py` |
 | `models/dimming.glb` | 自製 | 見 `tools/world/build_dimming.py` |
+| `models/haulway.glb` | 自製 | 見 `tools/world/build_haulway.py` |
+| `models/cart.glb` | 自製 | 見 `tools/world/build_cart.py` |
+| `models/foe_hauler.glb` | 同 `guard_stone.glb` | 加上走路與推車的動作，見 `tools/livery/hauler.py` |
 | `models/charms.glb` | mint.gg domed-bird-cage、white-bird-feather、cloth-rag-doll、medieval-iron-key；空掛鉤、鐵箍、石灰筆頭自製 | 減面、縮貼圖、改色、加繩，見 `tools/livery/charms.py` |
 | `ui/gear_*.png` | 遊戲裡的穿戴模型 | 算圖，見 `tools/livery/gear_icons.py` |
 | `ui/item_quill.png` | mint.gg white-bird-feather | 同 `item_venom.png` |

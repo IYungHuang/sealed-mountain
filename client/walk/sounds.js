@@ -21,6 +21,24 @@ const recipes = {
 	snuff: [L('hush', 2, 0.22, 0, 1.3), L('wick', 2, 0.3, 0.02, 0.7)],
 	coughFar: [L('cough', 2, 0.2, 0.3, 0.92)],
 	grit: [L('grit', 2, 0.24)],
+	/** 重物在軌道上停下來、石頭的腳步、牆上的牌子輕輕碰在一起 */
+	haul: [
+		L('rig_strain', 2, 0.4, 0, 0.6),
+		L('plank', 2, 0.3, 0.1, 0.6),
+		L('clang', 3, 0.14, 0.3, 0.5),
+	],
+	tread: [L('slam', 3, 0.3, 0, 0.6), L('grit', 2, 0.16, 0.02, 0.7)],
+	tags: [
+		L('lantern_ring', 2, 0.16, 0, 1.9),
+		L('chain', 2, 0.12, 0.05, 1.5),
+		L('lantern_ring', 2, 0.12, 0.3, 2.3),
+	],
+	gateThud: [
+		L('slam', 3, 0.7, 0, 0.34),
+		L('stone_groan', 2, 0.35, 0.05, 0.6),
+		L('rockfall', 3, 0.16, 0.3, 0.8),
+	],
+	embers: [L('fire', 2, 0.24, 0, 0.6)],
 	pick: [L('pick', 2, 0.24, 0, 0.8)],
 }
 export const WALK_SOUNDS = {

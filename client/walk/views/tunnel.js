@@ -155,11 +155,11 @@ export class TunnelView extends WalkWorld {
 	}
 	/** 撿得到的東西：put(觸發的 id, 哪一箱, 節點名, [x, y, z], { size, turn }) */
 	async pickups() {
-		const [charms, mess, flasks] = await Promise.all(
-			['charms.glb', 'mess.glb', 'flasks.glb'].map((f) => this.load(f)),
+		const [charms, mess, flasks, items] = await Promise.all(
+			['charms.glb', 'mess.glb', 'flasks.glb', 'items.glb'].map((f) => this.load(f)),
 		)
 		this.props = {}
-		for (const res of [charms, mess, flasks])
+		for (const res of [charms, mess, flasks, items])
 			if (res) inkModel(res.scene, { flat: 0.35, sat: 0.8, gain: 1.7, brush: 7, rim: 1.6 })
 		const put = (id, src, name, at, { size = 1, turn = [0, 0, 0] } = {}) => {
 			const from = src?.scene.getObjectByName(name)
@@ -172,7 +172,7 @@ export class TunnelView extends WalkWorld {
 			this.root.add(m)
 			this.props[id] = m
 		}
-		return { put, charms, mess, flasks }
+		return { put, charms, mess, flasks, items }
 	}
 	shake(k) {
 		this.quake = Math.max(this.quake, k)

@@ -2,6 +2,7 @@
 import {
 	BridgeSpace,
 	CradleSpace,
+	FreightSpace,
 	HallSpace,
 	QuartersSpace,
 	QueueSpace,
@@ -13,6 +14,7 @@ import {
 	DampRig,
 	DaylightRig,
 	DimmingRig,
+	HeatRig,
 	LampRig,
 	SealedRig,
 	ShaftRig,
@@ -24,6 +26,7 @@ import {
 	BRIDGE_SET,
 	CRADLE_SET,
 	FIELD_SET,
+	FREIGHT_SET,
 	HALL_SET,
 	QUARTERS_SET,
 	QUEUE_SET,
@@ -104,6 +107,14 @@ const VIEWS = {
 			breached: { at: { x: 0, y: 2.1, z: -7.2 }, from: { x: -1.8, y: 2.8, z: 2.8 } },
 			sealed: { at: { x: 0, y: 1.6, z: -2.8 }, from: { x: 1.6, y: 3.8, z: 6.6 } },
 		},
+	},
+	freight: {
+		space: FreightSpace,
+		set: FREIGHT_SET,
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'rustStone', wall: 'rustWall' },
+		light: new HeatRig(),
 	},
 	field: { space: YardSpace, set: FIELD_SET, causeway: false, setpieces: [] },
 }

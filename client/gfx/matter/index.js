@@ -19,6 +19,9 @@ const SLATE = [1.02, 1.05, 1.02]
 const LIME_FLOOR = [1.36, 1.26, 0.95]
 const LIME_ROCK = [1.18, 1.1, 0.85]
 
+/** 卸貨場往上：被火門烤過的石頭，鐵鏽與乾掉的血之間 */
+const RUST = [1.3, 1, 0.86]
+
 export const MATTERS = {
 	flagstone: new Flagstone(),
 	masonry: new Masonry(),
@@ -34,6 +37,8 @@ export const MATTERS = {
 	slateWall: Object.assign(new Masonry(), { id: 'slateWall', tone: SLATE }),
 	limeStone: Object.assign(new Flagstone(), { id: 'limeStone', tone: LIME_FLOOR }),
 	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
+	rustStone: Object.assign(new Flagstone(), { id: 'rustStone', tone: RUST }),
+	rustWall: Object.assign(new Masonry(), { id: 'rustWall', tone: RUST }),
 	bridgeRock: rock('bridgeRock', {
 		flat: 0.5,
 		sat: 0.25,
@@ -121,6 +126,7 @@ export {
 	DaylightRig,
 	LampRig,
 	GATE_LIGHT,
+	HeatRig,
 	LightRig,
 	lightRig,
 	LIT,
@@ -130,4 +136,5 @@ export {
 	ShaftRig,
 	useLight,
 } from './light.js'
+export { hotSeams } from './hot.js'
 export { MatterSource, Painted, Trim } from './source.js'

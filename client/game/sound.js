@@ -70,6 +70,12 @@ export const RECIPES = {
 	fanned: [L('swing', 3, 0.44, 0, 0.55), L('swing', 3, 0.26, 0.12, 0.75)],
 	rally: [L('gong', 1, 0.3), L('charge', 2, 0.2, 0.05, 0.8)],
 	roar: [L('roar', 2, 0.4, 0, 0.78), L('roar', 2, 0.2, 0.03, 0.55)],
+	trundle: [
+		L('rig_strain', 2, 0.42, 0, 0.62),
+		...[0.02, 0.15, 0.27, 0.38, 0.49, 0.6].map((t) => L('plank', 2, 0.34, t, 0.55)),
+		L('grit', 2, 0.3, 0.05, 0.6),
+	],
+	buffer: [L('slam', 3, 0.5, 0, 0.75), L('clang', 3, 0.26, 0, 0.55), L('plank', 2, 0.5, 0.02, 0.5)],
 	crumble: [
 		L('rockbreak', 2, 0.55),
 		L('rockfall', 3, 0.35, 0.12),

@@ -1,5 +1,6 @@
 // 哪一關用哪個場景
 import { CradleWorld } from './cradle.js'
+import { FreightWorld } from './freight.js'
 import { GateWorld } from './gate.js'
 import { HallWorld } from './hall.js'
 import { QueueWorld } from './queue.js'
@@ -17,6 +18,7 @@ const WORLDS = {
 	shaft: ShaftWorld,
 	cradle: CradleWorld,
 	queue: QueueWorld,
+	freight: FreightWorld,
 	sealed: SealedWorld,
 }
 export const openWorld = (bossId, env) => new (WORLDS[bossId] || GateWorld)(env).open()

@@ -1,6 +1,6 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
 import { ButtressLook } from './buttress.js'
-import { Breath, Fissure, Hurled, Quake } from './reach.js'
+import { Breath, Fissure, Hurled, Quake, Trundled } from './reach.js'
 import { Weathering } from './rubble.js'
 import { GAZE } from './pose/gaze.js'
 import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
@@ -297,6 +297,20 @@ class Guard extends Sentinel {
 	next = null
 	arm(move) {
 		return move === 'swat' ? 'R' : ''
+	}
+}
+
+/** 搬石衛：同一種石衛，會走路，會推車 */
+class Hauler extends Guard {
+	model = 'foe_hauler.glb'
+	lunge = 1.1
+	gap = 1.9
+	walk = { clip: 'Walk', length: 1.5, stride: 1.2, speed: 1.9, beats: [0, 0.5] }
+	reaches = { heave: (a) => new Trundled(a) }
+	win = '石衛散了'
+	again = '再闖卸貨場'
+	arm(move) {
+		return move === 'heave' ? 'Haul' : super.arm(move)
 	}
 }
 
@@ -657,6 +671,7 @@ const LOOKS = {
 	front: new FrontOfLine(),
 	gaffer: new Gaffer(),
 	guard: new Guard(),
+	hauler: new Hauler(),
 	herlan: new Herlan(),
 	horse: new PitHorse(),
 	mason: new Mason(),
