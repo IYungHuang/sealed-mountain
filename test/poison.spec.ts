@@ -113,6 +113,7 @@ describe('解毒散', () => {
 			cure: (e: string) => did.push('-' + e),
 			soothe: () => 0,
 			mimic: (k: string) => did.push(k),
+			gust: () => 0,
 		}
 		expect(ITEMS.antidote.helps(p)).toBe(true)
 		ITEMS.antidote.use(ctx, p)

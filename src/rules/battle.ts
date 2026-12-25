@@ -134,7 +134,9 @@ import {
 	gustAt,
 	haulSpot,
 	type Hold,
+	averted,
 	holdAt,
+	inDraft,
 	type Shove,
 	shove,
 	waft,
@@ -2610,6 +2612,31 @@ export function planWind(
 	const out = shove(def, solidsOf(room), othersOf(room, uid), at, { ...gust, force })
 	return { ...out, held: null }
 }
+export interface GustPlan extends PourPlan {
+	/** 轉過去的敵人，新的 facing */
+	turned: Record<string, number>
+}
+/** 站在這裡朝這個敵人搧一陣風會怎樣。預覽、AI 與結算都問這裡 */
+export function planGust(room: BossRoomState, uid: string, foe: FoeState, force: number): GustPlan {
+	const p = room.players[uid]
+	const high = isHigh(defOf(room), p)
+	const angle = angleFrom(p, foe)
+	const { list: surfaces, reactions } = waft(
+		room.surfaces,
+		(s) => (s.high === high && inDraft(p, foe, s, s.r) ? { angle, force } : null),
+		ground(room),
+	)
+	const plan = weigh(room, uid, { surfaces, props: room.props, reactions })
+	const { turn, body } = kindOf(room, foe)
+	const turned: GustPlan['turned'] = {}
+	// 腳被纏住的轉不動
+	if (!boundBy(foe)) {
+		const resist = resistOf(soakedFoe(room, foe).resists, 'wind')
+		const to = averted(facingOf(room, foe), angleFrom(foe, p), resist) / turn
+		turned[foe.id] = body ? to : clamp(to, -1, 1)
+	}
+	return { ...plan, turned }
+}
 /** 真的把他推走；掉下去就扣血，從最近的繫繩點拉回來 */
 function push(room: BossRoomState, uid: string, gust: Gust, rec: BossDefenseRecord): void {
 	const p = room.players[uid]
@@ -3303,7 +3330,9 @@ export function canUse(
 	if (typeof id !== 'string' || !Object.hasOwn(ITEMS, id) || !canAct(room, uid)) return null
 	const item = ITEMS[id as ItemId]
 	const who = patientOf(room, item, target)
-	if (!who || !p.items[item.id] || p.ap < item.cost || !item.helps(who)) return null
+	if (!who || !p.items[item.id] || p.ap < item.cost) return null
+	const mark = isHero(who) ? undefined : { set: !!phaseOf(room, who).agenda }
+	if (!item.helps(who, mark)) return null
 	if (!isHero(who)) return edgeGap(room, who, p) <= item.hurls ? item : null
 	return who === p || (!item.own && dist(p, who) <= TOUCH) ? item : null
 }
@@ -3312,6 +3341,14 @@ function leaveDecoy(room: BossRoomState, who: BossPlayerState, kind: DecoyKind):
 	const { uid: by, hero, x, z } = who
 	const high = isHigh(defOf(room), who)
 	room.decoys = placed(room.decoys ?? [], { kind, by, hero, x, z, high })
+}
+/** 風吹過去：牠轉過身，沿路的東西跟著走 */
+function fanned(room: BossRoomState, uid: string, foe: FoeState, force: number, now: number): void {
+	const plan = planGust(room, uid, foe, force)
+	const [first] = plan.reactions
+	if (first) publish(room, { by: uid, element: 'fire', at: first, via: 'gust' }, now, plan)
+	else apply(room, plan)
+	for (const id in plan.turned) foeById(room, id)!.facing = plan.turned[id]
 }
 function executeItem(
 	room: BossRoomState,
@@ -3335,6 +3372,7 @@ function executeItem(
 				(who.statuses = who.statuses.filter((s) => STATUSES[s.id].coat !== element)),
 			soothe: () => (who.statuses = soothed(who)),
 			mimic: (kind) => isHero(who) && leaveDecoy(room, who, kind),
+			gust: (force) => !isHero(who) && fanned(room, uid, who, force, now),
 		},
 		who,
 	)

@@ -19,6 +19,10 @@ export type ItemId =
 	| 'tea'
 	| 'mortar'
 	| 'lime'
+	| 'fan'
+	| 'dubbin'
+	| 'clay'
+	| 'spore'
 export type Pack = Partial<Record<ItemId, number>>
 
 /** 關卡發的加上自己帶的 */
@@ -43,6 +47,13 @@ export interface ItemContext {
 	soothe(): void
 	/** 在他站的地方留下一個假人 */
 	mimic(kind: DecoyKind): void
+	/** 朝他搧一陣風，把一般東西推多遠（公尺） */
+	gust(force: number): void
+}
+/** 丟在敵人身上之前，看得出來的事 */
+export interface Mark {
+	/** 照行程走，不看人站哪 */
+	readonly set: boolean
 }
 
 /** 這場的敵人會把哪些元素弄到人身上 */
@@ -52,6 +63,10 @@ export interface Threat {
 	readonly beset?: number
 	/** 還站著幾個自己人 */
 	readonly allies?: number
+	/** 對敵人：兩個預告範圍裡的人數差幾個 */
+	readonly tilt?: number
+	/** 對敵人：這陣風吹過去，折合成幾點傷害 */
+	readonly draft?: number
 }
 
 export abstract class Item {
@@ -63,8 +78,10 @@ export abstract class Item {
 	readonly own: boolean = false
 	/** 丟在敵人身上；搆得到多遠（公尺） */
 	readonly hurls: number = 0
+	/** 搧過去的風多強；沿路的火、毒氣與冰屑都跟著走 */
+	readonly force: number = 0
 	/** 對他有沒有用；沒用就不讓人浪費 */
-	abstract helps(who: Patient): boolean
+	abstract helps(who: Patient, mark?: Mark): boolean
 	abstract use(ctx: ItemContext, who: Patient): void
 	/** 折合成幾點傷害的好處，AI 用 */
 	abstract worth(who: Patient, foe: Threat): number
@@ -237,6 +254,63 @@ class Lime extends Coating {
 	}
 }
 
+/** 迷菇粉：敵人看見不在那裡的人，偏向打人少的那一邊。照行程走的不吃這套 */
+class Spore extends Coating {
+	readonly id = 'spore'
+	readonly name = '迷菇粉'
+	readonly status = 'dazed'
+	override readonly hurls = 7
+	override helps(who: Patient, mark?: Mark): boolean {
+		return !mark?.set && super.helps(who)
+	}
+	worth(_who: Patient, { tilt = 0 }: Threat): number {
+		return 8 * tilt
+	}
+}
+/** 爐扇：搧得敵人轉過身去，也把沿路的火、毒氣與冰屑往牠那邊吹 */
+class Fan extends Item {
+	readonly id = 'fan'
+	readonly name = '爐扇'
+	override readonly hurls = 5
+	override readonly force = 2.4
+	helps(): boolean {
+		return true
+	}
+	use(ctx: ItemContext): void {
+		ctx.gust(this.force)
+	}
+	worth(_who: Patient, { draft = 0 }: Threat): number {
+		return draft
+	}
+}
+/** 靴油：接下來幾回合，每回合第一步省 1 點 */
+class Dubbin extends Ward {
+	readonly id = 'dubbin'
+	readonly name = '靴油'
+	readonly status = 'limber'
+	protected readonly each = 5
+}
+/** 耐火泥：身上的火先悶熄，之後幾回合不怕燒 */
+class Clay extends Coating {
+	readonly id = 'clay'
+	readonly name = '耐火泥'
+	readonly status = 'caked'
+	private readonly smothers: Element = 'fire'
+	private burning(who: Patient): boolean {
+		return who.statuses.some((s) => STATUSES[s.id].coat === this.smothers)
+	}
+	override helps(who: Patient): boolean {
+		return this.burning(who) || super.helps(who)
+	}
+	override use(ctx: ItemContext): void {
+		ctx.cure(this.smothers)
+		super.use(ctx)
+	}
+	worth(who: Patient, { soaks }: Threat): number {
+		return (this.burning(who) ? 8 : 0) + (soaks.has(this.smothers) ? 5 : 0)
+	}
+}
+
 export const ITEMS: Record<ItemId, Item> = {
 	salve: new Salve(),
 	warmth: new Warmth(),
@@ -251,6 +325,10 @@ export const ITEMS: Record<ItemId, Item> = {
 	tea: new Tea(),
 	mortar: new Mortar(),
 	lime: new Lime(),
+	fan: new Fan(),
+	dubbin: new Dubbin(),
+	clay: new Clay(),
+	spore: new Spore(),
 }
 /** 帶著的每一種，用完的也在；順序就是按鈕的順序 */
 export const itemsOf = (p: { items: Pack }): readonly Item[] =>

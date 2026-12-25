@@ -41,6 +41,7 @@ import {
 	propNear,
 	planMove,
 	planDouse,
+	planGust,
 	planTopple,
 	planTread,
 	planWind,
@@ -61,7 +62,7 @@ import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
 import { glideWith, hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
-import { itemsOf } from './items.js'
+import { type Item, itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { loadoutOf } from './loadout.js'
 import { CAST_COST } from './sources.js'
@@ -402,10 +403,38 @@ const beset = (room: BossRoomState, uid: string): number =>
 					(f.candidates ?? []).filter((c) => threatened(f, c, room.players[uid], uid)),
 				).length
 
+/** 牠兩個預告範圍裡的人差幾個 */
+const tiltOf = (room: BossRoomState, foe: FoeState): number => {
+	const [a, b] = (foe.candidates ?? [[], []]).map(
+		(c) => activeSeats(room).filter((u) => threatened(foe, c, room.players[u], u)).length,
+	)
+	return Math.abs(a - b)
+}
+/** 朝牠搧一陣風值多少：地上的東西吹過去，加上還沒行動的人從側背多打的 */
+function draftOf(
+	room: BossRoomState,
+	uid: string,
+	foe: FoeState,
+	{ force, cost }: Item,
+	taste: Taste,
+): number {
+	const plan = planGust(room, uid, foe, force)
+	const turned = { ...foe, facing: plan.turned[foe.id] ?? foe.facing }
+	const opened = activeSeats(room)
+		.filter((u) => !room.actedUids.includes(u))
+		.reduce((n, u) => {
+			const p = room.players[u]
+			if (p.ap - (u === uid ? cost : 0) < COST.steady) return n
+			return n + damageFrom(room, u, 'steady', p, turned) - damageFrom(room, u, 'steady', p, foe)
+		}, 0)
+	return valuer(room, taste)(plan) + opened
+}
+
 /** 包裡最值得現在用的一樣，用在自己或搆得到的隊友身上 */
 function bestItem(
 	room: BossRoomState,
 	uid: string,
+	taste: Taste,
 ): { value: number; cost: number; act: BossSubmitInput } | null {
 	const soaks = new Set(
 		livingFoes(room).flatMap((f) =>
@@ -421,8 +450,10 @@ function bestItem(
 			// 分不出真假的，撒了多半浪費
 			if (foe && !discerns(room, foe)) continue
 			const allies = activeSeats(room).length
-			const value =
-				item.worth(who ?? foe!, { soaks, allies, beset: who ? beset(room, target) : 0 }) - THRIFT
+			const about = foe
+				? { tilt: tiltOf(room, foe), draft: item.force ? draftOf(room, uid, foe, item, taste) : 0 }
+				: { beset: beset(room, target) }
+			const value = item.worth(who ?? foe!, { soaks, allies, ...about }) - THRIFT
 			if (value > (best?.value ?? 0))
 				best = { value, cost: item.cost, act: { kind: 'item', item: item.id, target } }
 		}
@@ -537,7 +568,7 @@ export function readBoard(
 	const pourAt = bestCast(room, uid, taste)
 	if (pourAt && pourAt.value > 0)
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
-	const pack = bestItem(room, uid)
+	const pack = bestItem(room, uid, taste)
 	if (pack) consider(pack.value + after(p, p.ap - pack.cost, p.spare), pack.act)
 	const gear = bestDevice(room, p, p.ap)
 	if (gear) consider(gear.value + after(p, p.ap - gear.cost, p.spare), gear.act)

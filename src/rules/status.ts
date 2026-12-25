@@ -28,6 +28,9 @@ export type StatusId =
 	| 'dusted'
 	| 'rattled'
 	| 'daunted'
+	| 'limber'
+	| 'caked'
+	| 'dazed'
 /** 身上最多沾幾種，新的擠掉最舊的；抗性不算 */
 export const MAX_STATUSES = 2
 /** 各放各的格子：沾上的東西擠不掉增益，喝藥也洗不掉身上的火 */
@@ -336,6 +339,34 @@ class Daunted extends StatusEffect {
 	override readonly dealt = 0.82
 }
 
+/** 靴子上了油：每回合第一步省力，但油怕火 */
+class Limber extends StatusEffect {
+	readonly id = 'limber'
+	readonly mark = '滑'
+	override readonly shelf = 'potion'
+	override readonly turns = 3
+	override readonly glide = 1
+	override readonly source = { origin: 'potion', resists: { fire: -0.25 } } as const
+}
+/** 糊了一身耐火泥：不怕火，水一沖就沒了 */
+class Caked extends StatusEffect {
+	readonly id = 'caked'
+	readonly mark = '泥'
+	override readonly shelf = 'potion'
+	override readonly turns = 4
+	override readonly source = { origin: 'potion', resists: { fire: 0.45, oil: 0.15 } } as const
+	override readonly touched = { water: 'rinsed' } as const
+}
+/** 吸進迷菇粉：看見不在那裡的人 */
+class Dazed extends StatusEffect {
+	readonly id = 'dazed'
+	readonly mark = '眩'
+	override readonly shelf = 'bane'
+	override readonly turns = 2
+	override readonly confuse = 0.35
+	override readonly touched = { water: 'rinsed' } as const
+}
+
 export const STATUSES: Record<StatusId, StatusEffect> = {
 	frozen: new Frozen(),
 	thawed: new Thawed(),
@@ -362,6 +393,9 @@ export const STATUSES: Record<StatusId, StatusEffect> = {
 	dusted: new Dusted(),
 	rattled: new Rattled(),
 	daunted: new Daunted(),
+	limber: new Limber(),
+	caked: new Caked(),
+	dazed: new Dazed(),
 }
 
 export const hasStatus = (h: StatusHost, id: StatusId): boolean =>

@@ -51,6 +51,28 @@ export const ROPE_REACH = 1
 export const FALL_DMG = 14
 export const FALL_TAX = 2
 
+/** 手上搧的風：從 from 吹向 to，前後左右多寬（公尺） */
+const DRAFT = { past: 1.6, half: 1.1 }
+/** 這一點在不在手搧的風裡。r：那塊東西多大，蓋到一半就算 */
+export function inDraft(from: Vec, to: Vec, at: Vec, r = 0): boolean {
+	const far = dist(from, to) || 1
+	const s = (to.x - from.x) / far
+	const c = (to.z - from.z) / far
+	const x = at.x - from.x
+	const z = at.z - from.z
+	const along = x * s + z * c
+	return along > 0 && along < far + DRAFT.past && Math.abs(x * c - z * s) < DRAFT.half + r / 2
+}
+/** 迎面一陣風最多讓人轉過多少（弧度），再照風的抗性打折 */
+export const TURNED_BY = 1.2
+/** 本來朝 facing，風從 from 那一側來：背過去之後朝哪 */
+export function averted(facing: number, from: number, resist: number): number {
+	const off = Math.atan2(Math.sin(facing - from), Math.cos(facing - from))
+	const room = Math.PI - Math.abs(off)
+	const next = facing + (off < 0 ? -1 : 1) * Math.min(room, TURNED_BY * (1 - resist))
+	return Math.atan2(Math.sin(next), Math.cos(next))
+}
+
 export type Hold = 'rope' | 'lee'
 /** 站在這裡吹不吹得動：抓著繩子，或上風處有東西擋著 */
 export function holdAt(
