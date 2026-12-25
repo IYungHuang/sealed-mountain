@@ -97,7 +97,7 @@ export const CHILDREN: Encounter = {
 	...CRADLE,
 	goal: new DefeatLeader('eve'),
 	// 她用幻影騙人，這裡的灰也騙得了她
-	loot: ['ragDoll'],
+	loot: ['ragDoll', 'lanternStaff'],
 	packs: {
 		knight: { salve: 1, shade: 1, tea: 1 },
 		mage: { salve: 1, shade: 2 },

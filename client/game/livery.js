@@ -66,6 +66,7 @@ class Courier extends Livery {
 class Timekeeper extends Livery {
 	hero = 'mage'
 	file = 'hero_mage_timer.glb'
+	bare = 'hero_mage_timer_bare.glb'
 	paint = { flat: 0.4, sat: 1, gain: 1.35, brush: 7, rim: 1.6 }
 	flare = 0xb8b6ff
 }
@@ -73,6 +74,7 @@ class Timekeeper extends Livery {
 class Warden extends Livery {
 	hero = 'archer'
 	file = 'hero_archer_warden.glb'
+	bare = 'hero_archer_warden_bare.glb'
 	paint = { flat: 0.4, sat: 1.05, gain: 1.05, brush: 7, rim: 1.2 }
 	flare = 0xe6efd2
 }

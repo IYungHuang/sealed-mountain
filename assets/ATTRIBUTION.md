@@ -17,8 +17,13 @@
 | `hero_archer_warden.glb` | 同上，由 `tools/livery/archer.py` 改裝：重新上色、加鉛牌；雙手換成 `hero_mage.glb` 的握拳；加手腕骨頭，動作不變 |
 | `hero_paladin.glb`  | Fantasy Paladin Character |
 | `hero_paladin_crier.glb` | 同上，由 `tools/livery/paladin.py` 改裝：盔翼壓平、重新上色、加手鈴與握把皮條；加手腕骨頭，動作不變 |
-| `hero_paladin_crier_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下盾並封補左前臂切口；骨架與動作不變 |
+| `hero_paladin_crier_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下盾與鎚並封補左前臂切口；骨架與動作不變 |
 | `wear_crier_shield.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下的原裝舊盾，封補背面並轉為剛體 |
+| `wear_crier_hammer.glb` | 由 `tools/livery/wear_split.py` 從 `hero_paladin_crier.glb` 拆下的原裝舊鎚（剛體） |
+| `hero_mage_timer_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_mage_timer.glb` 拆下測桿並封補掌心切口；骨架與動作不變 |
+| `wear_timer_rod.glb` | 由 `tools/livery/wear_split.py` 從 `hero_mage_timer.glb` 拆下的學者測桿（剛體） |
+| `hero_archer_warden_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_archer_warden.glb` 拆下弓身，保留 `String` 與 `Arrow` 蒙皮並封補弦端切口；骨架與動作不變 |
+| `wear_warden_bow.glb` | 由 `tools/livery/wear_split.py` 從 `hero_archer_warden.glb` 拆下的城防舊弓（剛體） |
 | `wear_gate_shield.glb`、`wear_gate_shield_keep.glb`、`wear_gate_shield_break.glb` | 門衛的盾三種外觀（原樣、守門、破門），由 `tools/livery/wear_models.py` 程式化雕刻與烘焙貼圖產生，無外部素材 |
 | `hero_knight_courier_bare.glb` | 由 `tools/livery/wear_split.py` 從 `hero_knight_courier.glb` 拆下劍與披風，背部切口封為 `zone_back`；骨架與動作不變 |
 | `wear_courier_blade.glb`、`wear_courier_cape.glb` | 由 `tools/livery/wear_split.py` 從 `hero_knight_courier.glb` 拆下的信使雙手劍（剛體）與厚氈披風（保留布料骨架） |
@@ -281,3 +286,15 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `lime` | Climbing Chalk Bag | https://mint.gg/free-3d-models/climbing-chalk-bag |
 
 新增任何素材都要在這裡登記來源與授權。
+
+## 三位英雄的新武器與橫閂大劍演化（2026-12-25）
+
+取自 [mint.gg](https://mint.gg) 的 CC0 1.0 素材，原始檔存放於工作區外的 `gear-sources/`，不進版控。由 `tools/livery/wear_trio.py` 減面、降飽和低彩度重染（無黃銅、礦燈熄滅不發光）、塑形不同剪影並對齊握點與弓梢。
+
+| 檔案 | 原素材 | 網址 |
+| --- | --- | --- |
+| `wear_seal_maul.glb`、`wear_seal_maul_brace.glb`、`wear_seal_maul_wedge.glb` | Sledgehammer（mint.gg CC0） | https://mint.gg/free-3d-models/sledgehammer |
+| `wear_cord_bow.glb`、`wear_cord_bow_taut.glb`、`wear_cord_bow_gust.glb` | 改自 `wear_warden_bow.glb`（對齊既有 `String` 骨頭） | 專案既有城防舊弓拆件變體 |
+| `wear_lantern_staff.glb`、`wear_lantern_staff_ash.glb`、`wear_lantern_staff_hook.glb` | `wear_timer_rod.glb`＋Iron Lantern（mint.gg CC0，熄滅無發光） | https://mint.gg/free-3d-models/iron-lantern |
+| `wear_gate_bar_pry.glb`、`wear_gate_bar_bolt.glb` | 改自 `wear_knight_greatsword.glb` | 專案既有橫閂大劍塑形變體 |
+| `ui/gear_sealMaul.png`、`ui/gear_cordBow.png`、`ui/gear_lanternStaff.png` | 由上述穿戴模型算圖 | 見 `tools/livery/gear_icons.py` |

@@ -231,33 +231,160 @@ def build_knight_zone_back(full_m, bare_m):
 	)
 
 
+def paladin_hammer_mask(mesh):
+	"""鎚綁在 HandR；與 FistR 完全分離（0 個混合三角形）"""
+	bones, bone_of, tris = mesh["bones"], mesh["bone_of"], mesh["tris"]
+	sel = bone_of == bones.index("HandR")
+	return sel[tris].all(1)
+
+
+def mage_rod_mask(mesh):
+	"""測桿綁在 HandR；與 FistR 完全分離（0 個混合三角形）"""
+	bones, bone_of, tris = mesh["bones"], mesh["bone_of"], mesh["tris"]
+	sel = bone_of == bones.index("HandR")
+	return sel[tris].all(1)
+
+
+def prim_of(glb, mesh_index=0, prim_index=0):
+	g = glb.json
+	prim = g["meshes"][mesh_index]["primitives"][prim_index]
+	at = prim["attributes"]
+	pos = glb.read(at["POSITION"])
+	nrm = glb.read(at["NORMAL"])
+	uv = glb.read(at["TEXCOORD_0"])
+	tris = glb.read(prim["indices"]).reshape(-1, 3).astype("i8")
+	tint = glb.read(at["COLOR_0"]) if "COLOR_0" in at else None
+	joints = glb.read(at["JOINTS_0"]) if "JOINTS_0" in at else None
+	weights = glb.read(at["WEIGHTS_0"]) if "WEIGHTS_0" in at else None
+	bones = [g["nodes"][k]["name"] for k in g["skins"][0]["joints"]] if g.get("skins") else []
+	bone_of = joints[np.arange(len(joints)), weights.argmax(1)] if joints is not None else None
+	return {
+		"prim": prim,
+		"pos": pos,
+		"nrm": nrm,
+		"uv": uv,
+		"joints": joints,
+		"weights": weights,
+		"tris": tris,
+		"bones": bones,
+		"bone_of": bone_of,
+		"tint": tint,
+	}
+
+
 def split_paladin():
 	pal_path = os.path.join(MODELS, "hero_paladin_crier.glb")
 	bare_path = os.path.join(MODELS, "hero_paladin_crier_bare.glb")
 	shield_path = os.path.join(MODELS, "wear_crier_shield.glb")
+	hammer_path = os.path.join(MODELS, "wear_crier_hammer.glb")
 
 	full_glb = Glb(pal_path)
 	full_m = mesh_of(full_glb)
-	mask = paladin_shield_mask(full_m)
+	shield_mask = paladin_shield_mask(full_m)
+	hammer_mask = paladin_hammer_mask(full_m)
 
 	bare = clone(pal_path)
 	shield = clone(pal_path)
-	bm, sm = mesh_of(bare), mesh_of(shield)
+	hammer = clone(pal_path)
+	bm, sm, hm = mesh_of(bare), mesh_of(shield), mesh_of(hammer)
 
-	bm["tris"] = bm["tris"][~mask]
+	bm["tris"] = bm["tris"][~(shield_mask | hammer_mask)]
 	cap_paladin_arm(full_glb, full_m, bm)
 	write_mesh(bare, bm, bm["tris"], keep_skin=True)
 	compact_glb(bare)
 	bare.save(bare_path)
 
-	sm["tris"] = sm["tris"][mask]
+	sm["tris"] = sm["tris"][shield_mask]
 	cap_paladin_shield_back(full_glb, full_m, sm)
 	write_mesh(shield, sm, sm["tris"], keep_skin=True)
 	to_socket_mesh(shield, "HandL")
 	pad_unused_textures(shield)
 	compact_glb(shield)
 	shield.save(shield_path)
-	print(f"聖騎士完成：bare={len(bm['tris'])} 面, crier_shield={len(sm['tris'])} 面")
+
+	write_mesh(hammer, hm, hm["tris"][hammer_mask], keep_skin=True)
+	to_socket_mesh(hammer, "HandR")
+	pad_unused_textures(hammer)
+	compact_glb(hammer)
+	hammer.save(hammer_path)
+	print(
+		f"聖騎士完成：bare={len(bm['tris'])} 面, crier_shield={len(sm['tris'])} 面, crier_hammer={int(hammer_mask.sum())} 面"
+	)
+
+
+def cap_loops(full_glb, full_m, target_m, inward_vec, bone_hint=None):
+	"""把全部封閉切口迴圈用暗色貼圖平滑封起來"""
+	loops = cut_loops(full_m["pos"], full_m["tris"], target_m["pos"], target_m["tris"])
+	uv_pt = dark_uv_from_bone(full_glb, full_m, bone_hint) if bone_hint else np.array([0.5, 0.5], "f4")
+	for loop, closed in loops:
+		if not closed or len(loop) < 3:
+			continue
+		rp = target_m["pos"][loop]
+		rj = target_m["joints"][loop]
+		rw = target_m["weights"][loop]
+		pos, nrm, uv, joints, weights, tris = cap_ring_geometry(
+			rp, rj, rw, uv_pt, inward_vec, rings=2, recess=0.001
+		)
+		append_to_mesh(target_m, pos, nrm, uv, joints, weights, tris)
+
+
+def split_mage():
+	mage_path = os.path.join(MODELS, "hero_mage_timer.glb")
+	bare_path = os.path.join(MODELS, "hero_mage_timer_bare.glb")
+	rod_path = os.path.join(MODELS, "wear_timer_rod.glb")
+
+	full_glb = Glb(mage_path)
+	full_m = mesh_of(full_glb)
+	rod_mask = mage_rod_mask(full_m)
+
+	bare = clone(mage_path)
+	bm = mesh_of(bare)
+	bm["tris"] = bm["tris"][~rod_mask]
+	cap_loops(full_glb, full_m, bm, np.array([0.0, 0.002, 0.0], "f8"), "RightLowerArm")
+	write_mesh(bare, bm, bm["tris"], keep_skin=True)
+	compact_glb(bare)
+	bare.save(bare_path)
+
+	rod = clone(mage_path)
+	rm = mesh_of(rod)
+	write_mesh(rod, rm, rm["tris"][rod_mask], keep_skin=True)
+	to_socket_mesh(rod, "HandR")
+	pad_unused_textures(rod)
+	compact_glb(rod)
+	rod.save(rod_path)
+	print(f"法師完成：bare={len(bm['tris'])} 面, timer_rod={int(rod_mask.sum())} 面")
+
+
+def split_archer():
+	arc_path = os.path.join(MODELS, "hero_archer_warden.glb")
+	bare_path = os.path.join(MODELS, "hero_archer_warden_bare.glb")
+	bow_path = os.path.join(MODELS, "wear_warden_bow.glb")
+
+	full_glb = Glb(arc_path)
+	p1_full = prim_of(full_glb, 0, 1)
+	hl = p1_full["bones"].index("HandL")
+	# 只抽離 HandL 弓身三角形；String 與 Arrow 留在裸身，並把兩端細弦切口封起來
+	bow_mask = (p1_full["bone_of"] == hl)[p1_full["tris"]].sum(1) >= 2
+
+	bare = clone(arc_path)
+	p1_bare = prim_of(bare, 0, 1)
+	p1_bare["tris"] = p1_bare["tris"][~bow_mask]
+	cap_loops(full_glb, p1_full, p1_bare, np.array([0.0, -0.001, 0.0], "f8"))
+	write_mesh(bare, p1_bare, p1_bare["tris"], keep_skin=True)
+	compact_glb(bare)
+	bare.save(bare_path)
+
+	bow = clone(arc_path)
+	p1_bow = prim_of(bow, 0, 1)
+	bow.json["meshes"][0]["primitives"] = [p1_bow["prim"]]
+	write_mesh(bow, p1_bow, p1_bow["tris"][bow_mask], keep_skin=True)
+	to_socket_mesh(bow, "HandL")
+	pad_unused_textures(bow)
+	compact_glb(bow)
+	bow.save(bow_path)
+	print(
+		f"弓手完成：bare prim1={len(p1_bare['tris'])} 面 (String+Arrow), warden_bow={int(bow_mask.sum())} 面"
+	)
 
 
 def split_knight():
@@ -308,4 +435,6 @@ def split_knight():
 if __name__ == "__main__":
 	split_paladin()
 	split_knight()
+	split_mage()
+	split_archer()
 	check()
