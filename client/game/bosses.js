@@ -347,7 +347,55 @@ class Gaffer extends Digger {
 	}
 }
 
+/** 黑翼：第 11 層風井的巨型飛獸；三種高度各用哪個待機、特殊演出動作都寫成資料，不寫死在 foes.js */
+class BlackWing extends BossLook {
+	walks = true
+	rooted = true
+	lunge = 2.0
+	gap = 3.2
+	rise = 1500
+	linger = 2200
+	model = 'boss_blackwing.glb'
+	// 依展翅總高縮放：5.085m 對應翼展 11.0m（靜置肩高約 3.0m，落地待機抬頭挺胸時接近 3.5m）
+	height = 5.085
+	chest = 3.0
+	tagY = 5.4
+	heart = [0, 1.18, 0.34]
+	gaze = { ...GAZE, yaw: 0.65, down: 0.35, up: 0.3, wander: 0.2 }
+	ink = { flat: 0.25, sat: 0.55, gain: 1.45, brush: 6, rim: 1.55, glow: 4 }
+	anyWave = []
+	temper = new Vigil()
+	/** 三種高度各對應哪個待機動作 */
+	altitudes = {
+		air: { clip: 'Idle', length: 2.4 },
+		perch: { clip: 'IdlePerch', length: 2.8 },
+		ground: { clip: 'IdleGround', length: 2.8 },
+	}
+	altitudeAt(height) {
+		return this.altitudes[height] || this.altitudes.air
+	}
+	/** 各招式對應的 Windup / Strike 後綴 */
+	arms = { stoop: 'Stoop', gale: 'Gale', rake: 'Rake', scatter: 'Scatter' }
+	arm(move) {
+		return this.arms[move] || ''
+	}
+	/** 起降、結冰摔落、換階段怒吼、倒下靜止等演出動作名 */
+	transitions = {
+		takeoff: 'Takeoff',
+		land: 'Land',
+		iceFall: 'IceFall',
+		roar: 'Roar',
+		down: 'Down',
+	}
+	win = '黑翼落下了'
+	again = '再入風井'
+	sinkAt() {
+		return 0
+	}
+}
+
 const LOOKS = {
+	blackwing: new BlackWing(),
 	brann: new Brann(),
 	gaffer: new Gaffer(),
 	guard: new Guard(),
