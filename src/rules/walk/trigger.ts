@@ -13,6 +13,8 @@ export interface WalkContext {
 	gathered(zone: Box): boolean
 	/** 走完這一段 */
 	leave(): void
+	/** 原地打一場，打贏了才算發生過；已經打贏過是 false */
+	fight(stage: string): boolean
 }
 
 export abstract class Trigger {
@@ -63,6 +65,21 @@ export class Moment extends Trigger {
 	readonly by = 'step'
 	fire(ctx: WalkContext): boolean {
 		return ctx.happen()
+	}
+}
+/** 路上遇到敵人：第一個踏進去的人驚動他們，全隊一起打。打贏了回到原地，輸了重打這一場 */
+export class Ambush extends Trigger {
+	readonly by = 'step'
+	constructor(
+		id: string,
+		zone: Box,
+		/** 哪一場遭遇戰 */
+		readonly stage: string,
+	) {
+		super(id, zone)
+	}
+	fire(ctx: WalkContext): boolean {
+		return ctx.fight(this.stage)
 	}
 }
 /** 出口：真人到齊才走 */

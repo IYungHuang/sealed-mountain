@@ -17,6 +17,7 @@ import {
 	humanSeats,
 	startBossMatch,
 	submitBossBeat,
+	travelBossRoom,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
 import { areaOf, Walk } from '../src/rules/walk/index.js'
@@ -85,9 +86,33 @@ function arrive(room: Room): boolean {
 	room.walk = null
 	return true
 }
+/** 正在走，不是停下來打 */
+const afoot = (room: Room): boolean => !!room.walk && !room.walk.battle
+/** 每個人背著自己撿來的東西開打 */
+function begin({ boss }: Room, by: Client, now: number): boolean {
+	for (const uid of humanSeats(boss)) carryBossBag(boss, uid, vault.of(uid).bag)
+	return startBossMatch(boss, by, now)
+}
+/** 路上被攔下來：整隊換到那一場，不經過大廳直接開打 */
+function waylay(room: Room, by: Client, now: number): void {
+	const { battle } = room.walk ?? {}
+	if (!battle || room.boss.bossId === battle.stage) return
+	travelBossRoom(room.boss, battle.stage)
+	begin(room, by, now)
+}
+/** 路上那一場打贏了：回到停下來的地方，前面等著的還是原來那一場 */
+function goOn(room: Room, by: Client): boolean {
+	const { boss, walk } = room
+	if (!walk?.battle || !boss.players[by.uid]) return false
+	if (boss.status !== 'finished' || boss.winner !== 'village') return false
+	travelBossRoom(boss, walk.area.def.leads)
+	walk.resume()
+	arrive(room)
+	return true
+}
 /** 只送位置，不帶整場的狀態 */
 function pushSteps(room: Room): void {
-	if (!room.walk) return
+	if (!room.walk || !afoot(room)) return
 	const msg = JSON.stringify({ type: 'steps', people: room.walk.where() })
 	for (const c of room.clients) c.send(msg)
 }
@@ -98,12 +123,14 @@ export function push(room: Room, now = Date.now()): void {
 		type: 'tugboss',
 		serverNow: now,
 		tugBoss: publicBossView(room.boss),
-		walk: room.walk?.view() ?? null,
+		walk: afoot(room) ? room.walk!.view() : null,
+		/** 打完要回去的那段路 */
+		detour: room.walk?.battle ? room.walk.area.id : null,
 	}
 	// 收藏只給本人
 	for (const c of room.clients) {
 		const { gear, bag, found } = vault.of(c.uid)
-		c.send(JSON.stringify({ ...shared, own: gear, bag, ...(room.walk ? { found } : {}) }))
+		c.send(JSON.stringify({ ...shared, own: gear, bag, ...(afoot(room) ? { found } : {}) }))
 	}
 }
 
@@ -190,7 +217,8 @@ export function act(
 		case 'step': {
 			const ok = !!room.walk?.move(client.uid, { x: body.x, z: body.z, turn: body.turn }, now)
 			const past = room.walk?.past.length
-			if (arrive(room) || past !== room.told) push(room, now)
+			waylay(room, client, now)
+			if (arrive(room) || !afoot(room) || past !== room.told) push(room, now)
 			else pushSteps(room)
 			room.told = past
 			return { ok }
@@ -198,9 +226,8 @@ export function act(
 		case 'touch':
 			return done(!!room.walk?.touch(client.uid, body.id), '')
 		case 'start':
-			if (room.walk) return done(false, '還沒走到')
-			for (const uid of humanSeats(boss)) carryBossBag(boss, uid, vault.of(uid).bag)
-			return done(startBossMatch(boss, client, now), '戰鬥進行中，或人數不足')
+			if (afoot(room)) return done(false, '還沒走到')
+			return done(begin(room, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':
 			leaveBossRoom(boss, client.uid)
 			room.walk?.drop(client.uid)
@@ -212,6 +239,7 @@ export function act(
 			resetBossToLobby(boss)
 			return done(true, '')
 		case 'climb': {
+			if (room.walk?.battle) return done(goOn(room, client), '打贏了才能繼續走')
 			const stop = nextStop(boss),
 				ok = climbBossRoom(boss, client.uid)
 			if (ok) setOut(room, stop?.way, now)

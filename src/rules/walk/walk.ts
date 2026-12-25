@@ -21,6 +21,8 @@ export class Walk {
 	/** 已經發生過的劇情 */
 	readonly past: string[] = []
 	over = false
+	/** 停下來打的那一場；打完之前誰都不能走 */
+	battle: { readonly trigger: string; readonly stage: string } | null = null
 	constructor(
 		readonly area: Area,
 		private readonly collect: Collect,
@@ -36,11 +38,19 @@ export class Walk {
 		// 剩下的人可能早就在出口等他
 		for (const id of Object.keys(this.people)) this.step(id)
 	}
+	/** 打贏了：從停下來的地方繼續走 */
+	resume(): void {
+		if (!this.battle) return
+		this.past.push(this.battle.trigger)
+		this.battle = null
+		// 停下來之前可能已經有人站在出口
+		for (const uid of Object.keys(this.people)) this.step(uid)
+	}
 	/** 走到這裡；不合理就不算，回傳 false 讓那個人的畫面退回來 */
 	move(uid: string, to: { x: unknown; z: unknown; turn: unknown }, now: number): boolean {
 		const p = Object.hasOwn(this.people, uid) ? this.people[uid] : undefined
 		const { x, z, turn } = to
-		if (!p || ![x, z, turn].every(Number.isFinite)) return false
+		if (!p || this.battle || ![x, z, turn].every(Number.isFinite)) return false
 		const next = { x: x as number, z: z as number }
 		const far = Math.hypot(next.x - p.x, next.z - p.z),
 			limit = RUN * Math.min(GAP, Math.max(0, now - p.at) / 1000) + SLACK
@@ -59,13 +69,18 @@ export class Walk {
 	private fire(uid: string, id: unknown, by: 'touch' | 'step'): boolean {
 		const p = Object.hasOwn(this.people, uid) ? this.people[uid] : undefined,
 			t = this.area.trigger(id)
-		if (!p || !t || t.by !== by || this.over || !t.reaches(p)) return false
+		if (!p || !t || t.by !== by || this.over || this.battle || !t.reaches(p)) return false
 		return t.fire(
 			{
 				collect: (who, what) => this.collect(who, `${this.area.id}/${t.id}`, what),
 				happen: () => !this.past.includes(t.id) && !!this.past.push(t.id),
 				gathered: (zone: Box) => Object.values(this.people).every((q) => inBox(zone, q)),
 				leave: () => void (this.over = true),
+				fight: (stage) => {
+					if (this.past.includes(t.id)) return false
+					this.battle = { trigger: t.id, stage }
+					return true
+				},
 			},
 			uid,
 		)

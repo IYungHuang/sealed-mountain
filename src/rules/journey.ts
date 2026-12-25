@@ -29,7 +29,7 @@ export const ACT_ONE = new Ascent([
 	{ stage: 'hall', floor: '第 5 層' },
 	{ stage: 'quarters', floor: '第 6 層', way: 'passage' },
 	{ stage: 'shaft', floor: '第 11 層' },
-	{ stage: 'cradle', floor: '第 17 層' },
+	{ stage: 'cradle', floor: '第 12 層', way: 'dimming' },
 	{ stage: 'sealed', floor: '第 18 層' },
 	{ stage: 'yard', floor: '第 23 層' },
 ])

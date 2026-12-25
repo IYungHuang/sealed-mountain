@@ -53,8 +53,9 @@ import {
 	type DecoyState,
 	placed,
 } from './decoys.js'
-import { CHILL, ECHO_REST, lightsOf, litAt } from './echoes.js'
+import { CHILL, ECHO_REST, lightsOf, lightAt, litAt } from './echoes.js'
 import { MINERS } from './bosses/miners.js'
+import { QUEUE } from './bosses/queue.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
@@ -160,6 +161,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[MINERS.id]: MINERS,
 	[WIND_SHAFT.id]: WIND_SHAFT,
 	[CHILDREN.id]: CHILDREN,
+	[QUEUE.id]: QUEUE,
 }
 
 // ── 數值 ──
@@ -878,6 +880,12 @@ export const throughGuard = (room: BossRoomState, foe: FoeState, at: Vec): numbe
 export const stayMult = (p: BossPlayerState, at: Vec): number =>
 	loadoutOf(p).footing(dist(at, p.from) >= SETTLED, p.stay)
 
+/** 看不清楚時打得到幾成：敵人站得越亮越清楚。不暗的場地都是 1 */
+export const seenThrough = (room: BossRoomState, foe: FoeState): number => {
+	const { murk = 0, lamps } = defOf(room)
+	return murk ? 1 - murk * (1 - lightAt(foe, { lamps, surfaces: room.surfaces })) : 1
+}
+
 /** 從某處出這一招的傷害（節奏「好」）；打不到是 0 */
 export function damageFrom(
 	room: BossRoomState,
@@ -911,6 +919,7 @@ export function damageFrom(
 		stayMult(p, at) *
 		shield *
 		throughGuard(room, foe, at) *
+		seenThrough(room, foe) *
 		// 出手靠魔力的，要過得了對方的魔力抗性
 		(own.arcane ? 1 - resistOf(soakedFoe(room, foe).resists, 'magic') : 1) *
 		(comboWith(room, uid, card, at, foe)?.boost ?? 1)
@@ -1354,9 +1363,13 @@ export function climbBossRoom(room: BossRoomState, uid: string): boolean {
 	const stop = nextStop(room)
 	if (!room.players[uid] || room.status !== 'finished' || room.winner !== 'village' || !stop)
 		return false
-	room.bossId = stop.stage
-	resetBossToLobby(room)
+	travelBossRoom(room, stop.stage)
 	return true
+}
+/** 整隊換到另一場的大廳：人、角色、裝備與 AI 隊友都帶著 */
+export function travelBossRoom(room: BossRoomState, stage: string): void {
+	room.bossId = stage
+	resetBossToLobby(room)
 }
 
 export function startBossMatch(

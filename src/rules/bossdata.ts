@@ -171,6 +171,8 @@ export interface ArenaDef {
 	marks?: Marks
 	/** 燈：照得到的地方看得出分身 */
 	lamps?: readonly Lamp[]
+	/** 全黑的地方看不清楚，打出去的傷害少幾成；燈或火照著就照亮多少算多少 */
+	murk?: number
 	/** 每個階段一份；沒寫就是地面從頭到尾不變 */
 	layouts?: readonly Layout[]
 	/** 玩家能操作的機關 */

@@ -25,3 +25,9 @@ export const lightsOf = ({
 /** 這裡照不照得到光 */
 export const litAt = (at: Vec, from: Parameters<typeof lightsOf>[0]): boolean =>
 	lightsOf(from).some((l) => dist(l, at) <= l.r)
+/** 這裡有多亮 0～1：燈下全亮，過了範圍慢慢暗掉，沒有一刀切的邊 */
+export const lightAt = (at: Vec, from: Parameters<typeof lightsOf>[0]): number =>
+	lightsOf(from).reduce(
+		(best, l) => Math.max(best, Math.min(1, Math.max(0, (1.4 - dist(l, at) / l.r) / 0.6))),
+		0,
+	)

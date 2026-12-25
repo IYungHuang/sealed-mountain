@@ -13,7 +13,7 @@ import { POLICIES, simulate } from '../../test/battleBalance.js'
 /** 造型還沒到、尚未登記的關卡也要量 */
 ENCOUNTERS[WALLED_UP.id] ??= WALLED_UP
 
-const STAGES = ['yard', 'hall', 'quarters', 'shaft', 'cradle', 'sealed']
+const STAGES = ['yard', 'hall', 'quarters', 'shaft', 'queue', 'cradle', 'sealed']
 /** 同時跑幾個；留幾個核心給別的工作 */
 const LANES = 5
 
