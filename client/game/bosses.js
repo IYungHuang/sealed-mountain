@@ -100,6 +100,14 @@ export class BossLook {
 	 * @type {Record<string, { clip: string, length: number, from?: string, to?: string }>}
 	 */
 	transitions = {}
+	/**
+	 * 分身／幻影外觀差異資料；建立實例時一次決定 castShadow 與隱藏子網格，不可在執行中切換。
+	 * @type {Record<string, { castShadow: boolean, hide?: string[], rim?: number, [k: string]: any }> | null}
+	 */
+	shades = null
+	shadeOf(kind = 'real') {
+		return this.shades?.[kind] || this.shades?.real || null
+	}
 	/** 倒下後鏡頭靠近看他多久才結算（毫秒）；0 是不看 */
 	linger = 0
 	/** 倒下的進度 0～1 → 往下沉多少 0～1 */
@@ -441,9 +449,48 @@ class BlackWing extends BossLook {
 	}
 }
 
+/** 靜默修女 伊芙：第 17 層坑道魔王；分身外觀差異由 shades 資料宣告，不寫死在 foes.js */
+class Eve extends BossLook {
+	walks = true
+	rooted = true
+	lunge = 1.6
+	gap = 2.2
+	rise = 1500
+	linger = 2400
+	model = 'boss_eve.glb'
+	height = 4.0
+	walk = { clip: 'Walk', length: 1.2, stride: 2.0, speed: 2.2, beats: [0, 0.5] }
+	chest = 2.5
+	tagY = 4.3
+	heart = [0, 1.38, 0.08]
+	gaze = { ...GAZE, yaw: 0.55, down: 0.25, up: 0.25, wander: 0.25 }
+	ink = { flat: 0.22, sat: 0.4, gain: 1.35, brush: 6, rim: 1.3, glow: 3 }
+	anyWave = []
+	temper = new Vigil()
+	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]
+	arms = { knock: 'Knock', lantern: 'Lantern', gather: 'Gather', hush: 'Hush' }
+	arm(move) {
+		return this.arms[move] || ''
+	}
+	transitions = {
+		down: { clip: 'Down', length: 1.0 },
+	}
+	// 真身有影、顯示 handprints 子網格；分身沒有影子、隱藏 handprints、輪廓光略弱
+	shades = {
+		real: { castShadow: true, hide: [], rim: 1.0 },
+		decoy: { castShadow: false, hide: ['handprints'], rim: 0.78 },
+	}
+	win = '伊芙放下了燈'
+	again = '再入坑道'
+	sinkAt() {
+		return 0
+	}
+}
+
 const LOOKS = {
 	blackwing: new BlackWing(),
 	brann: new Brann(),
+	eve: new Eve(),
 	gaffer: new Gaffer(),
 	guard: new Guard(),
 	herlan: new Herlan(),
