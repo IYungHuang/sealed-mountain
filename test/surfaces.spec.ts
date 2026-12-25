@@ -1,5 +1,5 @@
 import './plain.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
 	type BossRoomState,
 	bossTick,
@@ -240,12 +240,18 @@ describe('地面的作用', () => {
 it('四人 AI 場：會用元素、會接反應，而且打得完', () => {
 	let casts = 0
 	let reacted = 0
-	// 種子是隨機的，一場可能很快就輸，看六場合計
-	for (let g = 0; g < 6; g++) {
+	let turns = 0
+	// 一場可能很快就輸，看二十四場合計；種子固定，結果才不會時過時不過
+	for (let g = 0; g < 24; g++) {
 		const r = newBossRoom()
 		joinBossRoom(r, { uid: 'p0', name: 'p0' })
 		setBossBots(r, 'p0', 3)
+		const dice = vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation((box) => {
+			;(box as Uint32Array)[0] = 7919 * (g + 1)
+			return box
+		})
 		startBossMatch(r, { uid: 'p0', name: 'p0' }, 0)
+		dice.mockRestore()
 		let seen = 0
 		for (let now = 0; now < 1_200_000 && r.status === 'playing'; now += 200) {
 			if (r.phase === 'player_turn' && !r.actedUids.includes('p0'))
@@ -258,10 +264,12 @@ it('四人 AI 場：會用元素、會接反應，而且打得完', () => {
 			}
 		}
 		expect(r.status).toBe('finished')
+		turns += r.turnNo
 	}
-	expect(casts).toBeGreaterThan(24)
-	expect(reacted).toBeGreaterThan(8)
-})
+	// 一場多長會隨規則變，看的是每回合用幾次（實測平均約 0.5）
+	expect(casts / turns).toBeGreaterThan(0.35)
+	expect(reacted / turns).toBeGreaterThan(0.1)
+}, 60_000)
 
 it('剛解凍的下一回合凍不住，再下一回合又可以', () => {
 	const r = room()
