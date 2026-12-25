@@ -1,9 +1,8 @@
 // 木：纏住、回血、怕火、喝水長大；以及要靠它才接得起來的隊友連續技
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
 	type BossRoomState,
 	damageFrom,
-	ENCOUNTERS,
 	joinBossRoom,
 	newBossRoom,
 	planPour,
@@ -20,12 +19,6 @@ import { pour } from '../src/rules/reactions.js'
 import { addStatus, hasStatus } from '../src/rules/status.js'
 import type { Element, Surface } from '../src/rules/surfaces.js'
 
-beforeAll(() => {
-	ENCOUNTERS[WALLED_UP.id] = WALLED_UP
-})
-afterAll(() => {
-	delete ENCOUNTERS[WALLED_UP.id]
-})
 const T0 = 1_000_000
 function open(...uids: string[]): BossRoomState {
 	const room = newBossRoom(WALLED_UP.id)

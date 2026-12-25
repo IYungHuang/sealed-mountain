@@ -19,7 +19,6 @@ import {
 import { RECIPES, SAMPLES } from '../client/game/sound.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import { EVE } from '../src/rules/bosses/eve.js'
-import { WALLED_UP } from '../src/rules/bosses/timekeeper.js'
 
 interface MockSource {
 	url: string
@@ -258,7 +257,7 @@ describe('audio architecture & core purity', () => {
 		const bank = new BufferBank(h.env)
 		const pool = new VoicePool(h.env, bank)
 
-		for (const enc of [...Object.values(ENCOUNTERS), WALLED_UP]) {
+		for (const enc of Object.values(ENCOUNTERS)) {
 			expect(hasAmbience(enc.id), `Ambience missing for encounter ${enc.id}`).toBe(true)
 			const amb = createAmbience(enc.id, h.env, bank, pool)
 			expect(amb).not.toBeNull()

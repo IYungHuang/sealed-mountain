@@ -202,7 +202,7 @@ const ACTS: readonly [Act, ...Act[]] = [
 		id: 'rewound',
 		goal: new DefeatAll(),
 		enter: [new Reshape('breached'), new Rise('mason', 0), new Rise('timekeeper', 1, 0.6, 'wound')],
-		curtain: 9000,
+		curtain: 10_800,
 	},
 	{
 		id: 'unwound',

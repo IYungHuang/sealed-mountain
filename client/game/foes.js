@@ -52,7 +52,7 @@ export class FoeActor {
 		this.aimed = null
 		this.coats = new CoatLayer(env.fx)
 		/** 正在演的一段過場動作 { clip, length, t（秒）, hold }；due：演完要走到哪 */
-		this.scene = this.due = null
+		this.scene = this.due = this.mark = null
 		/** 有沒有上過場：一開始就不在的，不必先亮著再淡掉 */
 		this.met = false
 		/** 蓄力時兵器舉到哪（動作時間）與後收多少，揮擊從這裡接 */
@@ -197,13 +197,20 @@ export class FoeActor {
 		this.due = to
 		return !!show
 	}
+	/** 過場裡站到指定的位置、朝指定的方向，演完那一段才回到規則說的地方。mark：{ x, z, facing } */
+	stand(mark) {
+		if (this.scene) this.mark = mark
+	}
 	/** 過場走多久了；演的時候不算倒下，姿勢都由它決定 */
 	stepScene(f) {
 		const s = this.scene
 		if (!s) return
 		s.t += f.dv / 1000
-		if (f.strike || (s.t >= s.length && !s.hold)) this.scene = null
-		else f.down = false
+		if (f.strike || (s.t >= s.length && !s.hold)) this.scene = this.mark = null
+		else {
+			f.down = false
+			if (this.mark) Object.assign(f, { spot: this.mark, facing: this.mark.facing })
+		}
 	}
 	calm() {
 		const b = this.body

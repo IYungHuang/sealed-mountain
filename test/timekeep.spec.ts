@@ -1,5 +1,5 @@
 // 計時者與砌石像：公布的行程、砌牆、拆撐木、三幕
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseBeat } from '../server/rooms.js'
 import { fromAbove, inAny } from '../src/rules/arena.js'
 import { settleArena } from '../src/rules/battle.js'
@@ -8,7 +8,6 @@ import {
 	type BossRoomState,
 	coverAt,
 	damageFrom,
-	ENCOUNTERS,
 	facingOf,
 	isFlank,
 	joinBossRoom,
@@ -25,13 +24,6 @@ import { Clockwork } from '../src/rules/agenda.js'
 import { SEALED } from '../src/rules/arenas/sealed.js'
 import { MASON, TIMEKEEPER, WALLED_UP } from '../src/rules/bosses/timekeeper.js'
 import { addStatus } from '../src/rules/status.js'
-
-beforeAll(() => {
-	ENCOUNTERS[WALLED_UP.id] = WALLED_UP
-})
-afterAll(() => {
-	delete ENCOUNTERS[WALLED_UP.id]
-})
 
 const T0 = 1_000_000
 function open(...uids: string[]): BossRoomState {

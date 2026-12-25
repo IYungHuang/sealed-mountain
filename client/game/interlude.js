@@ -48,6 +48,17 @@ export class Perform extends Cue {
 		stage.perform(this.id, this.clip, this.hold)
 	}
 }
+/** 正在演的人挪到指定的位置，兩個人的動作才對得上。mark：{ x, z, facing }；要接在 Enter 或 Perform 後面 */
+export class Stand extends Cue {
+	constructor(at, id, mark) {
+		super(at)
+		this.id = id
+		this.mark = mark
+	}
+	run(stage) {
+		stage.stand(this.id, this.mark)
+	}
+}
 /** 場地換成新的 Layout */
 export class Shift extends Cue {
 	get shifts() {
@@ -109,7 +120,7 @@ export class Interlude {
 }
 
 /**
- * 照劇本演。env：{ ready()（致命的那一下演完了沒）, perform(id, clip, hold), shift(), look(view), sound(name, mix), quake(spot, power) }
+ * 照劇本演。env：{ ready()（致命的那一下演完了沒）, perform(id, clip, hold), stand(id, mark), shift(), look(view), sound(name, mix), quake(spot, power) }
  */
 export class InterludePlayer {
 	constructor(env) {

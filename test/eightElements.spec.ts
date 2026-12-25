@@ -26,8 +26,6 @@ import { addStatus, hasStatus, type StatusId } from '../src/rules/status.js'
 import type { Surface } from '../src/rules/surfaces.js'
 import { averted, TURNED_BY } from '../src/rules/wind.js'
 
-ENCOUNTERS[WALLED_UP.id] ??= WALLED_UP
-
 function fight(stage = 'hall', uids = ['a']) {
 	const r = newBossRoom(stage)
 	for (const uid of uids) joinBossRoom(r, { uid, name: uid })

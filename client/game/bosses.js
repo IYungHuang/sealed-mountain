@@ -529,7 +529,7 @@ class Eve extends BossLook {
 	}
 }
 
-/** 計時者：第 18～22 層議會石造執行者；三階轉換，第三階段剝落外殼與胸口鉛錘（Shell0..Shell7） */
+/** 計時者：第 18～22 層議會石造執行者；三階轉換，第三階段剝落外殼與胸口鉛錘（Shell0..Shell15） */
 class Timekeeper extends BossLook {
 	walks = true
 	rooted = true
@@ -546,7 +546,7 @@ class Timekeeper extends BossLook {
 	tagY = 3.7
 	heart = [0, 1.38, 0.08]
 	gaze = { ...GAZE, yaw: 0.45, down: 0.2, up: 0.2, wander: 0.1 }
-	ink = { flat: 0.28, sat: 0.3, gain: 1.6, brush: 6, rim: 1.35, glow: 3 }
+	ink = { flat: 0.28, sat: 0.3, gain: 0.72, brush: 6, rim: 1.1, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
 	// 第三階段（phase >= 2）：剝落 16 塊外殼石甲與胸口鉛錘，改用抽動的 IdleRage
@@ -583,7 +583,7 @@ class Mason extends BossLook {
 	tagY = 4.4
 	heart = [0, 1.38, 0.25]
 	gaze = { ...GAZE, yaw: 0.35, down: 0.2, up: 0.15, wander: 0.15 }
-	ink = { flat: 0.3, sat: 0.25, gain: 1.7, brush: 5, rim: 1.25, glow: 3 }
+	ink = { flat: 0.3, sat: 0.25, gain: 0.72, brush: 5, rim: 1.05, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
 	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]

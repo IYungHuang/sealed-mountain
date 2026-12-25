@@ -56,6 +56,7 @@ import {
 import { CHILL, ECHO_REST, lightsOf, lightAt, litAt } from './echoes.js'
 import { MINERS } from './bosses/miners.js'
 import { QUEUE } from './bosses/queue.js'
+import { WALLED_UP } from './bosses/timekeeper.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
@@ -161,6 +162,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[MINERS.id]: MINERS,
 	[WIND_SHAFT.id]: WIND_SHAFT,
 	[CHILDREN.id]: CHILDREN,
+	[WALLED_UP.id]: WALLED_UP,
 	[QUEUE.id]: QUEUE,
 }
 

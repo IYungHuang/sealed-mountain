@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { COMBO_LOOKS } from '../client/game/comboLooks.js'
+import { lookOf } from '../client/game/bosses.js'
 import { Interlude, InterludePlayer, risenIn } from '../client/game/interlude.js'
 import { interludeOf, INTERLUDES } from '../client/game/interludes.js'
 import { RECIPES } from '../client/game/sound.js'
@@ -23,6 +24,7 @@ describe('換幕演出', () => {
 		player = new InterludePlayer({
 			ready: () => ready,
 			perform: (id: string, clip: string | null) => log.push(`${id}:${clip}`),
+			stand: () => {},
 			shift: () => log.push('shift'),
 			look: () => {},
 			sound: () => {},
@@ -45,7 +47,7 @@ describe('換幕演出', () => {
 		expect(player.shifted).toBe(true)
 		expect(player.hides('mason')).toBe(false)
 		expect(player.hides('timekeeper')).toBe(true)
-		player.step(t0 + 8900)
+		player.step(t0 + 10_700)
 		expect(player.mask(now)).toBe(now)
 	})
 	it('致命的那一下還沒演完就先等，不搶戲', () => {
@@ -70,6 +72,21 @@ describe('換幕演出', () => {
 		const t0 = start(unwound, null)
 		player.step(t0 + curtainOf(unwound) - 1)
 		expect(log).toEqual(['shift', 'timekeeper:null'])
+	})
+	it('上發條：兩尊同時開始、站在手握得到絞柄的位置，並在落幕前演完', () => {
+		const cues = INTERLUDES.sealed.rewound.cues as any[]
+		const of = (id: string, clip: string) => cues.find((c) => c.id === id && c.clip === clip)
+		const [winds, wound] = [of('mason', 'rewind'), of('timekeeper', 'wound')]
+		expect(winds.at).toBe(wound.at)
+		const spot = (id: string) =>
+			cues.filter((c) => c.id === id && c.mark && c.at <= wound.at).at(-1).mark
+		const [a, b] = [spot('mason'), spot('timekeeper')]
+		// 跟 mason.spec 量手與絞柄距離時用的站位一樣
+		expect(a.x - b.x).toBeCloseTo(1.95)
+		expect(a.z - b.z).toBeCloseTo(-4.1)
+		expect([a.facing, b.facing]).toEqual([0, 0])
+		const { length } = (lookOf('timekeeper') as any).transitions.wound
+		expect(wound.at + length * 1000).toBeLessThanOrEqual(curtainOf(rewound))
 	})
 	it('每一份劇本都在落幕前演完，並揭開那一幕換了樣子的每一個敵人', () => {
 		for (const [id, scripts] of Object.entries({ sealed: INTERLUDES.sealed })) {

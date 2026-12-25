@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest'
 import { canStand, dist, findPath, nearestSpot, onFloor, type Vec } from '../src/rules/arena.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
-import { WALLED_UP } from '../src/rules/bosses/timekeeper.js'
 import type { Marks } from '../src/rules/bossdata.js'
 import { type Deck, lay, plain } from '../src/rules/decks.js'
 import { layoutsOf } from '../src/rules/layout.js'
@@ -16,8 +15,7 @@ const strict = (marks: Marks = {}): Marks =>
 		},
 	})
 
-/** 還沒接上畫面、沒有登記的也要先過 */
-const ALL = Object.values({ ...ENCOUNTERS, [WALLED_UP.id]: WALLED_UP })
+const ALL = Object.values(ENCOUNTERS)
 
 describe.each(ALL)('$name（$id）的場地', (def) => {
 	// 還沒進場的不佔位置

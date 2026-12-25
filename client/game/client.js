@@ -682,6 +682,9 @@ export const ready = (async () => {
 			if (shownStage) shownStage[id] = now.stage
 			syncBossHp()
 		},
+		stand(id, mark) {
+			if (stage3d) stage3d.actor(id).stand(mark)
+		},
 		shift() {
 			if (stage3d) stage3d.settleLayout(S)
 		},
