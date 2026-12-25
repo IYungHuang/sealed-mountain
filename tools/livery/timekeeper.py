@@ -200,7 +200,10 @@ def clone_unmodified_body_material(glb):
         **pbr,
         "baseColorTexture": {"index": len(g["textures"]) - 1},
     }
-    return {"pbrMetallicRoughness": new_pbr}
+    out = {"pbrMetallicRoughness": new_pbr}
+    if "normalTexture" in orig_mat:
+        out["normalTexture"] = dict(orig_mat["normalTexture"])
+    return out
 
 
 def carve_empty_chest_niche(glb):
