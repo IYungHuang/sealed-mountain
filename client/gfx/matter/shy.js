@@ -1,0 +1,10 @@
+// 太靠近鏡頭就讓開：立在場中的細柱、門架，特寫時不該擋在人與敵人前面。影子照留。
+import { cameraPosition, materialOpacity, positionWorld, smoothstep } from 'three/tsl'
+
+/** 回傳一份會讓開的材質；near 以內完全看不到，far 以外完全看得到（公尺） */
+export function shy(material, { near = 2.2, far = 4.6 } = {}) {
+	const m = material.clone()
+	m.transparent = true
+	m.opacityNode = materialOpacity.mul(smoothstep(near, far, positionWorld.distance(cameraPosition)))
+	return m
+}

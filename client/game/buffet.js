@@ -140,7 +140,7 @@ const DOWN = new Vector3(0, -1, 0)
 /** 從柱子到腰上的那條繩：一段段往下垂，繃緊就拉直 */
 export class Lifeline {
 	static BITS = 14
-	static R = 0.028
+	static R = 0.042
 	/** r：繩子半徑 */
 	constructor(parent, material, r = Lifeline.R) {
 		this.r = r

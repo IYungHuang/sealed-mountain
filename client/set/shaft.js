@@ -1,6 +1,7 @@
 // 第 11 層風井的布景：棧道、吊橋、絞盤台、繫繩柱、絞盤。模型在 tools/world/build_shaft.py，座標就是場上的位置
 import * as THREE from 'three/webgpu'
 import { vec4 } from 'three/tsl'
+import { shy } from '../gfx/matter/shy.js'
 import { fadeable } from '../world/world.js'
 import { DeckSkin, Piece } from './piece.js'
 import { AirDrift, ClothStrip, GaleLines, RopeSway, nextGust } from './wind.js'
@@ -55,6 +56,9 @@ function woodOf(kit) {
 	return kit.shaftWood
 }
 
+/** 立著的東西：特寫時讓開 */
+const standing = (kit) => (kit.plank?.colorNode ? shy(woodOf(kit)) : kit.plank)
+
 /** 能走的木面：完好與塌後兩套，換 Layout 時對調 */
 export class ShaftWalk extends DeckSkin {
 	id = 'shaftwalk'
@@ -96,7 +100,7 @@ export class ShaftBreak extends Piece {
 			if (!res) return
 			this.west = lay(kit, res, 'fallenWest', woodOf(kit))
 			this.span = lay(kit, res, 'fallenBridge', woodOf(kit))
-			this.frame = lay(kit, res, 'frame', woodOf(kit))
+			this.frame = lay(kit, res, 'frame', standing(kit))
 			kit.stageRig.add(this.west, this.span, this.frame)
 			kit.above?.push({ object: this.frame, mats: fadeable(this.frame) })
 			this.homeW = this.west.position.y
@@ -155,7 +159,7 @@ export class ShaftGear extends Piece {
 	build(kit) {
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
-			const posts = lay(kit, res, 'posts', woodOf(kit))
+			const posts = lay(kit, res, 'posts', standing(kit))
 			kit.stageRig.add(posts)
 			for (const name of ['winchE', 'winchW']) {
 				const m = lay(kit, res, name, woodOf(kit))
@@ -177,12 +181,11 @@ export class ShaftWind extends Piece {
 	now = null
 	next = null
 	build(kit) {
-		const cloth = (
-			kit.cloth || new THREE.MeshStandardMaterial({ color: 0x8a8074, roughness: 0.9 })
-		).clone()
+		const plain = kit.cloth || new THREE.MeshStandardMaterial({ color: 0x8a8074, roughness: 0.9 })
+		const cloth = kit.cloth ? shy(plain) : plain
 		cloth.side = THREE.DoubleSide
 		cloth.color?.set(0x6a6258)
-		const rope = woodOf(kit)
+		const rope = standing(kit)
 		const spots = [
 			[-2.6, 5.8],
 			[2.6, 5.8],
