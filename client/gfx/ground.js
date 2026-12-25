@@ -25,7 +25,7 @@ import { cell } from './fx.tsl.js'
 
 /** 同時畫得出幾塊：規則上限再加上正在消退的 */
 export const SPOTS = 14
-const blank = () => Array.from({ length: SPOTS }, () => new THREE.Vector4())
+const blank = () => Array.from({ length: SPOTS }, () => new THREE.Vector4(0, 0, 0, 0))
 /** 每塊的位置與半徑（舞台座標 x, y, z, r） */
 export const spotAt = blank()
 /** 每塊的濃度：水、油、冰、火 */
