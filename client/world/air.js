@@ -8,6 +8,7 @@ import {
 	modelViewMatrix,
 	positionGeometry,
 	positionWorld,
+	uniform,
 	varying,
 	vec2,
 	vec3,
@@ -16,6 +17,9 @@ import {
 import { cloud } from '../gfx/cloud.js'
 import { fxTime } from '../gfx/fx.js'
 import { additive } from './world.js'
+
+/** 空氣被風帶走了多遠（公尺，一直累加）；沒風的場景永遠是 0。由 set/wind.js 的 AirDrift 推 */
+export const drift = uniform(new THREE.Vector3())
 
 /** 一道從 from 照到 to 的光柱（世界座標），r 是半徑 */
 export class Beam {
@@ -107,9 +111,18 @@ export class Dust extends AirLayer {
 		// 很慢地往下落，落到底從頭來過
 		const fall = s.y.sub(fxTime.mul(s.w.mul(0.006).add(0.004))).fract()
 		const at = vec3(
-			s.x.mul(x1 - x0).add(x0),
+			// 被風帶出去的從另一頭回來
+			s.x
+				.add(drift.x.div(x1 - x0))
+				.fract()
+				.mul(x1 - x0)
+				.add(x0),
 			fall.mul(y1 - y0).add(y0),
-			s.z.mul(z1 - z0).add(z0),
+			s.z
+				.add(drift.z.div(z1 - z0))
+				.fract()
+				.mul(z1 - z0)
+				.add(z0),
 		).add(wander)
 		const mv = modelViewMatrix.mul(vec4(at, 1))
 		const away = mv.z.negate()

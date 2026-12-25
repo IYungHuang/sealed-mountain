@@ -15,16 +15,37 @@ export class NearWalls {
 			return { object, mats, people, top, min: { ...min }, max: { ...max }, seen: 1 }
 		})
 	}
-	/** 從 eye 看 p，有沒有被這一塊擋住 */
-	static blocks({ top, min, max }, eye, p) {
-		const far = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z),
-			n = Math.ceil(far / 0.5)
-		for (let i = 0; i < n; i++) {
-			const k = i / n,
-				x = eye.x + (p.x - eye.x) * k,
-				z = eye.z + (p.z - eye.z) * k
-			if (x < min.x || x > max.x || z < min.z || z > max.z) continue
-			if (top.at(x, z) > eye.y + (p.y - eye.y) * k) return true
+	/** 從 eye 到 p 的線有哪一段（0～1）在這一塊的範圍裡；沒經過是 null */
+	static span({ min, max }, eye, p) {
+		let from = 0,
+			to = 1
+		for (const k of ['x', 'z']) {
+			const d = p[k] - eye[k]
+			if (Math.abs(d) < 1e-6) {
+				if (eye[k] < min[k] || eye[k] > max[k]) return null
+				continue
+			}
+			const a = (min[k] - eye[k]) / d,
+				b = (max[k] - eye[k]) / d
+			from = Math.max(from, Math.min(a, b))
+			to = Math.min(to, Math.max(a, b))
+		}
+		return from < to ? [from, to] : null
+	}
+	/** 從 eye 看 p，有沒有被這一塊擋住。只看經過它的那一段，再薄的牆也不會漏掉 */
+	static blocks(w, eye, p) {
+		const span = NearWalls.span(w, eye, p)
+		if (!span) return false
+		const [from, to] = span,
+			far = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) * (to - from),
+			n = Math.max(3, Math.ceil(far / 0.5))
+		for (let i = 0; i <= n; i++) {
+			const k = from + ((to - from) * i) / n
+			if (
+				w.top.at(eye.x + (p.x - eye.x) * k, eye.z + (p.z - eye.z) * k) >
+				eye.y + (p.y - eye.y) * k
+			)
+				return true
 		}
 		return false
 	}

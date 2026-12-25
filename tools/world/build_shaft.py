@@ -216,19 +216,6 @@ def mouth():
     return join("mouth", parts)
 
 
-def well_deep():
-    """井壁往下收，霧裡看不到底"""
-    parts = []
-    inset = 0.35
-    h = TOP - 0.2 - DEEP
-    parts.append(shaft_wall("dN", -WALL + inset, WALL - inset, at(0, DEEP, -WALL + inset)))
-    parts.append(shaft_wall("dS", -WALL + inset, WALL - inset, at(0, DEEP, WALL - inset, math.pi)))
-    parts.append(shaft_wall("dW", -WALL + inset, WALL - inset, at(-WALL + inset, DEEP, 0, math.pi / 2)))
-    parts.append(shaft_wall("dE", -WALL + inset, WALL - inset, at(WALL - inset, DEEP, 0, -math.pi / 2)))
-    ob = join("wellDeep", parts)
-    return ob
-
-
 PARTS = {
     "northW": lambda: deck_part("northW", NORTH_W, TOP, "x", ("z", -WALL + 0.15)),
     "northE": lambda: deck_part("northE", NORTH_E, TOP, "x", ("z", -WALL + 0.15)),
@@ -253,7 +240,6 @@ PARTS = {
     "wallW": lambda: shaft_wall("wallW", -WALL - 0.3, WALL + 0.3, at(-WALL, DEEP, 0, math.pi / 2)),
     "wallE": lambda: shaft_wall("wallE", -WALL - 0.3, WALL + 0.3, at(WALL, DEEP, 0, -math.pi / 2)),
     "mouth": mouth,
-    "wellDeep": well_deep,
 }
 
 if __name__ == "__main__":

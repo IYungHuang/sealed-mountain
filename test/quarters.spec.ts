@@ -65,6 +65,18 @@ describe('礦工住處', () => {
 		expect(seen(true, [])).toBe(1)
 		expect(seen(true, [{ x: 0, y: 1.3, z: -3 }])).toBe(0)
 	})
+	it('再薄的牆也不會漏掉', () => {
+		const wall = new THREE.Mesh(new THREE.BoxGeometry(12, 8, 0.12))
+		wall.position.set(0, 4, 6)
+		wall.updateMatrixWorld()
+		const mats = [{ opacity: 1 }]
+		for (const z of [8, 8.13, 8.27, 8.41]) {
+			mats[0].opacity = 1
+			const w = new NearWalls(THREE, wall, [{ object: wall, mats }], [])
+			w.step([{ x: 0, y: 3, z }], { x: 0, y: 1.3, z: 0 }, true, true, 0, [])
+			expect(mats[0].opacity, String(z)).toBe(0)
+		}
+	})
 })
 describe('毒氣的畫面', () => {
 	it('越濃越看得見，散掉就不畫', () => {

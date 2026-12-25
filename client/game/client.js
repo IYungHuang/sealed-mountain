@@ -14,7 +14,7 @@ import { PoseStack } from './pose/layer.js'
 import { lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { LIVERIES } from './livery.js'
-import { Colossus, Walker } from './foes.js'
+import { actorFor } from './foes.js'
 import { place } from './setpieces.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
@@ -2806,7 +2806,7 @@ export const ready = (async () => {
 			const look = lookOf(foe.id),
 				hit = makeHitLight(),
 				ember = makeEmber(look.heart),
-				actor = new (look.walks ? Walker : Colossus)({
+				actor = new (actorFor(look))({
 					THREE,
 					id,
 					look,
@@ -3347,6 +3347,7 @@ export const ready = (async () => {
 				for (const x of S.foes)
 					o[x.id] = {
 						spot: { x: x.x, z: x.z },
+						y: x.y || 0,
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
 						phase: x.stage,
@@ -3761,6 +3762,8 @@ export const ready = (async () => {
 					field,
 					ladder: (field && walk && walk.ladderWithin(1.6)) || null,
 					hero: mv ? mv.home : { x: 0, z: 0 },
+					// 規則說牠要飛多高，不看飛到哪了：鏡頭跟牠一起到
+					aloft: S ? Math.max(0, ...S.foes.map((x) => (x.hp > 0 && x.y) || 0)) : 0,
 					lead: swinger ? cutIn.lead(nowMs()) : 0,
 					leadTo: swinger ? { x: swinger.x, y: 2, z: swinger.z } : null,
 					camX: cine.camX,
@@ -3992,6 +3995,7 @@ export const ready = (async () => {
 				cine.setHomes(goals(), instant)
 				if (instant) terrain.sync(s, true)
 				const def = defOf(s)
+				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
 				if (s.layout && s.layout !== seenLayout) {
 					if (seenLayout && terrain.reshape) terrain.reshape(def)
 					seenLayout = s.layout

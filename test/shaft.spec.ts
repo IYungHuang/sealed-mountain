@@ -9,8 +9,8 @@ import { viewOf } from '../client/game/views.js'
 import { ShaftSpace } from '../client/game/camera/space.js'
 import { matterOf } from '../client/gfx/matter/index.js'
 import { PIECES, SHAFT_SET, pieceOf } from '../client/set/index.js'
-import { ShaftBreak, ShaftWalk } from '../client/set/shaft.js'
-import { ClothStrip, nextGust, readGale, RopeSway } from '../client/set/wind.js'
+import { ShaftBreak, ShaftWalk, ShaftWind } from '../client/set/shaft.js'
+import { ClothStrip, nextGust, RopeSway } from '../client/set/wind.js'
 import { openWorld } from '../client/world/index.js'
 import { ShaftWorld } from '../client/world/shaft.js'
 
@@ -134,10 +134,12 @@ describe('風井', () => {
 		for (let i = 0; i < 30; i++) strip.blow({ angle: Math.PI / 2, force: 2.6 }, 0.05)
 		expect(Math.abs(cloth.rotation.y)).toBeGreaterThan(0.05)
 		expect(cloth.rotation.x).toBeGreaterThan(0.6)
-		const debug = globalThis as { __BOSS_DEBUG__?: () => { S: { gust: null } } }
-		debug.__BOSS_DEBUG__ = () => ({ S: { gust: null } })
-		expect(readGale({ def: { gale: SHAFT_LAYOUTS[0].gale } }).now).toBeNull()
-		delete debug.__BOSS_DEBUG__
+		const wind = new ShaftWind()
+		wind.on({ type: 'wind', now: first, gale })
+		expect(wind.now).toEqual(first)
+		expect(wind.next).toEqual(nxt)
+		wind.on({ type: 'wind', now: null, gale })
+		expect(wind.now).toBeNull()
 	})
 	it('鏡頭空間比井寬，天花板夠飛獸與人一起入鏡', () => {
 		const s = new ShaftSpace({ zones: SHAFT.zones })

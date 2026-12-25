@@ -275,13 +275,13 @@ export class FoeActor {
 			this.coats.step(f.dv, worn, this.coatAt())
 		}
 		if (!clip && f.since >= 0 && f.since < 480) {
-			clip = 'Hit'
+			clip = this.clipFor('hit')
 			t = clamp(0.12 + f.since / 1000, 0, 0.6)
 			snap = f.since < 30
 		}
 		this.sink = clamp(this.sink + (f.down ? f.dv / 1500 : -f.dv / this.look.rise), 0, 1)
 		if (f.down || (this.sink > 0 && this.look.walks)) {
-			clip = 'Fall'
+			clip = this.clipFor('fall')
 			t = this.sink * 1.5
 			snap = false
 		}
@@ -290,7 +290,7 @@ export class FoeActor {
 			clip = pace.clip
 			t = pace.t
 		}
-		const stance = clip ? null : this.look.stanceAt(f.phase || 0)
+		const stance = clip ? null : this.stanceOf(f)
 		if (stance) {
 			this.breath = (this.breath + (f.dv / 1000) * feel.stir) % stance.length
 			clip = stance.clip
@@ -308,13 +308,21 @@ export class FoeActor {
 		reach?.step(D, f.el, f.dv)
 	}
 	place(_f) {}
+	/** 沒事的時候擺什麼姿勢 { clip, length } */
+	stanceOf(f) {
+		return this.look.stanceAt(f.phase || 0)
+	}
+	/** 挨打與倒下用哪一段動作 */
+	clipFor(what) {
+		return what === 'hit' ? 'Hit' : 'Fall'
+	}
+	/** 走路、起飛、落地這類整段的動作 { clip, t }；沒有是 null */
+	gait() {
+		return null
+	}
 	/** 正在走去別的地方 */
 	get walking() {
 		return false
-	}
-	/** 走路的動作 { clip, t }；沒在走是 null */
-	gait() {
-		return null
 	}
 	/** 規則說這一招結束了，重的兵器還沒收完：接著演。被反擊、倒下或輪到牠做別的就作罷 */
 	follow(f) {
@@ -618,3 +626,154 @@ export class Walker extends FoeActor {
 		return { ...this.gleamAt(), size: 1.5 }
 	}
 }
+
+/** 會飛的敵人：規則說牠離地多高，這裡負責飛上去、撲下來、摔下來。姿勢與高度偏移在 BossLook.altitudes */
+export class Flyer extends Walker {
+	constructor(env) {
+		super(env)
+		/** 現在離地多高；high：規則最近一次說的 */
+		this.alt = 0
+		this.high = null
+		/** 正在換高度 { from, to, start, dur, clip, length, t } */
+		this.shift = null
+	}
+	get airborne() {
+		return this.alt > 0.6
+	}
+	stanceOf() {
+		return this.look.altitudeAt(this.airborne ? 'air' : 'ground')
+	}
+	clipFor(what) {
+		return this.stanceOf()[what]
+	}
+	gait() {
+		const { shift } = this
+		return shift?.clip
+			? { clip: shift.clip, t: Math.min(shift.t / 1000, shift.length - 0.01) }
+			: null
+	}
+	/** 換高度也算在移動：這時不提早舉兵器 */
+	get walking() {
+		return !!this.shift
+	}
+	/** 規則說的高度變了：挑一段動作飛過去 */
+	travel(f) {
+		const y = f.y || 0
+		if (this.high === null) {
+			this.high = this.alt = y
+			this.at.x = this.home.x = f.spot.x
+			this.at.z = this.home.z = f.spot.z
+		}
+		const moved = Math.hypot(f.spot.x - this.home.x, f.spot.z - this.home.z) > 0.3
+		if (f.strike || f.down || (y === this.high && !moved)) return
+		if (this.shift && this.shift.y === y && !moved) return
+		const { transitions } = this.look,
+			up = this.alt < 0.6 && y > 0.6,
+			// 沒有出手就掉下來：翅膀結冰或被扯下來的
+			drop = this.alt > 0.6 && y < 0.6,
+			show = up ? transitions.takeoff : drop ? transitions.iceFall : null
+		this.high = y
+		this.shift = {
+			y,
+			from: { ...this.at, alt: this.alt },
+			to: { ...f.spot, alt: y },
+			t: 0,
+			dur: show ? show.length * 1000 : 1100,
+			clip: show?.clip || null,
+			length: show?.length || 0,
+			drop,
+		}
+		this.home.x = f.spot.x
+		this.home.z = f.spot.z
+	}
+	/** 換高度走到哪了；回傳是不是還在換 */
+	glide(dv) {
+		const s = this.shift
+		if (!s) return false
+		s.t += dv
+		const k = clamp(s.t / s.dur, 0, 1),
+			go = smooth(s.drop ? 0 : 0.15, s.drop ? 0.7 : 1, k)
+		this.at.x = lerp(s.from.x, s.to.x, go)
+		this.at.z = lerp(s.from.z, s.to.z, go)
+		// 摔下來是越掉越快，飛起來先慢後快再收
+		this.alt = lerp(s.from.alt, s.to.alt, s.drop ? clamp(k / 0.45, 0, 1) ** 2 : go)
+		if (s.drop && !s.hit && k >= 0.45) {
+			s.hit = true
+			this.env.onImpact?.({ at: { ...this.at }, power: this.look.weight * 1.2, kind: 'blow' })
+		}
+		if (k >= 1) this.shift = null
+		return true
+	}
+	place(f) {
+		const D = f.strike,
+			lead = D ? D.hits[0] - f.el : 0
+		if (D?.land) {
+			// 俯衝：從天上直接撲到人面前
+			this.shift = null
+			this.dive ??= { x: this.at.x, z: this.at.z, alt: this.alt }
+			const k = this.leapAt(lead)
+			this.at.x = lerp(this.dive.x, D.land.x, k)
+			this.at.z = lerp(this.dive.z, D.land.z, k)
+			this.alt = this.dive.alt * (1 - k)
+			this.up = this.dive.alt > 0.6 ? 0 : Math.sin(k * Math.PI) * this.look.jump
+			this.home.x = D.land.x
+			this.home.z = D.land.z
+			this.high = 0
+		} else {
+			this.dive = null
+			this.up = 0
+			// 倒在天上的跟著身體一起落下
+			if (f.down) this.alt *= Math.exp(-f.dv * 0.0025)
+			else this.glide(f.dv)
+		}
+		this.pitchIn(f, D)
+	}
+	/** 身體的位置與轉身 */
+	pitchIn(f, D) {
+		const { look, body } = this,
+			sk = look.sinkAt(this.sink),
+			at = D?.aim,
+			want = at ? Math.atan2(at.x - this.at.x, at.z - this.at.z) : f.facing,
+			d = Math.atan2(Math.sin(want - this.facing), Math.cos(want - this.facing)),
+			offset = lerp(look.altitudes.ground.y, look.hover, smooth(0, 1.2, this.alt)),
+			back = body.z * 0.28 + f.reel * 0.5 - (this.airborne ? 0 : this.stepIn(f, D)),
+			s = Math.sin(this.facing),
+			c = Math.cos(this.facing)
+		this.facing += d * (1 - Math.exp(-f.dv * (D ? 0.012 : 0.005)))
+		this.group.position.set(
+			this.at.x - s * back + c * body.x * 0.12,
+			// 底下是空的時候，高度從井邊的地面算
+			0.35 +
+				(this.airborne ? 0 : this.env.lift(this.at.x, this.at.z)) +
+				this.alt +
+				this.up +
+				offset -
+				sk * (look.height + 0.6),
+			this.at.z - c * back - s * body.x * 0.12,
+		)
+		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
+		this.group.visible = sk < 1
+	}
+	/** 胸口離地多高：鏡頭與命中的火花跟著飛上去 */
+	get breast() {
+		const { ground, air } = this.look.altitudes
+		return this.airborne ? this.alt + this.look.hover + air.chest - air.y : ground.chest
+	}
+	frameFor(home, at) {
+		return new Duel(home, at || this.at, this.breast, this.env.sight)
+	}
+	tagAt() {
+		const { ground, air } = this.look.altitudes,
+			p = this.group.position,
+			y = this.airborne ? this.alt + this.look.hover + air.tagY - air.y : ground.tagY
+		return { x: p.x, y: y + 0.35, z: p.z }
+	}
+	coatAt() {
+		return { ...this.at, y: 0.35 + this.breast, w: 2, h: 2 }
+	}
+	gleamAt() {
+		return { x: this.group.position.x, y: 0.7 + this.breast, z: this.group.position.z, size: 1.4 }
+	}
+}
+/** 這種敵人在場上怎麼動 */
+export const actorFor = (look) => (look.altitudes ? Flyer : look.walks ? Walker : Colossus)

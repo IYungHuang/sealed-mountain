@@ -92,6 +92,8 @@ export class BossLook {
 	 * @type {Record<string, any> | null}
 	 */
 	altitudes = null
+	/** 飛著的時候，模型原點比規則說的高度再高多少 */
+	hover = 0
 	altitudeAt(height) {
 		return this.altitudes?.[height] || this.altitudes?.air || null
 	}
@@ -403,9 +405,10 @@ class BlackWing extends BossLook {
 	tagY = 5.4
 	heart = [0, 1.18, 0.34]
 	gaze = { ...GAZE, yaw: 0.65, down: 0.35, up: 0.3, wander: 0.2 }
-	ink = { flat: 0.25, sat: 0.55, gain: 1.45, brush: 6, rim: 1.55, glow: 4 }
+	ink = { flat: 0.25, sat: 0.55, gain: 2.3, brush: 6, rim: 2, glow: 4 }
 	anyWave = []
 	temper = new Vigil()
+	hover = 0.2
 	/** 三種高度各對應哪個待機動作、高度偏移、命中點、血條高度與受擊／倒下版本 */
 	altitudes = {
 		air: { clip: 'Idle', length: 2.4, y: 2.6, chest: 3.4, tagY: 5.8, hit: 'Hit', fall: 'Fall' },

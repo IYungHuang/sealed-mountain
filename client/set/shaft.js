@@ -3,7 +3,7 @@ import * as THREE from 'three/webgpu'
 import { vec4 } from 'three/tsl'
 import { fadeable } from '../world/world.js'
 import { DeckSkin, Piece } from './piece.js'
-import { ClothStrip, DustDrift, RopeSway, readGale } from './wind.js'
+import { AirDrift, ClothStrip, RopeSway, nextGust } from './wind.js'
 
 const MODEL = 'shaft.glb'
 const WHOLE = ['northW', 'northE', 'south', 'eastN', 'eastS', 'stage', 'west', 'bridge']
@@ -159,8 +159,10 @@ export class ShaftWind extends Piece {
 	id = 'shaftwind'
 	later = true
 	borne = []
+	/** 這一回合與下一陣的風 */
+	now = null
+	next = null
 	build(kit) {
-		this.kit = kit
 		const cloth = (
 			kit.cloth || new THREE.MeshStandardMaterial({ color: 0x8a8074, roughness: 0.9 })
 		).clone()
@@ -207,42 +209,19 @@ export class ShaftWind extends Piece {
 			this.nextMarks.push(piece)
 			this.borne.push(piece)
 		}
-		this.dust = new THREE.Group()
-		const flake = new THREE.MeshStandardMaterial({
-			color: 0xc5d0d4,
-			roughness: 1,
-			transparent: true,
-			opacity: 0.28,
-			side: THREE.DoubleSide,
-			depthWrite: false,
-		})
-		const chip = new THREE.PlaneGeometry(0.045, 0.045)
-		for (let i = 0; i < 22; i++) {
-			const p = new THREE.Group()
-			const a = new THREE.Mesh(chip, flake)
-			const b = new THREE.Mesh(chip, flake)
-			b.rotation.y = Math.PI / 2
-			p.add(a, b)
-			p.position.set(
-				(Math.random() - 0.5) * 14,
-				0.8 + Math.random() * 4,
-				(Math.random() - 0.5) * 14,
-			)
-			this.dust.add(p)
-			this.borne.push(new DustDrift(p, { x0: -8, x1: 8, z0: -7, z1: 8.6, y0: 0.4, y1: 6 }))
-		}
-		kit.stageRig.add(this.dust)
+		this.borne.push(new AirDrift())
 	}
 	step(dv) {
 		const dt = dv / 1000
-		const { now, next } = readGale(this.kit)
 		for (const b of this.borne) {
-			const gust = this.nextMarks.includes(b) ? next : now
+			const gust = this.nextMarks.includes(b) ? this.next : this.now
 			b.blow(gust, dt)
 		}
 	}
 	on(event) {
-		if (event.type === 'reshape') this.kit = event.kit
+		if (event.type !== 'wind') return
+		this.now = event.now
+		this.next = nextGust(event.gale, event.now)
 	}
 }
 

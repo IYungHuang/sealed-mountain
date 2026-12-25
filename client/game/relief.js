@@ -6,8 +6,8 @@ export class Relief {
 	constructor(x0, x1, z0, z1) {
 		this.x0 = x0
 		this.z0 = z0
-		this.w = Math.round((x1 - x0) / CELL) + 1
-		this.h = Math.round((z1 - z0) / CELL) + 1
+		this.w = Math.max(2, Math.round((x1 - x0) / CELL) + 1)
+		this.h = Math.max(2, Math.round((z1 - z0) / CELL) + 1)
 		this.top = new Float32Array(this.w * this.h)
 	}
 	/** 把模型蓋上去；root 是場地的根節點 */

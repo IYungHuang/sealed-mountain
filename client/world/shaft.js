@@ -2,9 +2,20 @@
 import { Group } from 'three/webgpu'
 import { Fn, mix, smoothstep, vec3 } from 'three/tsl'
 import { SHAFT } from '../../src/rules/arenas/shaft.ts'
-import { fadeable, flames, motes, World } from './world.js'
+import { Bounce } from '../gfx/matter/bounce.js'
+import { Beam, Dust, leaking, Mist, Shaft } from './air.js'
+import { fadeable, flames, World } from './world.js'
 
 const BASE = 0.45
+/** 天光從井口斜斜落下照到的地方：[x, z, 半徑, 多亮]。最大的一道落在吊橋上，牠飛起來時正好在光裡 */
+const POOLS = [
+	[0.2, 0.2, 3.1, 1],
+	[-6.2, -5, 1.5, 0.7],
+	[6.3, 0.8, 1.6, 0.75],
+]
+const BEAMS = POOLS.map(
+	([x, z, r, gain]) => new Beam({ from: [x - 3.2, 18, z - 4], to: [x, BASE, z], r, gain }),
+)
 
 /** 頭頂是青白的天光，往井底沉成冷霧 */
 const airColor = Fn(([dir]) => {
@@ -20,12 +31,52 @@ const airColor = Fn(([dir]) => {
 export class ShaftWorld extends World {
 	rock = { ...this.rock, tint: 0x7a8a96, sat: 0.18, gain: 0.85, rim: 0.7 }
 	sky = [0xd2e4ea, 0x152028, 1.28]
-	key = { color: 0xd4e8ee, power: 4.0, at: [0.3, 26, 0.1] }
+	key = {
+		color: 0xd4e8ee,
+		power: 6.6,
+		at: [-3.2, 24, -5],
+		shape: leaking(0xd4e8ee, 6.6, BEAMS, 0.3),
+	}
 	fill = { color: 0xb7cdd4, power: 1.9, at: [-6, 10, 12] }
 	glow = { color: 0xff8a40, power: 22, reach: 8, at: [7, 1.6, 7.9] }
 	spot = 0xd5e2e8
 	haze = [0.022, 0.014]
 	aloft = 18
+	bounces = [
+		new Bounce({ at: [0.2, 0.7, 0.2], r: 3.6, tint: [1.5, 1.95, 2.1] }),
+		new Bounce({ at: [-6.2, 0.7, -5], r: 2.2, tint: [0.95, 1.25, 1.35] }),
+		new Bounce({ at: [6.3, 2.2, 0.8], r: 2.3, tint: [1, 1.3, 1.4] }),
+		// 角落那處火
+		new Bounce({ at: [7, 1.1, 7.9], r: 1.9, tint: [4.8, 1.9, 0.6], face: [-0.5, 0.5, -0.6] }),
+	]
+	airs = [
+		// 井裡的冷霧：越往下越厚，看不到底
+		new Mist({
+			banks: [
+				[0, -3.4, 0.6, 6, 1.5],
+				[-2.6, -5, -1.6, 6, 2],
+				[2.8, -5.2, 2.6, 6, 2],
+				[0, -7.6, 0.6, 8, 2.6],
+				[-2.4, -1.7, 2.8, 3.2, 0.8],
+				[2.6, -1.8, -1.2, 3.2, 0.8],
+				// 貼著後面的井壁，把遠近分開
+				[-5, 3, -9.6, 6, 2.4],
+				[5, 4, -9.8, 6, 2.6],
+			],
+			color: [0.07, 0.1, 0.115],
+			glow: [0.14, 0.2, 0.22],
+			beams: BEAMS,
+			thick: 0.62,
+		}),
+		new Dust({
+			count: 900,
+			box: [-9, -2, -8, 9, 9, 10],
+			color: [0.7, 0.86, 0.92],
+			beams: BEAMS,
+			gain: 3.6,
+		}),
+		new Shaft({ beams: BEAMS, color: [0.085, 0.118, 0.13], tall: 15 }),
+	]
 	constructor(env) {
 		super(env)
 		this.masonry = env.masonry
@@ -39,14 +90,14 @@ export class ShaftWorld extends World {
 			{ x, y: BASE + 0.55, z, w: 0.7, h: 1.05, gain: 0.7 },
 			{ x: x + 0.12, y: BASE + 0.52, z: z + 0.08, w: 0.5, h: 0.75, gain: 0.55 },
 		])
-		this.root.add(flames(fires), motes(200, [0.7, 0.8, 0.86], 1.1, 0.18))
+		this.root.add(flames(fires))
 		return [this.shaft()]
 	}
 	/** 四面井壁、井口、往下的井身。側牆擋到視線時淡出 */
 	async shaft() {
 		const res = await this.load('shaft.glb')
 		if (!res) return
-		for (const name of ['wallN', 'wallS', 'wallE', 'wallW', 'mouth', 'wellDeep']) {
+		for (const name of ['wallN', 'wallS', 'wallE', 'wallW', 'mouth']) {
 			const face = res.scene.getObjectByName(name)
 			if (!face) continue
 			face.material = this.masonry
