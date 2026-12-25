@@ -7,7 +7,8 @@ import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+import numpy as np
+from mathutils import Matrix, Vector, noise
 
 SRC, OUT = sys.argv[sys.argv.index("--") + 1 :][:2]
 
@@ -81,6 +82,58 @@ def recolor_mat(mat, name, tint, keep=0.25, rough=0.78, metal=0.18, level=False)
         bsdf.inputs["Base Color"].default_value = (*tint, 1.0)
     nt.links.new(bsdf.outputs["BSDF"], out_n.inputs["Surface"])
     return m
+
+
+def iron_mat(name, tint, rough=0.62):
+    """鍛鐵：錘痕、鏽斑與刮傷畫成一張貼圖，不是一整片平色"""
+    rng = np.random.default_rng(len(name) * 97 + int(tint[0] * 1000))
+    n = 128
+
+    def cloud(cells):
+        grid = rng.random((cells, cells))
+        at = np.arange(n) * cells / n
+        i, k = at.astype(int), at % 1
+        k = k * k * (3 - 2 * k)
+        rows = grid[i] * (1 - k)[:, None] + grid[(i + 1) % cells] * k[:, None]
+        return rows[:, i] * (1 - k) + rows[:, (i + 1) % cells] * k
+
+    dents = 0.72 + 0.4 * cloud(11) + 0.22 * (cloud(37) - 0.5)
+    rust = np.clip((cloud(6) * 0.6 + cloud(23) * 0.4 - 0.52) * 5, 0, 1)
+    for _ in range(26):
+        y, x, long = rng.integers(0, n), rng.integers(0, n), rng.integers(6, 34)
+        dents[y, x : x + long] += 0.3
+    face = np.array(tint)[None, None] * dents[..., None]
+    face = face * (1 - 0.6 * rust[..., None]) + np.array([0.24, 0.15, 0.1])[None, None] * 0.6 * rust[..., None]
+    img = bpy.data.images.new(f"tex_{name}", n, n)
+    img.pixels = np.dstack([np.clip(face, 0, 1), np.ones((n, n))]).ravel().tolist()
+    img.pack()
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = rough
+    tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    m.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    return m
+
+
+def forge(ob, dent=0.006):
+    """敲打過的表面：切細、照位置推出淺凹，再攤開貼圖"""
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.subdivide(number_cuts=1)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    push = [(v.normal.copy(), noise.noise(v.co * 17.0) * dent + noise.noise(v.co * 41.0) * dent * 0.5) for v in ob.data.vertices]
+    for v, (way, k) in zip(ob.data.vertices, push):
+        v.co += way * k
+    ob.data.update()
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.cube_project(cube_size=0.45)
+    bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def tris_of(ob):
@@ -175,7 +228,7 @@ def tube(name, path, radius, sides=6):
     return bpy.context.view_layer.objects.active
 
 
-def align_tall_to_blender_z(ob, total_len, grip_frac_z, head_scale=None, shaft_scale=None):
+def align_tall_to_blender_z(ob, total_len, grip_frac_z, shaft_scale=None):
     """Blender Z 為長軸（export_yup 後變成 glTF +Y），把握點放在原點 (0,0,0)"""
     mn, mx = bounds(ob)
     dims = mx - mn
@@ -200,51 +253,118 @@ def align_tall_to_blender_z(ob, total_len, grip_frac_z, head_scale=None, shaft_s
     ob.location = (-cx, -cy, -gz)
     bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
 
-    if head_scale or shaft_scale:
+    if shaft_scale:
         mn, mx = bounds(ob)
         h_cut = mn.z + (mx.z - mn.z) * 0.68
         for v in ob.data.vertices:
-            if head_scale and v.co.z >= h_cut:
-                v.co.x *= head_scale[0]
-                v.co.y *= head_scale[1]
-                v.co.z = h_cut + (v.co.z - h_cut) * head_scale[2]
-            elif shaft_scale and v.co.z < h_cut:
+            if v.co.z < h_cut:
                 v.co.x *= shaft_scale[0]
                 v.co.y *= shaft_scale[1]
         ob.data.update()
 
 
-def build_seal_maul():
-    variants = [
-        ("wear_seal_maul.glb", "seal_maul", (0.28, 0.25, 0.23), 1.24, 0.42, (1.0, 1.0, 1.0), (0.66, 0.66)),
-        ("wear_seal_maul_brace.glb", "seal_brace", (0.34, 0.35, 0.37), 1.20, 0.40, (1.42, 1.32, 1.18), (0.8, 0.8)),
-        ("wear_seal_maul_wedge.glb", "seal_wedge", (0.30, 0.28, 0.26), 1.32, 0.42, (1.58, 0.72, 1.05), (0.62, 0.62)),
+def block(name, size, at, bevel=0.012):
+    """一塊倒角的鐵件；size 是全長"""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=at)
+    ob = bpy.context.view_layer.objects.active
+    ob.name = name
+    ob.scale = size
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    mod = ob.modifiers.new("edge", "BEVEL")
+    mod.width, mod.segments = bevel, 2
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    return ob
+
+
+def taper(ob, near, far, start, end):
+    """沿 Y 從 start 到 end 收成刃：near、far 是兩端的厚度比例"""
+    for v in ob.data.vertices:
+        k = max(0.0, min(1.0, (v.co.y - start) / (end - start)))
+        mid = ob["mid"]
+        v.co.z = mid + (v.co.z - mid) * (near + (far - near) * k)
+    ob.data.update()
+
+
+def bare_head(ob, cut):
+    """只留木柄：鎚頭換成另外做的"""
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.bisect(plane_co=(0, 0, cut), plane_no=(0, 0, 1), clear_outer=True, use_fill=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def brace_head(mid):
+    """頂門：一塊橫寬的鐵枕，兩道箍，正面平得可以抵住門板"""
+    pad = block("pad", (0.44, 0.2, 0.24), (0, 0, mid), 0.035)
+    for v in pad.data.vertices:
+        k = max(0.0, abs(v.co.x) - 0.15) / 0.07
+        v.co.z = mid + (v.co.z - mid) * (1 - 0.2 * k)
+        v.co.y *= 1 - 0.12 * k
+    pad.data.update()
+    return [
+        ("iron", pad),
+        ("band", block("bandL", (0.05, 0.235, 0.275), (-0.14, 0, mid))),
+        ("band", block("bandR", (0.05, 0.235, 0.275), (0.14, 0, mid))),
+        ("band", block("collar", (0.1, 0.12, 0.1), (0, 0, mid - 0.15))),
     ]
-    for fn, name, tint, length, grip, h_sc, s_sc in variants:
+
+
+def wedge_head(mid):
+    """楔縫：一頭是方鎚面，另一頭收成打進石縫的楔刃"""
+    body = block("wedge", (0.15, 0.56, 0.2), (0, 0.04, mid), 0.012)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.subdivide(number_cuts=1)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    body["mid"] = mid
+    taper(body, 1.0, 0.1, 0.0, 0.32)
+    return [
+        ("iron", body),
+        ("band", block("poll", (0.19, 0.06, 0.235), (0, -0.215, mid))),
+        ("band", block("eye", (0.18, 0.1, 0.23), (0, 0, mid))),
+        ("band", block("collar", (0.09, 0.09, 0.1), (0, 0, mid - 0.14))),
+    ]
+
+
+def build_seal_maul():
+    # 檔名、名稱、鐵色、箍色、全長、握點、柄的粗細、鎚頭怎麼做（沒寫就用原模型的圓鎚頭）
+    variants = [
+        ("wear_seal_maul.glb", "seal_maul", (0.3, 0.29, 0.28), (0.2, 0.2, 0.21), 1.24, 0.42, 0.66, None),
+        ("wear_seal_maul_brace.glb", "seal_brace", (0.33, 0.35, 0.38), (0.15, 0.155, 0.17), 1.2, 0.4, 0.78, brace_head),
+        ("wear_seal_maul_wedge.glb", "seal_wedge", (0.36, 0.36, 0.36), (0.22, 0.2, 0.19), 1.32, 0.42, 0.6, wedge_head),
+    ]
+    for fn, name, iron_tint, band_tint, length, grip, girth, head in variants:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         ob = import_single("sledgehammer.glb", name, 1900)
-        align_tall_to_blender_z(ob, length, grip, head_scale=h_sc, shaft_scale=s_sc)
-        if name == "seal_wedge":
-            # 楔縫：兩端槌頭收尖成鑿門楔形
-            for v in ob.data.vertices:
-                if v.co.z > 0.36:
-                    t = min(1.0, abs(v.co.x) / 0.24)
-                    v.co.y *= (1.0 - 0.55 * t)
-                    v.co.z += 0.04 * t
-            ob.data.update()
-        # 鐵頭與木柄各一種顏色；握把是敲門敲到磨平的
+        align_tall_to_blender_z(ob, length, grip, shaft_scale=(girth, girth))
         source = ob.data.materials[0] if ob.data.materials else None
-        iron = recolor_mat(source, name, tint, 0.2, 0.62, 0.05, True)
+        # 鐵頭與木柄各一種顏色；握把是敲門敲到磨平的
         wood = recolor_mat(source, f"{name}_grip", (0.3, 0.2, 0.12), 0.2, 0.7, 0.0, True)
-        ob.data.materials.clear()
-        ob.data.materials.append(iron)
-        ob.data.materials.append(wood)
         mn, mx = bounds(ob)
         cut = mn.z + (mx.z - mn.z) * 0.68
+        parts = [ob]
+        if head:
+            bare_head(ob, cut + 0.02)
+            mats = {"iron": iron_mat(f"{name}_iron", iron_tint), "band": iron_mat(f"{name}_band", band_tint)}
+            for kind, part in head(cut + 0.17):
+                forge(part)
+                part.data.materials.clear()
+                part.data.materials.append(mats[kind])
+                parts.append(part)
+            ob.data.materials.clear()
+            ob.data.materials.append(wood)
+        else:
+            iron = recolor_mat(source, name, iron_tint, 0.2, 0.62, 0.05, True)
+            ob.data.materials.clear()
+            ob.data.materials.append(iron)
+            ob.data.materials.append(wood)
         for p in ob.data.polygons:
-            p.material_index = 0 if p.center.z >= cut else 1
+            p.material_index = 0 if head or p.center.z >= cut else 1
             p.use_smooth = True
-        export_ob([ob], fn)
+        export_ob(parts, fn)
 
 
 def limb_at(limb, ax, u):
