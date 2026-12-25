@@ -1,4 +1,5 @@
 // 走路的場景：連線狀態 → 每個人的位置 → 畫面。規則在 src/rules/walk，哪一段路長什麼樣在 views/。
+import { defOf } from '../../src/rules/battle.ts'
 import * as THREE from 'three/webgpu'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { HEROES as HERO_RULES } from '../../src/rules/heroes.ts'
@@ -153,6 +154,7 @@ export const ready = (async () => {
 				own: msg.own,
 				worn: p.gear || [],
 				bag: msg.bag,
+				age: defOf(msg.tugBoss).age,
 			}
 		},
 	})

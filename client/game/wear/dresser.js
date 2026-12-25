@@ -112,6 +112,10 @@ export class Dresser {
 	sway(dt) {
 		this.outfit?.react({ type: 'sway', dt })
 	}
+	/** 手上的武器要用哪一種拿法；沒有寫就是這位英雄原本的 */
+	handling() {
+		return this.outfit?.slots.get('weapon')?.look.handling ?? null
+	}
 	weapon() {
 		return this.outfit?.weapon() ?? null
 	}

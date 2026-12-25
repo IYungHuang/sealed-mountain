@@ -1256,6 +1256,7 @@ BossCine.createStage = (THREE, env) => {
 		return muzzle(i, tip) ? tip : null
 	}
 	function arrowTip(i) {
+		if (shotOf(i)) return null
 		const v = heroes[i],
 			sk = v && v.skinned && v.skinned.skeleton,
 			bone = (n) => sk && sk.bones.find((b) => b.name === n),
@@ -1274,7 +1275,51 @@ BossCine.createStage = (THREE, env) => {
 		return view.duel ? p.copy(view.into(p)) : p
 	}
 	/** 光束起點：直接取杖頭、弓握把的骨頭位置（舞台座標） */
+	/** 換了拿法的武器：火光什麼顏色、離手那一下多了什麼。沒列的照英雄原本的 */
+	const SHOTS = {
+		gun: {
+			col: 0xffc48a,
+			loose(at) {
+				star({ x: at.x, y: at.y, z: at.z, size: 1.15, color: 0xffe2b0, life: 110, rot: 0.785 })
+				star({ x: at.x, y: at.y, z: at.z, size: 0.6, color: 0xffffff, life: 70 })
+				sparks({
+					x: at.x,
+					y: at.y,
+					z: at.z,
+					count: 22,
+					speed: 7,
+					color: 0xffa860,
+					life: 0.22,
+					size: 0.018,
+					dz: -7,
+				})
+				for (const n of [0, 1, 2])
+					smoke({
+						x: at.x,
+						y: at.y + n * 0.04,
+						z: at.z - n * 0.16,
+						size: 0.34 + n * 0.12,
+						vx: (n - 1) * 0.25,
+						vy: 0.4,
+						vz: -0.5 - n * 0.3,
+						color: 0x8d8880,
+						life: 800,
+					})
+			},
+		},
+	}
+	const shotOf = (i) => SHOTS[heroes[i]?.dresser?.handling()] || null
+	const colOf = (i, kind) => shotOf(i)?.col ?? KIND_COL[kind]
+	/** 弓手的起點：箭從弓上出去，槍從槍口出去，順便冒火光。拿不到位置就用 or */
+	function looseFrom(i, to, or) {
+		if (!muzzle(i, to)) to.set(or.x, or.y, or.z)
+		shotOf(i)?.loose(to)
+	}
 	function muzzle(i, to, at) {
+		if (!at && shotOf(i)) {
+			toStage(heroes[i].dresser.weapon().tipWorld(to))
+			return true
+		}
 		const tip = at || BossCine.moveOf(kindAt(i), 'tip'),
 			sk = tip && heroes[i].skinned && heroes[i].skinned.skeleton
 		const bone = sk && sk.bones.find((b) => b.name === tip[0])
@@ -1293,7 +1338,7 @@ BossCine.createStage = (THREE, env) => {
 			g = BossCine.gradeAt(p, i),
 			perfect = g === 'perfect',
 			miss = g === 'miss'
-		const col = KIND_COL[kind],
+		const col = colOf(p.hero, kind),
 			pow = miss ? 0.6 : perfect ? 1.25 : 1,
 			x = home.x * 0.45,
 			last = i === BossCine.beatsOf(p).length - 1
@@ -1356,7 +1401,7 @@ BossCine.createStage = (THREE, env) => {
 			})
 		} else if (kind === 2) {
 			const at = STAR_AT[i]
-			if (!muzzle(p.hero, v3a)) v3a.set(home.x, 1.8, home.z - 0.7)
+			looseFrom(p.hero, v3a, { x: home.x, y: 1.8, z: home.z - 0.7 })
 			v3a.y += (i - 1) * 0.07
 			v3b.set(at[0], at[1], at[2] - 0.2)
 			beam(v3a, v3b, col, true)
@@ -1617,7 +1662,7 @@ BossCine.createStage = (THREE, env) => {
 			perfect: g === 'perfect',
 			miss: g === 'miss',
 			pow: g === 'miss' ? 0.6 : g === 'perfect' ? 1.25 : 1,
-			col: KIND_COL[kind],
+			col: colOf(p.hero, kind),
 			x: home.x * 0.45,
 			last: i === BossCine.beatsOf(p).length - 1,
 		}
@@ -1798,7 +1843,7 @@ BossCine.createStage = (THREE, env) => {
 	/** 弓手：葉綠箭光、灰綠煙、琥珀色信號彈 */
 	function archerFx(p, i) {
 		const { home, hp, perfect, miss, pow, col, last } = actInfo(p, i)
-		if (!muzzle(p.hero, v3a)) v3a.set(home.x, 1.8, home.z - 0.7)
+		looseFrom(p.hero, v3a, { x: home.x, y: 1.8, z: home.z - 0.7 })
 		if (p.card === 'power') {
 			// 一箭貫穿：箭身亮白、風壓環沿路張開、霸王身後噴出去
 			through(v3a, v3b, -9)
@@ -2960,7 +3005,7 @@ BossCine.createStage = (THREE, env) => {
 		} else if (kind === 2) {
 			if (i === 0) {
 				// 落地滿弓：一箭貫穿，兩道風壓跟在旁邊
-				if (!muzzle(seat, v3a)) v3a.set(c.x, 0.35 + c.y + 1.7, c.z - 0.6)
+				looseFrom(seat, v3a, { x: c.x, y: 0.35 + c.y + 1.7, z: c.z - 0.6 })
 				for (const o of [
 					[0, 0],
 					[-0.16, 0.12],

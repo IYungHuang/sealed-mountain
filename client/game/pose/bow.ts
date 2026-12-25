@@ -1,7 +1,8 @@
 // 拉弓：讓箭線通過下巴，扣弦手、手肘與箭落在同一條線上。任何骨架只要給一份 BowSpec 就能用。
 // 動作檔仍決定何時搭箭、拉多滿、往哪瞄；這裡只修正手臂與弦的位置。
-import { bonesByName, type BoneLike, type PoseContext, PoseLayer } from './layer.js'
-import type { AimGate, AimSpec } from './aim.js'
+import type { AimSpec } from './aim.js'
+import { HandlingLayer } from './handling.js'
+import { bonesByName, type BoneLike, type PoseContext } from './layer.js'
 import { Limb, type LimbSpec } from './limb.js'
 
 export interface BowSpec {
@@ -60,7 +61,7 @@ interface Hand {
 	off: any
 }
 
-export class BowLayer extends PoseLayer implements AimGate {
+export class BowLayer extends HandlingLayer {
 	private readonly bow: Hand
 	private readonly draw: Hand
 	private readonly string: BoneLike

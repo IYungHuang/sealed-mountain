@@ -6,7 +6,7 @@ export class KitPanel {
 	picker = new GearPicker()
 	open = false
 	drawn = ''
-	/** post(動作, 內容)；look()：{ hero, own, worn, bag } */
+	/** post(動作, 內容)；look()：{ hero, own, worn, bag, age } */
 	constructor(el, { post, look }) {
 		Object.assign(this, { el, post, look })
 		el.addEventListener('click', (e) => {
@@ -26,13 +26,13 @@ export class KitPanel {
 	}
 	draw() {
 		if (!this.open) return
-		const { hero, own, worn, bag } = this.look(),
+		const { hero, own, worn, bag, age } = this.look(),
 			items = Object.entries(bag).filter(([, n]) => n > 0),
-			key = this.picker.key(hero, own, worn) + JSON.stringify(items)
+			key = this.picker.key(hero, own, worn, age) + JSON.stringify(items)
 		if (key === this.drawn) return
 		this.drawn = key
 		this.el.innerHTML =
-			this.picker.html(hero, own, worn) +
+			this.picker.html(hero, own, worn, age) +
 			(items.length
 				? `<ul class="walk-bag" aria-label="袋子">${items
 						.map(

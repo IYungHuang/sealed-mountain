@@ -20,6 +20,9 @@ export type GearId =
 	| 'chalkStub'
 /** charm 是掛在腰上的配件，誰都戴得了 */
 export type GearSlot = 'weapon' | 'armor' | 'charm'
+/** 塔的年代，由早到晚。場地是哪一代，就只容得下那一代以前的東西：黃銅帶不回石頭地城 */
+export const AGES = ['forged', 'brass'] as const
+export type Age = (typeof AGES)[number]
 /** 玩家手上的一件。path 是演化選過的路，選了就不能回頭 */
 export interface Owned {
 	def: GearId
@@ -172,6 +175,8 @@ export abstract class Gear {
 	/** 大廳裡的一句話，戰鬥畫面不出現 */
 	abstract readonly gist: string
 	abstract readonly slot: GearSlot
+	/** 哪一代的東西 */
+	readonly age: Age = 'forged'
 	/** 哪幾位英雄拿得動 */
 	abstract readonly heroes: readonly string[]
 	/** 原本就有的效果，演化之後還在 */
@@ -367,6 +372,7 @@ class StringGun extends Gear {
 	readonly id = 'stringGun'
 	readonly name = '守弦槍'
 	readonly gist = '隔得越遠越重；貼身吃虧，走得慢'
+	override readonly age = 'brass'
 	readonly slot = 'weapon'
 	readonly heroes = ['archer']
 	readonly traits = [
@@ -450,9 +456,10 @@ export const GEAR: Record<GearId, Gear> = {
 }
 const known = (id: unknown): id is GearId => typeof id === 'string' && Object.hasOwn(GEAR, id)
 
-/** 穿不穿得上：英雄拿得動，而且一個欄位一件。不認得的種類是 null */
-export function wearable(hero: string, id: unknown): Gear | null {
-	return known(id) && GEAR[id].heroes.includes(hero) ? GEAR[id] : null
+/** 穿不穿得上：英雄拿得動，場地的年代也容得下。不認得的種類是 null */
+export function wearable(hero: string, id: unknown, age: Age = 'forged'): Gear | null {
+	if (!known(id) || AGES.indexOf(GEAR[id].age) > AGES.indexOf(age)) return null
+	return GEAR[id].heroes.includes(hero) ? GEAR[id] : null
 }
 /** 換上一件，同一欄位原本那件拿下來 */
 export const equip = (worn: readonly Owned[], next: Owned): Owned[] => [

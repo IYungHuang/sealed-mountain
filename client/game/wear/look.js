@@ -26,13 +26,15 @@ export function lookKey(path = []) {
 
 export class Look {
 	/**
-	 * @param {{ id: string, name?: string, slot: string, heroes?: string[], stages: Record<string, { name?: string, parts: object[] }> }} spec
+	 * @param {{ id: string, name?: string, slot: string, heroes?: string[], handling?: string, stages: Record<string, { name?: string, parts: object[] }> }} spec
 	 */
 	constructor(spec) {
 		this.id = spec.id
 		this.name = spec.name || spec.id
 		this.slot = spec.slot
 		this.heroes = [...(spec.heroes || [])]
+		/** 用哪一種拿法，見 pose/handling.ts；沒寫就是英雄原本的 */
+		this.handling = spec.handling || null
 		this.stages = spec.stages
 	}
 

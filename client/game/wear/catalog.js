@@ -472,6 +472,7 @@ export const LOOKS = {
 		name: '守弦槍',
 		slot: 'weapon',
 		heroes: ['archer'],
+		handling: 'gun',
 		stages: {
 			'': {
 				name: '原樣',
@@ -482,6 +483,8 @@ export const LOOKS = {
 						socket: 'handL',
 						grip: [0, 0, 0],
 						tip: [0, 0.2, 0.83],
+						// 弓的握把是弓身的方向；槍口要轉到箭射出去的方向
+						turn: [-Math.PI / 2, 0, 1.2282],
 					},
 				],
 			},

@@ -4,7 +4,7 @@ import type { Agenda } from './agenda.js'
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
 import type { Lamp, DeviceSpot, Layout } from './layout.js'
-import type { GearId } from './gear.js'
+import type { Age, GearId } from './gear.js'
 import type { Goal } from './goals.js'
 import type { Pack } from './items.js'
 import type { Lesson } from './lessons.js'
@@ -227,6 +227,8 @@ export interface Encounter extends ArenaDef {
 	packs?: Readonly<Record<string, Pack>>
 	/** 這一場多給的瓶子，加在角色自己的上面 */
 	flasks?: Readonly<Record<string, Flasks>>
+	/** 塔的哪一代；沒寫就是最早的石頭地城 */
+	age?: Age
 	/** 第一次打贏拿到的裝備 */
 	loot?: readonly GearId[]
 	/** 教學裡倒在場上等人救的隊友 */

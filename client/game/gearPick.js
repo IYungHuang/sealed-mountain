@@ -19,11 +19,12 @@ export class GearPicker {
 	/** 演化不能反悔：按第一下只是舉手，按第二下才算 */
 	armed = null
 	/** 換了什麼要重畫 */
-	key(hero, owned, worn) {
-		return JSON.stringify([hero, owned.filter((o) => wearable(hero, o.def)), worn, this.armed])
+	key(hero, owned, worn, age) {
+		return JSON.stringify([hero, owned.filter((o) => wearable(hero, o.def, age)), worn, this.armed])
 	}
-	html(hero, owned, worn = []) {
-		const mine = owned.filter((o) => wearable(hero, o.def))
+	/** age：場地的年代，容不下的不列出來 */
+	html(hero, owned, worn = [], age) {
+		const mine = owned.filter((o) => wearable(hero, o.def, age))
 		if (!mine.length) return ''
 		return SLOTS.map(([slot, label]) => [label, mine.filter((o) => GEAR[o.def].slot === slot)])
 			.filter(([, list]) => list.length)

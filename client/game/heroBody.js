@@ -8,6 +8,8 @@ import { LIVERIES } from './livery.js'
 import { AimLayer } from './pose/aim.js'
 import { planArms } from './pose/armPlan.js'
 import { BOW_AIM, BowLayer } from './pose/bow.js'
+import { GunLayer } from './pose/gun.js'
+import { Handlings } from './pose/handling.js'
 import { ClimbLayer, HERO_STOWS } from './pose/climb.js'
 import { ItemPoseLayer } from './itemActs/pose.js'
 import { PoseStack } from './pose/layer.js'
@@ -18,6 +20,16 @@ import { Dresser, frameHero, HERO_RIGS, temper } from './wear/index.js'
 
 /** 模型裡的人縮放成多高 */
 const TALL = 2.05
+
+/** 弓手拿得起來的幾種武器。弦與箭是身體模型裡獨立的一塊，拿別的就藏起來 */
+function handlingsOf(root, bow) {
+	const cords = []
+	root.traverse((o) => {
+		if (o.isSkinnedMesh && [].concat(o.material).some((m) => m.name === 'gear')) cords.push(o)
+	})
+	const gun = GunLayer.create(THREE, root, cords)
+	return gun ? { bow, gun } : { bow }
+}
 
 /**
  * 開始載入一位英雄。每次各自解析一份模型，骨架才不會共用。
@@ -57,8 +69,9 @@ export function makeHero(kind, gear, { load, vessels, climbing, itemHand }) {
 			// 布料最後解算，才會避開修正過的手臂
 			const cloth = createCloth(THREE, root)
 			const bow = BowLayer.create(THREE, root),
-				aim = bow && AimLayer.create(THREE, root, BOW_AIM, bow)
-			const wrists = WristLayer.create(THREE, root, HERO_WRISTS[kind], bow)
+				hold = bow && new Handlings(handlingsOf(root, bow), 'bow', () => dresser.handling()),
+				aim = bow && AimLayer.create(THREE, root, BOW_AIM, hold)
+			const wrists = WristLayer.create(THREE, root, HERO_WRISTS[kind], hold)
 			// 先轉上半身對準，再把弦黏到手上，手的位置定了才解手腕，最後是披風
 			const climb = ClimbLayer.create(THREE, root, wrists, HERO_STOWS[kind], { now: climbing })
 			const itemPose = ItemPoseLayer.create(
@@ -69,7 +82,7 @@ export function makeHero(kind, gear, { load, vessels, climbing, itemHand }) {
 				kind,
 				itemHand || (() => null),
 			)
-			const pose = new PoseStack([aim, bow, wrists, climb, itemPose, cloth])
+			const pose = new PoseStack([aim, hold, wrists, climb, itemPose, cloth])
 			dresser.mount(root)
 			dresser.wear(clothes)
 			return { body, mats, worn, anim, cloth, pose, belt: new Belt(vessels, kind, root) }

@@ -624,13 +624,16 @@ export const ready = (async () => {
 			sfx.beam(mix)
 			if (hit) sfx.blast(mix)
 		} else if (kind === 2) {
-			sfx.arrow(mix)
+			looseSound(p.hero, mix)
 			if (hit) sfx.arrowHit(mix)
 		} else if (hit) {
 			if (kind === 3) sfx.crush(mix)
 			else sfx.cut(mix)
 		}
 	}
+	/** 弓手離手的聲音：弓是弦響，槍是槍響 */
+	const looseSound = (seat, mix) =>
+		stage3d?.handling(seat) === 'gun' ? sfx.gunshot(mix) : sfx.arrow(mix)
 	/** 反擊畫面的主角決定用哪種聲音 */
 	const counterKind = () => kindOfSeat(stage3d ? stage3d.cine.lead() : seatOf(myUid))
 
@@ -679,7 +682,7 @@ export const ready = (async () => {
 			const k = counterKind()
 			sfx.slam()
 			if (k === 1) sfx.beam()
-			else if (k === 2) sfx.arrow()
+			else if (k === 2) looseSound(stage3d.cine.lead())
 			else sfx.clash()
 			if (api.haptic) api.haptic(40, 0.6, 0.5)
 		},
@@ -2500,7 +2503,7 @@ export const ready = (async () => {
 				room +
 				'/' +
 				bots.map((u) => S.players[u].hero).join('') +
-				gearPick.key(HERO_RULES[myKind()].id, owned, getMe().gear)
+				gearPick.key(HERO_RULES[myKind()].id, owned, getMe().gear, defOf(S).age)
 			: ''
 		if (key === heroKey) return
 		heroKey = key
@@ -2530,7 +2533,7 @@ export const ready = (async () => {
 			'</div>' +
 			(S.lesson
 				? ''
-				: gearPick.html(HERO_RULES[myKind()].id, owned, getMe().gear) +
+				: gearPick.html(HERO_RULES[myKind()].id, owned, getMe().gear, defOf(S).age) +
 					botPicker(bots.length, room))
 	}
 	const botPicker = (n0, room) =>
@@ -4464,6 +4467,8 @@ export const ready = (async () => {
 			post,
 			gate,
 			scene,
+			/** 這位英雄手上的武器用哪一種拿法 */
+			handling: (seat) => villagers[seat]?.dresser?.handling() ?? null,
 			onState(s, instant) {
 				syncHeroes(s)
 				cine.setHomes(goals(), instant)

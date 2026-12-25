@@ -1337,10 +1337,13 @@ export function setBossBots(room: BossRoomState, byUid: string, count: unknown):
 }
 
 /** 換成另一位英雄，血量跟著換 */
-function become(p: BossPlayerState, hero: number): void {
+function become(room: BossRoomState, p: BossPlayerState, hero: number): void {
 	p.hero = hero
-	// 新角色拿不動的留在原地
-	const kept = p.gear?.filter((o) => wearable(heroOf(p).id, o.def))
+	shed(room, p)
+}
+/** 這個角色拿不動、這個場地容不下的先收起來 */
+function shed(room: BossRoomState, p: BossPlayerState): void {
+	const kept = p.gear?.filter((o) => wearable(heroOf(p).id, o.def, defOf(room).age))
 	if (kept?.length) p.gear = kept
 	else delete p.gear
 	p.hp = p.maxHp = loadoutOf(p).maxHp
@@ -1349,7 +1352,7 @@ function become(p: BossPlayerState, hero: number): void {
 export function wearBossGear(room: BossRoomState, uid: string, own: Owned | null): boolean {
 	const p = room.players[uid]
 	if (!p || room.status === 'playing') return false
-	if (own && !wearable(heroOf(p).id, own.def)) return false
+	if (own && !wearable(heroOf(p).id, own.def, defOf(room).age)) return false
 	if (own) p.gear = equip(p.gear ?? [], own)
 	else delete p.gear
 	p.hp = p.maxHp = loadoutOf(p).maxHp
@@ -1374,10 +1377,10 @@ export function chooseBossHero(room: BossRoomState, uid: string, hero: unknown):
 	// 選到 AI 正在用的角色：兩邊互換，隊伍才不會無故重複
 	const holder = botSeats(room).find((u) => u !== uid && room.players[u].hero === hero)
 	if (holder) {
-		become(room.players[holder], p.hero)
+		become(room, room.players[holder], p.hero)
 		room.players[holder].name = botName(p.hero)
 	}
-	become(p, hero as number)
+	become(room, p, hero as number)
 	syncPartyHp(room)
 	return true
 }
@@ -1435,6 +1438,7 @@ export function climbBossRoom(room: BossRoomState, uid: string): boolean {
 /** 整隊換到另一場的大廳：人、角色、裝備與 AI 隊友都帶著 */
 export function travelBossRoom(room: BossRoomState, stage: string): void {
 	room.bossId = stage
+	for (const uid of room.seatOrder) shed(room, room.players[uid])
 	resetBossToLobby(room)
 }
 

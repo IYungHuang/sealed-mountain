@@ -7,11 +7,12 @@ import {
 	startBossMatch,
 	chooseBossHero,
 	strideOf,
+	travelBossRoom,
 	wearBossGear,
 } from '../src/rules/battle.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import { STRINGER_FIGHT } from '../src/rules/bosses/stringer.js'
-import { equip, evolve, GEAR, type Owned } from '../src/rules/gear.js'
+import { equip, evolve, GEAR, type Owned, wearable } from '../src/rules/gear.js'
 import { HEROES } from '../src/rules/heroes.js'
 import { loadoutOf } from '../src/rules/loadout.js'
 import { resistOf } from '../src/rules/resist.js'
@@ -219,6 +220,22 @@ describe('三把新武器與橫閂大劍演化', () => {
 		expect(at(8) / bare.might).toBeLessThanOrEqual(1.15)
 		expect(gun.stride).toBeLessThan(bare.stride)
 		expect(STRINGER_FIGHT.loot).toContain('stringGun')
+	})
+
+	it('黃銅武器只在黃銅的樓層用得了：回到石頭地城就收起來，其他裝備照舊', () => {
+		expect(wearable('archer', 'stringGun')).toBeNull()
+		expect(wearable('archer', 'stringGun', 'brass')).toBeTruthy()
+		expect(wearable('archer', 'cordBow', 'brass')).toBeTruthy()
+		ENCOUNTERS.well = STRINGER_FIGHT
+		const room = newBossRoom('well')
+		joinBossRoom(room, { uid: 'a', name: 'a' })
+		chooseBossHero(room, 'a', 2)
+		for (const def of ['stringGun', 'blackQuill'] as const)
+			expect(wearBossGear(room, 'a', { def, path: [] })).toBe(true)
+		travelBossRoom(room, 'hall')
+		expect(room.players.a.gear?.map((o) => o.def)).toEqual(['blackQuill'])
+		expect(wearBossGear(room, 'a', { def: 'stringGun', path: [] })).toBe(false)
+		delete ENCOUNTERS.well
 	})
 
 	it('提燈杖隨敵人沾上的元素層數連續加傷；殘灰與提鉤打法不同', () => {
