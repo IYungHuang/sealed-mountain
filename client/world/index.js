@@ -2,8 +2,15 @@
 import { GateWorld } from './gate.js'
 import { HallWorld } from './hall.js'
 import { QuartersWorld } from './quarters.js'
+import { ShaftWorld } from './shaft.js'
 import { TunnelWorld } from './tunnel.js'
 import { YardWorld } from './yard.js'
 
-const WORLDS = { warden: TunnelWorld, yard: YardWorld, hall: HallWorld, quarters: QuartersWorld }
+const WORLDS = {
+	warden: TunnelWorld,
+	yard: YardWorld,
+	hall: HallWorld,
+	quarters: QuartersWorld,
+	shaft: ShaftWorld,
+}
 export const openWorld = (bossId, env) => new (WORLDS[bossId] || GateWorld)(env).open()

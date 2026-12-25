@@ -7,12 +7,16 @@ const iron = (id, ink) => Object.assign(new Iron(), { id, ink })
 
 /** 礦坑深處的石頭：灰裡帶一點綠，不能比毒氣黃 */
 const MOSS = [1.12, 1.2, 0.92]
+/** 風井：青灰的冷石，天光從井口下來 */
+const SHAFT_TONE = [0.92, 1.02, 1.08]
 
 export const MATTERS = {
 	flagstone: new Flagstone(),
 	masonry: new Masonry(),
 	mossFlag: Object.assign(new Flagstone(), { id: 'mossFlag', tone: MOSS }),
 	mossWall: Object.assign(new Masonry(), { id: 'mossWall', tone: MOSS }),
+	shaftStone: Object.assign(new Flagstone(), { id: 'shaftStone', tone: SHAFT_TONE }),
+	shaftWall: Object.assign(new Masonry(), { id: 'shaftWall', tone: SHAFT_TONE }),
 	bridgeRock: rock('bridgeRock', {
 		flat: 0.5,
 		sat: 0.25,
@@ -89,5 +93,14 @@ export function matterOf(id) {
 
 export { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Matter, Rock, Timber } from './matter.js'
 export { Blend } from './blend.js'
-export { DampRig, DaylightRig, GATE_LIGHT, LightRig, lightRig, LIT, useLight } from './light.js'
+export {
+	DampRig,
+	DaylightRig,
+	GATE_LIGHT,
+	LightRig,
+	lightRig,
+	LIT,
+	ShaftRig,
+	useLight,
+} from './light.js'
 export { MatterSource, Painted, Trim } from './source.js'

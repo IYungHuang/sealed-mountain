@@ -271,6 +271,22 @@ export class QuartersSpace extends HallSpace {
 	bounds = { box: { x0: -11, x1: 11, z0: -6, z1: 16 }, ceiling: 16 }
 }
 
+/** 風井：四面井壁，中間懸空。飛獸在空中時鏡頭要抬得夠高，人與獸都在畫面裡 */
+export class ShaftSpace extends HallSpace {
+	aimGiant = true
+	overhead = { near: 0.58, centre: { z: 0.8 } }
+	bounds = { box: { x0: -13, x1: 13, z0: -12.5, z1: 13.5 }, ceiling: 22 }
+	shadow = { left: -16, right: 16, top: 18, bottom: -16, near: 2, far: 72 }
+	orbit = { yaw: 0, sweep: Math.PI / 2.4, zoom: [0.5, 1.05], tilt: [-0.08, 0.42] }
+	constructor(opts = {}) {
+		super(opts)
+		if (!opts.relief) {
+			const { box } = this.bounds
+			this.relief = new Relief(box.x0, box.x1, box.z0, box.z1)
+		}
+	}
+}
+
 let current = new BridgeSpace()
 export const space = () => current
 export function useSpace(next) {

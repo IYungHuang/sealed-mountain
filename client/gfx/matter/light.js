@@ -32,6 +32,15 @@ export class DampRig extends DaylightRig {
 	ray = [0.5, 0.58, 0.44]
 }
 
+/** 風井：天光從井口垂直落下，青白 */
+export class ShaftRig extends DaylightRig {
+	fireDir = [0.08, 0.92, -0.12]
+	fireRim = [0.55, 0.68, 0.74]
+	coldDir = [-0.35, 0.7, 0.4]
+	coldRim = [0.18, 0.26, 0.32]
+	ray = [0.62, 0.74, 0.8]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */
