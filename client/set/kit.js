@@ -1,3 +1,5 @@
+import { fadeable } from '../world/world.js'
+
 /** 載入、換材質、合併、快取。零件都從這裡拿模型 */
 export class SetKit {
 	constructor(env) {
@@ -8,4 +10,24 @@ export class SetKit {
 		if (!this.cache.has(name)) this.cache.set(name, this.load(name))
 		return this.cache.get(name)
 	}
+}
+
+/** 登記一個會整組淡出的東西，佔地是 at；之後靠著它放的都跟它一起淡出 */
+export function host(kit, at) {
+	const it = { at, object: new kit.THREE.Group(), mats: [], people: true }
+	;(kit.hosts ??= []).push(it)
+	return it
+}
+/** 放一件靠在 spot 旁邊的東西：那裡有主人就歸主人，沒有就直接放在場上 */
+export function lean(kit, object, spot) {
+	const it = kit.hosts?.find(
+		({ at }) =>
+			spot.x > at.x0 - 0.05 &&
+			spot.x < at.x1 + 0.05 &&
+			spot.z > at.z0 - 0.05 &&
+			spot.z < at.z1 + 0.05,
+	)
+	if (!it) return kit.stageRig.add(object)
+	it.mats.push(...fadeable(object))
+	it.object.add(object)
 }

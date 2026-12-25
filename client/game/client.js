@@ -3854,7 +3854,11 @@ export const ready = (async () => {
 					// 特寫只管正在出手的那一個；選單裡只管自己
 					foes: (close ? [foe] : inside || up ? [] : foes)
 						.filter((a) => a.look.walks)
-						.map((a) => chest(a.group.position)),
+						// 露出上半身就看得到他，不必把整間屋子收掉
+						.map((a) => ({
+							...chest(a.group.position),
+							y: stageRig.position.y + a.group.position.y + a.look.height * 0.85,
+						})),
 					overview: fighting && !inside,
 					// 剛離開特寫時岩壁還在鏡頭背後，這時收掉看不出來
 					cutWalls: cutNow || (wasInside && !inside),

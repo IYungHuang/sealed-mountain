@@ -4,14 +4,14 @@ import { Relief } from '../relief.js'
 export class NearWalls {
 	/** 擋到幾個取樣點才算擋路；一兩個在邊角，留著比較好看 */
 	static ENOUGH = 3
-	/** rocks：場景的岩塊；people 的只在擋到人時才讓開。ground：地面取樣點（世界座標） */
+	/** rocks：場景的岩塊；people 的只在擋到人時才讓開；solid：真正擋得住視線的那一部分，沒寫就是整個。ground：地面取樣點（世界座標） */
 	constructor(THREE, root, rocks, ground) {
 		this.ground = ground
 		const box = new THREE.Box3()
-		this.list = rocks.map(({ object, mats, people = false }) => {
-			const { min, max } = box.setFromObject(object),
+		this.list = rocks.map(({ object, mats, people = false, solid = object }) => {
+			const { min, max } = box.setFromObject(solid),
 				top = new Relief(min.x, max.x, min.z, max.z)
-			top.stamp(THREE, root, object)
+			top.stamp(THREE, root, solid)
 			return { object, mats, people, top, min: { ...min }, max: { ...max }, seen: 1 }
 		})
 	}

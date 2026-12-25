@@ -4,13 +4,15 @@ import { mx_noise_float, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { cell } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
 import { fadeable } from '../world/world.js'
+import { host } from './kit.js'
 import { DeckSkin, Piece } from './piece.js'
 
 const MODEL = 'quarters.glb'
 const STREETS = ['north', 'middle', 'square', 'south']
-/** 每一間由哪幾件組成；整間一起淡出。top：屋頂走得上去，要吃地上的元素。lamps：掛在牆上沒點亮的提燈 */
+const NOWHERE = { x0: 99, x1: 99, z0: 99, z1: 99 }
+/** 每一間由哪幾件組成；整間一起淡出。top：屋頂走得上去，要吃地上的元素；上面的東西照材料分成三件，見 tools/world/rooftop.py。lamps：掛在牆上沒點亮的提燈 */
 const HOUSES = [
-	{ parts: ['houseL'], top: 'roofL' },
+	{ parts: ['houseL'], top: 'roofL', lamps: [['bucket', -2.62, 1.86, 2.5, 1.9]] },
 	{ parts: ['houseR'], top: 'roofR' },
 	{
 		parts: ['tall', 'slates', 'chimney'],
@@ -74,19 +76,38 @@ export class Housing extends Piece {
 	id = 'housing'
 	later = true
 	build(kit) {
+		// 先登記，梯子才知道自己靠著哪一間
+		const owners = HOUSES.map(({ top }) =>
+			host(kit, kit.def.zones.find((q) => q.id === top)?.at || NOWHERE),
+		)
 		return Promise.all([kit.fetch(MODEL), trinkets(kit)]).then(([res, extra]) => {
 			if (!res) return
-			for (const { parts, top, lamps = [] } of HOUSES) {
-				const house = new THREE.Group()
+			HOUSES.forEach(({ parts, top, lamps = [] }, i) => {
+				const owner = owners[i],
+					house = new THREE.Group()
 				for (const name of parts) house.add(lay(kit, res, name, kit.masonry))
 				// 釘死門的木板跟著屋子一起淡出
 				house.add(lay(kit, res, 'boards_' + parts[0], kit.plank))
-				if (top) house.add(lay(kit, res, top, kit.stone))
+				if (top) {
+					house.add(lay(kit, res, top, kit.stone))
+					const by = { stone: kit.masonry, wood: kit.plank, cloth: kit.cloth }
+					for (const [kind, material] of Object.entries(by)) {
+						const m = res.scene.getObjectByName(`${kind}_${parts[0]}`)
+						// 桿子、棧板又細又長，不能因為它們就把整間屋子收掉
+						if (!m) continue
+						lay(kit, res, m.name, material)
+						if (kind !== 'wood') house.add(m)
+						else owner.mats.push(...fadeable(m)) && owner.object.add(m)
+					}
+				}
 				if (extra) for (const lamp of lamps) house.add(trinket(extra, lamp))
-				kit.stageRig.add(house)
+				owner.mats.push(...fadeable(house))
+				owner.object.add(house)
+				owner.solid = house
+				kit.stageRig.add(owner.object)
 				// 不記進高度圖：巷子太窄，鏡頭一繞開屋子人就掉到畫面底下。改成鏡頭照原本的構圖走，擋到人的那間讓開
-				kit.near.push({ object: house, mats: fadeable(house), people: true })
-			}
+				kit.near.push(owner)
+			})
 		})
 	}
 }

@@ -13,8 +13,9 @@ import bpy
 from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rooftop import HOME, KINDS, STORE, fit
 from masonry import at, blunt, courses, floor, heap, quad, run
-from stonework import TOP, paving, rock
+from stonework import TOP, cells, inset, paving, rock, tidy
 from timber import RUNG, WOOD, Timber
 
 #: 屋子佔的地 (x0, x1, z0, z1)
@@ -103,10 +104,31 @@ def house(name, box, high, sides, ruin=None, gable=0.0, tris=3600):
 
 
 def slab_roof(name, box, high):
-    """走得上去的平屋頂：厚石板，邊上突出一點"""
+    """走得上去的平屋頂：大小不一的薄石板壓在樑上，中間平，屋簷一片長一片短"""
     x0, x1, z0, z1 = box
-    ob = floor(name, x0 - 0.08, x1 + 0.08, z0 - 0.08, z1 + 0.08, 6000, TOP + high, 0.24)
-    return ob
+    y, stones = TOP + high, []
+    for poly in cells(x0 - 0.14, x1 + 0.14, z0 - 0.14, z1 + 0.14, 15):
+        slip = random.uniform(-0.09, 0.13)
+        out = []
+        for p in inset(poly, 0.022):
+            # 碰到屋簷的角各自伸出去或缺一塊
+            q = Vector(p)
+            if p.x < x0 or p.x > x1:
+                q.x += math.copysign(slip + random.uniform(-0.05, 0.05), p.x - (x0 + x1) / 2)
+            if p.y < z0 or p.y > z1:
+                q.y += math.copysign(slip + random.uniform(-0.05, 0.05), p.y - (z0 + z1) / 2)
+            out.append(q)
+        out = tidy(out)
+        if out:
+            stones.append((out, y + random.uniform(-0.02, 0.006), y - random.uniform(0.13, 0.2)))
+    return rock(name, stones, ((x0 + x1) / 2, 0, (z0 + z1) / 2), 0.05, 6000, 0.7)
+
+
+def fitted(owner, kind):
+    """屋頂上的東西，一種材料一件"""
+    box, plan = ROOFTOPS[owner]
+    made = fit(plan, box, LOW, kind)
+    return join(f"{kind}_{owner}", made if isinstance(made, list) else [made])
 
 
 def slates(name, box, high, gable):
@@ -266,6 +288,9 @@ HOUSES = {
     "tall": (NW, 2.3, {"south": {"door": DOOR(0.8, 1.6), "windows": [WIN(-0.8, 0.9)]}, "north": {"windows": [WIN(-0.9, 0.9), WIN(0.9, 0.9)]}, "east": {"door": DOOR(-0.3, 1.6)}, "west": {"windows": [WIN(0, 0.9)]}}),
     "ruin": (SE, 1.5, {"south": {"door": DOOR(0.7, 0.9)}}),
 }
+#: 走得上去的屋頂：(佔地, 上面有什麼)
+ROOFTOPS = {"houseL": (SW, HOME), "houseR": (NE, STORE)}
+
 PARTS = {
     "north": lambda: street("north", -8.7, 8.7, -6.4, -0.9, 74, 17000),
     "middle": lambda: street("middle", -8.7, 8.7, -0.9, 4.4, 72, 17000),
@@ -284,6 +309,7 @@ PARTS = {
     "rubble": rubble,
     "hearth": hearth,
     **{"boards_" + k: lambda k=k: boards(k) for k in (*CLIFFS, *HOUSES)},
+    **{f"{k}_{o}": lambda o=o, k=k: fitted(o, k) for o in ROOFTOPS for k in KINDS},
     # 三面岩壁上的屋面
     "back": lambda: terrace("back", *CLIFFS["back"], 26000),
     "sideL": lambda: terrace("sideL", *CLIFFS["sideL"], 18000),

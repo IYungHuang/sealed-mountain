@@ -1,4 +1,5 @@
 // 卸貨場左前角的完成零件。新場地沿用同一批 DeckSkin / DeckEdge，只換資料。
+import { lean } from './kit.js'
 import { laddersOf, RAIL } from '../game/ladder.js'
 import { Blend } from '../gfx/matter/blend.js'
 import { DeckEdge, DeckSkin, Piece } from './piece.js'
@@ -128,7 +129,7 @@ export class YardLadders extends Piece {
 	id = 'ladders'
 	later = true
 	build(kit) {
-		const { load, ink, stageRig } = kit
+		const { load, ink } = kit
 		const spots = laddersOf(kit.def.floor, (x, z) => topOf(kit, { x0: x, x1: x, z0: z, z1: z }))
 		if (!spots.length) return
 		return load('ladder.glb').then((res) => {
@@ -153,7 +154,7 @@ export class YardLadders extends Piece {
 				l.userData.yard = true
 				l.userData.kind = 'ladder'
 				l.userData.at = { x: g.x, z: g.z }
-				stageRig.add(l)
+				lean(kit, l, g)
 			}
 		})
 	}
