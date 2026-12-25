@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { Fn, mix, smoothstep, uv, vec3, vec4 } from 'three/tsl'
 import { fxTime } from '../gfx/fx.js'
 import { blaze } from '../gfx/fx.tsl.js'
+import { fireGate } from './fireGate.js'
 import { GATE as ARENA } from '../../src/rules/arenas/gate.ts'
 import { fadeable, additive, flames, motes, World } from './world.js'
 
