@@ -78,6 +78,8 @@ export class ImpactField {
 /** 鏡頭：往下一沉再彈回來，不是亂抖；蓄力時先慢慢退開壓低，落下那一刻才還回去 */
 export class CameraRattle extends Receiver {
 	static MOST = 1.9
+	/** 小個子的腳步傳不到鏡頭 */
+	least = 0.16
 	/** ear：() => 站在哪；strain：() => 牠現在繃得多緊 0～1 */
 	constructor({ ear, strain = () => 0 }) {
 		super()

@@ -1,6 +1,7 @@
 """領班：替大家排隊的人。油布長衣、兜帽壓得看不見臉，拖著一把敲門用的大錘；敲了一輩子，門沒開。
 用法：python3 tools/livery/gaffer.py <coat.glb> <sledge.glb> assets/models/boss_gaffer.glb"""
 import sys
+from dataclasses import replace
 
 import numpy as np
 
@@ -8,7 +9,7 @@ from apose import APose, X, Y, Z
 from gear import Borrowed, Hoop, Tags
 from glb import Glb
 from riser import Chain, Riser
-from stance import Clip, Pose, Rig, Stand, Stride, haft, perform, walking
+from stance import Clip, Pose, Reach, Rig, Stand, Stride, haft, perform, walking
 from steps import noise, rgb, smooth
 from swell import Dye, Fade, Rind, Swell
 
@@ -129,8 +130,14 @@ RUN_L = pose((0, -0.13, 0.12), (16, -12, 0), (16, -20, 0), (-26, 30, 0), *LOW, L
 REAP = pose((0, -0.18, 0.18), (14, 10, 0), (14, 18, 0), (-18, -24, 0), (0.04, 1.06, 0.92), (0.3, 0.12, 0.94), 0.36, (-0.6, 1.1, 0.3), (0.8, 1.0, -0.1), Left=((0.26, 0.15, 0.44), (0.2, 0, 1), (0, 6, 0)))
 
 # 點名：錘頭朝下，往地上一頓一頓
-CALL = pose((0, -0.01, -0.03), (-4, 0, 0), (-8, 0, 0), (-4, 0, 0), (-0.06, 1.34, 0.4), (0.0, -1, 0.12), -0.24, (-0.7, 1.4, 0), (0.7, 1.6, 0))
-KNOCK = pose((0, -0.18, 0.04), (10, 0, 0), (14, 0, 0), (-8, 0, 0), (-0.05, 0.98, 0.46), (0.0, -1, 0.1), -0.24, (-0.7, 1.2, 0), (0.7, 1.3, 0))
+def upended(still, at, elbow):
+    """錘頭朝下拄著：左手拇指朝上，從側面握住柄"""
+    way = still.arms["Right"].way
+    return replace(still, arms={**still.arms, "Left": Reach(at, elbow, tuple(-v for v in way))})
+
+
+CALL = upended(pose((0, -0.01, -0.03), (-4, 0, 0), (-8, 0, 0), (-4, 0, 0), (-0.06, 1.34, 0.4), (0.0, -1, 0.12), er=(-0.7, 1.4, 0)), (-0.04, 1.12, 0.43), (0.8, 0.95, 0.1))
+KNOCK = upended(pose((0, -0.18, 0.04), (10, 0, 0), (14, 0, 0), (-8, 0, 0), (-0.05, 0.98, 0.46), (0.0, -1, 0.1), er=(-0.7, 1.2, 0)), (-0.04, 0.78, 0.48), (0.8, 0.7, 0.15))
 
 FLINCH = pose((0, -0.06, -0.12), (-6, 8, 3), (-10, 10, 4), (-6, -12, 4), (-0.3, 1.0, 0.24), (-0.72, 0.1, 0.62))
 # 倒下：錘頭落地，拄著柄跪下，額頭靠在手背上，像敲累了

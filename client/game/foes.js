@@ -439,6 +439,9 @@ export class Walker extends FoeActor {
 			return
 		}
 		if (this.next && !f.strike) {
+			// 剛衝刺或躍砸完：從落地的地方走，不是從起跳的地方
+			this.home.x = this.at.x
+			this.home.z = this.at.z
 			const [to] = this.next,
 				end = this.next[this.next.length - 1],
 				away = Math.atan2(to.x - this.home.x, to.z - this.home.z) - this.facing

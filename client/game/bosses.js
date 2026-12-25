@@ -34,7 +34,7 @@ export class BossLook {
 	force = {}
 	/** 多有份量：1 是一個站起來兩人高的人掄著大鎚 */
 	get weight() {
-		return Math.min(1.7, Math.max(0.12, (this.height - 1.8) / 2.5))
+		return Math.min(1.5, Math.max(0.15, (this.height - 1.2) / 2.7))
 	}
 	forceOf(move, heavy = false) {
 		return this.weight * (this.force[move] ?? 1) * (heavy ? 1.3 : 1)

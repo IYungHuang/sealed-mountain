@@ -1,8 +1,14 @@
 // 重的東西落地與敵人走路：誰都收得到、只收一次、最後都會停
 import { describe, expect, it } from 'vitest'
+// @ts-expect-error three 沒有附型別宣告
+import * as THREE from 'three/webgpu'
+// @ts-expect-error three 沒有附型別宣告
+import { uniform } from 'three/tsl'
+import { makeEmber } from '../client/gfx/ink.js'
 import { BossCine } from '../client/game/core.js'
 import { CameraRattle, ImpactField, Receiver, Shock } from '../client/game/impact.js'
 import { lookOf } from '../client/game/bosses.js'
+import { Walker } from '../client/game/foes.js'
 
 class Ear extends Receiver {
 	heard: number[] = []
@@ -87,5 +93,101 @@ describe('重的兵器', () => {
 			lookOf('miner').forceOf('swing') * 4,
 		)
 		expect(lookOf('miner').forceOf('cough')).toBe(0)
+	})
+})
+
+describe('敵人走路', () => {
+	const make = (shocks: { kind: string }[] = []) =>
+		new Walker({
+			THREE,
+			id: 'gaffer',
+			look: lookOf('gaffer'),
+			at: { x: 0, z: 0 },
+			parent: new THREE.Group(),
+			hit: uniform(new THREE.Color()),
+			ember: makeEmber(),
+			lift: () => 0,
+			fx: { sparks() {}, smoke() {} },
+			onImpact: (s: { kind: string }) => shocks.push(s),
+		} as never)
+	const frame = (over: object = {}) => ({
+		dv: 16,
+		time: 0,
+		shakeT: 0,
+		red: false,
+		strike: null,
+		el: 0,
+		since: -1,
+		reel: 0,
+		facing: 0,
+		spot: { x: 0, z: 0 },
+		stage: 0,
+		phase: 0,
+		steps: 0,
+		path: [] as { x: number; z: number }[],
+		...over,
+	})
+	const dash = (el: number) => ({
+		strike: {
+			id: 'drag',
+			hits: [1300],
+			results: [null],
+			at: [null],
+			aim: { x: 0, z: 4 },
+			land: { x: 0, z: 4, airborne: false },
+			shapes: [],
+		},
+		el,
+	})
+
+	it('剛進場不補演以前走過的路', () => {
+		const a = make()
+		a.step(frame({ steps: 3, path: [{ x: 0, z: 3 }] }))
+		expect(a.walking).toBe(false)
+	})
+	it('沿著路走到，一步一震，走完就停', () => {
+		const shocks: { kind: string }[] = [],
+			a = make(shocks)
+		a.step(frame())
+		const go = { steps: 1, path: [{ x: 0, z: 3 }], spot: { x: 0, z: 3 } }
+		let last = 0
+		for (let i = 0; i < 160; i++) {
+			a.step(frame(go))
+			expect(a.at.z).toBeGreaterThanOrEqual(last - 1e-6)
+			expect(a.at.z - last).toBeLessThan(0.2)
+			last = a.at.z
+		}
+		expect(a.at.z).toBeCloseTo(3, 1)
+		expect(a.walking).toBe(false)
+		expect(shocks.filter((s) => s.kind === 'step').length).toBeGreaterThan(1)
+	})
+	it('衝刺完那一刻才知道要走：從落地的地方走起，不跳回原點', () => {
+		const a = make()
+		a.step(frame())
+		for (let el = 0; el < 1700; el += 16) a.step(frame(dash(el)))
+		const landed = a.at.z
+		expect(landed).toBeGreaterThan(3.5)
+		const go = { steps: 1, path: [{ x: 2, z: 4 }], spot: { x: 2, z: 4 } }
+		for (let i = 0; i < 260; i++) {
+			const { x, z } = a.at
+			a.step(frame(go))
+			expect(Math.hypot(a.at.x - x, a.at.z - z)).toBeLessThan(0.2)
+		}
+		expect(a.at.x).toBeCloseTo(2, 1)
+	})
+	it('走到一半又要出手：趕完剩下的路，不瞬移', () => {
+		const a = make()
+		a.step(frame())
+		const go = { steps: 1, path: [{ x: 0, z: 3 }], spot: { x: 0, z: 3 } }
+		for (let i = 0; i < 20; i++) a.step(frame(go))
+		expect(a.walking).toBe(true)
+		const hit = { ...dash(0).strike, id: 'swing', land: null, aim: { x: 0, z: 6 } }
+		for (let el = 0; el < 700; el += 16) {
+			const { z } = a.at
+			a.step(frame({ ...go, strike: hit, el }))
+			expect(Math.abs(a.at.z - z)).toBeLessThan(0.45)
+		}
+		expect(a.walking).toBe(false)
+		expect(a.at.z).toBeCloseTo(3, 1)
 	})
 })
