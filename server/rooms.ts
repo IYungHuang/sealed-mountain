@@ -10,10 +10,13 @@ import {
 	resetBossToLobby,
 	setBossBots,
 	setBossCalm,
+	wearBossGear,
+	humanSeats,
 	startBossMatch,
 	submitBossBeat,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
+import { MemoryVault, type Vault } from './vault.js'
 
 export interface Client {
 	uid: string
@@ -31,6 +34,13 @@ export type Reply = { ok: boolean; error?: string }
 const LEAVE_MS = 15_000
 const MAX_ROOMS = 200
 const rooms = new Map<string, Room>()
+export const vault: Vault = new MemoryVault()
+/** 打贏的人各得一份；重送不會重複給 */
+function award({ boss }: Room): void {
+	const { loot } = ENCOUNTERS[boss.bossId]
+	if (!loot || boss.status !== 'finished' || boss.winner !== 'village') return
+	for (const uid of humanSeats(boss)) vault.grant(uid, loot)
+}
 
 /** 只挑出引擎認得的欄位；防守結果一律由伺服器重算 */
 export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
@@ -54,6 +64,7 @@ export function parseBeat(body: Record<string, unknown>): BossSubmitInput {
 }
 
 export function push(room: Room, now = Date.now()): void {
+	award(room)
 	const msg = JSON.stringify({
 		type: 'tugboss',
 		serverNow: now,
@@ -121,6 +132,18 @@ export function act(
 			return done(setBossBots(boss, client.uid, body.count), '現在不能調整 AI 隊友')
 		case 'calm':
 			return done(setBossCalm(boss, client.uid, body.on, now), '只有房主能改節奏')
+		case 'wear': {
+			const own = body.gear === null ? null : vault.find(client.uid, body.gear)
+			return done(own !== undefined && wearBossGear(boss, client.uid, own), '現在不能換裝備')
+		}
+		case 'evolve': {
+			// 開打後不能動，否則身上那件會跟收藏對不起來
+			const p = boss.players[client.uid]
+			if (!p || boss.status === 'playing') return done(false, '現在不能演化')
+			const next = vault.evolve(client.uid, body.gear, body.branch)
+			if (next && p.gear?.some((o) => o.def === next.def)) wearBossGear(boss, client.uid, next)
+			return done(!!next, '不能這樣演化')
+		}
 		case 'start':
 			return done(startBossMatch(boss, client, now), '戰鬥進行中，或人數不足')
 		case 'leave':

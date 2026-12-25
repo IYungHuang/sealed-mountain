@@ -2,6 +2,7 @@
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
 import type { DeviceSpot, Layout } from './layout.js'
+import type { GearId } from './gear.js'
 import type { Goal } from './goals.js'
 import type { Pack } from './items.js'
 import type { Lesson } from './lessons.js'
@@ -162,6 +163,8 @@ export interface Encounter extends ArenaDef {
 	seats?: number
 	/** 進場時每位英雄帶著什麼，照英雄的 id；沒寫就是空的 */
 	packs?: Readonly<Record<string, Pack>>
+	/** 第一次打贏拿到的裝備 */
+	loot?: readonly GearId[]
 	/** 教學裡倒在場上等人救的隊友 */
 	mate?: Vec
 	/** 有課程的是教學關：照課程出招，不會死，學完才算打倒 */

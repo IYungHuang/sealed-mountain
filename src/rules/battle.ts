@@ -35,6 +35,7 @@ import { FIELD_FIGHT } from './bosses/field.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
 import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
+import { equip, type Owned, wearable } from './gear.js'
 import { DEFEAT_ALL } from './goals.js'
 import { ageGround } from './ground.js'
 import { welling } from './springs.js'
@@ -219,6 +220,8 @@ export interface BossPlayerState extends Vec {
 	flasks: Flasks
 	/** 包裡的藥與油脂各剩幾份 */
 	items: Pack
+	/** 身上穿戴的裝備；沒有就不寫 */
+	gear?: readonly Owned[]
 	/** 這回合沾過火了：一回合只能沾一次 */
 	lit: boolean
 	/** 連續幾回合沒走動：越久越容易被盯上 */
@@ -1002,9 +1005,14 @@ function clearMatch(room: BossRoomState): void {
 	room.lastDefense = null
 	if (def.lessons) room.lesson = firstLesson()
 	room.seatOrder.forEach((uid, i) => {
-		const { name, hero, bot } = room.players[uid]
+		const { name, hero, bot, gear } = room.players[uid]
 		const at = def.start[i % def.start.length]
-		room.players[uid] = { ...freshBossPlayer(uid, name, hero, bot), ...at, from: { ...at } }
+		room.players[uid] = {
+			...freshBossPlayer(uid, name, hero, bot),
+			...at,
+			from: { ...at },
+			...(gear ? { gear } : {}),
+		}
 	})
 	syncPartyHp(room)
 }
@@ -1097,7 +1105,22 @@ export function setBossBots(room: BossRoomState, byUid: string, count: unknown):
 /** 換成另一位英雄，血量跟著換 */
 function become(p: BossPlayerState, hero: number): void {
 	p.hero = hero
+	// 新角色拿不動的留在原地
+	const kept = p.gear?.filter((o) => wearable(heroOf(p).id, o.def))
+	if (kept?.length) p.gear = kept
+	else delete p.gear
 	p.hp = p.maxHp = loadoutOf(p).maxHp
+}
+/** 換上一件裝備；null 是全部拿下來。東西是不是他的由伺服器先查過 */
+export function wearBossGear(room: BossRoomState, uid: string, own: Owned | null): boolean {
+	const p = room.players[uid]
+	if (!p || room.status === 'playing') return false
+	if (own && !wearable(heroOf(p).id, own.def)) return false
+	if (own) p.gear = equip(p.gear ?? [], own)
+	else delete p.gear
+	p.hp = p.maxHp = loadoutOf(p).maxHp
+	syncPartyHp(room)
+	return true
 }
 /** 選角：開打後不能換 */
 export function chooseBossHero(room: BossRoomState, uid: string, hero: unknown): boolean {
@@ -1610,8 +1633,10 @@ const defenseOf = (room: BossRoomState, uid: string): Submission =>
 		hitsTaken: room.pendingHits[uid].hits.length,
 		fullParry: false,
 	}
+/** 挨到的傷害剩幾成：增益、減益與裝備 */
+export const hurtShare = (p: BossPlayerState): number => takenWith(p) * loadoutOf(p).taken(p)
 const blowOn = (p: BossPlayerState, dmg: number, power: number): number =>
-	Math.round(dmg * takenWith(p) * power)
+	Math.round(dmg * hurtShare(p) * power)
 
 /** 誰替誰擋下沒防住的一段：血最少的先，每人最多擋一次、被擋一次，擋了自己會倒就不擋 */
 function planWards(room: BossRoomState, power: number): BossDefenseRecord['warded'] {

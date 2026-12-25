@@ -1,0 +1,119 @@
+// 裝備：只看定義與走過的演化算數值；演化不能回頭；AI、預覽與結算共用同一份
+import { describe, expect, it } from 'vitest'
+import {
+	hurtShare,
+	joinBossRoom,
+	newBossRoom,
+	startBossMatch,
+	chooseBossHero,
+	strideOf,
+	wearBossGear,
+} from '../src/rules/battle.js'
+import { ENCOUNTERS } from '../src/rules/battle.js'
+import { equip, evolve, GEAR, type Owned } from '../src/rules/gear.js'
+import { HEROES } from '../src/rules/heroes.js'
+import { loadoutOf } from '../src/rules/loadout.js'
+import { resistOf } from '../src/rules/resist.js'
+import { act, enter, type Client, vault } from '../server/rooms.js'
+
+const PALADIN = 3
+const own = (...path: string[]): Owned => ({ def: 'gateShield', path })
+/** 每件裝備的每一種走法 */
+const every = Object.values(GEAR).flatMap((g) =>
+	[[], ...g.stages[0].map((b) => [b.id])].map((path) => ({ g, path })),
+)
+
+describe('每一件登記的裝備', () => {
+	it.each(every)('$g.name $path：有人能穿，加成在合理範圍，不是全面變強', ({ g, path }) => {
+		expect(g.heroes.every((id) => HEROES.some((h) => h.id === id))).toBe(true)
+		const hero = HEROES.findIndex((h) => h.id === g.heroes[0])
+		const bare = loadoutOf({ hero })
+		const worn = loadoutOf({ hero, gear: [{ def: g.id, path }] })
+		expect(worn.might / bare.might).toBeLessThanOrEqual(1.15)
+		expect(worn.taken({ hops: 0 })).toBeGreaterThanOrEqual(0.8)
+		if (!path.length) return
+		// 演化要付代價
+		const loses =
+			worn.ward < bare.ward ||
+			worn.stride < bare.stride ||
+			worn.riposte < bare.riposte ||
+			worn.might < bare.might
+		expect(loses).toBe(true)
+	})
+})
+
+describe('演化', () => {
+	it('選了就不能改，也沒有第二段可走', () => {
+		const kept = evolve(own(), 'keep')!
+		expect(kept.path).toEqual(['keep'])
+		expect(evolve(kept, 'break')).toBeNull()
+		expect(evolve(own(), 'nope')).toBeNull()
+		expect(GEAR.gateShield.traitsOf(['nope', 'keep'])).toEqual(GEAR.gateShield.traits)
+	})
+	it('兩條路打法不同：守門護得遠、站得穩；破門反擊痛、顧不到人', () => {
+		const [bare, keep, brk] = [[], [own('keep')], [own('break')]].map((gear) =>
+			loadoutOf({ hero: PALADIN, gear }),
+		)
+		expect(keep.ward).toBeGreaterThan(bare.ward)
+		expect(brk.ward).toBeLessThan(bare.ward)
+		expect(brk.riposte).toBeGreaterThan(bare.riposte)
+		expect(resistOf(keep.resists, 'wind')).toBeGreaterThan(resistOf(bare.resists, 'wind'))
+	})
+})
+
+describe('穿在身上', () => {
+	const lobby = () => {
+		const r = newBossRoom('hall')
+		joinBossRoom(r, { uid: 'a', name: 'a' })
+		chooseBossHero(r, 'a', PALADIN)
+		return r
+	}
+	it('拿不動的穿不上；換角色就拿下來；開打之後不能換', () => {
+		const r = lobby()
+		expect(wearBossGear(r, 'a', own('keep'))).toBe(true)
+		chooseBossHero(r, 'a', 0)
+		expect(r.players.a.gear).toBeUndefined()
+		expect(wearBossGear(r, 'a', own())).toBe(false)
+		chooseBossHero(r, 'a', PALADIN)
+		wearBossGear(r, 'a', own('keep'))
+		startBossMatch(r, { uid: 'a', name: 'a' }, 0)
+		expect(r.players.a.gear).toEqual([own('keep')])
+		expect(strideOf(r.players.a)).toBeCloseTo(1.75)
+		expect(wearBossGear(r, 'a', null)).toBe(false)
+	})
+	it('盾立穩了才擋：走過就沒有', () => {
+		const r = lobby()
+		wearBossGear(r, 'a', own())
+		expect(hurtShare(r.players.a)).toBeCloseTo(0.9)
+		r.players.a.hops = 1
+		expect(hurtShare(r.players.a)).toBe(1)
+	})
+	it('同一欄位只有一件', () => {
+		expect(equip([own()], own('keep'))).toEqual([own('keep')])
+	})
+})
+
+describe('收藏', () => {
+	it('每一場的戰利品都登記過', () => {
+		for (const e of Object.values(ENCOUNTERS))
+			for (const id of e.loot ?? []) expect(GEAR[id]).toBeTruthy()
+	})
+	it('打贏才拿得到，再贏一次不會重複給；別人不能穿他沒有的', () => {
+		const me: Client = { uid: 'gear-me', name: 'me', send() {} }
+		const room = enter('gear-room', me, 'hall')!
+		act(room, me, 'join', {})
+		act(room, me, 'hero', { hero: PALADIN })
+		expect(act(room, me, 'wear', { gear: 'gateShield' }).ok).toBe(false)
+		for (let i = 0; i < 2; i++) {
+			Object.assign(room.boss, { status: 'finished', winner: 'village' })
+			act(room, me, 'reset', {})
+			Object.assign(room.boss, { status: 'finished', winner: 'village' })
+			act(room, me, 'hero', { hero: PALADIN })
+		}
+		expect(vault.all(me.uid)).toEqual([own()])
+		expect(act(room, me, 'wear', { gear: 'gateShield' }).ok).toBe(true)
+		expect(act(room, me, 'evolve', { gear: 'gateShield', branch: 'break' }).ok).toBe(true)
+		expect(act(room, me, 'evolve', { gear: 'gateShield', branch: 'keep' }).ok).toBe(false)
+		expect(room.boss.players[me.uid].gear).toEqual([own('break')])
+	})
+})

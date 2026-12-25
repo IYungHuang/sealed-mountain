@@ -20,7 +20,8 @@ import {
 	leadFoe,
 	livingFoes,
 } from '../src/rules/battle.js'
-import { sourcesOf } from '../src/rules/heroes.js'
+import type { Owned } from '../src/rules/gear.js'
+import { heroOf, sourcesOf } from '../src/rules/heroes.js'
 import { CAST_COST } from '../src/rules/sources.js'
 import { Body } from '../src/rules/targets.js'
 import {
@@ -128,6 +129,8 @@ export function simulate(
 		bots?: number
 		heroes?: number[]
 		bossId?: string
+		/** 每個人照英雄 id 穿什麼 */
+		gear?: Record<string, Owned[]>
 		/** 每一步之後呼叫 */
 		watch?: (room: BossRoomState) => void
 		/** 防守只用哪一種按鍵 */
@@ -147,6 +150,10 @@ export function simulate(
 		for (let i = 0; i < players; i++)
 			room.players[`p${i}`].hero = heroes[(i + (players === 1 ? g : 0)) % heroes.length]
 		setBossBots(room, 'p0', bots)
+		for (const p of Object.values(room.players)) {
+			const worn = opt.gear?.[heroOf(p).id]
+			if (worn) p.gear = worn
+		}
 		const random = globalThis.crypto.getRandomValues
 		globalThis.crypto.getRandomValues = ((a: Uint32Array) => (
 			(a[0] = 1 + g * 104729),

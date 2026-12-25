@@ -119,6 +119,7 @@ export const BRANN: FoeDef = {
 
 export const GATE_HALL: Encounter = {
 	id: 'hall',
+	loot: ['gateShield'],
 	name: '山門',
 	...HALL,
 	packs: {

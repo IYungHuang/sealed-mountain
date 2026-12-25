@@ -20,6 +20,7 @@ import {
 	counterFrom,
 	type FoeState,
 	hitsAt,
+	hurtShare,
 	kindOf,
 	livingFoes,
 	swingingFoe,
@@ -54,7 +55,7 @@ import { deviceOf, devicesOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
-import { hasStatus, heftOf, soiled, type StatusId, type StatusState, takenWith } from './status.js'
+import { hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
 import { itemsOf } from './items.js'
 import { heroOf, sourcesOf } from './heroes.js'
 import { loadoutOf } from './loadout.js'
@@ -142,7 +143,7 @@ function brace(
 		const { count: n, inside, cover } = hitsAt(room, foe, shapes, at, uid)
 		// 掩護只能用一次，用掉也算一點代價
 		const spent = cover && !('steam' in cover) ? 2 : 0
-		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * takenWith(p) * powerOf(room, foe)
+		const dmg = move.dmg * (inside ? 1 : REACH_SCALE) * hurtShare(p) * powerOf(room, foe)
 		const loss = n * (1 - t.parry) * dmg
 		// 快倒的人把倒地算得很重
 		const fear = t.fear * (p.hp <= n * dmg ? 2.5 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
@@ -200,7 +201,7 @@ function saves(room: BossRoomState, next: BossRoomState): boolean {
 			const p = room.players[u]
 			return (foe.candidates ?? []).some((c) => {
 				const now = hitsAt(room, foe, c, p, u)
-				const one = dmg * (now.inside ? 1 : REACH_SCALE) * takenWith(p)
+				const one = dmg * (now.inside ? 1 : REACH_SCALE) * hurtShare(p)
 				return now.count > 0 && one >= p.hp && hitsAt(next, foe, c, p, u).count < now.count
 			})
 		})
