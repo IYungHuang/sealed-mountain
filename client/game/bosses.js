@@ -501,6 +501,15 @@ class Eve extends BossLook {
 	}
 }
 
+/** 照 shades 的一份資料改造載入好的模型。只在建立時做一次：執行中切換投影會重編著色器 */
+export function dressShade(root, { castShadow, hide = [] }) {
+	root.traverse((o) => {
+		if (!o.isMesh) return
+		o.castShadow = castShadow
+		if (hide.includes(o.name)) o.visible = false
+	})
+}
+
 const LOOKS = {
 	blackwing: new BlackWing(),
 	brann: new Brann(),

@@ -171,6 +171,8 @@ export interface FoePlacement {
 	at: Vec
 	/** 比同類多忍多久（毫秒），才不會一起出手 */
 	lag?: number
+	/** 長得和同類哪裡不同，見前端 BossLook.shades；沒寫就是本尊 */
+	shade?: string
 	/** 傷兵：開場與被叫起來時都只有這個比例的血；沒寫就是滿血進場 */
 	share?: number
 }

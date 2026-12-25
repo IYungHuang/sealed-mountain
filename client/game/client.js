@@ -11,7 +11,7 @@ import { armPlanFor } from './pose/plans/index.js'
 import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
 import { ClimbLayer as ClimbPose, HERO_STOWS } from './pose/climb.js'
 import { PoseStack } from './pose/layer.js'
-import { lookOf } from './bosses.js'
+import { dressShade, lookOf } from './bosses.js'
 import { CoatLayer } from './coats.js'
 import { LIVERIES } from './livery.js'
 import { actorFor } from './foes.js'
@@ -2873,8 +2873,9 @@ export const ready = (async () => {
 					life: 600,
 				}),
 		})
-		const foes = def.foes.map(({ id, foe, at }) => {
+		const foes = def.foes.map(({ id, foe, at, shade }) => {
 			const look = lookOf(foe.id),
+				worn = look.shadeOf(shade),
 				hit = makeHitLight(),
 				ember = makeEmber(look.heart),
 				actor = new (actorFor(look))({
@@ -2898,8 +2899,14 @@ export const ready = (async () => {
 				})
 			loadGlb(look.model).then((res) => {
 				if (!res || !res.scene) return
-				inkModel(res.scene, { ...look.ink, hit, ember })
+				inkModel(res.scene, {
+					...look.ink,
+					rim: (look.ink.rim ?? 1) * (worn?.rim ?? 1),
+					hit,
+					ember,
+				})
 				const m = normalizeGlb(res.scene, look.height, look.rooted)
+				if (worn) dressShade(res.scene, worn)
 				if (look.walks)
 					// 會擋鏡頭的敵人要能淡出；載入時就開，之後不重編著色器
 					res.scene.traverse((o) => {
