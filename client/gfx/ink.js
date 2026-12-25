@@ -1,6 +1,7 @@
 // 風格化材質：分階明暗、筆觸狀的明暗交界、壓平雜訊的底色、乾淨的高光與輪廓光。角色、魔王、場景全部用它
 import * as THREE from 'three/webgpu'
 import { soakStone } from './ground.js'
+import { bounced } from './matter/bounce.js'
 import { LIT } from './matter/light.js'
 import {
 	BRDF_GGX,
@@ -80,7 +81,10 @@ class InkLighting extends THREE.LightingModel {
 		const { irradiance, reflectedLight, ambientOcclusion } = builder.context
 		const base = diffuseColor.rgb
 		reflectedLight.indirectDiffuse.addAssign(
-			irradiance.mul(BRDF_Lambert({ diffuseColor: base })).mul(ambientOcclusion),
+			irradiance
+				.add(bounced())
+				.mul(BRDF_Lambert({ diffuseColor: base }))
+				.mul(ambientOcclusion),
 		)
 		// 輪廓光：背光那側是火，另一側是冷光
 		const edge = normalView.dot(positionViewDirection).clamp().oneMinus()

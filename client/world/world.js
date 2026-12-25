@@ -24,6 +24,7 @@ import {
 import { fxTime } from '../gfx/fx.js'
 import { blaze, flame } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
+import { useBounces } from '../gfx/matter/bounce.js'
 import { matterOf } from '../gfx/matter/index.js'
 import { aboveSeen } from '../game/camera/clearance.js'
 import { space } from '../game/camera/space.js'
@@ -149,7 +150,7 @@ export class World {
 	rock = { ...matterOf('fieldRock').ink }
 	/** 半球光 [天, 地, 強度] */
 	sky = [0x5f86d8, 0x4a1a0a, 0.8]
-	/** 唯一投影的主光 */
+	/** 唯一投影的主光；shape：照在哪裡、多亮（TSL 節點），沒有就整片都照 */
 	key = { color: 0xff8238, power: 8.5, at: [4.5, 14, -19] }
 	/** 照出面向玩家那一側的形體 */
 	fill = { color: 0x7fa8ff, power: 1.9, at: [-7, 12, 12] }
@@ -159,6 +160,10 @@ export class World {
 	spot = 0xbcd0ff
 	/** 霧濃度：底部額外、全體 */
 	haze = [0.05, 0.017]
+	/** 被照亮的地面把光反到哪，見 gfx/matter/bounce.js */
+	bounces = []
+	/** 空氣裡有什麼，見 air.js */
+	airs = []
 	/** 鏡頭升到這麼高之前，橫過上空的東西要全部淡掉 */
 	aloft = 15.6
 
@@ -197,6 +202,8 @@ export class World {
 		this.scene.fogNode = fog(this.airColor(away.normalize()), amount.min(0.96))
 		this.scene.backgroundNode = vec4(this.airColor(positionWorldDirection), 1)
 		this.lights = this.light()
+		useBounces(this.bounces)
+		for (const air of this.airs) this.root.add(air.build())
 		this.ready = Promise.all(this.build())
 		return this
 	}
@@ -204,6 +211,7 @@ export class World {
 		const { scene, sky, key, fill, glow } = this
 		scene.add(new THREE.HemisphereLight(...sky))
 		const fire = new THREE.DirectionalLight(key.color, key.power)
+		if (key.shape) fire.colorNode = key.shape
 		fire.position.set(...key.at)
 		fire.target.position.set(0, 1.5, 0)
 		fire.castShadow = true
