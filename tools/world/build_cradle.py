@@ -10,58 +10,17 @@ import random
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from masonry import at, blunt, courses, heap, run
-from stonework import TOP, cells, inset, paving, rock, tidy
+from hewn import ground, hewn, join, stand
+from masonry import at, courses, heap, run
+from stonework import TOP, cells, inset, rock, tidy
 from timber import WOOD, Timber
 
 HIGH = 3.1
 LIME = (0.62, 0.59, 0.5)
 HALF = math.pi / 2
-
-
-def ground(name, x0, x1, z0, z1, count, tris):
-    """坑道的地沒有鋪過，是踩平的岩盤：石塊大、縫細"""
-    return rock(name, paving(x0, x1, z0, z1, count, 0.022), ((x0 + x1) / 2, 0, (z0 + z1) / 2), 0.075, tris, 0.9)
-
-
-def stand(name, stones, place, tris, voxel=0.085):
-    """照地板的做法雕好再立起來"""
-    ob = rock(name, stones, (0, 0, 0), voxel, tris, 1.0)
-    ob.data.transform(Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, -1, 0, 0), (0, 0, 0, 1))))
-    ob.data.flip_normals()
-    ob.data.transform(place)
-    ob.location = (0, 0, 0)
-    blunt(ob)
-    ob.data.update()
-    return ob
-
-
-def hewn(wide, high):
-    """鑿出來的岩面：大塊不規則的斷面，越往上越往外傾，像要合攏"""
-    out = []
-    for poly in cells(-wide / 2, wide / 2, 0, high, max(5, round(wide * high * 0.85))):
-        up = sum(p.y for p in poly) / len(poly) / high
-        lean = up * up * 0.45 + random.uniform(-0.16, 0.16)
-        p = tidy(inset(poly, 0.008))
-        if p:
-            out.append((p, lean, -0.7))
-    return out
-
-
-def join(name, parts):
-    bpy.ops.object.select_all(action="DESELECT")
-    for ob in parts:
-        ob.select_set(True)
-    bpy.context.view_layer.objects.active = parts[0]
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    bpy.ops.object.join()
-    ob = bpy.context.object
-    ob.name = ob.data.name = name
-    ob.select_set(False)
-    return ob
 
 
 #: 每一組岩壁一起淡出：(寬, 高, 擺在哪)。支線朝鏡頭的那一面只留牆腳，不然看不到裡面
