@@ -9,3 +9,10 @@ export function shy(material, { near = 2.2, far = 4.6 } = {}) {
 	m.opacityNode = materialOpacity.mul(smoothstep(near, far, positionWorld.distance(cameraPosition)))
 	return m
 }
+/** 掛在高處的：頂板沒有畫出來，鏡頭升到它上面就會像浮在空中，所以先淡掉。y：它的世界高度 */
+export function overhead(material, y) {
+	const m = material.clone()
+	m.alphaHash = true
+	m.opacityNode = materialOpacity.mul(smoothstep(y - 0.6, y + 0.6, cameraPosition.y).oneMinus())
+	return m
+}

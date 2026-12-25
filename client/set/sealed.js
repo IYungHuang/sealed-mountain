@@ -413,6 +413,7 @@ export const SEALED_RELIC_SPOTS = [
 	{
 		name: 'relic_hoist_east',
 		node: 'prop_pulley_hoist',
+		hung: true,
 		x: 4.44,
 		y: 4.95,
 		z: 1.45,
@@ -423,6 +424,7 @@ export const SEALED_RELIC_SPOTS = [
 	{
 		name: 'relic_hoist_north_w',
 		node: 'prop_pulley_hoist',
+		hung: true,
 		x: -4.44,
 		y: 5.05,
 		z: -4.65,
@@ -434,6 +436,7 @@ export const SEALED_RELIC_SPOTS = [
 	{
 		name: 'relic_bats_mid',
 		node: 'prop_cave_bats',
+		hung: true,
 		x: -4.28,
 		y: 4.55,
 		z: 4.65,
@@ -444,6 +447,7 @@ export const SEALED_RELIC_SPOTS = [
 	{
 		name: 'relic_bats_north',
 		node: 'prop_cave_bats',
+		hung: true,
 		x: 4.28,
 		y: 4.7,
 		z: -6.05,
