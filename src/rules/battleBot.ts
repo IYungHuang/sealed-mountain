@@ -1,4 +1,5 @@
 // AI 隊友：看局勢選位、出手節奏。席位的增減在 battle.ts。
+import { CHILL } from './echoes.js'
 import { dist, landOf, moveCost, onFloor, type Rect, type Vec } from './arena.js'
 import {
 	activeSeats,
@@ -22,6 +23,7 @@ import {
 	hitsAt,
 	hurtShare,
 	kindOf,
+	discerns,
 	livingFoes,
 	swingingFoe,
 	PARRY_AP,
@@ -138,6 +140,13 @@ function brace(
 ): number {
 	const p = room.players[uid]
 	const move = moveOf(room, foe)
+	// 分得出真假的分身不必躲；分不出就都有可能是真的
+	const sure = discerns(room, foe)
+	if (sure && foe.echo) return sum
+	const pack = room.foes.filter((f) => f.hp > 0 && !discerns(room, f)).length
+	// 猜錯了也不是沒事：分身掃過身上還是會痛一下
+	const odds = 1 / Math.max(1, pack)
+	const real = sure ? 1 : odds + (1 - odds) * CHILL
 	const pa = oddsOfFirst(room, foe)
 	foe.candidates?.forEach((shapes, i) => {
 		const { count: n, inside, cover } = hitsAt(room, foe, shapes, at, uid)
@@ -153,7 +162,7 @@ function brace(
 				: 0
 		// 擋下任何一段就多一點行動
 		const gain = counter + (1 - (1 - t.parry) ** n) * PARRY_AP * 4
-		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear - spent)
+		sum += (i === 0 ? pa : 1 - pa) * (gain - loss * fear - spent) * real
 	})
 	return sum
 }
@@ -171,11 +180,17 @@ function bestStrike(room: BossRoomState, uid: string, at: Vec, ap: number): Blow
 	const offer = (card: BossActId, value: number, foe?: string) => {
 		if (COST[card] <= ap && value > 0 && (!best || value > best.value)) best = { card, value, foe }
 	}
-	for (const foe of livingFoes(room)) {
+	const foes = livingFoes(room)
+	// 分不出真假時不能照編號挑（本尊永遠排第一），改挑最近的；值得打的程度也照機率打折
+	const blurred = foes.filter((f) => !discerns(room, f))
+	const guess = [...blurred].sort((a, b) => dist(a, at) - dist(b, at))
+	for (const foe of [...foes.filter((f) => !blurred.includes(f) && !f.echo), ...guess]) {
+		const sure = !blurred.includes(foe)
 		const lost = foe.shieldActive ? 12 : 0
-		offer('steady', damageFrom(room, uid, 'steady', at, foe), foe.id)
-		offer('power', damageFrom(room, uid, 'power', at, foe), foe.id)
-		offer('smash', damageFrom(room, uid, 'smash', at, foe) + lost, foe.id)
+		const k = sure ? 1 : 1 / blurred.length
+		offer('steady', k * damageFrom(room, uid, 'steady', at, foe), foe.id)
+		offer('power', k * damageFrom(room, uid, 'power', at, foe), foe.id)
+		offer('smash', k * damageFrom(room, uid, 'smash', at, foe) + lost, foe.id)
 	}
 	const hurt = activeSeats(room)
 		.map((u) => room.players[u])

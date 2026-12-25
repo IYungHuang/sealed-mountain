@@ -38,6 +38,8 @@ import type {
 } from './bossdata.js'
 import { GATE_HALL } from './bosses/brann.js'
 import { WIND_SHAFT } from './bosses/blackwing.js'
+import { CHILDREN } from './bosses/eve.js'
+import { CHILL, ECHO_REST, litAt } from './echoes.js'
 import { MINERS } from './bosses/miners.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
@@ -66,7 +68,7 @@ import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, isPace, type PaceState } from './pace.js'
 import { type PropKind, propOf, type PropState } from './props.js'
 import { pour, ruleOf, stir } from './reactions.js'
-import { resistOf, roundHp } from './resist.js'
+import { eased, resistOf, roundHp } from './resist.js'
 import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
 import { contact, endure, trail, underfoot } from './contact.js'
 import type { Delivery, ElementSource, Flasks } from './sources.js'
@@ -135,6 +137,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[GATE_HALL.id]: GATE_HALL,
 	[MINERS.id]: MINERS,
 	[WIND_SHAFT.id]: WIND_SHAFT,
+	[CHILDREN.id]: CHILDREN,
 }
 
 // ── 數值 ──
@@ -305,6 +308,8 @@ export interface FoeState extends Vec {
 	y?: number
 	/** 是誰的分身：一起預告，但不出手、不佔回合，倒下也不算數 */
 	echo?: string
+	/** 分身被打散後，還要幾回合才再出現 */
+	fading?: number
 	/** 這回合各人對牠造成的傷害：牠會轉向打最痛的人 */
 	threat: Record<string, number>
 }
@@ -360,6 +365,8 @@ export interface BossDefenseRecord {
 	pulled: string[]
 	/** 站在火裡的人掉的血；著火的敵人記在 burnedFoes */
 	burned: Record<string, number>
+	/** 站在分身範圍裡的人各少了多少血 */
+	chilled?: Record<string, number>
 	burnedFoes: Record<string, number>
 	/** 火勢蔓延，又燒起幾塊 */
 	spread: number
@@ -498,6 +505,10 @@ export const defOf = (room: BossRoomState): Encounter => {
 // ── 敵人 ──────────────────────────────────────────
 
 export const livingFoes = (room: BossRoomState): FoeState[] => room.foes.filter((f) => f.hp > 0)
+/** 這個人分不分得出這是本尊還是分身：照得到光就看得見影子。沒有分身的場合一律分得出 */
+export const discerns = (room: BossRoomState, foe: FoeState): boolean =>
+	!room.foes.some((f) => f.echo) ||
+	litAt(foe, { lamps: defOf(room).lamps, surfaces: room.surfaces })
 /** 這個敵人是真的還是誰的分身：分身的血、蓄力都照本尊顯示，介面才不會露餡 */
 export const trueSelf = (room: BossRoomState, foe: FoeState): FoeState =>
 	(foe.echo && foeById(room, foe.echo)) || foe
@@ -966,7 +977,7 @@ function freshBossPlayer(uid: string, name: string, hero: number, bot = false): 
 const patienceOf = (foe: FoeDef, stage: number, lag = 0): number | null =>
 	foe.phases[stage].patience === undefined ? null : foe.phases[stage].patience + lag
 const freshFoe = (
-	{ id, foe, at, lag, share = 1 }: FoePlacement,
+	{ id, foe, at, lag, echo, share = 1 }: FoePlacement,
 	slot: number,
 	players: number,
 ): FoeState => ({
@@ -987,6 +998,7 @@ const freshFoe = (
 	patience: patienceOf(foe, 0, lag),
 	arenaStage: 0,
 	threat: {},
+	...(echo ? { echo, hp: 1, maxHp: 1 } : {}),
 })
 
 /** 每場都要歸零的欄位 */
@@ -1008,7 +1020,8 @@ function clearMatch(room: BossRoomState): void {
 	openGround(room)
 	const def = defOf(room)
 	room.winner = null
-	room.foes = def.foes.map((f, i) => freshFoe(f, i, room.seatOrder.length))
+	const party = room.seatOrder.length
+	room.foes = def.foes.filter((f) => party >= (f.crew ?? 0)).map((f, i) => freshFoe(f, i, party))
 	room.phase = 'player_turn'
 	room.phaseStartedAt = 0
 	room.turnNo = 1
@@ -1280,6 +1293,10 @@ export function announce(room: BossRoomState): void {
 	for (const foe of room.foes) {
 		foe.candidates = null
 		if (foe.hp <= 0) continue
+		if (foe.echo) {
+			mimic(room, foe)
+			continue
+		}
 		const def = kindOf(room, foe)
 		const last = room.turnNo > 1 ? foe.move : undefined
 		const scene = sceneFor(room, foe)
@@ -1296,6 +1313,52 @@ export function announce(room: BossRoomState): void {
 			continue
 		}
 		foe.candidates = move.aim(scene)
+	}
+}
+/** 分身跟本尊做一樣的事，只是站在別的地方。本尊要排在前面，見 test/echo.spec.ts */
+function mimic(room: BossRoomState, foe: FoeState): void {
+	const real = trueSelf(room, foe)
+	Object.assign(foe, {
+		stage: real.stage,
+		arenaStage: real.arenaStage,
+		raged: real.raged,
+		move: real.move,
+		holding: real.holding,
+	})
+	foe.candidates = real.candidates && moveOf(room, foe).aim(sceneFor(room, foe))
+}
+/** 每回合換位置：本尊與分身重新分配同一批落腳處，散掉的時候到了也回來 */
+function reshuffle(room: BossRoomState): void {
+	const echoes = room.foes.filter((f) => f.echo)
+	if (!echoes.length) return
+	for (const f of echoes) {
+		if (f.hp > 0) continue
+		f.fading = (f.fading ?? 1) - 1
+		if (f.fading <= 0) Object.assign(f, { hp: f.maxHp, statuses: [], fading: 0 })
+	}
+	const group = [...new Set(echoes.map((f) => trueSelf(room, f))), ...echoes].filter(
+		(f) => f.hp > 0,
+	)
+	const spots = shuffle(defOf(room).marks?.haunts ?? [], (i) =>
+		rollBossSlot(room.seed, room.turnNo, 71, i),
+	)
+	group.forEach((f, i) => {
+		if (!spots[i]) return
+		Object.assign(f, clearSpot(room, f, spots[i]))
+		delete f.path
+	})
+}
+/** 站在分身範圍裡的人：沒有真的挨打，只是一陣寒意。照得到影子的分身嚇不了人 */
+function chill(room: BossRoomState, foe: FoeState, rec: BossDefenseRecord): void {
+	const pick = room.strike?.pick ?? 0
+	const echoes = livingFoes(room).filter((f) => f.echo === foe.id && !discerns(room, f))
+	for (const uid of activeSeats(room)) {
+		const p = room.players[uid]
+		if (rec.struck.includes(uid)) continue
+		if (!echoes.some((f) => threatened(f, f.candidates?.[pick] ?? [], p, uid))) continue
+		const dmg = eased(CHILL * moveOf(room, foe).dmg, resistOf(soakedHero(room, p).resists, 'magic'))
+		rec.chilled = { ...rec.chilled, [uid]: dmg }
+		harm(room, p, dmg)
 	}
 }
 /** 剛進入新的階段：先出這一階段的開場招 */
@@ -1585,7 +1648,8 @@ function resumePlayerTurn(room: BossRoomState, now: number): void {
 	room.pendingHits = {}
 	room.strike = null
 	// 打完的不會再來，範圍收起來
-	for (const { foe } of room.swung) foeById(room, foe)!.candidates = null
+	for (const { foe } of room.swung)
+		for (const f of room.foes) if (f.id === foe || f.echo === foe) f.candidates = null
 }
 
 // ── 蓄力 ──────────────────────────────────────────
@@ -1814,6 +1878,7 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		if (!sub.hitsTaken || p.downed || pend.outside) continue
 		effects((e) => e.onStruck(ctx, uid))
 	}
+	chill(room, foe, rec)
 	effects((e) => e.onSwung(ctx))
 	// 這一擊也會毀掉替人擋刀的東西。先讓他衝完：撞上的就是那一根
 	for (const { prop } of room.strike?.breaks ?? []) room.props[prop].standing = false
@@ -1888,6 +1953,7 @@ function closeRound(
 	const changed = changeArena(room, now)
 	syncPartyHp(room)
 	if (checkEnd(room)) return
+	reshuffle(room)
 	for (const f of livingFoes(room)) {
 		approachFoe(room, f)
 		turnFoe(room, f)
@@ -2645,6 +2711,11 @@ export function wearOf(room: BossRoomState, foe: FoeState): number {
 
 function hurtFoe(room: BossRoomState, b: FoeState, dmg: number): void {
 	b.hp = Math.max(0, roundHp(b.hp - dmg))
+	if (b.echo) {
+		// 一碰就散，過幾回合又從別的地方出來
+		if (b.hp <= 0) b.fading = ECHO_REST
+		return
+	}
 	const { phases } = kindOf(room, b)
 	while (b.stage < phases.length - 1 && b.hp <= b.maxHp * phases[b.stage + 1].below) b.stage += 1
 	b.raged = phases.length > 1 && b.stage === phases.length - 1

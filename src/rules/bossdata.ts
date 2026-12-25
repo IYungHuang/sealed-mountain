@@ -1,7 +1,7 @@
 // 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
 import type { Rect, Shape, Vec } from './arena.js'
 import type { ArenaChange } from './arenaChanges.js'
-import type { DeviceSpot, Layout } from './layout.js'
+import type { Lamp, DeviceSpot, Layout } from './layout.js'
 import type { GearId } from './gear.js'
 import type { Goal } from './goals.js'
 import type { Pack } from './items.js'
@@ -160,6 +160,8 @@ export interface ArenaDef {
 	gale?: GaleSpec
 	/** 在這裡打的敵人用得到的落點；少了哪個，test/arenas.spec.ts 會擋下來 */
 	marks?: Marks
+	/** 燈：照得到的地方看得出分身 */
+	lamps?: readonly Lamp[]
 	/** 每個階段一份；沒寫就是地面從頭到尾不變 */
 	layouts?: readonly Layout[]
 	/** 玩家能操作的機關 */
@@ -175,6 +177,10 @@ export interface FoePlacement {
 	lag?: number
 	/** 長得和同類哪裡不同，見前端 BossLook.shades；沒寫就是本尊 */
 	shade?: string
+	/** 是哪一個（編號）的分身 */
+	echo?: string
+	/** 幾個人以上才來；沒寫就是一定在 */
+	crew?: number
 	/** 傷兵：開場與被叫起來時都只有這個比例的血；沒寫就是滿血進場 */
 	share?: number
 }
