@@ -1,0 +1,138 @@
+// 靜默修女 伊芙：模型、面數、16 段動作銜接、BossLook 分身 shades 與步幅介面複用
+// @ts-expect-error three 沒有附型別宣告
+import * as THREE from 'three'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { BossLook, lookOf } from '../client/game/bosses.js'
+import { bonesByName } from '../client/game/pose/layer.js'
+import { loadHero } from './helpers.js'
+
+const look = lookOf('eve') as any
+let model: any
+beforeAll(async () => {
+	model = await loadHero('boss_eve')
+})
+const clip = (name: string) => model.animations.find((a: any) => a.name === name)
+function posed(name: string, t: number): Record<string, any> {
+	const mixer = new THREE.AnimationMixer(model.scene)
+	mixer.clipAction(clip(name)).play()
+	mixer.setTime(t)
+	const out: Record<string, any> = {}
+	for (const b of Object.values(bonesByName(model.scene))) out[b.name] = b.quaternion.clone()
+	mixer.stopAllAction()
+	return out
+}
+const apart = (a: Record<string, any>, b: Record<string, any>) =>
+	Math.max(...Object.keys(a).map((k) => a[k].angleTo(b[k])))
+
+describe('BossLook 分身 shades 與步幅介面', () => {
+	it('基底支援 shades、shadeOf 與 stride，純資料子類別可直接複用', () => {
+		const plain = new BossLook()
+		expect(plain.stride).toBe(0)
+		expect(plain.shades).toBeNull()
+		expect(plain.shadeOf('real')).toBeNull()
+
+		class Phantom extends BossLook {
+			stride = 1.8
+			shades = {
+				real: { castShadow: true, rim: 1.0 },
+				decoy: { castShadow: false, rim: 0.7 },
+			}
+		}
+		const p = new Phantom()
+		expect(p.stride).toBe(1.8)
+		expect(p.shadeOf('real')?.castShadow).toBe(true)
+		expect(p.shadeOf('decoy')?.castShadow).toBe(false)
+		expect(p.shadeOf('unknown')?.castShadow).toBe(true)
+	})
+})
+
+describe('伊芙的外觀與資料', () => {
+	it('登記在 LOOKS，具備 4 公尺高、步幅、分身外觀差異與階段站姿', () => {
+		expect(look.model).toBe('boss_eve.glb')
+		expect(look.height).toBeCloseTo(4.0, 2)
+		expect(look.stride).toBeGreaterThan(0)
+		expect(look.shades.real.castShadow).toBe(true)
+		expect(look.shades.decoy.castShadow).toBe(false)
+		expect(look.shades.real.handprints).toBe(true)
+		expect(look.shades.decoy.handprints).toBe(false)
+		expect(look.stanceAt(0)).toBeNull()
+		expect(look.stanceAt(1)?.clip).toBe('IdleRage')
+		for (const [move, suffix] of [
+			['knock', 'Knock'],
+			['lantern', 'Lantern'],
+			['gather', 'Gather'],
+			['hush', 'Hush'],
+		])
+			expect(look.arm(move)).toBe(suffix)
+		expect(look.transitions.down.clip).toBe('Down')
+	})
+
+	it('總面數落在約 2～3 萬面，含獨立提燈網格與人形骨架', () => {
+		let tris = 0
+		const meshes: string[] = []
+		model.scene.traverse((o: any) => {
+			if (o.isMesh && o.geometry.index) {
+				tris += o.geometry.index.count / 3
+				meshes.push(o.name)
+			}
+		})
+		expect(tris).toBeGreaterThanOrEqual(18000)
+		expect(tris).toBeLessThanOrEqual(32000)
+		expect(meshes.some((n) => n.toLowerCase().includes('lantern'))).toBe(true)
+		const bones = bonesByName(model.scene)
+		for (const b of [
+			'Hips',
+			'Spine',
+			'Chest',
+			'Neck',
+			'Head',
+			'HandL',
+			'HandR',
+			'LeftFoot',
+			'RightFoot',
+		])
+			expect(bones[b], b).toBeDefined()
+	})
+})
+
+describe('伊芙的動作', () => {
+	it('16 段動作都存在且長度符合規範', () => {
+		expect(clip('Idle').duration).toBeCloseTo(2.8, 2)
+		expect(clip('IdleRage').duration).toBeCloseTo(2.4, 2)
+		expect(clip('Walk').duration).toBeCloseTo(1.2, 2)
+		for (const name of ['', 'Knock', 'Lantern', 'Gather', 'Hush']) {
+			expect(clip('Windup' + name).duration).toBeCloseTo(0.733, 2)
+			expect(clip('Strike' + name).duration).toBeCloseTo(0.667, 2)
+		}
+		expect(clip('Hit').duration).toBeCloseTo(0.6, 2)
+		expect(clip('Fall').duration).toBeCloseTo(1.5, 2)
+		expect(clip('Down').duration).toBeCloseTo(1.0, 2)
+	})
+
+	it('每招舉到頂接進揮擊，待機／走路／跪放燈首尾相接', () => {
+		const idle = posed('Idle', 0)
+		for (const name of ['', 'Knock', 'Lantern', 'Gather', 'Hush']) {
+			expect(apart(posed('Windup' + name, 0.033), idle), 'start ' + name).toBeLessThan(0.05)
+			expect(
+				apart(posed('Windup' + name, 0.45), posed('Strike' + name, 0.033)),
+				'join ' + name,
+			).toBeLessThan(0.05)
+			expect(apart(posed('Strike' + name, 0.666), idle), 'end ' + name).toBeLessThan(0.05)
+		}
+		expect(apart(idle, posed('Idle', 2.799))).toBeLessThan(0.05)
+		expect(apart(posed('IdleRage', 0), posed('IdleRage', 2.399))).toBeLessThan(0.05)
+		expect(apart(posed('Walk', 0), posed('Walk', 1.199))).toBeLessThan(0.05)
+		expect(apart(posed('Fall', 1.499), posed('Down', 0))).toBeLessThan(0.05)
+	})
+
+	it('所有動作逐幀取樣都沒有關節翻轉', () => {
+		for (const a of model.animations) {
+			let last = posed(a.name, 0)
+			for (let t = 1 / 60; t < a.duration; t += 1 / 60) {
+				const now = posed(a.name, t)
+				expect(apart(last, now), `${a.name} ${t.toFixed(2)}`).toBeLessThan(0.9)
+				last = now
+			}
+		}
+	})
+})

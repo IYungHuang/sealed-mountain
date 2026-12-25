@@ -119,4 +119,14 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | --- | --- | --- |
 | `models/boss_blackwing.glb` | mint.gg `flying-bald-eagle`（CC0 1.0） | 翼獸骨架（肩／肘／腕／翼尖／翼膜、雙腿與爪）與 20 段動作；重染深炭黑與低飽和冷灰羽毛、暗鐵灰喙爪、去元素色眼；加頸上舊鉛工牌、左腳踝斷繩、背羽折斷舊箭桿，見 `tools/livery/wing.py`、`blackwing.py` |
 
+`models/boss_blackwing.glb` 等第 11 層素材見上方。
+
+## 第 17 層孩子們待的坑道
+
+取自 mint.gg 的 CC0 1.0 素材（2026-12-25 下載），原始檔不放進版控。
+
+| 用在哪裡 | 原素材 | 改了什麼 |
+| --- | --- | --- |
+| `models/boss_eve.glb` | [arab-woman-in-abaya](https://mint.gg/free-3d-models/arab-woman-in-abaya)、[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（皆 CC0 1.0） | 切除右手小包包、拉成 4 公尺瘦長比例；去金邊重染為未染色粗布長袍與頭巾、下襬煤灰漸層與孩子高度的煤灰手印、石灰蒼白臉；礦燈減面去亮焰壓為熄掉的深鐵灰掛在左手；綁人形骨架與 16 段動作，見 `tools/livery/eve.py` |
+
 新增任何素材都要在這裡登記來源與授權。
