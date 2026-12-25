@@ -11,6 +11,7 @@ import type { Lesson } from './lessons.js'
 import type { FoeGuard } from './guards.js'
 import type { MoveEffect } from './moves.js'
 import type { PropKind } from './props.js'
+import type { Rail } from './rails.js'
 import type { Resists } from './resist.js'
 import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
@@ -31,6 +32,8 @@ export interface Scene {
 	marks: Marks
 	/** 牠站的地方和那裡之間有沒有屋子擋著；沒寫就當作都看得到 */
 	open?: (to: Vec) => boolean
+	/** 手邊推得動的車會輾過哪些地方，近的在前；沒寫就是沒有 */
+	carts?: readonly Shape[]
 	/** 這回合的亂數，同一個 i 每次相同 */
 	rnd: (i: number) => number
 }
@@ -176,6 +179,8 @@ export interface ArenaDef {
 	murk?: number
 	/** 每個階段一份；沒寫就是地面從頭到尾不變 */
 	layouts?: readonly Layout[]
+	/** 軌道：車只在上面跑，見 rails.ts */
+	rails?: readonly Rail[]
 	/** 玩家能操作的機關 */
 	devices?: readonly DeviceSpot[]
 }

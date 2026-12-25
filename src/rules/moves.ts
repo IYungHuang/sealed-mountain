@@ -31,6 +31,8 @@ export interface MoveContext {
 	sweep(force: number): void
 	/** 倒著的群眾立刻站起來 */
 	muster(): void
+	/** 把瞄準的那台車推出去 */
+	heave(): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
 }
@@ -38,6 +40,8 @@ export interface MoveContext {
 export abstract class MoveEffect {
 	/** 這一招會換位置；沒有就留在原地 */
 	readonly travel: Travel | null = null
+	/** 靠手邊的車：車先被人推走，這一招就落空 */
+	readonly carts: boolean = false
 	/** 會把哪種元素弄到人身上 */
 	readonly soaks: Element | null = null
 	/** 有人至少挨了一下而且還站著 */
@@ -48,6 +52,13 @@ export abstract class MoveEffect {
 	onDone(_ctx: MoveContext): void {}
 }
 
+/** 把軌道上的車朝人推過去 */
+export class Heave extends MoveEffect {
+	override readonly carts = true
+	override onSwung(ctx: MoveContext): void {
+		ctx.heave()
+	}
+}
 /** 把倒著的同伴全部叫起來 */
 export class Summon extends MoveEffect {
 	override onDone(ctx: MoveContext): void {

@@ -3,7 +3,7 @@ import type { Vec } from './arena.js'
 import type { Element } from './surfaces.js'
 
 export type PropKind =
-	'pillar' | 'boulder' | 'rack' | 'barrel' | 'load' | 'course' | 'brace' | 'vine'
+	'pillar' | 'boulder' | 'rack' | 'barrel' | 'load' | 'course' | 'brace' | 'vine' | 'cart'
 export interface PropState extends Vec {
 	kind: PropKind
 	standing: boolean
@@ -45,6 +45,10 @@ export abstract class TerrainProp {
 	readonly feet: readonly Foot[] = []
 	/** 推倒之後不是砸過去，而是原地塌下來 */
 	readonly cavein: Cavein | null = null
+	/** 替人擋了一下也不會壞 */
+	readonly sturdy: boolean = false
+	/** 有輪子，沿著軌道跑，見 rails.ts：推了不會倒。數字是撞到自己人多痛 */
+	readonly rolls: number = 0
 	/** 推向魔王的傷害；0 是推不動 */
 	readonly topple: number = 0
 	/** 被火碰到；null 是燒不起來。direct：有人親手點的，不是火自己蔓延過來 */
@@ -145,6 +149,28 @@ class Brace extends TerrainProp {
 	override readonly cavein = { foes: 3.7, near: 2.2, hurt: 14 }
 }
 
+/** 礦車燒幾回合：裡面是煤 */
+const COAL_BURN = 3
+/** 軌道上的礦車：推了就往前衝，撞到人才停。裡面有煤，點得著，燒完還是一台車 */
+class Cart extends TerrainProp {
+	readonly kind = 'cart'
+	readonly name = '礦車'
+	readonly radius = 0.75
+	override readonly cover = 2
+	override readonly topple = 34
+	override readonly rolls = 16
+	override readonly sturdy = true
+	override catchFire(): PropFate {
+		return { standing: true, burn: COAL_BURN }
+	}
+	override burnOut(): PropFate {
+		return { standing: true }
+	}
+	override load(burning: boolean): readonly Element[] {
+		return burning ? ['fire'] : []
+	}
+}
+
 export const PROPS: Record<PropKind, TerrainProp> = {
 	pillar: new Pillar(),
 	boulder: new Boulder(),
@@ -154,6 +180,7 @@ export const PROPS: Record<PropKind, TerrainProp> = {
 	course: new Course(),
 	brace: new Brace(),
 	vine: new Vine(),
+	cart: new Cart(),
 }
 /** 現在躲在後面多近才算有掩護：燒起來的東西擋不了 */
 export const shelterOf = (p: PropState): number => (p.burn ? 0 : propOf(p).cover)

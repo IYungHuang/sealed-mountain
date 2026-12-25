@@ -59,6 +59,7 @@ import { QUEUE } from './bosses/queue.js'
 import { WALLED_UP } from './bosses/timekeeper.js'
 import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
+import { FREIGHT_FIGHT } from './bosses/freight.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
 import { OUTSIDE } from './bosses/sentinel.js'
 import { BLOCKED_WAY } from './bosses/warden.js'
@@ -83,6 +84,7 @@ import type { FoeGuard } from './guards.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, freezes, isPace, type PaceState } from './pace.js'
 import { type Cavein, type PropKind, propOf, type PropState } from './props.js'
+import { type Block, roll as rollCart, type Roll } from './rails.js'
 import { pour, ruleOf, stir } from './reactions.js'
 import { eased, resistOf, roundHp } from './resist.js'
 import { afflict, reactionHurt, searOf, type Soaked, soak, standsIn } from './soak.js'
@@ -156,6 +158,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[GATE_FIGHT.id]: GATE_FIGHT,
 	[YARD_FIGHT.id]: YARD_FIGHT,
 	[FIELD_FIGHT.id]: FIELD_FIGHT,
+	[FREIGHT_FIGHT.id]: FREIGHT_FIGHT,
 	[OUTSIDE.id]: OUTSIDE,
 	[BLOCKED_WAY.id]: BLOCKED_WAY,
 	[COURT.id]: COURT,
@@ -373,6 +376,8 @@ export interface BossActionRecord {
 	prop?: number
 	/** 頂板塌下來砸到的自己人各掉多少血 */
 	crushed?: Record<string, number>
+	/** 推的是車：停在哪裡 */
+	rolled?: Vec
 	/** 接成了哪一種隊友連續技 */
 	combo?: ComboId
 	/** 用掉的道具 */
@@ -415,6 +420,8 @@ export interface BossDefenseRecord {
 	spread: number
 	/** 被風或翅膀推走的人：從哪裡到哪裡、有沒有掉下去 */
 	blown?: Record<string, Blown>
+	/** 推出去的車：第幾個、停在哪、撞到哪個同伴 */
+	rolled?: { prop: number; to: Vec; foe?: string }
 	at: number
 }
 /** 最近一次往地上放東西：畫面照這份演出 */
@@ -922,7 +929,7 @@ export function damageFrom(
 	const p = room.players[uid]
 	if (card === 'topple') {
 		const i = propNear(room, at)
-		return i < 0 || foe.y ? 0 : tippedOnto(room, i, foe)
+		return i < 0 || foe.y ? 0 : tippedOnto(room, i, foe, at)
 	}
 	const own = loadoutOf(p)
 	const { melee } = own
@@ -1694,6 +1701,7 @@ function sceneFor(room: BossRoomState, foe: FoeState): Scene {
 		],
 		marks: def.marks ?? {},
 		open: (to) => inSight(def, foe, to),
+		carts: cartsFor(room, foe).map((c) => c.go.lane),
 		rnd: (i) => roll(room, foe, 10, i),
 	}
 }
@@ -2117,7 +2125,12 @@ function beginSwing(room: BossRoomState, at: number): boolean {
 	}
 	for (const uid of activeSeats(room)) {
 		const { from, count, inside, cover } = hitsAt(room, foe, shapes, room.players[uid], uid)
-		if (cover && 'prop' in cover && !room.strike.breaks.some((b) => b.prop === cover.prop))
+		if (
+			cover &&
+			'prop' in cover &&
+			!propOf(room.props[cover.prop]).sturdy &&
+			!room.strike.breaks.some((b) => b.prop === cover.prop)
+		)
 			room.strike.breaks.push({ prop: cover.prop, at: Math.max(0, from - 1) })
 		if (cover && 'zone' in cover && !room.strike.chips.includes(cover.zone))
 			room.strike.chips.push(cover.zone)
@@ -2357,6 +2370,44 @@ function roadsFor(floor: readonly Rect[], girth: number): readonly Rect[] {
 	}
 	return out
 }
+/** 站在軌道旁邊這麼近的人，也值得推車過去 */
+const ASIDE = 1.5
+/** 去找車的時候走得到平常的幾倍遠 */
+const FETCH = 2.2
+/** 會推車的敵人：繞到哪台車後面，推出去輾得到最多人；走不到或沒有人可輾就是 null */
+function cartPost(
+	room: BossRoomState,
+	foe: FoeState,
+	floor: readonly Rect[],
+	solids: readonly Solid[],
+	far: number,
+): Vec[] | null {
+	const { moves, body = 0 } = kindOf(room, foe)
+	const able = phaseOf(room, foe).moves
+	if (!moves.some((m) => able.includes(m.id) && m.effects?.some((e) => e.carts))) return null
+	let best: { way: Vec[]; hit: number; len: number } | null = null
+	room.props.forEach((c, i) => {
+		const { rolls, radius } = propOf(c)
+		if (!c.standing || !rolls) return
+		const off = radius + body + 0.2
+		for (const { from, to } of defOf(room).rails ?? []) {
+			const k = off / dist(from, to)
+			for (const s of [k, -k]) {
+				const post = { x: c.x + (to.x - from.x) * s, z: c.z + (to.z - from.z) * s }
+				const go = onFloor(floor, post) && pushCart(room, i, post, foe)
+				if (!go) continue
+				const near = { ...go.lane, hx: go.lane.hx + ASIDE, hz: go.lane.hz + ASIDE }
+				const hit = activeSeats(room).filter((u) => inAny([near], c, room.players[u], u)).length
+				const way = hit && findPath(floor, solids, foe, post)
+				const len = way ? pathLength(foe, way) : Infinity
+				if (!way || len > far) continue
+				if (!best || hit > best.hit || (hit === best.hit && len < best.len))
+					best = { way, hit, len }
+			}
+		}
+	})
+	return (best as { way: Vec[] } | null)?.way ?? null
+}
 /** 沿著路走向這回合打牠最痛的人，沒有就找最近的 */
 function approachFoe(room: BossRoomState, foe: FoeState): void {
 	const { gait, body = 0 } = kindOf(room, foe)
@@ -2366,6 +2417,14 @@ function approachFoe(room: BossRoomState, foe: FoeState): void {
 	const solids: Solid[] = [...room.props.filter((c) => c.standing), ...bodiesOf(room, foe)].map(
 		(c) => ({ ...pick(c), body: Math.max(0, radiusOf(c) + body - HERO_R), standing: true }),
 	)
+	const post = cartPost(room, foe, floor, solids, gait.pace * FETCH * paceWith(foe))
+	if (post) {
+		if (dist(post.at(-1)!, foe) < 0.05) return
+		foe.path = post
+		foe.steps = (foe.steps ?? 0) + 1
+		Object.assign(foe, pick(post.at(-1)!))
+		return
+	}
 	const worst = Object.entries(foe.threat).sort((a, b) => b[1] - a[1])[0]?.[0]
 	const seats = activeSeats(room)
 	const ways = (seats.includes(worst) ? [worst] : seats)
@@ -2708,6 +2767,22 @@ function moveContext(
 			else apply(room, plan)
 		},
 		muster: () => muster(room),
+		heave() {
+			// 只推預告的那一台：範圍對不上就是已經被人動過
+			const it = cartsFor(room, foe).find(
+				(c) => JSON.stringify(c.go.lane) === JSON.stringify(shapes[0]),
+			)
+			if (!it) return
+			const { go, prop } = it
+			const other = go.foe ? foeById(room, go.foe) : undefined
+			if (other) {
+				hurtFoe(room, other, propOf(room.props[prop]).topple)
+				addStatus(other, 'opened')
+			}
+			rec.rolled = { prop, to: go.to, ...(go.foe ? { foe: go.foe } : {}) }
+			park(room, prop, go.to)
+			recart(room)
+		},
 		raise(kind) {
 			for (const s of shapes) if (s.type === 'disc') raiseProp(room, kind, s)
 		},
@@ -3115,9 +3190,10 @@ export function applied(room: BossRoomState, plan: PourPlan): BossRoomState {
 	}
 }
 /** 推倒第 i 個東西，會砸到這個敵人多少血 */
-function tippedOnto(room: BossRoomState, i: number, foe: FoeState): number {
+function tippedOnto(room: BossRoomState, i: number, foe: FoeState, at: Vec): number {
 	const it = room.props[i]
-	const { cavein, topple } = propOf(it)
+	const { cavein, topple, rolls } = propOf(it)
+	if (rolls) return pushCart(room, i, at)?.foe === foe.id ? topple : 0
 	return foe.y || (cavein && edgeGap(room, foe, it) >= cavein.foes) ? 0 : topple
 }
 export interface TopplePlan extends PourPlan {
@@ -3133,12 +3209,83 @@ export interface TopplePlan extends PourPlan {
 	crushed?: Record<string, number>
 	/** 一起砸到的其他敵人 */
 	also?: readonly string[]
+	/** 推的是車：沿著軌道跑到哪裡、輾過哪裡 */
+	roll?: Roll
+}
+/** 站在 by 推第 prop 台車會怎樣。推的人自己不擋路 */
+function pushCart(room: BossRoomState, prop: number, by: Vec, own?: FoeState): Roll | null {
+	const blocks: Block[] = [
+		...livingFoes(room).flatMap((f) => {
+			const { body } = kindOf(room, f)
+			return body && !f.y && f !== own ? [{ x: f.x, z: f.z, r: body, foe: f.id }] : []
+		}),
+		...room.props
+			.filter((c, i) => c.standing && i !== prop)
+			.map((c) => ({ x: c.x, z: c.z, r: propOf(c).radius })),
+	]
+	return rollCart(defOf(room).rails ?? [], room.props[prop], by, blocks)
+}
+/** 這個敵人手邊推得動的車，近的在前 */
+const cartsFor = (room: BossRoomState, foe: FoeState): { prop: number; go: Roll }[] =>
+	room.props
+		.flatMap((c, prop) => {
+			if (!c.standing || !propOf(c).rolls || edgeGap(room, foe, c) > CART_REACH) return []
+			const go = pushCart(room, prop, foe, foe)
+			return go ? [{ prop, go, d: dist(foe, c) }] : []
+		})
+		.sort((a, b) => a.d - b.d)
+/** 敵人伸手搆得到多遠的車 */
+const CART_REACH = 1.7
+/** 車停在新的地方；停的位置有人就擠到旁邊 */
+function park(room: BossRoomState, prop: number, to: Vec): void {
+	room.props = room.props.map((c, i) => (i === prop ? { ...c, ...to } : c))
+	for (const uid of room.seatOrder) {
+		const p = room.players[uid]
+		if (dist(p, to) >= propOf(room.props[prop]).radius + HERO_R) continue
+		Object.assign(p, nearestSpot(defOf(room).floor, solidsOf(room), othersOf(room, uid), p))
+		p.path = [{ x: p.x, z: p.z }]
+		p.steps += 1
+	}
+}
+/** 車換了地方：本來要推它的敵人撲空，或改推現在搆得到的 */
+function recart(room: BossRoomState): void {
+	for (const foe of livingFoes(room))
+		if (foe.candidates && moveOf(room, foe).effects?.some((e) => e.carts)) {
+			const now = moveOf(room, foe).aim(sceneFor(room, foe))
+			if (JSON.stringify(now) !== JSON.stringify(foe.candidates)) foe.candidates = [[], []]
+		}
+}
+/** 推車：沿著軌道衝出去，路上的自己人也會被撞 */
+function planRoll(room: BossRoomState, uid: string, prop: number, by: Vec): TopplePlan | null {
+	const go = pushCart(room, prop, by)
+	if (!go) return null
+	const it = room.props[prop]
+	const foe = go.foe ? foeById(room, go.foe) : undefined
+	const load = foe ? propOf(it).load(!!it.burn) : []
+	const under = activeSeats(room).filter(
+		(u) => u !== uid && inAny([go.lane], it, room.players[u], u),
+	)
+	const plan = foe
+		? planDouse(room, load, foe)
+		: { surfaces: room.surfaces, statuses: {}, heroes: {}, reactions: [], props: room.props }
+	return {
+		...plan,
+		props: plan.props.map((c, i) => (i === prop ? { ...c, ...go.to } : c)),
+		foe: foe?.id,
+		prop,
+		at: go.to,
+		element: load.at(-1),
+		roll: go,
+		...(under.length
+			? { crushed: Object.fromEntries(under.map((u) => [u, propOf(it).rolls])) }
+			: {}),
+	}
 }
 /** 拆掉撐木：頂板塌在原地 */
 function planCavein(room: BossRoomState, prop: number, c: Cavein): TopplePlan {
 	const it = room.props[prop]
 	const hit = livingFoes(room)
-		.filter((f) => tippedOnto(room, prop, f) > 0)
+		.filter((f) => tippedOnto(room, prop, f, it) > 0)
 		.sort((a, b) => edgeGap(room, a, it) - edgeGap(room, b, it))
 	const props = room.props.map((q, i) =>
 		i === prop ||
@@ -3170,8 +3317,9 @@ export function planTopple(
 	const prop = propNear(room, from)
 	if (prop < 0) return null
 	const it = room.props[prop]
-	const { cavein } = propOf(it)
+	const { cavein, rolls } = propOf(it)
 	if (cavein) return planCavein(room, prop, cavein)
+	if (rolls) return planRoll(room, uid, prop, from)
 	const foe = aim ?? nearestFoe(room, it)
 	if (foe.y) return null
 	const k = (kindOf(room, foe).foot + 1) / Math.max(0.1, dist(foe, it))
@@ -3566,6 +3714,11 @@ function executeTopple(
 	const { element, at } = plan
 	if (element) publish(room, { by: uid, element, at, foe: plan.foe, via: 'shove', prop }, now, plan)
 	else room.props = plan.props
+	if (plan.roll) {
+		if (foe && foe.hp > 0) addStatus(foe, 'opened')
+		park(room, prop, plan.roll.to)
+		recart(room)
+	}
 	record(room, uid, now, {
 		card: 'topple',
 		qte,
@@ -3574,6 +3727,7 @@ function executeTopple(
 		shieldBroken,
 		prop,
 		...(plan.crushed ? { crushed: plan.crushed } : {}),
+		...(plan.roll ? { rolled: plan.roll.to } : {}),
 	})
 	return true
 }

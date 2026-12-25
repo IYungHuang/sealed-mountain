@@ -311,7 +311,8 @@ function toppler(room: BossRoomState, uid: string, taste: Taste): (at: Vec) => n
 	return (at) => {
 		const i = propNear(room, at)
 		if (i < 0) return 0
-		let v = seen.get(i)
+		// 車往哪裡衝要看人站在哪一邊，不能只記一次
+		let v = propOf(room.props[i]).rolls ? undefined : seen.get(i)
 		if (v === undefined) {
 			const plan = planTopple(room, uid, at)
 			const hits = plan ? (plan.foe ? 1 : 0) + (plan.also?.length ?? 0) : 0
