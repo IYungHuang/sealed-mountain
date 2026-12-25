@@ -264,11 +264,12 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `models/boss_timekeeper.glb` | 身體、盲眼石雕首與背後絞柄：作者自製；石夯與鉛錘：mint.gg [dwarven-war-hammer](https://mint.gg/free-3d-models/dwarven-war-hammer)、[plumb-bob](https://mint.gg/free-3d-models/plumb-bob)（皆 CC0 1.0） | 合併身體與頭部為 2048×2048 低飽和冷灰石灰岩 PBR 圖集（含銳化底色與法線）並無損保 UV 減面；拉成縮頭寬肩長腿的比例（`heroic.py`），外層石甲整片拆成 15 塊（`Shell1..15`），底下的身體收細並染成舊鐵色，供第三階段脫殼；胸口凹窗懸掛六角鉛錘與麻繩（`Shell0`）、保留胸框與議會石刻徽記；背後掛載非十字八角單側絞柄；戰鎚重染延長為雙手長柄封牆石夯；綁人形骨架、手背生物力學握持校正與 19 段動作，見 `tools/livery/timekeeper.py`、`heroic.py`、`heat_skin.py`、`council.py` |
 | `models/boss_mason.glb` | 砌石巨像身體與未砌完石牆首：作者自製 | 2048×2048 砌石與濕灰漿 PBR 貼圖（重新烘焙石材微浮雕與法線）並無損保 UV 減面，重擺為雙前臂與膝蓋四點著地的伏地爬行比例（背高 4m、寬約 5m、長約 9m）與坑頂磨平背脊；背板半嵌鑿刻議會石刻徽記（`emblem_back`）；綁四點爬行骨架與 18 段動作（含零滑步 `Crawl` 與對齊計時者石柄之 `Rewind`），見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
 
-## 紅龍（還沒排進樓層）
+## 紅龍與三頭犬（還沒排進樓層）
 
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
 | `models/dragon_red.glb` | 作者自製，原始檔在 repo 外的 `dragon-sources/` | 頭與身體接合、烘焙底色與法線、減面到 31,998 並合成一張圖集；還沒有骨架與動作 |
+| `models/cerberus.glb` | 作者自製，原始檔在 repo 外的 `cerberus-sources/` | 減面到 32,000、貼圖縮到底色 2K 與其餘 1K；還沒有骨架與動作 |
 
 ## 道具手持模型 `models/items.glb`
 
