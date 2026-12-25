@@ -427,3 +427,141 @@ class BlockCluster(Gear):
 def dressed_stone_noise(p, seed=11):
     """低飽和冷灰鑿石紋理遮罩 0～1。"""
     return 0.55 * noise(p, 14, seed) + 0.3 * noise(p, 38, seed + 1) + 0.15 * smooth(0.45, 0.55, noise(p, 8, seed + 2))
+
+
+def _unit_vec(v):
+    a = np.asarray(v, dtype="f8")
+    n = float(np.linalg.norm(a))
+    return a / n if n > 1e-12 else np.array([0.0, 1.0, 0.0], dtype="f8")
+
+
+def _axis_angle_mat(axis, angle_rad):
+    u = _unit_vec(axis)
+    c, s = float(np.cos(angle_rad)), float(np.sin(angle_rad))
+    ux, uy, uz = u
+    k = np.array([[0.0, -uz, uy], [uz, 0.0, -ux], [-uy, ux, 0.0]], dtype="f8")
+    return np.eye(3, dtype="f8") * c + k * s + np.outer(u, u) * (1.0 - c)
+
+
+from stance import Hold, between as _between, matrix as _quat_to_mat, quat as _mat_to_quat
+
+
+class BiomechanicalHold(Hold):
+    """符合真實握持解剖學的手腕／手背朝向求解器（繼承 stance.Hold）：
+    同時對齊握柄軸線（rest -> way）與前臂旋前／旋後後的手背法線（dorsal_rest），
+    避免持錘／持刀時手背反折或 180° 翻轉，並將手腕彎角壓在安全範圍內。"""
+
+    def __init__(
+        self,
+        bone,
+        at,
+        rest,
+        roll=130.0,
+        dorsal_rest=(1.0, 0.0, 0.0),
+        forearm_axis=None,
+        forearm_dorsal=None,
+        dorsal_hint=None,
+        hint_weight=0.25,
+        pronation_deg=0.0,
+        max_bend_deg=56.0,
+    ):
+        super().__init__(bone, at, rest, roll=roll)
+        self.dorsal_rest = _unit_vec(dorsal_rest)
+        self.forearm_axis = None if forearm_axis is None else _unit_vec(forearm_axis)
+        self.forearm_dorsal = _unit_vec(dorsal_rest if forearm_dorsal is None else forearm_dorsal)
+        self.dorsal_hint = dorsal_hint
+        self.hint_weight = float(np.clip(hint_weight, 0.0, 1.0))
+        self.pronation_rad = float(np.radians(pronation_deg))
+        self.max_bend_rad = float(np.radians(max_bend_deg))
+
+    def _post_roll_bend(self, arm, hand):
+        if self.forearm_axis is None:
+            part = hand @ arm.T
+            return float(np.arccos(np.clip((np.trace(part) - 1.0) * 0.5, -1.0, 1.0))), arm
+        fw = arm @ self.forearm_axis
+        q = _mat_to_quat(hand @ arm.T)
+        roll = float(2.0 * np.arctan2(q[:3] @ fw, q[3]))
+        roll = float(np.clip((roll + np.pi) % (2.0 * np.pi) - np.pi, -self.roll, self.roll))
+        arm_t = _quat_to_mat([*(fw * np.sin(roll * 0.5)), np.cos(roll * 0.5)]) @ arm
+        part = hand @ arm_t.T
+        return float(np.arccos(np.clip((np.trace(part) - 1.0) * 0.5, -1.0, 1.0))), arm_t
+
+    def aim(self, arm, way):
+        w = _unit_vec(way)
+        base_hand = _between(arm @ self.rest, w) @ arm
+        hint_vec = None
+        if self.dorsal_hint is not None and self.hint_weight > 0.0:
+            raw_hint = self.dorsal_hint(arm, w) if callable(self.dorsal_hint) else self.dorsal_hint
+            hint_vec = _unit_vec(raw_hint)
+
+        def score(phi):
+            cand = _axis_angle_mat(w, phi) @ base_hand
+            bend, arm_t = self._post_roll_bend(arm, cand)
+            d_hand = cand @ self.dorsal_rest
+            d_fore = arm_t @ self.forearm_dorsal
+            d_err = float(np.arccos(np.clip(d_hand @ d_fore, -1.0, 1.0)))
+            cost = bend + 0.22 * d_err
+            if hint_vec is not None:
+                cost += self.hint_weight * float(np.arccos(np.clip(d_hand @ hint_vec, -1.0, 1.0)))
+            if bend > self.max_bend_rad:
+                cost += 8.0 * (bend - self.max_bend_rad)
+            dp = (phi - self.pronation_rad + np.pi) % (2.0 * np.pi) - np.pi
+            cost += 0.02 * (dp * dp)
+            return cost, cand
+
+        phis = np.linspace(-np.pi, np.pi, 37, endpoint=False)
+        best_phi = min(phis, key=lambda p: score(float(p))[0])
+        step = float(2.0 * np.pi / 37.0)
+        lo, hi = float(best_phi) - step, float(best_phi) + step
+        for _ in range(7):
+            m1 = lo + (hi - lo) * 0.381966
+            m2 = lo + (hi - lo) * 0.618034
+            if score(m1)[0] <= score(m2)[0]:
+                hi = m2
+            else:
+                lo = m1
+        return score(0.5 * (lo + hi))[1]
+
+
+def smooth_wrist_skinning(glb, mesh_idx=0, prim_idx=0, sides=("Left", "Right"), blend_start=0.45, blend_end=1.08, radius=0.14):
+    """將手腕單環突變權重平滑化為 LowerArm -> Hand 的漸進過渡，消除持武時糖果紙扭折。"""
+    g = glb.json
+    prim = g["meshes"][mesh_idx]["primitives"][prim_idx]
+    at = prim["attributes"]
+    pos = glb.read(at["POSITION"]).astype("f8")
+    jarr = glb.read(at["JOINTS_0"]).copy()
+    warr = glb.read(at["WEIGHTS_0"]).copy()
+    nodes = g["nodes"]
+    skin = g["skins"][0]
+    joints = skin["joints"]
+    ibm = glb.read(skin["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1).astype("f8")
+    j_idx = {nodes[k]["name"]: i for i, k in enumerate(joints)}
+    rest_pos = {nodes[k]["name"]: np.linalg.inv(m)[:3, 3] for k, m in zip(joints, ibm)}
+
+    for side in sides:
+        lo_name, ha_name, up_name = f"{side}LowerArm", f"Hand{side[0]}", f"{side}UpperArm"
+        if lo_name not in j_idx or ha_name not in j_idx:
+            continue
+        j_lo, j_ha, j_up = j_idx[lo_name], j_idx[ha_name], j_idx.get(up_name, -1)
+        p_lo, p_ha = rest_pos[lo_name], rest_pos[ha_name]
+        v_fore = p_ha - p_lo
+        len2 = float(v_fore @ v_fore)
+        if len2 < 1e-8:
+            continue
+        s = ((pos - p_lo) @ v_fore) / len2
+        proj = p_lo + np.clip(s, -0.05, 1.45)[:, None] * v_fore
+        d_perp = np.linalg.norm(pos - proj, axis=1)
+        arm_wt = np.zeros(len(pos), dtype="f8")
+        for jb in {j_lo, j_ha, j_up} - {-1}:
+            arm_wt += np.where(jarr == jb, warr, 0.0).sum(axis=1)
+        mask = (s >= blend_start) & (s <= 1.45) & (d_perp <= radius) & (arm_wt >= 0.45)
+        if not mask.any():
+            continue
+        w_hand = smooth(blend_start, blend_end, s[mask]).astype("f4")
+        jarr[mask] = [j_lo, j_ha, 0, 0]
+        warr[mask, 0] = 1.0 - w_hand
+        warr[mask, 1] = w_hand
+        warr[mask, 2:] = 0.0
+
+    at["JOINTS_0"] = glb.add(jarr.astype("u2"), "VEC4")
+    at["WEIGHTS_0"] = glb.add(warr.astype("f4"), "VEC4")

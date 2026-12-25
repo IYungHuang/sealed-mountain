@@ -131,11 +131,11 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 ## 第 18～22 層砌死的坑道
 
-取自 mint.gg 的 CC0 1.0 素材（2026-12-25 下載），原始檔放在 repo 外的 `keeper-sources/`，不放進版控。
+「作者自製」是專案擁有者以三向設計稿自行生成的模型；mint.gg 的素材皆為 CC0 1.0（2026-12-25 下載）。原始檔皆放在 repo 外的 `keeper-sources/`，不放進版控。
 
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
-| `models/boss_timekeeper.glb` | [female-knight-in-armor](https://mint.gg/free-3d-models/female-knight-in-armor)、[gothic-stone-statue](https://mint.gg/free-3d-models/gothic-stone-statue)、[dwarven-war-hammer](https://mint.gg/free-3d-models/dwarven-war-hammer)、[plumb-bob](https://mint.gg/free-3d-models/plumb-bob)、[medieval-iron-key](https://mint.gg/free-3d-models/medieval-iron-key)（皆 CC0 1.0） | 切除紅羽、側劍、原鋼盔與孤立破片，拉瘦比例並嫁接蒙眼哥德石像頭（壓平皇冠無尖刺、襯深石暗芯）；新增貼身弧形建築石裙；四階 PBR 質感（暗氧化鐵鎖子甲→深玄武岩內軀→冷灰石裙／石夯→冷灰教堂石甲外殼 `Shell1..15`）；胸口凹槽嵌入倒角鍛鐵框、真實六角鉛錘（`Shell0`）與議會石刻徽記；背後以八角鍛鐵法蘭盤＋中世紀鐵鑰匙改造絞柄；戰鎚保留 UV／法線重染延長為雙手長柄封牆石夯；綁人形骨架與 19 段動作，見 `tools/livery/timekeeper.py`、`council.py` |
-| `models/boss_mason.glb` | [silverback-gorilla](https://mint.gg/free-3d-models/silverback-gorilla)（CC0 1.0） | 徹底切除猩猩口鼻、下顎與上方頸緣並保留最大連通分量；改以 10 塊錯落不對稱倒角條石＋4 枚 U 型彎折鍛鐵扒釘砌成未砌完的階梯石牆首（與身體共用 PBR 鑿石與法線貼圖）；拉寬拉長為伏地爬行比例（背高 4m、長 ~9.8m、寬 ~5.5m），硬化石塊稜角與深縫 AO、平背縱向刮痕與半嵌議會石刻徽記；綁四點爬行骨架與 18 段動作，見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
+| `models/boss_timekeeper.glb` | 身體、盲眼石雕首與背後絞柄：作者自製；石夯與鉛錘：mint.gg [dwarven-war-hammer](https://mint.gg/free-3d-models/dwarven-war-hammer)、[plumb-bob](https://mint.gg/free-3d-models/plumb-bob)（皆 CC0 1.0） | 合併身體與頭部為 2048×2048 低飽和冷灰石灰岩 PBR 圖集並無損保 UV 減面；無損抽取 15 片外層石甲（`Shell1..15`）並將底層覆蓋區壓深為氧化暗鐵內軀供第三階段脫殼；胸口凹窗懸掛六角鉛錘與麻繩（`Shell0`）、保留胸框與議會石刻徽記；背後掛載非十字八角單側絞柄；戰鎚重染延長為雙手長柄封牆石夯；綁人形骨架、手背生物力學握持校正與 19 段動作，見 `tools/livery/timekeeper.py`、`council.py` |
+| `models/boss_mason.glb` | 砌石巨像身體與未砌完石牆首：作者自製 | 保留 2048×2048 砌石與濕灰漿 PBR 貼圖並無損保 UV 減面，重擺為雙前臂與膝蓋四點著地的伏地爬行比例（背高 4m、寬約 5m、長約 9m）與坑頂磨平背脊；背板半嵌鑿刻議會石刻徽記（`emblem_back`）；綁四點爬行骨架與 18 段動作（含零滑步 `Crawl` 與對齊計時者石柄之 `Rewind`），見 `tools/livery/mason.py`、`crawler.py`、`council.py` |
 
 新增任何素材都要在這裡登記來源與授權。
