@@ -242,6 +242,65 @@ class Clip:
         glb.json["animations"].append({"name": self.name, "channels": channels, "samplers": samplers})
 
 
+@dataclass(frozen=True)
+class Stride:
+    """一步一步走。long：一整圈（每隻腳各一步）前進多少；seconds：一圈多久；planted：腳踩在地上的比例；
+    lift：腳抬多高；bob：身體起伏；sway：重心左右移；roll：腳跟離地幾度。腳踩著的時候等速往後，貼在地上才不滑"""
+
+    long: float
+    seconds: float
+    planted: float = 0.62
+    lift: float = 0.12
+    bob: float = 0.025
+    sway: float = 0.03
+    roll: float = 28
+
+    def foot(self, phase):
+        """→ (往前多少, 離地多少, 腳掌往下幾度)；phase 0 是剛踩下"""
+        u, reach, p = phase % 1, self.long * self.planted / 2, self.planted
+        if u < p:
+            k = u / p
+            heel = max(0, (k - 0.7) / 0.3)
+            return reach * (1 - 2 * k), 0.05 * heel**2 * self.roll / 28, -10 * max(0, 1 - k * 6) + self.roll * heel**2
+        k = (u - p) / (1 - p)
+        s = k * k * (3 - 2 * k)
+        return reach * (2 * s - 1), 0.05 * (1 - k) ** 2 * self.roll / 28 + self.lift * np.sin(np.pi * k) ** 1.3, self.roll * (1 - k) ** 1.5 - 10 * k**2
+
+    def clip(self, name, at, keys=16):
+        """at(phase) → 那一刻的 Pose"""
+        return Clip(name, *((self.seconds * i / keys, at(i / keys)) for i in range(keys + 1)))
+
+
+def walking(name, still, stride, turn=6, lean=4, offset=(0, 0.5), limp=0.0):
+    """兩條腿的人走路：still 是站著的姿勢，上身與手跟著它。limp：右腳短多少"""
+    legs = ("Left", "Right")
+    home = {s: still.legs[s] for s in legs}
+    mid = sum(np.asarray(home[s].foot) for s in legs) / 2
+
+    def at(phase):
+        a = 2 * np.pi * phase
+        stands = {}
+        for s, o in zip(legs, offset):
+            z, y, pitch = stride.foot(phase + o)
+            short = 1 - limp * (s == "Right")
+            x = mid[0] + (home[s].foot[0] - mid[0]) * 0.72
+            stands[s] = Stand((x, home[s].foot[1] + y, mid[2] + 0.02 + z * short), home[s].knee, (pitch, home[s].turn[1] * 0.4, 0))
+        # 剛踩下去時身體最低
+        dip = -stride.bob * (1 + np.cos(2 * a - 0.7))
+        move = np.array([stride.sway * np.sin(a), dip, 0])
+        yaw, roll = turn * np.cos(a), -1.6 * np.sin(a)
+        trunk = dict(still.trunk)
+        add = lambda n, d: trunk.__setitem__(n, tuple(np.add(trunk.get(n, (0, 0, 0)), d)))
+        add("Hips", (lean * 0.4, -yaw, roll))
+        add("Spine", (lean * 0.6, yaw, -roll))
+        add("Chest", (0, yaw * 1.2, 0))
+        add("Head", (0, -yaw * 1.2, 0))
+        swing = {s: replace(r, hand=tuple(np.add(r.hand, move * 0.8 + [0, 0, 0.025 * np.cos(a)]))) for s, r in still.arms.items()}
+        return Pose(trunk, swing, tuple(np.add(still.hips, move)), stands)
+
+    return stride.clip(name, at)
+
+
 def perform(rig, clips):
     """換掉模型原本的動作"""
     rig.glb.json["animations"] = []

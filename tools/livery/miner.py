@@ -5,12 +5,12 @@ import sys
 import numpy as np
 
 from apose import APose, X, Y, Z
-from gear import Borrowed
+from gear import Borrowed, Ribbon
 from glb import Glb
 from riser import Riser
-from stance import Clip, Pose, Reach, Rig, Stand, haft, perform
+from stance import Clip, Pose, Reach, Rig, Stand, Stride, haft, perform, walking
 from steps import noise, rgb, smooth
-from swell import Dye, Fade, Strap, Swell
+from swell import Dye, Fade, Press, Swathe, Swell
 
 BODY = APose(
     trunk=((1.02, -0.03), (1.14, -0.03), (1.32, -0.04), (1.66, -0.05), (1.74, -0.03)),
@@ -44,14 +44,26 @@ BENDS = [
     Swell(lambda p: HEAD(p) * smooth(1.85, 1.93, Y(p)), (0, 1.87, -0.05), (0.9, 0.6, 0.9)),
     *BODY.fist(0.907, 0.432, (0.462, 0.9), 62),
     Fade(ALL, 0.12, rgb("#b7b3a4"), rough=0.88),
-    Dye(FLESH, rgb("#8d8a7c"), keep=0.12, rough=0.8, gain=0.72),
+    Dye(FLESH, rgb("#77756a"), keep=0.14, rough=0.85, gain=0.6),
     Dye(lambda p: (1 - FLESH(p)), rgb("#4b463c"), keep=0.1, rough=0.95, gain=1.25, dust=(rgb("#8f8b7c"), 0.6)),
     Dye(EYES, rgb("#2a2824"), keep=0.2, rough=0.9),
     # 毒土：靴子與褲腳一層發黃的漬
     Dye(STAIN, rgb("#6d683f"), keep=0.25, rough=0.8),
-    Strap(RAG, 0.011, rgb("#6d6652"), 11),
-    Strap(WRAP, 0.013, rgb("#5a5446"), 21),
+    # 先把口鼻壓平，布才會是繃在臉上的一塊，不是畫上去的嘴
+    Press(RAG, (0, 1.76, -0.03), 0.118),
+    Swathe(RAG, 0.016, rgb("#6d6652"), 11, sag=1.6),
+    Swathe(WRAP, 0.018, rgb("#5a5446"), 21, folds=42),
 ]
+
+
+def knot():
+    """布在腦後打的結，兩條布尾垂在肩上"""
+    tone = rgb("#6d6652") ** 2.2
+    return [
+        Ribbon("knot", "Head", [(-0.03, 1.775, -0.135), (0.0, 1.785, -0.16), (0.03, 1.77, -0.135)], 0.05, tone),
+        Ribbon("tailL", "Head", [(0.005, 1.775, -0.15), (0.03, 1.72, -0.17), (0.045, 1.64, -0.165), (0.05, 1.57, -0.175)], 0.034, tone),
+        Ribbon("tailR", "Head", [(-0.005, 1.775, -0.15), (-0.035, 1.735, -0.175), (-0.04, 1.68, -0.17), (-0.055, 1.62, -0.18)], 0.03, tone * 0.85),
+    ]
 
 
 def pick(path):
@@ -82,11 +94,11 @@ IDLE = pose((0, -0.05, 0), (7, 0, 0), (12, -4, 0), (6, 6, 5), one((-0.34, 0.86, 
 SWAY = pose((0.02, -0.065, 0.01), (9, 2, -1), (15, 0, -2), (10, -4, -5), one((-0.33, 0.84, 0.05), (0.1, -0.58, 0.81), (0.35, 0.86, 0.17)))
 
 LIFT = pose((0, -0.1, -0.08), (-6, -8, 0), (-14, -12, 0), (12, 14, 0), both((-0.12, 1.92, -0.06), (0.1, 0.55, -0.83), 0.3, (0.6, 1.8, 0.2), (-0.6, 1.8, 0.2)))
-CHOP = pose((0, -0.26, 0.16), (18, 6, 0), (24, 8, 0), (-20, -8, 0), both((-0.05, 0.92, 0.46), (0.06, -0.5, 0.86), 0.24, (0.6, 0.9, 0.2), (-0.65, 1.0, 0.1)), Left=((0.22, 0.12, 0.34), (0.2, 0, 1), (0, 8, 0)))
+CHOP = pose((0, -0.26, 0.16), (18, 6, 0), (24, 8, 0), (-20, -8, 0), both((-0.05, 0.72, 0.93), (0.05, -0.62, 0.78), 0.24, (0.6, 0.9, 0.5), (-0.65, 0.95, 0.45)), Left=((0.22, 0.12, 0.34), (0.2, 0, 1), (0, 8, 0)))
 
 # 擲：單手繞到腦後甩出去
 COCK = pose((0, -0.08, -0.08), (0, -16, 0), (-8, -26, 4), (6, 34, 0), one((-0.4, 1.72, -0.24), (0.1, 0.62, -0.78), (0.3, 1.45, 0.4), (-0.75, 1.5, -0.1), (0.7, 1.2, 0.2)))
-FLING = pose((0, -0.14, 0.14), (12, 18, 0), (16, 26, 0), (-10, -30, 0), one((-0.06, 1.3, 0.58), (0.1, -0.1, 1), (0.42, 1.05, -0.16), (-0.6, 1.2, 0.2)), Left=((0.2, 0.12, 0.3), (0.2, 0, 1), (0, 8, 0)))
+FLING = pose((0, -0.14, 0.14), (12, 18, 0), (16, 26, 0), (-10, -30, 0), one((0.0, 1.2, 0.98), (0.1, -0.1, 1), (0.42, 1.05, -0.2), (-0.6, 1.2, 0.5)), Left=((0.2, 0.12, 0.3), (0.2, 0, 1), (0, 8, 0)))
 
 # 吐息：先弓起來憋著，再整個人往前傾倒出去
 HOLD = pose((0, -0.12, -0.05), (16, 0, 0), (26, 0, 0), (16, 0, 0), one((-0.36, 0.86, 0.1), (0.1, -0.6, 0.8), (0.1, 1.36, 0.27), el=(0.65, 1.05, 0.2), lway=(-0.9, 0.3, 0.3)))
@@ -116,6 +128,8 @@ CLIPS = [
     striking("StrikeHurl", COCK, FLING),
     raising("WindupCough", HOLD),
     striking("StrikeCough", HOLD, RETCH),
+    # 一條腿拖著走
+    walking("Walk", IDLE, Stride(1.3, 1.25, 0.62, 0.08, 0.02, 0.035, 24), 7, 5, limp=0.25),
     Clip("Hit", (0, IDLE), (0.133, FLINCH), (0.25, FLINCH), (0.6, IDLE)),
     Clip("Fall", (0, FLINCH), (0.3, FLINCH), (0.7, SAG), (1.1, SPENT), (1.5, SPENT)),
 ]
@@ -124,7 +138,8 @@ CLIPS = [
 def main(src, tool, out):
     glb = Glb(src)
     Riser(glb, BODY.joints(), BODY.regions(), BENDS).rise("miner")
-    pick(tool).hang(glb)
+    for piece in (pick(tool), *knot()):
+        piece.hang(glb)
     perform(Rig(glb, BODY.holds(), bend=66, ease=0.12), CLIPS)
     glb.save(out)
     print("OK", out)

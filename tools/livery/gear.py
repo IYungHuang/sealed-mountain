@@ -111,3 +111,82 @@ class Hoop(Gear):
         pos, _, tris, owner = tube(line, np.concatenate([thick, thick[:2]]), self.sides)
         uv = np.zeros((len(pos), 2))
         return pos, normals(pos, tris), uv, tris, {"pbrMetallicRoughness": {"baseColorFactor": [*map(float, self.color), 1], "roughnessFactor": self.rough, "metallicFactor": 0}}
+
+
+class Ribbon(Gear):
+    """一條布：沿著 line 走的扁帶子，邊緣磨破、中間有折。wide：多寬；out：布面朝哪"""
+
+    def __init__(self, name, bone, line, wide, color, out=(0, 0, -1), thick=0.008, rough=0.95):
+        super().__init__(name, bone)
+        self.line, self.wide, self.color, self.out, self.thick, self.rough = np.asarray(line, "f8"), wide, color, np.asarray(out, "f8"), thick, rough
+
+    def build(self, glb):
+        t = np.linspace(0, len(self.line) - 1, 9)
+        mid = np.stack([np.interp(t, range(len(self.line)), self.line[:, i]) for i in range(3)], 1)
+        way = np.gradient(mid, axis=0)
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        side = np.cross(way, self.out)
+        side /= np.linalg.norm(side, axis=1, keepdims=True)
+        up = np.cross(side, way)
+        pos, tris, n = [], [], 10
+        for i, (m, s, u) in enumerate(zip(mid, side, up)):
+            half = self.wide / 2 * (1 + 0.12 * np.sin(i * 2.3))
+            for k in range(n):
+                a = 2 * np.pi * k / n
+                x, y = np.cos(a), np.sin(a)
+                pos.append(m + s * x * half + u * (y * self.thick + 0.006 * np.sin(x * 5 + i)))
+        for i in range(len(mid) - 1):
+            for k in range(n):
+                a, b = i * n + k, i * n + (k + 1) % n
+                tris += [(a, b, b + n), (a, b + n, a + n)]
+        end = len(pos) - n
+        for k in range(1, n - 1):
+            tris += [(0, k + 1, k), (end, end + k, end + k + 1)]
+        pos, tris = np.array(pos), np.array(tris)
+        # 捲繞方向要朝外
+        a, b, c = (pos[tris[:, i]] for i in range(3))
+        ring = np.repeat(mid, n, 0)
+        if ((np.cross(b - a, c - a) * (a - ring[tris[:, 0]])).sum()) < 0:
+            tris = tris[:, ::-1]
+        return pos, normals(pos, tris), np.zeros((len(pos), 2)), tris, {"pbrMetallicRoughness": {"baseColorFactor": [*map(float, self.color), 1], "roughnessFactor": self.rough, "metallicFactor": 0}}
+
+
+class Tags(Gear):
+    """一圈掛著的小牌子：沿 line 每隔一段一塊，大小與歪斜各不相同"""
+
+    def __init__(self, name, bone, line, size, color, rough=0.6, metal=0.4, seed=4):
+        super().__init__(name, bone)
+        self.line, self.size, self.color, self.rough, self.metal, self.seed = np.asarray(line, "f8"), size, color, rough, metal, seed
+
+    def build(self, glb):
+        rng = np.random.default_rng(self.seed)
+        mid = self.line.mean(0)
+        pos, tris = [], []
+        # 八邊的薄牌：上緣收窄，中間厚一點點
+        rim = np.array([(-0.32, 0), (0.32, 0), (0.5, -0.25), (0.5, -0.85), (0.36, -1), (-0.36, -1), (-0.5, -0.85), (-0.5, -0.25)])
+        for at in self.line:
+            out = at - mid
+            out[1] = 0
+            out /= np.linalg.norm(out)
+            side, k = np.cross([0, 1, 0], out), rng.uniform(0.8, 1.2)
+            tilt, drop = rng.uniform(-0.3, 0.3), rng.uniform(0.0, 0.03)
+            c, s = np.cos(tilt), np.sin(tilt)
+            base = len(pos)
+            for z in (0.006, -0.006):
+                for x, y in rim:
+                    x, y = x * self.size[0] * k, y * self.size[1] * k
+                    pos.append(at + side * (x * c - y * s) + np.array([0, x * s + y * c - drop, 0]) + out * (0.012 + z + 0.02 * max(0, -y / self.size[1])))
+            n = len(rim)
+            for i in range(1, n - 1):
+                tris += [(base, base + i + 1, base + i), (base + n, base + n + i, base + n + i + 1)]
+            for i in range(n):
+                j = (i + 1) % n
+                tris += [(base + i, base + j, base + n + j), (base + i, base + n + j, base + n + i)]
+        # 每一面各自的頂點，稜角才利
+        tris = np.array(tris)
+        pos = np.array(pos)[tris.ravel()]
+        tris = np.arange(len(pos)).reshape(-1, 3)
+        a, b, c = (pos[tris[:, i]] for i in range(3))
+        nrm = np.repeat(np.cross(b - a, c - a), 3, 0)
+        nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
+        return pos, nrm, np.zeros((len(pos), 2)), tris, {"doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [*map(float, self.color), 1], "roughnessFactor": self.rough, "metallicFactor": self.metal}}

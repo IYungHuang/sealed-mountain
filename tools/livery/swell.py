@@ -103,6 +103,43 @@ class Strap(Skin):
         return np.stack([old[:, 0], 0.62 + 0.25 * noise(p, 20, self.seed + 2), np.zeros(len(p))], 1)
 
 
+class Press(Bend):
+    """把凸出來的地方壓到以 center 為軸、半徑 r 的直筒上：布蒙住的臉看不出鼻子和嘴"""
+
+    def __init__(self, where, center, r):
+        self.where, self.center, self.r = where, np.asarray(center, "f8"), r
+
+    def apply(self, riser):
+        k = np.asarray(self.where(riser.rest), "f8")
+        d = riser.pos - self.center
+        far = np.hypot(d[:, 0], d[:, 2])
+        to = np.where(d[:, 2] > 0, self.r, far)
+        s = 1 + (to / np.maximum(far, 1e-6) - 1) * k * (far > 0.03)
+        riser.pos = self.center + d * np.stack([s, np.ones(len(s)), s], 1)
+
+
+class Swathe(Strap):
+    """纏上去的布：一道道橫的折，中間往下墜。folds：每單位高度幾道；sag：正面垂多少"""
+
+    def __init__(self, where, thick, hide, seed=9, folds=55, sag=0.6):
+        super().__init__(where, thick, hide, seed)
+        self.folds, self.sag = folds, sag
+
+    def crease(self, p):
+        """0 是折縫，1 是鼓起來的地方"""
+        front = np.maximum(0, p[:, 2]) ** 2
+        y = p[:, 1] + self.sag * front + 0.35 * p[:, 0] * np.sin(self.seed) + 0.02 * noise(p, 14, self.seed + 5)
+        return np.abs(np.sin(y * self.folds + self.seed)) ** 0.7
+
+    def rise(self, p):
+        return self.thick * (0.35 + 0.95 * self.crease(p))
+
+    def tint(self, p, old):
+        weave = noise(p, 60, self.seed + 6)[:, None]
+        grime = noise(p, 7, self.seed + 7)[:, None]
+        return np.asarray(self.hide) * (0.35 + 0.75 * self.crease(p)[:, None]) * (0.75 + 0.3 * weave) * (0.7 + 0.5 * grime)
+
+
 class Dye(Skin):
     """整塊重新上色，留住原本的明暗。to：新的顏色；keep：原本的顏色留幾成；rough：粗糙度；dust：(顏色, 多密) 落在朝上與凹處的灰"""
 

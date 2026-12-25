@@ -8,7 +8,7 @@ from gear import Hoop
 from glb import Glb
 from quad import FRONT, HIND, QuadRig, Steps, leg_region, limb, side_of
 from riser import Chain, Joint, Riser
-from stance import Clip, Pose, perform
+from stance import Clip, Pose, Stride, perform
 from steps import noise, rgb, smooth
 from swell import Bend, Dye, Strap, Swell
 
@@ -122,6 +122,22 @@ KNEEL = pose((0, -0.18, 0.0), 14, 10, (14, 0, 0), (10, 0, 0), 10, LeftFront=((0,
 DOWN = pose((0, -0.68, 0.0), 3, 0, (34, 40, 8), (0, 26, 16), 26, LeftFront=((0.04, -0.08, -0.26), (90, 0, 0)), RightFront=((-0.04, -0.08, -0.3), (90, 0, 0)), LeftHind=((0.1, -0.08, 0.5), (0, 8, 0)), RightHind=((-0.1, -0.08, 0.46), (0, -8, 0)))
 
 
+#: 拖著腳走：四隻蹄子一隻接一隻落地
+STRIDE = Stride(1.25, 1.5, 0.66, 0.1, 0.014, 0.012, 40)
+BEAT = {LH: 0.0, L: 0.25, RH: 0.5, R: 0.75}
+
+
+def plod(phase):
+    legs = {}
+    for leg, o in BEAT.items():
+        z, y, pitch = STRIDE.foot(phase + o)
+        legs[leg] = ((0, y, z), (pitch, 0, 0))
+    a = 2 * np.pi * phase
+    # 每踏一步前腳，頭往下點一次
+    nod = 5 * np.cos(2 * a - 2.6)
+    return pose((0.012 * np.sin(a), -0.03 - 0.012 * np.cos(2 * a), 0), 1.5 * np.cos(2 * a), 1.2 * np.sin(2 * a), (22 + nod, 2 * np.sin(a), 0), (6 - nod * 0.5, 0, 2 * np.sin(a)), 5 * np.sin(a), 1.8 * np.sin(a), **legs)
+
+
 def raising(name, top, *way):
     return Clip(name, (0, REST), (0.033, REST), *way, (0.45, top), (0.733, top))
 
@@ -138,6 +154,7 @@ CLIPS = [
     striking("StrikeCharge", PAW, REACH, SKID, (0.12, GATHER), (0.18, REACH), (0.23, GATHER)),
     raising("WindupKick", COIL),
     striking("StrikeKick", COIL, KICK),
+    STRIDE.clip("Walk", plod),
     Clip("Hit", (0, REST), (0.133, FLINCH), (0.25, FLINCH), (0.6, REST)),
     Clip("Fall", (0, FLINCH), (0.3, FLINCH), (0.7, KNEEL), (1.15, DOWN), (1.5, DOWN)),
 ]
