@@ -6,6 +6,7 @@ import { elbowAt } from '../pose/wrist.js'
  * 各英雄用來拿道具的手與武器骨頭定義（資料驅動，依英雄編號 0～3 索引）。
  * freeHand：平常空著拿道具的那隻手 ('left' | 'right')
  * stowOnFree：單手拿道具時需要暫時背起的武器索引（對應 HERO_STOWS[kind]）
+ * clip：用道具時身體底下墊哪個動作，沒寫就用 Ward
  * weapon：武器在骨頭上的基準線段 [bone, baseY, tipY]（若穿著 wear 裝備則優先問 weapon()）
  */
 export const HERO_ITEM_HANDS = [
@@ -21,21 +22,23 @@ export const HERO_ITEM_HANDS = [
 	},
 	{
 		freeHand: 'right',
-		stowOnFree: [],
+		stowOnFree: [0, 1],
+		// 弓手的 Ward 是舉弓瞄準，用道具時改站著
+		clip: 'Idle',
 		weapon: ['HandL', -0.32, 0.46],
 		weaponAxis: [-0.942, 0, -0.336],
 	},
 	{
 		freeHand: 'right',
-		stowOnFree: [1],
+		// 盾也要收，不然整個人和手上的東西都被擋住
+		stowOnFree: [0, 1],
+		clip: 'Idle',
 		stowOverride: {
 			1: { at: [0.04, 0.24, -0.22], axis: [0, 1, 0], way: [-0.36, 0.93, 0] },
 		},
 		weapon: ['HandR', 0.08, 0.86],
 	},
 ]
-
-const RAD = Math.PI / 180
 
 /** 取得英雄此刻的武器線段（世界座標 { base, tip }） */
 export function weaponSegment(THREE, hero, kind) {
@@ -220,7 +223,6 @@ export class ItemPoseLayer extends PoseLayer {
 		const nextFist = curFist.lerp(target, k)
 		fist.position.copy(fist.parent.worldToLocal(nextFist))
 		const nextTurn = this.turnOf(fist).slerp(turn.multiply(rest), k)
-		void RAD
 		this.face(fist, nextTurn)
 		limb.solve(curWrist.lerp(wristTarget, k), curElbow.lerp(pole, k))
 		this.wrists.untwist(hand.spec)

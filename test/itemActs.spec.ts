@@ -10,6 +10,7 @@ import {
 	CoatWeaponAct,
 	DrinkAct,
 	FanAct,
+	HERO_ITEM_HANDS,
 	HurlAct,
 	ITEM_ACTS,
 	ItemAct,
@@ -18,6 +19,7 @@ import {
 	ItemStage,
 } from '../client/game/itemActs/index.js'
 import { ITEM_LOOKS } from '../client/game/itemLooks.js'
+import { RECIPES } from '../client/game/sound.js'
 import { AshFigure } from '../client/game/decoys.js'
 import { HERO_STOWS } from '../client/game/pose/climb.js'
 import { HERO_WRISTS, WristLayer } from '../client/game/pose/wrist.js'
@@ -102,6 +104,16 @@ describe('道具登記與單一真相來源', () => {
 		}
 	})
 
+	it('每一種的聲音都登記過；喝的抹的是回復聲，不是按鈕聲', () => {
+		const code = readFileSync(new URL('../client/game/client.js', import.meta.url), 'utf8')
+		for (const act of Object.values(ITEM_ACTS) as any[])
+			expect(act.sound in RECIPES || code.includes(`\t\t${act.sound}() {`), act.id).toBe(true)
+		for (const id of ['salve', 'antidote', 'tea', 'warmth'])
+			expect((ITEM_ACTS as any)[id].sound).toBe('rally')
+	})
+	it('聖騎士與弓手用道具時把手上的東西收起來，才看得到手裡拿什麼', () => {
+		for (const kind of [2, 3]) expect(HERO_ITEM_HANDS[kind].stowOnFree).toEqual([0, 1])
+	})
 	it('五類子類別覆蓋正確，ItemAct 不可直接實體化', () => {
 		expect(() => new ItemAct({ id: 'x', color: 0 })).toThrow()
 		expect((ITEM_ACTS as any).tea).toBeInstanceOf(DrinkAct)

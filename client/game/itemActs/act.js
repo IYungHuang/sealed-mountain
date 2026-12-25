@@ -122,7 +122,8 @@ export class ItemKit {
 		g.position.set(0, 0, 0)
 		g.rotation.set(0, 0, 0)
 		g.scale.setScalar(1)
-		inkModel(g, { brush: 9, rim: 1.6, metal: 0, bump: false })
+		// 小東西離燈近，不壓一點會亮得像在發光
+		inkModel(g, { brush: 9, rim: 0.8, metal: 0, bump: false, glow: 0, gain: 0.7 })
 		g.traverse((o) => {
 			if (!o.isMesh) return
 			// 小型手持道具不切換 castShadow，避免執行中變動陰影狀態

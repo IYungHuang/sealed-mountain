@@ -11,6 +11,9 @@ const TMP_Q = new THREE.Quaternion()
 const TMP_E = new THREE.Euler()
 const UP = new THREE.Vector3(0, 1, 0)
 
+/** 用道具時身體底下墊哪個動作 */
+const under = (heroKind) => HERO_ITEM_HANDS[heroKind]?.clip ?? 'Ward'
+
 function boneWorld(hero, name, out) {
 	const sk = hero?.skinned?.skeleton
 	const bone = sk && sk.bones.find((b) => b.name === name)
@@ -107,8 +110,8 @@ export class DrinkAct extends ItemAct {
 		this.tilt = spec.tilt ?? -0.85
 	}
 
-	baseClip() {
-		return { clip: 'Ward', clipT: (k) => 0.08 + Math.sin(k * Math.PI) * 0.24 }
+	baseClip(heroKind) {
+		return { clip: under(heroKind), clipT: (k) => 0.08 + Math.sin(k * Math.PI) * 0.24 }
 	}
 
 	poseAt(run, k, rig) {
@@ -212,11 +215,11 @@ export class ApplyBodyAct extends ItemAct {
 		this.zone = spec.zone ?? 'chest'
 	}
 
-	baseClip() {
+	baseClip(heroKind) {
 		if (this.zone === 'boots' || this.zone === 'legs') {
-			return { clip: 'Ward', clipT: (k) => 0.14 + Math.sin(k * Math.PI) * 0.18 }
+			return { clip: under(heroKind), clipT: (k) => 0.14 + Math.sin(k * Math.PI) * 0.18 }
 		}
-		return { clip: 'Ward', clipT: (k) => 0.08 + Math.sin(k * Math.PI) * 0.26 }
+		return { clip: under(heroKind), clipT: (k) => 0.08 + Math.sin(k * Math.PI) * 0.26 }
 	}
 
 	poseAt(run, k, rig) {
@@ -319,8 +322,8 @@ export class CoatWeaponAct extends ItemAct {
 		this.element = spec.element ?? 'fire'
 	}
 
-	baseClip() {
-		return { clip: 'Ward', clipT: (k) => 0.1 + Math.sin(k * Math.PI) * 0.16 }
+	baseClip(heroKind) {
+		return { clip: under(heroKind), clipT: (k) => 0.1 + Math.sin(k * Math.PI) * 0.16 }
 	}
 
 	wipeProgress(k) {
@@ -571,8 +574,8 @@ export class FanAct extends ItemAct {
 		})
 	}
 
-	baseClip() {
-		return { clip: 'Ward', clipT: (k) => 0.1 + clamp((k - 0.18) / 0.5, 0, 1) * 0.42 }
+	baseClip(heroKind) {
+		return { clip: under(heroKind), clipT: (k) => 0.1 + clamp((k - 0.18) / 0.5, 0, 1) * 0.42 }
 	}
 
 	poseAt(run, k, rig) {
@@ -675,8 +678,8 @@ export class AshDecoyAct extends ItemAct {
 		super({ duration: 840, drawEnd: 0.18, actEnd: 0.76, effectAt: 0.44, ...spec })
 	}
 
-	baseClip() {
-		return { clip: 'Ward', clipT: (k) => 0.12 + Math.sin(k * Math.PI) * 0.22 }
+	baseClip(heroKind) {
+		return { clip: under(heroKind), clipT: (k) => 0.12 + Math.sin(k * Math.PI) * 0.22 }
 	}
 
 	poseAt(run, k, rig) {
