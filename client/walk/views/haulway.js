@@ -31,6 +31,13 @@ const SUNS = [
 	[2, -33, [3, 10, 3]],
 	[-3.2, -48, [1.5, 7, -10]],
 ]
+const RELIC_INK = { flat: 0.34, sat: 0.62, gain: 0.66, brush: 5.5, rim: 0.8 }
+/** [節點, x, z, 轉角] */
+const RELICS = [
+	['council_stele', -4.85, -3.6, Math.PI / 2 - 0.12],
+	['lamp_niche', -1.5, -9.9, -Math.PI / 2],
+	['lamp_niche', -7.8, -44.5, Math.PI / 2],
+]
 const DOOR = { x: -3.2, y: -6.4, z: -82, scale: 23 }
 /** 直橋：站在門前的人在這裡 */
 const POST = [-3.1, 3.6, -62.4]
@@ -127,6 +134,7 @@ export class HaulwayView extends TunnelView {
 		return [
 			this.stones(),
 			this.furnish(),
+			this.relics(),
 			this.gate(),
 			this.haulers.load(this.load),
 			this.keeper.load(this.load),
@@ -217,6 +225,15 @@ export class HaulwayView extends TunnelView {
 		park(1.8, Y, -2.8 + Z)
 		// 推到門前，就沒有人再推了
 		park(-3.2, 3.6, -47.5)
+	}
+	/** 議會留下的：封牆背面的石碑、一路上沒有人再點的石燈龕。與砌死坑道同一批模型 */
+	async relics() {
+		const put = await this.placer('sealed_relics.glb', RELIC_INK)
+		if (!put) return
+		for (const [node, x, z, turn] of RELICS)
+			put('prop_' + node, x, this.area.height({ x, z }) - 0.03, z, turn, {
+				size: [0.95, 0.95, 0.95],
+			})
 	}
 	/** 火門：坑道盡頭外面，隔著一段空的 */
 	async gate() {
