@@ -81,6 +81,8 @@ export class TunnelView extends WalkWorld {
 		by.wood.opacityNode = positionWorld.sub(cameraPosition).length().smoothstep(0.7, 2)
 		for (const m of [...res.scene.children]) {
 			const kind = m.name.split('_')[0]
+			// 沒有登記材料的，是別的場景（戰鬥）才用得到的零件
+			if (!by[kind]) continue
 			m.material = by[kind]
 			m.receiveShadow = true
 			m.castShadow = kind === 'wood' || kind === 'stove'
