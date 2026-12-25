@@ -59,6 +59,15 @@ export class SealedRig extends DaylightRig {
 	ray = [0.68, 0.66, 0.59]
 }
 
+/** 門後的坑道：油燈的赭黃從頭上來，背後留一點門外的冷 */
+export class PassageRig extends DaylightRig {
+	fireDir = [-0.35, 0.72, -0.55]
+	fireRim = [0.42, 0.29, 0.14]
+	coldDir = [0.3, 0.6, 0.74]
+	coldRim = [0.12, 0.17, 0.22]
+	ray = [0.72, 0.52, 0.28]
+}
+
 let current = GATE_LIGHT
 export const lightRig = () => current
 /** 材質讀的是這裡：換場地只改數值，不重編著色器 */

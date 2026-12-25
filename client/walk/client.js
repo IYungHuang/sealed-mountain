@@ -87,7 +87,7 @@ export const ready = (async () => {
 	})
 	vessels.load((await load('flasks.glb'))?.scene)
 
-	const cam = new FollowCam(camera, area),
+	const cam = new FollowCam(camera, area, (p) => area.height(p) + world.lidAt(p)),
 		keys = new Keys($('boss-stage')),
 		moments = new MomentPlayer(View.beats, { world, cam, sound, puffs, area })
 	const people = new Map()
@@ -248,6 +248,8 @@ export const ready = (async () => {
 		muteBtn.textContent = `音效：${muted ? '關' : '開'}`
 	})
 	$('boss-leave').addEventListener('click', async () => {
+		// 先停止聽狀態：不然看到自己不在隊伍裡，又會自動加回去
+		gone = true
 		await api.post('tugboss/leave')
 		api.goStage(null)
 	})
@@ -277,6 +279,11 @@ export const ready = (async () => {
 		if (!lead) return
 		const at = { ...lead.at, y: lead.group.position.y }
 		cam.step(dt, lead, { party: people.size > 1, moving: lead.speed > 0.5, reduced })
+		if (world.quake && !reduced) {
+			const q = world.quake ** 2 * 0.05
+			camera.position.x += Math.sin(t * 61) * q
+			camera.position.y += Math.sin(t * 73 + 1) * q
+		}
 		for (const { walker } of people.values()) {
 			const { position } = walker.group,
 				d = Math.hypot(position.x - camera.position.x, position.z - camera.position.z)

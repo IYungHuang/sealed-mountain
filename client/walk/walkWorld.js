@@ -15,6 +15,8 @@ export class WalkWorld extends World {
 	glows = []
 	/** 沿路的火苗：[x, y, z]；只有一盞真的燈，跟著最近的那一處 */
 	wicks = []
+	/** 地還在震多大，鏡頭跟著晃 */
+	quake = 0
 	/** 隊伍自己帶著的光多亮 */
 	carry = 5
 	constructor(env) {
@@ -24,7 +26,7 @@ export class WalkWorld extends World {
 	/** 把光移到 p 附近；對齊到影子貼圖的格子，影子邊緣才不會爬 */
 	follow(p, dt) {
 		const { fire, ember } = this.lights
-		const dir = new THREE.Vector3(...this.key.at).sub(new THREE.Vector3(0, 1.5, 0)),
+		const dir = this.sunAt(p),
 			back = dir.clone().normalize(),
 			right = new THREE.Vector3(0, 1, 0).cross(back).normalize(),
 			up = back.clone().cross(right),
@@ -55,6 +57,14 @@ export class WalkWorld extends World {
 				tint: b.tint.map((c) => c * Math.max(0, Math.min(1, (15 - d) / 4))),
 			}))
 		useBounces(seen)
+	}
+	/** 站在 p 的時候主光從哪個方向來（長度就是離多遠） */
+	sunAt(_p) {
+		return new THREE.Vector3(...this.key.at).sub(new THREE.Vector3(0, 1.5, 0))
+	}
+	/** 這裡的頂板離地多高；露天是 Infinity */
+	lidAt(_p) {
+		return Infinity
 	}
 	nearest(list, p) {
 		let best = null,

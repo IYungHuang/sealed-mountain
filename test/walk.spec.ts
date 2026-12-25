@@ -72,8 +72,8 @@ describe('每一段路', () => {
 		expect(passage.stands({ x: 0, z: -15 })).toBe(true)
 		expect(passage.stands({ x: 2.1, z: -15 })).toBe(false)
 		expect(passage.stands({ x: -13, z: -27.5 })).toBe(false)
-		const at = passage.slide({ x: 1.7, z: -15 }, { x: 2, z: -15.3 })
-		expect(at).toEqual({ x: 1.7, z: -15.3 })
+		const at = passage.slide({ x: 1.7, z: -12 }, { x: 2, z: -12.3 })
+		expect(at).toEqual({ x: 1.7, z: -12.3 })
 	})
 })
 

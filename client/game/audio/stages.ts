@@ -374,3 +374,38 @@ for (const [id, label] of [
 		cues: FIRE_GATE_CUES,
 	})
 }
+
+/** 山門後面到礦工住處的路：悶住的低風，坑木吃力、岩縫滴水，沒有人聲 */
+registerAmbienceSpec({
+	id: 'passage',
+	label: '門後',
+	bedUrl: '/sfx/amb_hall.m4a',
+	bedGain: 0.7,
+	lowpassHz: 980,
+	cues: [
+		{
+			id: 'plank',
+			label: '坑木吃力',
+			layers: [L('plank', 2, 0.18, 0, 0.8)],
+			every: [6.5, 14],
+			lowpassHz: 1700,
+			panSpread: 0.6,
+		},
+		{
+			id: 'drip',
+			label: '岩縫滴水',
+			layers: [L('drip', 3, 0.2, 0, 0.95)],
+			every: [4.2, 9.5],
+			lowpassHz: 3000,
+			panSpread: 0.7,
+		},
+		{
+			id: 'grit',
+			label: '碎屑滑落',
+			layers: [L('grit', 2, 0.17, 0, 0.92)],
+			every: [8, 17],
+			lowpassHz: 2200,
+			panSpread: 0.6,
+		},
+	],
+})

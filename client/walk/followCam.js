@@ -16,9 +16,9 @@ export class FollowCam {
 	/** 劇情借走鏡頭：{ eye, look, w }，w 是現在佔多少 */
 	loan = null
 	w = 0
-	constructor(camera, area) {
-		this.camera = camera
-		this.area = area
+	/** lid(p)：頂板的高度，鏡頭不能鑽上去 */
+	constructor(camera, area, lid = (_p) => Infinity) {
+		Object.assign(this, { camera, area, lid })
 		camera.fov = FOV
 		camera.near = 0.08
 		this.eye = new THREE.Vector3()
@@ -68,13 +68,14 @@ export class FollowCam {
 			from = { x: f.x + (side.x - f.x) * k0, z: f.z + (side.z - f.z) * k0 },
 			far = (party ? BACK.party : BACK.solo) * Math.cos(this.pitch),
 			k = this.reach(from, { x: from.x - s * far, z: from.z - c * far }),
-			want = Math.max(0.75, far * k)
+			want = Math.max(0.25, far * k)
 		this.back = want < this.back ? want : this.back + (want - this.back) * (1 - Math.exp(-dt * 3.2))
 		this.eye.set(
 			from.x - s * this.back,
 			f.y + 0.12 + Math.sin(this.pitch) * (this.back + 0.6),
 			from.z - c * this.back,
 		)
+		this.eye.y = Math.min(this.eye.y, this.lid(this.eye) - CLEAR)
 		this.look.set(from.x + s * 4, f.y - Math.sin(this.pitch) * 4.2, from.z + c * 4)
 		const to = this.loan ? 1 : 0
 		this.w = reduced && to ? 1 : Math.max(0, Math.min(1, this.w + (to ? dt / 1.1 : -dt / 1.2)))
