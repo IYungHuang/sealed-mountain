@@ -234,6 +234,31 @@ export class Shaken extends Coat {
 		})
 	}
 }
+/** 迷菇粉：粉霧繞著頭轉 */
+export class Swirling extends Coat {
+	constructor(color, every) {
+		super()
+		this.color = color
+		this.every = every
+		this.turn = 0
+	}
+	emit(at, { sparks }) {
+		this.turn += 0.55
+		const r = at.w * 0.5 + 0.35
+		sparks({
+			x: at.x + Math.cos(this.turn) * r,
+			y: at.y + at.h * 0.42 + Math.sin(this.turn * 0.7) * 0.16,
+			z: at.z + Math.sin(this.turn) * r,
+			count: 4,
+			speed: 0.12,
+			dy: 0.15,
+			color: this.color,
+			life: 1,
+			size: 0.05,
+			spread: 0.12,
+		})
+	}
+}
 const COATS = {
 	dusted: new Powdered(0xe9e3d4, 90, 0.9),
 	crusted: new Powdered(0xf1e6da, 420, 0.1),
@@ -242,6 +267,9 @@ const COATS = {
 	keen: new Rising(0xe0a06c, 320, 0.8),
 	rattled: new Shaken(0xe9e2d3, 420),
 	daunted: new Shaken(0x9d90b8, 560),
+	caked: new Powdered(0x9a7250, 460, 0.08),
+	limber: new Rising(0xd9ac54, 420, 0.2),
+	dazed: new Swirling(0xb7a0d8, 40),
 	burning: new Burning(),
 	oiled: new Dripping(ELEMENT_COLOR.oil, 110),
 	wet: new Dripping(ELEMENT_COLOR.water, 90),

@@ -278,6 +278,8 @@ class Mending extends StatusEffect {
 	override readonly shelf = 'potion'
 	override readonly turns = 3
 	override readonly mends = 14
+	/** 青苔喝了水，多撐一回合 */
+	override readonly touched = { water: { more: 1, cap: 4 } } as const
 }
 
 /** 抹了羽粉：腳步輕，走得遠 */
@@ -295,6 +297,7 @@ class Crusted extends StatusEffect {
 	override readonly shelf = 'potion'
 	override readonly taken = 0.5
 	override readonly brittle = true
+	override readonly touched = { water: 'rinsed' } as const
 }
 /** 喝了濃茶：看得清刀怎麼來 */
 class Keen extends StatusEffect {
@@ -313,6 +316,7 @@ class Mortared extends StatusEffect {
 	override readonly taken = 0.8
 	override readonly pace = 0.75
 	override readonly source = { origin: 'potion', resists: { wind: 0.3 } } as const
+	override readonly touched = { water: 'rinsed' } as const
 }
 /** 沾了滿身石灰：哪裡有縫看得一清二楚 */
 class Dusted extends StatusEffect {
@@ -321,6 +325,7 @@ class Dusted extends StatusEffect {
 	override readonly shelf = 'bane'
 	override readonly turns = 2
 	override readonly taken = 1.2
+	override readonly touched = { water: 'rinsed' } as const
 }
 /** 耳鳴：格擋與閃避的時機變窄。出手時染上的撐到下一次挨打 */
 class Rattled extends StatusEffect {
@@ -329,6 +334,7 @@ class Rattled extends StatusEffect {
 	override readonly shelf = 'bane'
 	override readonly turns = 2
 	override readonly slack = -30
+	override readonly touched = { water: 'rinsed' } as const
 }
 /** 手在抖：下一回合打不重 */
 class Daunted extends StatusEffect {
@@ -337,6 +343,7 @@ class Daunted extends StatusEffect {
 	override readonly shelf = 'bane'
 	override readonly turns = 2
 	override readonly dealt = 0.82
+	override readonly touched = { water: 'rinsed' } as const
 }
 
 /** 靴子上了油：每回合第一步省力，但油怕火 */

@@ -155,9 +155,9 @@ export const YARD_FIGHT: Encounter = {
 	...YARD,
 	loot: ['foremanBand'],
 	packs: {
-		knight: { salve: 1, crust: 1 },
+		knight: { salve: 1, crust: 1, clay: 1 },
 		mage: { salve: 1, crust: 1 },
-		archer: { salve: 1, quill: 1 },
+		archer: { salve: 1, quill: 1, dubbin: 1 },
 		paladin: { salve: 1, mortar: 1 },
 	},
 	foes: [{ id: 'herlan', foe: YARD_HERLAN, at: AT_YARD }],

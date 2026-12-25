@@ -55,7 +55,7 @@ export abstract class GroundBehaviour {
 	}
 	/** 被風捲起來時起哪一種反應；捲走之後地上就沒了 */
 	readonly whips: ReactionType | null = null
-	/** 被風吹：變成什麼、移動多遠；null 是散掉。水、油、冰貼著地，吹不動 */
+	/** 被風吹：變成什麼、移動多遠；null 是散掉。水貼著地，吹不動 */
 	blown(s: Surface, _force: number): { surface: Surface; far: number } | null {
 		return { surface: s, far: 0 }
 	}
@@ -90,14 +90,25 @@ class Fire extends GroundBehaviour {
 	}
 }
 class Still extends GroundBehaviour {}
+/** 冰面：風一颳就碎成冰屑捲走 */
+class Ice extends GroundBehaviour {
+	override readonly whips = 'squall'
+}
 class Steam extends GroundBehaviour {
 	override blown(): null {
 		return null
 	}
 }
+/** 風把油面推開的幅度，最大到多大 */
+const SMEAR = { step: 0.4, max: 2.3 }
 class Oil extends GroundBehaviour {
 	override readonly fuel = 'blast'
 	override readonly tinder = true
+	/** 油不會走，只會被推得更薄更開 */
+	override blown(s: Surface): { surface: Surface; far: number } {
+		const r = Math.max(s.r, Math.min(SMEAR.max, s.r + SMEAR.step))
+		return { surface: r === s.r ? s : { ...s, r }, far: 0 }
+	}
 }
 /** 根鬚：站在裡面會被纏住，見 status.ts 的 Snared。不傷人，但一點就著 */
 class Root extends GroundBehaviour {
@@ -151,7 +162,7 @@ export const GROUND: Record<Surface['kind'], GroundBehaviour> = {
 	fire: new Fire(),
 	water: still,
 	oil: new Oil(),
-	ice: still,
+	ice: new Ice(),
 	poison: new Poison(),
 	wood: new Root(),
 	steam: new Steam(),

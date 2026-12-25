@@ -214,6 +214,10 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `ui/item_tea.png` | mint.gg enamel-camping-kettle | 同上 |
 | `ui/item_mortar.png` | mint.gg masonry-trowel | 同上 |
 | `ui/item_lime.png` | mint.gg climbing-chalk-bag | 同上 |
+| `ui/item_fan.png` | mint.gg folding-hand-fan | 同上 |
+| `ui/item_dubbin.png` | mint.gg brown-leather-boot | 同上 |
+| `ui/item_clay.png` | mint.gg medieval-wooden-bucket | 同上 |
+| `ui/item_spore.png` | mint.gg oyster-mushroom | 同上 |
 | `ui/item_shade.png` | mint.gg gold-coin-pouch | 同上 |
 
 `models/quarters.glb` 由 `tools/world/build_quarters.py`（屋頂擺設在 `rooftop.py`）產生，沒有外部來源。

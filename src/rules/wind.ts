@@ -134,6 +134,8 @@ export function haulSpot(
 	return nearestSpot(def.floor, solids, others, post)
 }
 
+/** 捲起來的碎屑飛多遠（占風力幾成）、散得多開 */
+const WHIPPED = { far: 0.4, wider: 0.4 }
 /** 地上的東西被吹走：每一塊照自己的脾氣移動，吹到別的東西上就起反應 */
 export function waft(
 	list: readonly Surface[],
@@ -147,6 +149,19 @@ export function waft(
 		const gust = gustOn(s)
 		// 前面吹過來的可能已經把它用掉
 		if (!gust || !out.includes(s)) continue
+		const { whips } = GROUND[s.kind]
+		if (whips) {
+			out = out.filter((o) => o !== s)
+			const far = gust.force * WHIPPED.far
+			reactions.push({
+				type: whips,
+				x: s.x + Math.sin(gust.angle) * far,
+				z: s.z + Math.cos(gust.angle) * far,
+				r: s.r + WHIPPED.wider,
+				high: s.high,
+			})
+			continue
+		}
 		const next = GROUND[s.kind].blown(s, gust.force)
 		if (next && !next.far && next.surface === s) continue
 		out = out.filter((o) => o !== s)

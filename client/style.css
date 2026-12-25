@@ -1049,6 +1049,18 @@ body {
 .boss-element.lime {
 	--c: #efe9da;
 }
+.boss-element.fan {
+	--c: #cfdadb;
+}
+.boss-element.dubbin {
+	--c: #d2a869;
+}
+.boss-element.clay {
+	--c: #c39c79;
+}
+.boss-element.spore {
+	--c: #c0abdf;
+}
 .boss-element.frostSalt {
 	--c: #c4f0ff;
 }
@@ -1256,6 +1268,11 @@ body {
 .boss-tag q.dusted {
 	color: #c9c2b3;
 }
+.boss-tag q.limber,
+.boss-tag q.caked {
+	color: #d2a869;
+}
+.boss-tag q.dazed,
 .boss-tag q.rattled,
 .boss-tag q.daunted {
 	color: #b4a9c9;

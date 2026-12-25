@@ -13,5 +13,9 @@ export const ITEM_LOOKS = {
 	tea: { color: 0xd98f56, rise: 2.2, sound: 'rally' },
 	mortar: { color: 0xb3aea4, rise: 0.7, sound: 'ward' },
 	lime: { color: 0xe9e3d4, rise: 0.5, sound: 'toss' },
+	fan: { color: 0xc9d6d8, rise: 0.3, sound: 'fanned' },
+	dubbin: { color: 0xc79a5e, rise: 0.8, sound: 'pour_oil' },
+	clay: { color: 0xb08a68, rise: 0.4, sound: 'ward' },
+	spore: { color: 0xb7a0d8, rise: 0.7, sound: 'toss' },
 	frostSalt: { color: 0xc4f0ff, rise: 0.8, sound: 'frost' },
 }

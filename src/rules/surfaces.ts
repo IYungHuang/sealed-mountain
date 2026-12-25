@@ -19,8 +19,9 @@ export interface Surface extends Vec {
 	/** 誰放的；魔王留下的是空字串 */
 	by: string
 }
-/** 反應發生的地方。blast 爆燃、burst 毒爆、flare 助燃、steam 蒸汽、freeze 凍結、wildfire 野火、bloom 茂生 */
-export type ReactionType = 'blast' | 'burst' | 'flare' | 'steam' | 'freeze' | 'wildfire' | 'bloom'
+/** 反應發生的地方。blast 爆燃、burst 毒爆、flare 助燃、steam 蒸汽、freeze 凍結、wildfire 野火、bloom 茂生、squall 冰暴 */
+export type ReactionType =
+	'blast' | 'burst' | 'flare' | 'steam' | 'freeze' | 'wildfire' | 'bloom' | 'squall'
 export interface Reaction extends Vec {
 	type: ReactionType
 	/** 用掉了幾份；沒寫就是不分濃淡 */

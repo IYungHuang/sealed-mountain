@@ -123,7 +123,7 @@ export const GATE_HALL: Encounter = {
 	name: '山門',
 	...HALL,
 	packs: {
-		knight: { salve: 1, pitch: 1 },
+		knight: { salve: 1, pitch: 1, fan: 1 },
 		mage: { salve: 1, warmth: 1, crust: 1 },
 		archer: { salve: 1, frostSalt: 1, quill: 1 },
 		paladin: { salve: 2, mortar: 1 },

@@ -1055,6 +1055,36 @@ BossCine.createStage = (THREE, env) => {
 					life: 560,
 				})
 			}
+		} else if (type === 'squall') {
+			// 冰屑被整片掀起來，打著轉往外撒
+			frost({ ...at, y: 0.42 + up, size: r + 0.5, life: 700 })
+			for (let i = 0; i < 10; i++) {
+				const a = i * 0.63 + x,
+					d = r * (0.35 + (i % 3) * 0.25)
+				smoke({
+					x: x + Math.cos(a) * d,
+					y: 0.5 + up + (i % 4) * 0.45,
+					z: z + Math.sin(a) * d,
+					size: 1.7,
+					color: i % 3 ? 0xcfeaf5 : 0x9fc8dc,
+					vx: -Math.sin(a) * 2.4,
+					vy: 0.7,
+					vz: Math.cos(a) * 2.4,
+					life: 950,
+				})
+			}
+			for (const lift of [0.4, 1.1, 1.8])
+				sparks({
+					...at,
+					y: lift + up,
+					count: 34,
+					speed: 4.6,
+					dy: 1.1,
+					color: 0xe2f7ff,
+					life: 0.9,
+					size: 0.032,
+					spread: r,
+				})
 		} else if (type === 'freeze') {
 			// 結霜的圓片是貼地的；凍在身上就由寒氣和冰屑包住
 			if (ground) frost({ ...at, y: 0.42, size: r + 0.6, life: 1300 })
@@ -1106,7 +1136,8 @@ BossCine.createStage = (THREE, env) => {
 						const back = p.at.clone().sub(p.from).normalize().multiplyScalar(-6)
 						vessels.smash(o.element, body || { x: o.x, y: 0.5, z: o.z }, back)
 					}
-					body ? splashOn(o.foe, o.element, o.color) : splash(o)
+					// 風只是把本來就在的東西捲過來，沒有新的潑濺
+					if (o.via !== 'gust') body ? splashOn(o.foe, o.element, o.color) : splash(o)
 				} else if (body) react({ ...e, x: body.x, z: body.z }, Math.max(0.1, body.y - 0.9))
 				else react(e, o.body ? 0.5 : 0)
 				p.land(p.step++)
@@ -3752,6 +3783,51 @@ BossCine.createStage = (THREE, env) => {
 				size: 0.026,
 				spread: 0.5,
 			})
+		},
+		/** 朝敵人搧一陣風：一道道氣流貼著地面捲過去，牠身上的塵土揚起來 */
+		gust(seat, id, look) {
+			const v = heroes[seat],
+				to = bodyAt(id)
+			if (!v) return
+			heroReact[seat] = {
+				kind: 'Toss',
+				t: 0,
+				dir: 1,
+				from: null,
+				to,
+				move: BossCine.moveOf(v.kind, 'throw'),
+			}
+			const o = v.group.position,
+				far = Math.hypot(to.x - o.x, to.z - o.z) || 1,
+				s = (to.x - o.x) / far,
+				c = (to.z - o.z) / far
+			for (let i = 0; i < 14; i++) {
+				const k = 0.25 + (i / 14) * far * 0.8,
+					off = Math.sin(i * 2.4) * 0.75,
+					fast = 5 + (i % 3)
+				smoke({
+					x: o.x + s * k + c * off,
+					y: 0.5 + (i % 4) * 0.4,
+					z: o.z + c * k - s * off,
+					size: 1.15,
+					color: look.color,
+					vx: s * fast,
+					vy: 0.25,
+					vz: c * fast,
+					life: 620,
+				})
+			}
+			sparks({
+				...to,
+				count: 40,
+				speed: 2.6,
+				dy: look.rise,
+				color: look.color,
+				life: 0.7,
+				size: 0.024,
+				spread: 0.8,
+			})
+			foeOf(id).glow(0.2, look.color)
 		},
 		/** 把一把粉撒在敵人身上：從手上潑出去，罩住他，慢慢落下來 */
 		dust(seat, id, look) {

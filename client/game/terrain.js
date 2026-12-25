@@ -138,20 +138,22 @@ BossCine.createTerrain = (THREE, env) => {
 		stop = decal(1.1, 7, 'waft')
 	const CALM = new THREE.Color(0xa9d3e6),
 		PERIL = new THREE.Color(0xff4a2a)
-	/** gust：{ from, to, fell, held } 或 null */
+	/** gust：{ from, to, fell, held, strong（自己搧的，畫得明顯些） } 或 null */
 	function blow(gust) {
 		const far = gust ? Math.hypot(gust.to.x - gust.from.x, gust.to.z - gust.from.z) : 0,
 			on = far > 0.15,
-			tint = gust?.fell ? PERIL : CALM
+			tint = gust?.fell ? PERIL : CALM,
+			bold = gust?.strong ? 2.4 : 1
 		drift.forEach((m, i) => {
 			const k = ((i + ((uTime.value * 1.4) % 1)) / drift.length) % 1
 			if (!on || far < k * 0.4) return show(m, 0)
 			m.fx.uCol.value.copy(tint)
+			m.scale.setScalar(bold)
 			lay(
 				m,
 				lerp(gust.from.x, gust.to.x, k),
 				lerp(gust.from.z, gust.to.z, k),
-				Math.sin(k * Math.PI) * 1.2,
+				Math.sin(k * Math.PI) * 1.2 * bold,
 			)
 		})
 		stop.fx.uCol.value.copy(tint)

@@ -101,7 +101,7 @@ export const CHILDREN: Encounter = {
 	packs: {
 		knight: { salve: 1, shade: 1, tea: 1 },
 		mage: { salve: 1, shade: 2 },
-		archer: { salve: 1, shade: 1 },
+		archer: { salve: 1, shade: 1, spore: 1 },
 		paladin: { salve: 1, shade: 1, tea: 1 },
 	},
 	foes: [

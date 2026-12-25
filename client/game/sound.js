@@ -64,6 +64,9 @@ export const RECIPES = {
 	burn: [L('fire', 2, 0.34, 0, 1.15)],
 	flare: [L('fire', 2, 0.5, 0, 0.8), L('fire', 2, 0.34, 0.09, 1.2)],
 	freeze: [L('frost', 2, 0.55, 0, 0.7), L('rockbreak', 2, 0.16, 0.05, 1.5)],
+	// 冰面被風掀起來：一陣風，後面跟著碎冰
+	squall: [L('swing', 3, 0.4, 0, 0.5), L('frost', 2, 0.5, 0.05, 1.2), L('frost', 2, 0.3, 0.2, 0.8)],
+	fanned: [L('swing', 3, 0.44, 0, 0.55), L('swing', 3, 0.26, 0.12, 0.75)],
 	rally: [L('gong', 1, 0.3), L('charge', 2, 0.2, 0.05, 0.8)],
 	roar: [L('roar', 2, 0.4, 0, 0.78), L('roar', 2, 0.2, 0.03, 0.55)],
 	crumble: [

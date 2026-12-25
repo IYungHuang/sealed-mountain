@@ -35,6 +35,8 @@ export abstract class ReactionRule {
 	}
 	/** 發生在魔王腳邊時，替他加上的狀態 */
 	readonly status: StatusId | null = null
+	/** 範圍內的人與敵人都沾上這種元素，照平常的規則反應 */
+	readonly coat: Element | null = null
 	/** 在發生的地方長出這種東西；場地沒準備就不長 */
 	readonly grows: PropKind | null = null
 	/** 剛放下 now。回傳 true 代表它已經用掉，不會留在地上；可以直接改 now.kind */
@@ -182,6 +184,15 @@ class Bloom extends ReactionRule {
 	}
 }
 
+/** 冰＋風：不是放下元素引起的，由風觸發，見 wind.ts 的 waft */
+class Squall extends ReactionRule {
+	readonly type = 'squall'
+	override readonly coat = 'ice'
+	react(): boolean {
+		return false
+	}
+}
+
 /** 依序詢問 */
 export const REACTIONS: readonly ReactionRule[] = [
 	new Burst(),
@@ -191,6 +202,7 @@ export const REACTIONS: readonly ReactionRule[] = [
 	new Steam(),
 	new Bloom(),
 	new Freeze(),
+	new Squall(),
 ]
 export const ruleOf = (type: ReactionType): ReactionRule => REACTIONS.find((r) => r.type === type)!
 

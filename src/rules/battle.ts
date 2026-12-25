@@ -2758,18 +2758,21 @@ function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 	const heroes: PourPlan['heroes'] = {}
 	let { props } = g
 	for (const e of g.reactions) {
-		const { status, grows } = ruleOf(e.type)
+		const { status, grows, coat } = ruleOf(e.type)
 		if (grows && !e.high) props = withRaised(room, props, grows, e)
-		if (!status) continue
+		if (!status && !coat) continue
+		const caught = (who: Soaked): StatusState[] => {
+			const next = coat ? soak(who, [coat]).statuses : [...who.statuses]
+			return status ? afflict({ ...who, statuses: next }, status) : next
+		}
 		for (const f of livingFoes(room).filter((f) => treads(room, f, e)))
-			statuses[f.id] = afflict(
-				{ ...soakedFoe(room, f), statuses: statuses[f.id] ?? f.statuses },
-				status,
-			)
+			statuses[f.id] = caught({
+				...soakedFoe(room, f),
+				statuses: statuses[f.id] ?? f.statuses,
+			})
 		for (const u of activeSeats(room)) {
 			const who = soakedHero(room, room.players[u])
-			if (standsIn(who, e))
-				heroes[u] = afflict({ ...who, statuses: heroes[u] ?? who.statuses }, status)
+			if (standsIn(who, e)) heroes[u] = caught({ ...who, statuses: heroes[u] ?? who.statuses })
 		}
 	}
 	return {

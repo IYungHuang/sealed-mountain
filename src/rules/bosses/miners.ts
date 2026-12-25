@@ -229,7 +229,7 @@ export const MINERS: Encounter = {
 	loot: ['birdCage'],
 	packs: {
 		knight: { salve: 1, antidote: 1, venom: 1 },
-		mage: { salve: 1, antidote: 1, tea: 1 },
+		mage: { salve: 1, antidote: 1, tea: 1, fan: 1 },
 		archer: { salve: 1, antidote: 1, venom: 1 },
 		paladin: { salve: 2, antidote: 1, lime: 1 },
 	},

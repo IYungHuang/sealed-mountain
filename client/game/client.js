@@ -99,6 +99,7 @@ import {
 	sourceFor,
 	reachOf,
 	planMove,
+	planGust,
 	planWind,
 	planTopple,
 	threatened,
@@ -767,7 +768,7 @@ export const ready = (async () => {
 	}
 	function renderTags() {
 		renderBossHp()
-		const aim = hover && (hover.pour || hover.tread),
+		const aim = hover && (hover.pour || hover.tread || hover.gust),
 			live = new Set(S.seatOrder)
 		for (const b of S.foes) {
 			// 還沒進場的不透露名字
@@ -949,7 +950,8 @@ export const ready = (async () => {
 	/** 用藥：自己做個動作，好處落在用的人身上 */
 	function playItem({ item, target, foe }, seat) {
 		const look = ITEM_LOOKS[item]
-		if (foe) stage3d.cine.dust(seat, foe, look)
+		if (foe && ITEMS[item].force) stage3d.cine.gust(seat, foe, look)
+		else if (foe) stage3d.cine.dust(seat, foe, look)
 		else stage3d.cine.dose(seat, seatOf(target), look)
 		sfx[look.sound]()
 	}
@@ -992,6 +994,8 @@ export const ready = (async () => {
 	/** 推倒的東西飛到魔王腳邊的時間，與 terrain.js 的碎塊一致 */
 	const FLING_MS = 520
 	/** 元素落地才換地面、扣血；seat -1 是霸王留下的，不用拋 */
+	/** 風從手上吹到地上那些東西，要多久 */
+	const GUST_MS = 380
 	function playSpill(x, seat, delay = 0) {
 		const s = x.spill,
 			last = s.reactions.length
@@ -1004,7 +1008,7 @@ export const ready = (async () => {
 				seat: thrown ? seat : -1,
 				via: s.via,
 				onRelease: () => sfx.toss(),
-				delay,
+				delay: s.via === 'gust' ? GUST_MS : delay,
 				x: s.x,
 				z: s.z,
 				foe: s.foe,
@@ -1020,7 +1024,7 @@ export const ready = (async () => {
 					stage3d.ground.set(x.surfaces)
 					const crack = s.via === 'throw' && VESSELS[s.element]?.sound
 					if (crack) sfx[crack]()
-					sfx['pour_' + s.element]()
+					if (s.via !== 'gust') sfx['pour_' + s.element]()
 				} else {
 					const r = s.reactions[step - 1]
 					sfx[r.type]()
@@ -1397,7 +1401,8 @@ export const ready = (async () => {
 		const who = isMyTurnReady() && allowed(S, 'item') ? patients(id) : []
 		if (!who.length) return
 		if (mode === 'menu') closeMenu()
-		if (who.length === 1 || passing === id) return give(id, who[0])
+		// 會動到地面的先拿在手上，讓人看清楚吹過去會怎樣
+		if (passing === id || (who.length === 1 && !ITEMS[id].force)) return give(id, who[0])
 		letGo()
 		passing = id
 		sfx.focus(true)
@@ -1504,6 +1509,22 @@ export const ready = (async () => {
 			to = snap({ x: me.x + ((to.x - me.x) * far) / d, z: me.z + ((to.z - me.z) * far) / d })
 		to = { x: Math.round(to.x * 100) / 100, z: Math.round(to.z * 100) / 100 }
 		return canCast(S, myUid, pouring, targetOf(S, to)) ? to : null
+	}
+	/** 拿著扇子：指著誰就預覽往誰那邊吹，沒指就是最近搆得到的 */
+	function aimGust(q) {
+		const own = patients(passing),
+			id = own.includes(q?.foe) ? q.foe : own[0],
+			foe = id && foeById(S, id)
+		hover = foe
+			? {
+					foe: id,
+					gust: {
+						to: { x: foe.x, z: foe.z },
+						...tallyOf(planGust(S, myUid, foe, ITEMS[passing].force)),
+					},
+				}
+			: null
+		renderTags()
 	}
 	/** 一份推算裡每個人各傷多少、身上變成什麼 */
 	function tallyOf({ reactions, statuses, heroes }) {
@@ -2224,6 +2245,8 @@ export const ready = (async () => {
 	}
 	/** 這回合結束時，風會把自己從哪裡帶到哪裡：指著的地方，沒指就是站著的地方 */
 	function windAhead() {
+		if (hover?.gust)
+			return { from: getMe(), to: hover.gust.to, fell: false, held: null, strong: true }
 		if (!S?.gust || !isMyTurnReady()) return null
 		const from = hover?.plan ? hover : getMe(),
 			way = hover?.plan ? hover.wind : planWind(S, myUid, from)
@@ -2517,8 +2540,11 @@ export const ready = (async () => {
 				x.seat = seatOf(spill.by)
 				x.follows = true
 				airborne.push(x)
-			} else if (spill.by) todo[seatOf(spill.by)].push(x)
-			else playSpill(x, -1)
+			} else if (spill.by) {
+				// 先搧，東西才被捲走
+				if (spill.via === 'gust' && newAct && act.item) todo[seatOf(spill.by)].push({ item: act })
+				todo[seatOf(spill.by)].push(x)
+			} else playSpill(x, -1)
 		}
 		if (newDef && stage3d) {
 			for (const w of df.warded) stage3d.cine.ward(seatOf(w.by), seatOf(w.mate))
@@ -2531,8 +2557,9 @@ export const ready = (async () => {
 			lastActionSeq = act.seq
 			const seat = seatOf(act.uid)
 			if (mine) castInFlight = false
-			if (act.item) todo[seat].push({ item: act })
-			else if (act.card === 'device') workDevice(act, seat)
+			if (act.item) {
+				if (spill?.via !== 'gust') todo[seat].push({ item: act })
+			} else if (act.card === 'device') workDevice(act, seat)
 			else if (mine || !stage3d) playAction(act, seat, mine)
 			else todo[seat].push({ act })
 		}
@@ -3346,17 +3373,20 @@ export const ready = (async () => {
 			const on =
 				inside && mode === 'field' && isMyTurnReady() && fieldCam.settled && !overBar && !turning
 			if (!on) {
-				const marked = hover && (hover.pour || hover.tread)
+				const marked = hover && (hover.pour || hover.tread || hover.gust)
 				hover = null
 				pointed = null
 				aimKey = ''
 				if (marked) renderTags()
 			} else {
-				const key = [ptrPx, ptrPy, S.players[myUid].steps, S.actionSeq, orbit.key].join('|')
+				const key = [ptrPx, ptrPy, passing, S.players[myUid].steps, S.actionSeq, orbit.key].join(
+					'|',
+				)
 				if (key !== aimKey) {
 					aimKey = key
 					const q = pouring ? pickPour(ptrX, ptrY) : pick(ptrX, ptrY)
 					if (pouring) aimPour(q)
+					else if (passing && ITEMS[passing].force) aimGust(q)
 					else {
 						const was = hover && hover.tread
 						aimAt(q && q.foe ? null : q)
