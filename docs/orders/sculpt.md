@@ -4,7 +4,7 @@
 
 給接手的 agent。這張單子只要**白模、貼圖、骨架綁定**；動作、材質微調、接進遊戲由主線做。
 
-- 資料夾：`/Users/appgongyong/front_end/sealed-mountain-sculpt`，分支 `feat/sculpt`
+- 資料夾：`../sealed-mountain-sculpt`，分支 `feat/sculpt`
 - 只新增檔案到 `assets/intake/`，不改 `client/`、`src/`、`assets/models/`
 - 只在本機提交，不推送、不合併
 - 需要開遊戲看時用埠 5380～5389，其他埠是別人的

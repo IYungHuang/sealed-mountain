@@ -1,6 +1,6 @@
 # 分工單：道具拿在手上、用得出來
 
-- 資料夾 `/Users/appgongyong/front_end/sealed-mountain-items`，分支 `feat/item-acts`，埠 5400～5409
+- 資料夾 `../sealed-mountain-items`，分支 `feat/item-acts`，埠 5400～5409
 - 先讀 [common.md](common.md)
 
 ## 為什麼

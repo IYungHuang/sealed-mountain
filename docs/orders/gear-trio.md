@@ -1,6 +1,6 @@
 # 分工單：法師、弓手、聖騎士的武器
 
-- 資料夾 `/Users/appgongyong/front_end/sealed-mountain-gear`，分支 `feat/gear-trio`，埠 5390～5399
+- 資料夾 `../sealed-mountain-gear`，分支 `feat/gear-trio`，埠 5390～5399
 - 先讀 [common.md](common.md)
 
 ## 為什麼
