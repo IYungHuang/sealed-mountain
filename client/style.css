@@ -997,6 +997,30 @@ body {
 .boss-element.fire {
 	--c: #ff8a4a;
 }
+/* 敵人說的話：不加框、不寫是誰說的，看畫面就知道 */
+.boss-speech {
+	position: absolute;
+	left: 50%;
+	bottom: 25%;
+	width: min(86%, 760px);
+	transform: translateX(-50%);
+	text-align: center;
+	font-family: var(--serif);
+	font-size: clamp(18px, 2.1vw, 27px);
+	line-height: 1.7;
+	letter-spacing: 0.14em;
+	color: #e9e4d8;
+	text-shadow:
+		0 0 14px rgba(0, 0, 0, 0.95),
+		0 1px 3px rgba(0, 0, 0, 0.9);
+	opacity: 0;
+	transition: opacity 0.45s;
+	pointer-events: none;
+	z-index: 6;
+}
+.boss-speech.on {
+	opacity: 1;
+}
 /* 換幕：只留下畫面 */
 .boss-stage.hush :is(.boss-tags, .boss-turnbar, .boss-ring-panel, .boss-cursor) {
 	visibility: hidden;

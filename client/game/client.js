@@ -20,6 +20,8 @@ import { InterludePlayer } from './interlude.js'
 import { CarriedLamp } from './lantern.js'
 import { castFrom } from '../gfx/cast.js'
 import { interludeOf } from './interludes.js'
+import { Speech } from './voice.js'
+import { VOICES } from './voices.js'
 import { createGround, ELEMENT_COLOR } from './ground.js'
 import { SLACK } from '../../src/rules/fieldLessons.ts'
 import { GuardCoach, KEY_CAP, strikeCoach } from './lesson.js'
@@ -634,6 +636,14 @@ export const ready = (async () => {
 	/** 弓手離手的聲音：弓是弦響，槍是槍響 */
 	const looseSound = (seat, mix) =>
 		stage3d?.handling(seat) === 'gun' ? sfx.gunshot(mix) : sfx.arrow(mix)
+	const speech = new Speech($('boss-speech'), VOICES)
+	/** 沒有躲、全部擋下來的人，才聽得到他說話 */
+	function hearFoe() {
+		const foe = S?.lastDefense?.counterTriggered && foeById(S, S.lastDefense.foe)
+		if (!foe || S.status !== 'playing') return
+		const uid = S.seatOrder[stage3d ? stage3d.cine.lead() : seatOf(myUid)]
+		speech.say(foe.id, shownStage?.[foe.id] ?? foe.stage, heroOf(S.players[uid]).id)
+	}
 	/** 反擊畫面的主角決定用哪種聲音 */
 	const counterKind = () => kindOfSeat(stage3d ? stage3d.cine.lead() : seatOf(myUid))
 
@@ -672,6 +682,7 @@ export const ready = (async () => {
 			if (api.haptic) api.haptic(60, 0.7, 0.5)
 			if (S && S.lastDefense && S.lastDefense.counterTriggered)
 				flashQuality('反擊 -' + Math.round(S.lastDefense.counterDamage), 'boss-q-perfect')
+			hearFoe()
 			syncBossHp()
 		},
 		counterBeats() {
@@ -733,6 +744,7 @@ export const ready = (async () => {
 		menuNext = null
 		letGo()
 		stageEl.classList.add('hush')
+		speech.hush()
 	}
 	function stepCurtain() {
 		if (!interlude.on) return
@@ -886,6 +898,7 @@ export const ready = (async () => {
 		letGo()
 		airborne = []
 		interlude.stop()
+		speech.hush()
 		stageEl.classList.remove('hush')
 		for (const q of todo) q.length = 0
 		hideQteUi()
@@ -2712,6 +2725,7 @@ export const ready = (async () => {
 		ensureJoin()
 		if (S.status === 'playing' && prevStatus !== 'playing') {
 			cancelCinematics()
+			speech.reset()
 			if (stage3d) stage3d.orbit.reset()
 			selected = 'steady'
 			seenSteps = {}
