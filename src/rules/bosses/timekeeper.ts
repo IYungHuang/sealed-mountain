@@ -37,7 +37,7 @@ export const TIMEKEEPER: FoeDef = {
 	name: '計時者',
 	hp: [165, 390, 580, 750],
 	power: [0.92, 1.65, 2.3, 2.9],
-	turn: Math.PI / 3,
+	turn: 1,
 	body: 0.8,
 	near: 3,
 	foot: 0.9,
@@ -123,7 +123,7 @@ export const MASON: FoeDef = {
 	name: '砌石像',
 	hp: [140, 340, 510, 660],
 	power: [0.85, 1.4, 2, 2.55],
-	turn: Math.PI / 6,
+	turn: 1,
 	body: 2.6,
 	wedged: true,
 	near: 5.2,
@@ -217,7 +217,8 @@ export const WALLED_UP: Encounter = {
 	acts: ACTS,
 	packs: {
 		knight: { salve: 1, moss: 1 },
-		mage: { salve: 1, shade: 1 },
+		// 影灰在這裡沒用：計時者不看人站哪
+		mage: { salve: 1, moss: 1 },
 		archer: { salve: 1, moss: 1 },
 		paladin: { moss: 1 },
 	},

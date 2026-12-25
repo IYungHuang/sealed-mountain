@@ -492,7 +492,8 @@ export interface BossRoomState {
 	/** 這回合還沒出手的敵人，依序 */
 	queue: string[]
 	/** 這回合出過手的：留在地上的東西要等全部揮完才放 */
-	swung: { foe: string; shapes: Shape[] }[]
+	/** parts：把好幾招併在一起打的時候才有 */
+	swung: { foe: string; shapes: Shape[]; parts?: Errand[] }[]
 	strikeSeq: number
 	props: PropState[]
 	surfaces: Surface[]
@@ -569,6 +570,8 @@ export const moveOf = (room: BossRoomState, foe: FoeState): BossMove => {
 	const { moves } = kindOf(room, foe)
 	return moves.find((m) => m.id === foe.move) ?? moves[0]
 }
+const effectsOf = (room: BossRoomState, foe: FoeState, move: string): readonly MoveEffect[] =>
+	kindOf(room, foe).moves.find((m) => m.id === move)?.effects ?? []
 /** 正面朝哪個角度 */
 export const facingOf = (room: BossRoomState, foe: FoeState): number =>
 	foe.facing * kindOf(room, foe).turn
@@ -1982,6 +1985,12 @@ function planWards(room: BossRoomState, power: number): BossDefenseRecord['warde
 	return out
 }
 
+/** 一次出手由哪幾招組成：趕著走的敵人會把行程的下一項併進來，各有各的範圍與效果 */
+const partsOf = (room: BossRoomState, foe: FoeState, shapes: Shape[]): Errand[] =>
+	phaseOf(room, foe).agenda && foe.agenda && room.strike?.pick
+		? foe.agenda.slice(0, 2)
+		: [{ move: foe.move, shapes }]
+
 /** 一次出手的紀錄，數字都還沒填 */
 function blankDefense(room: BossRoomState, foe: FoeState, now: number): BossDefenseRecord {
 	const move = moveOf(room, foe)
@@ -2010,13 +2019,16 @@ function blankDefense(room: BossRoomState, foe: FoeState, now: number): BossDefe
 /** 一個敵人揮完：結算這一次的傷害與反擊。還有人沒出手就輪到下一個，否則收尾這一回合 */
 function resolveSwing(room: BossRoomState, now: number): void {
 	const foe = swingingFoe(room)!
-	const move = moveOf(room, foe)
 	const shapes = room.strike?.shapes ?? []
 	const rec = { ...blankDefense(room, foe, now), struck: Object.keys(room.pendingHits) }
 	const power = powerOf(room, foe)
-	const ctx = moveContext(room, foe, shapes, rec, now)
+	const parts = partsOf(room, foe, shapes)
+	const acting = parts.map((part) => ({
+		...part,
+		ctx: moveContext(room, foe, part.shapes, rec, now),
+		effects: effectsOf(room, foe, part.move),
+	}))
 	const seen = room.lesson && lessonFacts(room, { beat: 'swing' })
-	const effects = (fn: (e: MoveEffect) => void) => move.effects?.forEach(fn)
 	rec.warded = planWards(room, power)
 	for (const { by, dmg } of rec.warded) {
 		rec.damageTaken += dmg
@@ -2044,12 +2056,15 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		harm(room, p, dmg)
 		// 範圍外的餘波只傷血，不拉人也不踉蹌
 		if (!sub.hitsTaken || p.downed || pend.outside) continue
-		effects((e) => e.onStruck(ctx, uid))
+		// 併在一起打的，只受打到自己的那一招影響
+		for (const a of acting)
+			if (parts.length === 1 || threatened(foe, a.shapes, p, uid))
+				a.effects.forEach((e) => e.onStruck(a.ctx, uid))
 	}
 	chill(room, foe, rec)
 	// 真的打到才散；分身掃過去，假人動也不動
 	for (const d of room.decoys ?? []) if (threatened(foe, shapes, d)) d.struck ??= foe.id
-	effects((e) => e.onSwung(ctx))
+	for (const a of acting) a.effects.forEach((e) => e.onSwung(a.ctx))
 	// 這一擊也會毀掉替人擋刀的東西。先讓他衝完：撞上的就是那一根
 	for (const { prop } of room.strike?.breaks ?? []) room.props[prop].standing = false
 	for (const z of room.strike?.chips ?? []) room.cover[z] -= 1
@@ -2064,7 +2079,7 @@ function resolveSwing(room: BossRoomState, now: number): void {
 		foe.agenda = foe.agenda.slice(agenda.done(room.strike?.pick ?? 0))
 		foe.beats = (foe.beats ?? 0) + 1
 	}
-	room.swung.push({ foe: foe.id, shapes })
+	room.swung.push({ foe: foe.id, shapes, ...(parts.length > 1 ? { parts } : {}) })
 	const left = unswung(room)
 	if (left.length) {
 		syncPartyHp(room)
@@ -2110,10 +2125,12 @@ function closeRound(
 		)
 	else Object.assign(room, { surfaces: next.surfaces, props: next.props })
 	// 新留下的火這回合不燒人，給大家一回合離開
-	for (const { foe: id, shapes } of room.swung) {
+	for (const { foe: id, shapes, parts } of room.swung) {
 		const foe = foeById(room, id)!
-		const ctx = moveContext(room, foe, shapes, rec, now)
-		moveOf(room, foe).effects?.forEach((e) => e.onDone(ctx))
+		for (const part of parts ?? [{ move: foe.move, shapes }]) {
+			const ctx = moveContext(room, foe, part.shapes, rec, now)
+			effectsOf(room, foe, part.move).forEach((e) => e.onDone(ctx))
+		}
 	}
 	scatter(room, now)
 	if (gust) blowAll(room, gust, rec)

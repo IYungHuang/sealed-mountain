@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { canStand, dist, findPath, nearestSpot, onFloor, type Vec } from '../src/rules/arena.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
+import { WALLED_UP } from '../src/rules/bosses/timekeeper.js'
 import type { Marks } from '../src/rules/bossdata.js'
 import { type Deck, lay, plain } from '../src/rules/decks.js'
 import { layoutsOf } from '../src/rules/layout.js'
@@ -15,9 +16,13 @@ const strict = (marks: Marks = {}): Marks =>
 		},
 	})
 
-describe.each(Object.values(ENCOUNTERS))('$name（$id）的場地', (def) => {
-	const bodies = def.foes.flatMap(({ foe, at }) =>
-		foe.body ? [{ ...at, body: foe.body, standing: true as const }] : [],
+/** 還沒接上畫面、沒有登記的也要先過 */
+const ALL = Object.values({ ...ENCOUNTERS, [WALLED_UP.id]: WALLED_UP })
+
+describe.each(ALL)('$name（$id）的場地', (def) => {
+	// 還沒進場的不佔位置
+	const bodies = def.foes.flatMap(({ foe, at, absent }) =>
+		foe.body && !absent ? [{ ...at, body: foe.body, standing: true as const }] : [],
 	)
 	/** 每一塊地的中央 */
 	const middles = def.floor.map((r) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }))

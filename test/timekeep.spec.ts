@@ -1,5 +1,6 @@
 // 計時者與砌石像：公布的行程、砌牆、拆撐木、三幕
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { parseBeat } from '../server/rooms.js'
 import { fromAbove, inAny } from '../src/rules/arena.js'
 import { settleArena } from '../src/rules/battle.js'
 import {
@@ -8,11 +9,14 @@ import {
 	coverAt,
 	damageFrom,
 	ENCOUNTERS,
+	facingOf,
+	isFlank,
 	joinBossRoom,
 	newBossRoom,
 	oddsOfFirst,
 	planMove,
 	planTopple,
+	publicBossView,
 	startBossMatch,
 	submitBossBeat,
 	WHIFF_MS,
@@ -112,6 +116,46 @@ describe('公布的行程', () => {
 	})
 })
 
+describe('併在一起打', () => {
+	/** 這回合的行程固定是落錘接封段，而且兩項一起打 */
+	function merged(): BossRoomState {
+		const room = open('p1')
+		const [foe] = room.foes
+		const errands = [
+			{ move: 'fall', shapes: [{ type: 'slab', x: 0, z: 1, hx: 4.4, hz: 1.9 }] },
+			{ move: 'seal', shapes: [{ type: 'disc', x: -2.2, z: 2.4, r: 2 }] },
+			{ move: 'toll', shapes: [{ type: 'slab', x: 2.2, z: 0.4, hx: 2.2, hz: 6.4 }] },
+		] as NonNullable<typeof foe.agenda>
+		foe.agenda = errands
+		foe.move = 'fall'
+		const both = [...errands[0].shapes, ...errands[1].shapes]
+		foe.candidates = [both, both]
+		return room
+	}
+	/** 換種子，直到這回合真的抽到併打 */
+	const rush = (at: { x: number; z: number }): BossRoomState => {
+		for (let seed = 1; seed < 200; seed++) {
+			const room = merged()
+			room.seed = seed
+			room.foes[0].beats = 9
+			Object.assign(room.players.p1, at)
+			if (pass(room, T0 + 60_000) === 1) return room
+		}
+		throw new Error('一直沒抽到併打')
+	}
+
+	it('被併進來的封段照樣砌牆，兩項都劃掉', () => {
+		const room = rush({ x: 0, z: 7 })
+		expect(room.props.filter((c) => c.kind === 'course' && c.standing)).toHaveLength(1)
+		expect(room.foes[0].agenda![0].move).toBe('toll')
+	})
+
+	it('只被封段打到的人，不會連落錘的踉蹌一起吃', () => {
+		// 踉蹌在輪到我方時扣掉 1 點
+		expect(rush({ x: 0, z: 1.5 }).players.p1.ap).toBe(rush({ x: -2.2, z: 3.8 }).players.p1.ap - 1)
+	})
+})
+
 describe('長方形的範圍', () => {
 	it('在裡面才算，而且是從頭上來的，掩體擋不住', () => {
 		const slab = { type: 'slab', x: 1, z: 2, hx: 2, hz: 1 } as const
@@ -189,6 +233,35 @@ describe('三幕', () => {
 		settleArena(room, now)
 		submitBossBeat(room, 'p1', { kind: 'end' }, now)
 	}
+
+	it('兩尊都正對著人轉，繞到背後才算背後', () => {
+		const room = open('p1')
+		next(room, T0 + 100, 'timekeeper')
+		const p = room.players.p1
+		for (const foe of room.foes) {
+			foe.facing = 1.2
+			expect(facingOf(room, foe)).toBeCloseTo(1.2)
+			expect(
+				isFlank(room, { x: foe.x + Math.sin(1.2) * 4, z: foe.z + Math.cos(1.2) * 4 }, foe),
+			).toBe(false)
+		}
+		expect(p.hp).toBeGreaterThan(0)
+	})
+
+	it('前端看得到行程，看不到種子；種子瓶與苔敷過得了伺服器的欄位檢查', () => {
+		const room = open('p1')
+		const view = publicBossView(room)
+		expect(view.foes[0].agenda).toHaveLength(3)
+		expect(view).not.toHaveProperty('seed')
+		expect(parseBeat({ kind: 'cast', element: 'wood', foe: 'timekeeper' })).toMatchObject({
+			kind: 'cast',
+			element: 'wood',
+			foe: 'timekeeper',
+		})
+		const moss = parseBeat({ kind: 'item', item: 'moss' })
+		room.players.p1.hp = 100
+		expect(submitBossBeat(room, 'p1', moss, T0 + 50).accepted).toBe(true)
+	})
 
 	it('砌石像在第二幕才進場，卡在牆那一頭，不佔掉北邊能站的地方', () => {
 		const room = open('p1')
