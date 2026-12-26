@@ -26,6 +26,8 @@ export interface DeviceContext {
 	sever(string: string, share: number): void
 	/** 陷阱現在就發動；這回合不會再發一次 */
 	loose(trap: string): void
+	/** 動力轉著就停下、停著就重開；回傳現在轉不轉 */
+	toggle(power: string): boolean
 	/** 把操作的人送到另一個地方，不管隔了幾層 */
 	carry(to: Vec): void
 }
@@ -39,6 +41,8 @@ export interface DeviceView {
 	hung(string: string): { foeHp: number; heroes: number } | null
 	/** 這個陷阱這回合上了膛：現在發動，敵人一共掉多少血、打到幾個自己人；沒上膛是 null */
 	aimed(trap: string): { foeHp: number; heroes: number } | null
+	/** 靠這個動力、這回合會發動的陷阱：敵人一共掉多少血、打到幾個自己人；停著是 null */
+	driven(power: string): { foeHp: number; heroes: number } | null
 }
 
 export abstract class Device {
@@ -137,6 +141,25 @@ export class PullChain extends Device {
 	}
 }
 
+/** 水閘：關了，靠它的陷阱與升降都停；再拉一次就重開 */
+export class Sluice extends Device {
+	/** 少挨一箭折合幾點傷害 */
+	static SPARED = 14
+	/** 樓上一個、街上一條拉繩 */
+	override posts(): readonly Vec[] {
+		return this.spec.to ? [this.at, this.spec.to] : [this.at]
+	}
+	override worth(view: DeviceView): number {
+		const on = view.driven(this.spec.power ?? '')
+		return on ? Math.max(0, on.heroes * Sluice.SPARED - on.foeHp) : 0
+	}
+	/** 沒地方去的水漫出來 */
+	apply(ctx: DeviceContext): void {
+		const runs = ctx.toggle(this.spec.power ?? '')
+		if (!runs && this.spec.hit) ctx.spill('water', this.spec.hit)
+	}
+}
+
 /** 載人的東西：一頭在 at，一頭在 to，籃子（車、鉤子）只會在其中一頭 */
 export abstract class Carrier extends Device {
 	get to(): Vec {
@@ -171,6 +194,7 @@ const KINDS: Record<string, new (spec: DeviceSpot) => Device> = {
 	cutString: CutString,
 	pullChain: PullChain,
 	basket: Basket,
+	sluice: Sluice,
 }
 
 export function deviceOf(spec: DeviceSpot): Device {

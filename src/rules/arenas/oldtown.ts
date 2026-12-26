@@ -4,6 +4,7 @@ import type { ArenaDef } from '../bossdata.js'
 import { type Deck, lay, plain } from '../decks.js'
 import type { DeviceSpot, Layout } from '../layout.js'
 import type { LinkSpec } from '../links.js'
+import type { PowerSpec } from '../power.js'
 import type { SpringSpot } from '../springs.js'
 import type { TrapSpec } from '../traps.js'
 
@@ -108,13 +109,31 @@ export const AT_MARKET = { x: 0, z: -5.6 }
 const pool = (x: number, z: number): SpringSpot => ({ kind: 'seep', x, z })
 const POOLS = [pool(0, -3.4), pool(0, -1.9), pool(0, 2.2), pool(0, 3.7)]
 
+/** 東牆後面的大水車：弩弦、吊籃都靠它。街上那條繩子誰都拉得到 */
+export const MILL = 'wheel'
+const ROPE = { x: 4.3, z: -1.5 }
+const TURNING: PowerSpec[] = [{ id: MILL, rope: ROPE }]
+/** 鏈主扯掉閘板：轉得更快，關不起來 */
+const WILD: PowerSpec[] = [{ id: MILL, wild: true }]
+
 const volley = (
 	id: string,
 	from: TrapSpec['from'],
 	to: TrapSpec['to'],
 	on: number,
 	every = 3,
-): TrapSpec => ({ id, kind: 'volley', from, to, half: 1, dmg: 16, share: 0.22, every, on })
+): TrapSpec => ({
+	id,
+	kind: 'volley',
+	from,
+	to,
+	half: 1,
+	dmg: 16,
+	share: 0.22,
+	every,
+	on,
+	power: MILL,
+})
 const LANES = {
 	west: [
 		{ x: -4.8, z: -7.6 },
@@ -162,6 +181,21 @@ const BASKET: DeviceSpot = {
 	reach: 0.9,
 	cost: 1,
 	uses: 99,
+	power: MILL,
+	// 輪子停了就得自己拉
+	idle: { cost: 2 },
+}
+/** 水閘：把手在閣樓東側，另外牽一條繩子到街上。關了，水從槽口漫到街上 */
+const SLUICE: DeviceSpot = {
+	id: 'sluice',
+	kind: 'sluice',
+	at: { x: 7.4, z: -4.4 },
+	to: ROPE,
+	reach: 1,
+	cost: 1,
+	uses: 99,
+	power: MILL,
+	hit: { x: 3.2, z: -2.4, r: 1.3 },
 }
 /** 橋中央垂著一大捆濕布，鬆開就砸在石階口 */
 const LAUNDRY: DeviceSpot = {
@@ -176,11 +210,12 @@ const LAUNDRY: DeviceSpot = {
 	spill: 'water',
 	leaves: false,
 }
-const DEVICES = [...CHAINS, BASKET, LAUNDRY]
+const JAMMED = [...CHAINS, BASKET, LAUNDRY]
+const DEVICES = [...JAMMED, SLUICE]
 
 export const OLDTOWN_LAYOUTS: readonly Layout[] = [
-	{ id: 'slow', decks: WHOLE, springs: POOLS, traps: SLOW, devices: DEVICES },
-	{ id: 'fast', decks: PULLED_DOWN, springs: POOLS, traps: FAST, devices: DEVICES },
+	{ id: 'slow', decks: WHOLE, springs: POOLS, traps: SLOW, devices: DEVICES, powers: TURNING },
+	{ id: 'fast', decks: PULLED_DOWN, springs: POOLS, traps: FAST, devices: JAMMED, powers: WILD },
 ]
 
 export const OLDTOWN: ArenaDef = {
@@ -208,6 +243,7 @@ export const OLDTOWN: ArenaDef = {
 	springs: POOLS,
 	traps: SLOW,
 	devices: DEVICES,
+	powers: TURNING,
 	layouts: OLDTOWN_LAYOUTS,
 }
 export const AT_OLDTOWN = {

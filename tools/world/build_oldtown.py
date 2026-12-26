@@ -21,6 +21,7 @@ from stonework import TOP, rock
 from timber import IRON, ROPE, RUNG, WOOD
 
 from vault import Arch, arcade
+import millrace
 import uptown
 
 #: 街道兩側的牆、水道半寬、水道比街面低多少
@@ -29,6 +30,8 @@ NORTH, SOUTH = -7.8, 13.0
 WASH = (4.8, 8.6, -4.6, 2)
 #: 店面的拱：中心 z。拱從 SPRING 起，柱子砌到那裡
 BAYS, SPRING = (-5.7, -1.9, 1.9, 5.7, 9.5), 1.35
+#: 東牆中段讓給水車：這一段沒有店面，(從, 到)
+MILL = (millrace.SPAN[0] + 0.2, millrace.SPAN[1] - 0.2)
 SHOP = Arch(1.3, 1.25)
 #: 頭上的大拱在哪幾個 z
 SPANS = (-4.4, 3.4, 10.4)
@@ -68,12 +71,25 @@ def bed():
     return ob
 
 
+def bays(side):
+    """這一側有店面的拱"""
+    return [z for z in BAYS if side < 0 or not MILL[0] < z < MILL[1]]
+
+
+def stretches(side):
+    """這一側的牆從哪砌到哪"""
+    return [(NORTH, SOUTH)] if side < 0 else [(NORTH, MILL[0]), (MILL[1], SOUTH)]
+
+
 def piers(name, side):
     """店面之間的石柱，從街面砌到起拱點"""
     way = -side
     stones = []
-    edges = [NORTH, *(v for z in BAYS for v in (z - SHOP.half, z + SHOP.half)), SOUTH]
-    for a, b in zip(edges[::2], edges[1::2]):
+    blocks = []
+    for lo, hi in stretches(side):
+        edges = [lo, *(v for z in bays(side) if lo < z < hi for v in (z - SHOP.half, z + SHOP.half)), hi]
+        blocks += zip(edges[::2], edges[1::2])
+    for a, b in blocks:
         lo, hi = sorted((a * -way, b * -way))
         y = 0.0
         while y < SPRING - 0.05:
@@ -88,18 +104,23 @@ def piers(name, side):
 
 def above(name, side):
     """拱以上的牆與樓上的窗"""
-    ob = arcade(name, side * SIDE, side, NORTH, SOUTH, SPRING + TOP - 0.1, 4.6, [(z, SHOP) for z in BAYS], 17000)
-    top = [(z * side + 0.0, 0.36, 0.55, 1.45) for z in BAYS]
-    upper = face(SOUTH - NORTH, 3.2, windows=[(c - side * (NORTH + SOUTH) / 2, *r) for c, *r in top], deep=0.45)
-    up = raise_wall(name + "u", upper, at(side * SIDE, 4.6, (NORTH + SOUTH) / 2, side * -math.pi / 2), 11000, 0.08)
-    return join(name, [ob, up])
+    parts = []
+    for i, (lo, hi) in enumerate(stretches(side)):
+        share, mid = (hi - lo) / (SOUTH - NORTH), (lo + hi) / 2
+        shops = [z for z in bays(side) if lo < z < hi]
+        parts.append(arcade(f"{name}{i}", side * SIDE, side, lo, hi, SPRING + TOP - 0.1, 4.6, [(z, SHOP) for z in shops], int(17000 * share)))
+        upper = face(hi - lo, 3.2, windows=[((z - mid) * side, 0.36, 0.55, 1.45) for z in shops], deep=0.45)
+        parts.append(raise_wall(f"{name}u{i}", upper, at(side * SIDE, 4.6, mid, side * -math.pi / 2), int(11000 * share), 0.08))
+    if side > 0:
+        parts.append(millrace.mouth(SIDE, side))
+    return join(name, parts)
 
 
 def backs():
     """店裡的後牆與隔牆，走不進去，只看得到"""
     parts = []
     for side in (-1, 1):
-        for i, z in enumerate(BAYS):
+        for i, z in enumerate(bays(side)):
             parts.append(wall(f"b{side}{i}", -1.5, 1.5, 2.7, 900, at(side * (SIDE + 1.75), TOP - 0.1, z, side * -math.pi / 2)))
             for d in (-1, 1):
                 parts.append(wall(f"c{side}{i}{d}", -0.95, 0.95, 2.7, 700, at(side * (SIDE + 1.1), TOP - 0.1, z + d * 1.55, 0 if d < 0 else math.pi)))
@@ -221,7 +242,7 @@ def ironware(k, dice, at):
 
 def open_shop(side, z):
     """這家店前面有沒有被洗衣房或石台擋住"""
-    return z > WASH[3] + 0.6 if side > 0 else z > -0.6
+    return z > MILL[1] if side > 0 else z > -0.6
 
 
 #: 店種：檯面上擺什麼、棚下掛什麼顏色的東西、腳邊的袋子裝什麼。多一種店就多一筆
@@ -256,6 +277,8 @@ def shutters(side):
     """樓上的窗：框、窗臺、兩片往外開的窗板"""
     k = kit("shuttersL" if side < 0 else "shuttersR")
     for i, z in enumerate(BAYS):
+        if z not in bays(side):
+            continue
         x = side * (SIDE - 0.05)
         for y in (4.68, 5.78):
             board(k, (x, y, z - 0.58), (x, y, z + 0.58), (0, 1, 0), 0.13, 0.1, RUNG)
@@ -505,6 +528,8 @@ def panes(side):
     """這一側窗裡的光：顏色就是亮度"""
     k = kit("panesL" if side < 0 else "panesR")
     for i, z in enumerate(BAYS):
+        if z not in bays(side):
+            continue
         lit = (i * 3 + (side > 0)) % 4 != 1
         col = (1.0, 0.46, 0.15) if lit else (0.05, 0.06, 0.08)
         x = side * (SIDE + 0.36)
@@ -548,6 +573,9 @@ PARTS = {
     "washroof": lambda: slab_roof("washroof", WASH, 1.5),
     **{f"{k}_wash": lambda k=k: washtop(k) for k in ("stone", "wood", "cloth")},
     **uptown.PARTS,
+    **millrace.PARTS,
+    "sluice": lambda: millrace.sluice((7.4, 3, -4.4), (4.3, 0, -1.5)),
+    "millrope": lambda: millrace.hoist([(8.35, 2.86, -0.5), (8.3, 5.25, -5.1), (4.95, 5.35, -5.4)]),
     "joists": joists,
     "wares": wares,
     "sconces": sconces,

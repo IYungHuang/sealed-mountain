@@ -5,6 +5,7 @@ import { attribute, mx_noise_float, positionWorld, uniform, uv, vec2, vec3, vec4
 import { STOREY } from '../../src/rules/heights.ts'
 import { trapOf } from '../../src/rules/traps.ts'
 import { fxTime } from '../gfx/fx.js'
+import { gloom } from '../gfx/matter/shy.js'
 import { fadeable } from '../world/world.js'
 import { Overhead } from './overhead.js'
 import { DeckSkin, Piece } from './piece.js'
@@ -33,6 +34,9 @@ function lamplight() {
 	return m
 }
 
+/** 牆從多高開始沒入黑暗（世界高度） */
+const DUSK = [4.6, 8.3]
+
 /** 兩側的店面、棚布與石階口。側牆擋到視線時整面淡出，店裡的東西跟著 */
 export class TownWalls extends Piece {
 	id = 'townwalls'
@@ -40,7 +44,8 @@ export class TownWalls extends Piece {
 	build(kit) {
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
-			const { dyed, masonry, plank, stageRig } = kit
+			const { dyed, plank, stageRig } = kit,
+				masonry = gloom(kit.masonry, ...DUSK)
 			for (const tag of ['L', 'R']) {
 				const side = new THREE.Group()
 				side.add(

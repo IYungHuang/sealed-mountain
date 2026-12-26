@@ -27,6 +27,10 @@ export interface DeviceSpot {
 	spill?: 'oil' | 'fire' | 'water'
 	/** false：砸完不留下擋路的東西 */
 	leaves?: false
+	/** 靠哪一個動力，見 power.ts */
+	power?: string
+	/** 動力停著的時候改成這樣用 */
+	idle?: Partial<Pick<DeviceSpot, 'kind' | 'cost' | 'uses' | 'reach'>>
 }
 
 /** 一盞燈：照得到的範圍裡看得出誰有影子 */
@@ -48,6 +52,7 @@ export interface Layout {
 	devices?: readonly DeviceSpot[]
 	traps?: ArenaDef['traps']
 	lamps?: readonly Lamp[]
+	powers?: ArenaDef['powers']
 }
 
 export const layoutsOf = (def: ArenaDef): readonly Layout[] => def.layouts ?? []
@@ -69,9 +74,10 @@ export type Laid = Pick<
 	| 'gale'
 	| 'lamps'
 	| 'traps'
+	| 'powers'
 >
 export function groundOf(layout: Layout): Laid {
-	const { flames, marks, springs, devices, drops, moorings, gale, lamps, traps } = layout
+	const { flames, marks, springs, devices, drops, moorings, gale, lamps, traps, powers } = layout
 	return {
 		...lay(layout.decks),
 		// 沒寫的沿用場地原本的，不會被蓋成空的
@@ -84,5 +90,6 @@ export function groundOf(layout: Layout): Laid {
 		...(gale ? { gale } : {}),
 		...(lamps ? { lamps } : {}),
 		...(traps ? { traps } : {}),
+		...(powers ? { powers } : {}),
 	}
 }

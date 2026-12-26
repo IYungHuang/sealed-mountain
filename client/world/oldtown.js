@@ -20,6 +20,8 @@ const POOLS = [
 	[-1.6, 2.6, 1.9, 1],
 	[3.2, 6.9, 1.6, 0.75],
 ]
+/** 水車頭上那道冷光，從第 5 層那麼高的地方漏下來 */
+const MILL = new Beam({ from: [13.4, 20, -3.5], to: [10.3, -1.4, 1.4], r: 2.3, gain: 1.15 })
 const BEAMS = POOLS.map(
 	([x, z, r, gain]) => new Beam({ from: [x - 5, 16, z - 4], to: [x, BASE, z], r, gain }),
 )
@@ -60,7 +62,8 @@ export class OldTownWorld extends World {
 	bounces = [
 		ember(TORCHES[0]),
 		ember(TORCHES[2]),
-		ember(TORCHES[4], 1.1),
+		// 牆後的水道：從高處落下來的冷光
+		new Bounce({ at: [9, 3.8, 0.9], r: 6, tint: [1.3, 1.85, 2.15] }),
 		...POOLS.map(
 			([x, z, r, k]) =>
 				new Bounce({ at: [x, 0.7, z], r: r * 1.5, tint: [1.7 * k, 1.7 * k, 1.6 * k] }),
@@ -95,6 +98,18 @@ export class OldTownWorld extends World {
 			faint: 0.12,
 		}),
 		new Shaft({ beams: BEAMS, color: [0.17, 0.155, 0.125], tall: 9 }),
+		new Shaft({ beams: [MILL], color: [0.12, 0.165, 0.185], tall: 7 }),
+		new Mist({
+			banks: [
+				[10.6, 0, 2.4, 3, 1.5],
+				[11.4, 1.5, -3, 3, 1.8],
+			],
+			color: [0.07, 0.092, 0.1],
+			glow: [0.16, 0.22, 0.24],
+			beams: [MILL],
+			thick: 0.5,
+			flow: 0.05,
+		}),
 	]
 	airColor(dir) {
 		return airColor(dir)

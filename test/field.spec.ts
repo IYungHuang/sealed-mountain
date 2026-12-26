@@ -64,6 +64,7 @@ const PIECE_IDS = [
 	'townwalls',
 	'washhouse',
 	'townlanding',
+	'mill',
 	'highwalks',
 	'scaffold',
 	'basket',

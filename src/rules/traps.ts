@@ -21,6 +21,8 @@ export interface TrapSpec {
 	on: number
 	/** 沿著第幾層射；沒寫是地面 */
 	level?: number
+	/** 靠哪一個動力上弦；它停著就不射，節拍照數。見 power.ts */
+	power?: string
 }
 /** 被打的東西站在哪、在第幾層 */
 export interface Mark extends Vec {

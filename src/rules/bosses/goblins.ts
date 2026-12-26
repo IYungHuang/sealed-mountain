@@ -2,10 +2,10 @@
 // 他們不懂戰術，看到人就追：把他們引到弩線上，或拉鏈子提早射，比硬打省事。
 import { angleFrom, dist, type Shape, type Vec } from '../arena.js'
 import { Reshape, Rouse } from '../arenaChanges.js'
-import { AT_OLDTOWN, OLDTOWN } from '../arenas/oldtown.js'
+import { AT_OLDTOWN, MILL, OLDTOWN } from '../arenas/oldtown.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { DefeatLeader } from '../goals.js'
-import { Leave, Pounce, Pull, Splash } from '../moves.js'
+import { Leave, Pounce, Pull, Restart, Splash } from '../moves.js'
 
 const disc = (at: Vec, r: number): Shape => ({ type: 'disc', x: at.x, z: at.z, r })
 /** 兩個候選範圍：人在的地方，或他往旁邊讓一步會到的地方 */
@@ -37,7 +37,7 @@ export const SCRAPPER: FoeDef = {
 	reach: 2.4,
 	gait: { pace: 4.6, gap: 1.5, girth: 1.2 },
 	resists: { fire: -0.15 },
-	phases: [{ below: 1, moves: ['pounce', 'pot'], reach: 0, quick: 0.1, patience: 26_000 }],
+	phases: [{ below: 1, moves: ['pounce', 'pot', 'tug'], reach: 0, quick: 0.1, patience: 26_000 }],
 	moves: [
 		{
 			id: 'pounce',
@@ -63,6 +63,17 @@ export const SCRAPPER: FoeDef = {
 				const [far = s.boss, next] = byGap(s).reverse()
 				return either(disc(far, 1.5), disc(next ?? aside(s.boss, far, 2.2), 1.5))
 			},
+		},
+		{
+			// 水車停了，去拉街上那條繩子。拉完要等這回合的箭過了才會動
+			id: 'tug',
+			name: '拉水閘',
+			up: 2,
+			hitOffsetsMs: [1200],
+			dmg: 5,
+			effects: [new Restart(MILL)],
+			fit: (s) => (s.idle?.some((p) => p.id === MILL && dist(s.boss, p.rope) <= 1.8) ? 40 : 0),
+			aim: (s) => either(disc(s.boss, 1.5), disc(s.boss, 1.5)),
 		},
 	],
 }

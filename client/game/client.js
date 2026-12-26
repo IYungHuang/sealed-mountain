@@ -65,7 +65,7 @@ import { Orbit } from './camera/orbit.js'
 import { Clearance } from './camera/clearance.js'
 import { space, useSpace } from './camera/space.js'
 import { ChangeCue, CueLayer } from './camera/cue.js'
-import { Carrier, deviceOf, devicesOf } from '../../src/rules/devices.ts'
+import { Carrier, deviceOf } from '../../src/rules/devices.ts'
 import { viewOf } from './views.js'
 import { flames } from '../world/world.js'
 import {
@@ -114,6 +114,7 @@ import {
 	planMove,
 	planGust,
 	planWind,
+	devicesIn,
 	trapWaits,
 	planTopple,
 	threatened,
@@ -1155,15 +1156,14 @@ export const ready = (async () => {
 	/** 他這一步是不是搭著載人的機關換了位置 */
 	const rodeBy = (uid) => {
 		const act = S.lastAction
-		const spec = act?.uid === uid && devicesOf(defOf(S)).find((d) => d.id === act.device)
+		const spec = act?.uid === uid && devicesIn(S).find((d) => d.id === act.device)
 		return !!spec && deviceOf(spec) instanceof Carrier
 	}
 	/** 操作機關：人留在原地出力，打人的是機關，所以不排出招 */
 	function workDevice(act, seat) {
-		const spec = devicesOf(defOf(S)).find((d) => d.id === act.device),
+		const spec = devicesIn(S).find((d) => d.id === act.device),
 			prey = foeById(S, act.foe)
-		if (stage3d && spec && !rodeBy(act.uid))
-			stage3d.cine.heave(seat, prey || spec.hit || spec.at)
+		if (stage3d && spec && !rodeBy(act.uid)) stage3d.cine.heave(seat, prey || spec.hit || spec.at)
 		if (act.shot) playShot(act.shot)
 		if (act.damage > 0)
 			flashQuality((act.shieldBroken ? '破盾 -' : '-') + act.damage, 'boss-q-perfect')
@@ -1433,7 +1433,7 @@ export const ready = (async () => {
 	}
 	/** 指著哪個機關 */
 	const deviceAt = (at) =>
-		devicesOf(defOf(S)).find((d) =>
+		devicesIn(S).find((d) =>
 			deviceOf(d)
 				.posts()
 				.some((p) => Math.hypot(at.x - p.x, at.z - p.z) <= 0.8),
@@ -3442,9 +3442,11 @@ export const ready = (async () => {
 		/** 哪些機關用過了：告訴場上的零件。搭人的那一趟由 ride 自己說；剛進房就直接就位 */
 		function tellSpent(s) {
 			const snap = !seenSpent || s.status === 'lobby'
+			for (const { id, wild } of defOf(s).powers || [])
+				terrain.tell({ type: 'power', id, on: !s.still?.includes(id), wild, snap })
 			const was = seenSpent ?? {}
 			seenSpent = { ...s.spent }
-			for (const spec of devicesOf(defOf(s))) {
+			for (const spec of devicesIn(s)) {
 				const { id } = spec,
 					times = seenSpent[id] ?? 0
 				if (!snap && times === (was[id] ?? 0)) continue
@@ -4582,7 +4584,7 @@ export const ready = (async () => {
 				tellSpent(s)
 				if (s.lastAction?.card === 'device' && s.lastAction.seq !== seenDevice) {
 					seenDevice = s.lastAction.seq
-					const spec = devicesOf(def).find((d) => d.id === s.lastAction.device)
+					const spec = devicesIn(s).find((d) => d.id === s.lastAction.device)
 					if (spec?.kind === 'harpoon')
 						hooks.push(
 							new HookShot({
@@ -4614,7 +4616,7 @@ export const ready = (async () => {
 			}, // 進房或重新整理：選單直接就位
 			/** 第 i 個人搭著載人的機關換位置 */
 			ride(i, { id, to }) {
-				const { at, to: top } = devicesOf(defOf(S)).find((d) => d.id === id),
+				const { at, to: top } = devicesIn(S).find((d) => d.id === id),
 					home = cine.homeAt(i),
 					// 籃子直上直下：上面那一頭就在正上方，人再跨到樓上
 					trip = new BasketRide({

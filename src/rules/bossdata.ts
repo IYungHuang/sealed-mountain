@@ -17,6 +17,7 @@ import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
 import type { TautString } from './strings.js'
 import type { Throng } from './throng.js'
+import type { IdlePower, PowerSpec } from './power.js'
 import type { TrapSpec } from './traps.js'
 import type { GaleSpec } from './wind.js'
 
@@ -38,6 +39,8 @@ export interface Scene {
 	carts?: readonly Shape[]
 	/** 還沒斷的弦；沒寫就是沒有 */
 	strings?: readonly TautString[]
+	/** 停著、而且有人去得了繩子那裡重開的動力；沒寫就是沒有 */
+	idle?: readonly IdlePower[]
 	/** 這回合的亂數，同一個 i 每次相同 */
 	rnd: (i: number) => number
 }
@@ -197,6 +200,8 @@ export interface ArenaDef {
 	devices?: readonly DeviceSpot[]
 	/** 照節拍自己發動的陷阱，見 traps.ts */
 	traps?: readonly TrapSpec[]
+	/** 帶動機關與陷阱的動力 */
+	powers?: readonly PowerSpec[]
 }
 
 /** 場上的一個敵人：同一種可以放好幾個，id 不可重複 */

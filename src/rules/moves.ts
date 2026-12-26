@@ -37,6 +37,8 @@ export interface MoveContext {
 	heave(): void
 	/** 在同樣的位置立起一個東西；沒空位或會堵住路就算了 */
 	raise(kind: PropKind): void
+	/** 讓停著的動力重新轉起來；這回合的陷阱結算完才生效 */
+	restart(power: string): void
 }
 
 export abstract class MoveEffect {
@@ -46,6 +48,8 @@ export abstract class MoveEffect {
 	readonly carts: boolean = false
 	/** 會把哪種元素弄到人身上 */
 	readonly soaks: Element | null = null
+	/** 這一招是去重開哪一個動力；打不到人也值得做 */
+	readonly tends: string | null = null
 	/** 有人至少挨了一下而且還站著 */
 	onStruck(_ctx: MoveContext, _uid: string): void {}
 	/** 整招打完，反擊之前 */
@@ -65,6 +69,15 @@ export class Heave extends MoveEffect {
 export class Summon extends MoveEffect {
 	override onDone(ctx: MoveContext): void {
 		ctx.muster()
+	}
+}
+/** 去拉繩子，讓停著的動力重新轉起來 */
+export class Restart extends MoveEffect {
+	constructor(override readonly tends: string) {
+		super()
+	}
+	override onDone(ctx: MoveContext): void {
+		ctx.restart(this.tends)
 	}
 }
 export class Pull extends MoveEffect {

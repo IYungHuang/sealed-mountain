@@ -3,6 +3,7 @@
 import * as THREE from 'three/webgpu'
 import { fadeable } from '../world/world.js'
 import { host } from './kit.js'
+import { MillRace } from './millrace.js'
 import { Piece } from './piece.js'
 import { MODEL, pick, TOP } from './townkit.js'
 
@@ -48,6 +49,28 @@ export class TownLanding extends StoneBlock {
 	zone = 'landing'
 	at = { x0: -8, x1: -6, z0: -7.6, z1: -2.4 }
 	parts = { masonry: ['landing'], stone: ['landroof', 'landstairs'], dyed: [], plank: [] }
+}
+
+/** 東牆後面的大水車，和關它的把手 */
+export class TownMill extends MillRace {
+	file = MODEL
+	build(kit) {
+		return super.build(kit).then(() =>
+			kit.fetch(MODEL).then((res) => {
+				if (!res) return
+				kit.stageRig.add((this.handle = pick(res, 'sluice', kit.plank)))
+				this.settle(kit)
+			}),
+		)
+	}
+	/** 沒有水閘可拉的場次不擺把手 */
+	settle(kit) {
+		this.handle.visible = !!device(kit, 'sluice')
+	}
+	on(event) {
+		super.on(event)
+		if (event.type === 'reshape' && this.handle) this.settle(event.kit)
+	}
 }
 
 /** 橋與閣樓：木頭搭的，擋到人才讓開 */

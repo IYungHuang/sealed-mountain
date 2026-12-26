@@ -32,8 +32,9 @@ import {
 } from './arena.js'
 import { type Act, curtainOf } from './acts.js'
 import type { ArenaContext } from './arenaChanges.js'
+import { asPowered, type IdlePower, powered } from './power.js'
 import { deviceOf, devicesOf, type DeviceView } from './devices.js'
-import { groundOf, type Laid, type Lamp, layoutOf, layoutsOf } from './layout.js'
+import { type DeviceSpot, groundOf, type Laid, type Lamp, layoutOf, layoutsOf } from './layout.js'
 import { coatsOf } from './body.js'
 import type {
 	BossMove,
@@ -577,6 +578,10 @@ export interface BossRoomState {
 	gust?: Gust | null
 	/** 這回合已經被人拉發的陷阱；沒有就不寫 */
 	loosed?: string[]
+	/** 被關掉、停著的動力；都在轉就不寫 */
+	still?: string[]
+	/** 敵人已經拉了繩子、這回合結束就會重新轉起來的動力 */
+	stirring?: string[]
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
@@ -1247,6 +1252,8 @@ function clearMatch(room: BossRoomState): void {
 	delete room.botAt
 	delete room.gust
 	delete room.loosed
+	delete room.still
+	delete room.stirring
 	room.strikeSeq = 0
 	room.props = []
 	room.surfaces = []
@@ -1753,6 +1760,7 @@ function sceneFor(room: BossRoomState, foe: FoeState): Scene {
 		open: (to) => inSight(def, foe, to),
 		carts: cartsFor(room, foe).map((c) => c.go.lane),
 		...(def.strings ? { strings: intact(def.strings, room.cut ?? []) } : {}),
+		...(room.still ? { idle: idlePowers(room) } : {}),
 		rnd: (i) => roll(room, foe, 10, i),
 	}
 }
@@ -1775,8 +1783,14 @@ function fittest(
 	let at = roll(room, foe, 12) * odds.reduce((x, y) => x + y, 0)
 	return list.find((_, i) => odds[i] > 0 && (at -= odds[i]) <= 0) ?? null
 }
-/** 兩個候選裡有幾成打得到看得見的人 */
+/** 停著、敵人去得了繩子那裡重開的動力 */
+const idlePowers = (room: BossRoomState): IdlePower[] =>
+	(defOf(room).powers ?? []).flatMap(({ id, rope }) =>
+		rope && !powered(room.still, id) ? [{ id, rope }] : [],
+	)
+/** 兩個候選裡有幾成打得到看得見的人；去開機關的那一招不看人 */
 function chanceOf(room: BossRoomState, foe: FoeState, scene: Scene, move: BossMove): number {
+	if (move.effects?.some((e) => e.tends)) return 1
 	const seen = scene.heroes.filter((h) => scene.open?.(h) ?? true)
 	const caught = move
 		.aim(scene)
@@ -2395,6 +2409,7 @@ function closeRound(
 	if (gust) blowAll(room, gust, rec)
 	const shot = looseAll(room, trapsDue(room))
 	if (shot) rec.shot = shot
+	restart(room)
 	settleWings(room)
 	const graded =
 		seen &&
@@ -2468,6 +2483,29 @@ function cartPost(
 	})
 	return (best as { way: Vec[] } | null)?.way ?? null
 }
+/** 動力停了：會開的敵人裡離繩子最近的那一個去拉，其他人照打 */
+function errandOf(
+	room: BossRoomState,
+	foe: FoeState,
+	floor: readonly Rect[],
+	solids: readonly Solid[],
+): Vec[] | null {
+	const tends = (f: FoeState) => {
+		const able = phaseOf(room, f).moves
+		return kindOf(room, f).moves.flatMap((m) =>
+			able.includes(m.id) ? (m.effects ?? []).flatMap((e) => e.tends ?? []) : [],
+		)
+	}
+	for (const { id, rope } of idlePowers(room)) {
+		if (!tends(foe).includes(id)) continue
+		const near = livingFoes(room)
+			.filter((f) => tends(f).includes(id))
+			.sort((a, b) => dist(a, rope) - dist(b, rope))[0]
+		if (near.id === foe.id)
+			return findPath(floor, solids, foe, nearestSpot(floor, solids, [], rope))
+	}
+	return null
+}
 /** 沿著路走向這回合打牠最痛的人，沒有就找最近的 */
 function approachFoe(room: BossRoomState, foe: FoeState): void {
 	const { gait, body = 0 } = kindOf(room, foe)
@@ -2485,6 +2523,9 @@ function approachFoe(room: BossRoomState, foe: FoeState): void {
 		Object.assign(foe, pick(post.at(-1)!))
 		return
 	}
+	const pace = gait.pace * paceWith(foe) * (foe.holding && !room.relay ? HURRY : 1)
+	const errand = errandOf(room, foe, floor, solids)
+	if (errand) return stride(room, foe, errand, pace)
 	const worst = Object.entries(foe.threat).sort((a, b) => b[1] - a[1])[0]?.[0]
 	const seats = activeSeats(room)
 	const ways = (seats.includes(worst) ? [worst] : seats)
@@ -2502,13 +2543,22 @@ function approachFoe(room: BossRoomState, foe: FoeState): void {
 		.sort((a, b) => a.len - b.len)
 	if (!ways.length) return
 	const { to, way, back } = ways[0]
-	const path: Vec[] = []
 	// 夠近還不算到，要看得到人
 	const close = (p: Vec) => dist(p, to) <= gait.gap && inSight(defOf(room), p, to)
+	stride(room, foe, way, pace, (p) => !back && close(p))
+}
+/** 沿著路走 left 公尺，或走到 there 說到了為止 */
+function stride(
+	room: BossRoomState,
+	foe: FoeState,
+	way: readonly Vec[],
+	left: number,
+	there: (p: Vec) => boolean = () => false,
+): void {
+	const path: Vec[] = []
 	let at: Vec = pick(foe)
-	let left = gait.pace * paceWith(foe) * (foe.holding && !room.relay ? HURRY : 1)
 	for (const next of way) {
-		while (dist(at, next) > 1e-6 && left > 0 && (back || !close(at))) {
+		while (dist(at, next) > 1e-6 && left > 0 && !there(at)) {
 			const k = Math.min(1, WALK_STEP / dist(at, next))
 			at = { x: at.x + (next.x - at.x) * k, z: at.z + (next.z - at.z) * k }
 			left -= WALK_STEP
@@ -2592,6 +2642,8 @@ function reshape(room: BossRoomState, id: string): void {
 	if (!layout) return
 	const tops = new Map(room.seatOrder.map((u) => [u, heightAt(defOf(room), room.players[u])]))
 	room.layout = id
+	delete room.still
+	delete room.stirring
 	room.ground = hungGround(layout, ENCOUNTERS[room.bossId].strings ?? [], room.cut ?? [])
 	const { floor, zones } = defOf(room)
 	room.cover = Object.fromEntries(zones.filter((z) => z.cover).map((z) => [z.id, z.cover!]))
@@ -2862,6 +2914,9 @@ function moveContext(
 		raise(kind) {
 			for (const s of shapes) if (s.type === 'disc') raiseProp(room, kind, s)
 		},
+		restart(power) {
+			room.stirring = [...(room.stirring ?? []), power]
+		},
 	}
 }
 
@@ -2955,14 +3010,34 @@ function blowAll(room: BossRoomState, gust: Gust, rec: BossDefenseRecord): void 
 export const trapsDue = (room: BossRoomState): Trap[] =>
 	(defOf(room).traps ?? [])
 		.map(trapOf)
-		.filter((t) => t.armed(room.turnNo) && !room.loosed?.includes(t.id))
-/** 每個陷阱再過幾回合發動；這回合已經發過的算下一輪 */
+		.filter(
+			(t) =>
+				t.armed(room.turnNo) && !room.loosed?.includes(t.id) && powered(room.still, t.spec.power),
+		)
+/** 敵人拉過繩子的動力重新轉起來 */
+function restart(room: BossRoomState): void {
+	if (!room.stirring) return
+	wake(room, room.stirring)
+	delete room.stirring
+}
+function wake(room: BossRoomState, ids: readonly string[]): void {
+	const left = (room.still ?? []).filter((id) => !ids.includes(id))
+	if (left.length) room.still = left
+	else delete room.still
+}
+/** 場上現在能操作的機關；動力停著的，照沒有動力的用法算 */
+export const devicesIn = (room: BossRoomState): DeviceSpot[] =>
+	devicesOf(defOf(room)).map((spec) => asPowered(room.still, spec))
+/** 每個陷阱再過幾回合發動；這回合已經發過的算下一輪。沒有動力的不列 */
 export const trapWaits = (room: BossRoomState): Record<string, number> =>
 	Object.fromEntries(
-		(defOf(room).traps ?? []).map(trapOf).map((t) => {
-			const spent = t.armed(room.turnNo) && room.loosed?.includes(t.id)
-			return [t.id, spent ? 1 + t.wait(room.turnNo + 1) : t.wait(room.turnNo)]
-		}),
+		(defOf(room).traps ?? [])
+			.map(trapOf)
+			.filter((t) => powered(room.still, t.spec.power))
+			.map((t) => {
+				const spent = t.armed(room.turnNo) && room.loosed?.includes(t.id)
+				return [t.id, spent ? 1 + t.wait(room.turnNo + 1) : t.wait(room.turnNo)]
+			}),
 	)
 /** 站在這裡，這個陷阱打不打得到 */
 export const caughtBy = (room: BossRoomState, trap: Trap, at: Vec): boolean =>
@@ -3916,6 +3991,18 @@ export const deviceView = (room: BossRoomState): DeviceView => ({
 			null
 		)
 	},
+	driven(power) {
+		const traps = trapsDue(room).filter((t) => t.spec.power === power)
+		if (!powered(room.still, power)) return null
+		const sum = (list: readonly number[]) => list.reduce((n, v) => n + v, 0)
+		return {
+			foeHp: sum(
+				livingFoes(room).map((f) => Math.min(f.hp, sum(traps.map((t) => trapOnFoe(room, t, f))))),
+			),
+			heroes: activeSeats(room).filter((u) => traps.some((t) => caughtBy(room, t, room.players[u])))
+				.length,
+		}
+	},
 	aloft: livingFoes(room).some((f) => !!f.y),
 	melee: activeSeats(room).filter((u) => loadoutOf(room.players[u]).melee).length,
 })
@@ -3926,7 +4013,7 @@ function executeDevice(
 	input: BossSubmitInput,
 	now: number,
 ): boolean {
-	const spec = devicesOf(defOf(room)).find((d) => d.id === input.device)
+	const spec = devicesIn(room).find((d) => d.id === input.device)
 	if (!spec) return false
 	const device = deviceOf(spec)
 	const p = room.players[uid]
@@ -3970,6 +4057,12 @@ function executeDevice(
 				}
 			},
 			breakShield() {},
+			toggle(id) {
+				const runs = !powered(room.still, id)
+				if (runs) wake(room, [id])
+				else room.still = [...(room.still ?? []), id]
+				return runs
+			},
 			sever(string, share) {
 				sever(room, string, (foe) => {
 					const dmg = Math.round(foe.maxHp * share)

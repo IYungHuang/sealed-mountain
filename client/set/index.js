@@ -15,7 +15,15 @@ import { FreightFire, FreightFloor, FreightGoods, FreightWorks } from './freight
 import { FallenAisle, GateVigil, HallFloor, HallRoof } from './hall.js'
 import { laySet } from './lay.js'
 import { CanalWater, LaneMarks, TownFloor, TownGoods, TownRoof, TownWalls } from './oldtown.js'
-import { HighWalks, Scaffold, TownBasket, TownLanding, WashHouse, WetBundle } from './uptown.js'
+import {
+	HighWalks,
+	Scaffold,
+	TownBasket,
+	TownLanding,
+	TownMill,
+	WashHouse,
+	WetBundle,
+} from './uptown.js'
 import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
 import { SealedFloor, SealedRelics, SealedTraces, SealedWalls } from './sealed.js'
@@ -50,6 +58,7 @@ export const PIECES = {
 	townlanding: TownLanding,
 	highwalks: HighWalks,
 	scaffold: Scaffold,
+	mill: TownMill,
 	basket: TownBasket,
 	bundle: WetBundle,
 	towngoods: TownGoods,
@@ -137,6 +146,7 @@ export const OLDTOWN_SET = {
 	pieces: [
 		{ type: 'townfloor' },
 		{ type: 'townwalls' },
+		{ type: 'mill' },
 		{ type: 'washhouse' },
 		{ type: 'townlanding' },
 		{ type: 'highwalks' },

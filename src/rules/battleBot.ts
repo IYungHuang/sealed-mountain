@@ -46,6 +46,7 @@ import {
 	planTopple,
 	planTread,
 	planWind,
+	devicesIn,
 	deviceView,
 	applied,
 	strideOf,
@@ -59,7 +60,7 @@ import {
 	zoneAt,
 } from './battle.js'
 import { coatsOf, hasCoat } from './body.js'
-import { Carrier, deviceOf, devicesOf } from './devices.js'
+import { Carrier, deviceOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
@@ -480,7 +481,7 @@ function bestDevice(
 ): { value: number; cost: number; act: BossSubmitInput } | null {
 	const view = deviceView(room)
 	let best: { value: number; cost: number; act: BossSubmitInput } | null = null
-	for (const spec of devicesOf(defOf(room))) {
+	for (const spec of devicesIn(room)) {
 		const it = deviceOf(spec)
 		const value = it.worth(view)
 		if (value <= (best?.value ?? 0) || !it.wanted(view)) continue
@@ -600,7 +601,7 @@ export function readBoard(
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
 	const pack = bestItem(room, uid, taste)
 	if (pack) consider(pack.value + after(p, p.ap - pack.cost, p.spare), pack.act)
-	for (const spec of devicesOf(def)) {
+	for (const spec of devicesIn(room)) {
 		const it = deviceOf(spec)
 		const spent = room.spent?.[it.id] ?? 0
 		const to = it instanceof Carrier && it.canUse(p, spent) && it.ride(p, spent)
