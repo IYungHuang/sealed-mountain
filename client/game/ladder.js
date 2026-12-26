@@ -1,5 +1,6 @@
 // 梯子：靠在平台的哪一邊由平台的矩形算出來；爬的人身體、手、腳在哪也由它決定。
-// 梯子模型、走位、姿勢與鏡頭都讀這一份，換一把梯子只換數字。座標都是場上的位置，地面是 0。
+// 梯子模型、走位、姿勢與鏡頭都讀這一份，換一把梯子只換數字。座標都是場上的位置，地面是 0；
+// 梯子可以架在任何一層上，從 base 爬到 y。
 import { BossCine } from './core.js'
 
 const { clamp, lerp, smooth } = BossCine
@@ -33,8 +34,8 @@ export class Ladder {
 	static FOOT = 0.65
 	static HANG = 0.5
 	static LEDGE = 0.73
-	/** deck：平台的矩形；at：梯口；y：台面多高 */
-	constructor(deck, at, y) {
+	/** deck：平台的矩形；at：梯口；y：台面多高；base：梯腳踩在多高的地方 */
+	constructor(deck, at, y, base = 0) {
 		const edges = [
 			[at.x - deck.x0, -1, 0],
 			[deck.x1 - at.x, 1, 0],
@@ -47,13 +48,14 @@ export class Ladder {
 		this.x = at.x
 		this.z = at.z
 		this.y = y
+		this.base = base
 		this.foot = this.off(Ladder.FOOT)
 		this.ledge = this.off(-Ladder.LEDGE)
 		/** 爬的人面向平台 */
 		this.yaw = Math.atan2(-nx, -nz)
 		/** 模型直的放大多少：最上面那根橫檔剛好跟台面一樣高，才跨得過去 */
-		this.tall = (y || 1.5) / (RAIL.first + RAIL.gap * (RAIL.rungs - 1))
-		this.top = RAIL.top * this.tall
+		this.tall = (y - base || 1.5) / (RAIL.first + RAIL.gap * (RAIL.rungs - 1))
+		this.top = base + RAIL.top * this.tall
 	}
 	/** 往外 d 公尺、往側邊 side 公尺的地方 */
 	off(d, side = 0) {
@@ -63,13 +65,13 @@ export class Ladder {
 	is(p) {
 		return Math.hypot(p.x - this.x, p.z - this.z) < 0.02
 	}
-	/** 第 n 根橫檔多高；-1 以下是地面，超出去是台面 */
+	/** 第 n 根橫檔多高；-1 以下是梯腳，超出去是台面 */
 	rung(n) {
-		return n < 0 ? 0 : Math.min(this.y, (RAIL.first + RAIL.gap * n) * this.tall)
+		return n < 0 ? this.base : Math.min(this.y, this.base + (RAIL.first + RAIL.gap * n) * this.tall)
 	}
 	/** 梯子在這個高度離平台邊緣多遠 */
 	face(y) {
-		return RAIL.out + 0.02 - (RAIL.lean * y) / this.tall
+		return RAIL.out + 0.02 - (RAIL.lean * (y - this.base)) / this.tall
 	}
 	/** 爬到第幾步、這一步走了多少 */
 	beat(at) {
@@ -88,7 +90,7 @@ export class Ladder {
 	}
 	/** 踩在第 n 根橫檔上的腳踝；超過最上面就踩在台面上 */
 	step(n, side) {
-		if (n < 0) return { ...this.off(Ladder.FOOT - 0.1, side), y: ANKLE.up }
+		if (n < 0) return { ...this.off(Ladder.FOOT - 0.1, side), y: this.base + ANKLE.up }
 		if (n >= RAIL.rungs)
 			return { ...this.off(n > RAIL.rungs ? -0.72 : -0.42, side), y: this.y + ANKLE.up }
 		const y = this.rung(n)
@@ -135,5 +137,9 @@ export class Ladder {
 /** lift(x, z)：地面多高 */
 export const laddersOf = (floor, lift) =>
 	floor.flatMap((r) =>
-		(r.ladders || []).map((g) => new Ladder(r, g, lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2))),
+		(r.ladders || []).map((g) => {
+			// 疊好幾層時，量這一塊自己梯口的兩邊，不量正中央
+			const l = new Ladder(r, g, 0)
+			return new Ladder(r, g, lift(l.ledge.x, l.ledge.z), lift(l.foot.x, l.foot.z))
+		}),
 	)

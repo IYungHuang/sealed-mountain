@@ -1,6 +1,7 @@
 // 卸貨場左前角的完成零件。新場地沿用同一批 DeckSkin / DeckEdge，只換資料。
-import { lean } from './kit.js'
+import { lean, topOf } from './kit.js'
 import { laddersOf, RAIL } from '../game/ladder.js'
+import { heightAt } from '../../src/rules/heights.js'
 import { Blend } from '../gfx/matter/blend.js'
 import { DeckEdge, DeckSkin, Piece } from './piece.js'
 import { earthPatches, flagstones, markYard, plankMesh, sackMesh } from './pave.js'
@@ -9,13 +10,6 @@ import { earthPatches, flagstones, markYard, plankMesh, sackMesh } from './pave.
 const TOP = 0.35
 const WALK_ID = 'walk'
 const CRACK = { x0: -2.4, x1: 2.4, z0: 3.2, z1: 5 }
-
-const topOf = (kit, r) => {
-	const x = (r.x0 + r.x1) / 2,
-		z = (r.z0 + r.z1) / 2
-	const q = kit.def.zones.find((o) => x >= o.at.x0 && x <= o.at.x1 && z >= o.at.z0 && z <= o.at.z1)
-	return (q && q.y) || 0
-}
 
 const walkOf = (kit) =>
 	kit.def.zones.find((q) => q.id === WALK_ID) ||
@@ -130,7 +124,7 @@ export class YardLadders extends Piece {
 	later = true
 	build(kit) {
 		const { load, ink } = kit
-		const spots = laddersOf(kit.def.floor, (x, z) => topOf(kit, { x0: x, x1: x, z0: z, z1: z }))
+		const spots = laddersOf(kit.def.floor, (x, z) => heightAt(kit.def, { x, z }))
 		if (!spots.length) return
 		return load('ladder.glb').then((res) => {
 			if (!res) return
@@ -145,7 +139,7 @@ export class YardLadders extends Piece {
 			for (const g of spots) {
 				const l = res.scene.clone()
 				const at = g.off(RAIL.out)
-				l.position.set(at.x, TOP - 0.02, at.z)
+				l.position.set(at.x, TOP - 0.02 + g.base, at.z)
 				l.rotation.y = g.yaw + Math.PI
 				l.scale.set(RAIL.wide, g.tall, RAIL.wide)
 				l.traverse((o) => {

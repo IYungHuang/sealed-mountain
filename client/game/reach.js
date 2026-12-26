@@ -34,7 +34,7 @@ export class Reach {
 	/** 跟出手的人踩在差不多高的地方：地面的動靜爬不上屋頂 */
 	level(x, z) {
 		const { at } = this.actor
-		return Math.abs(this.env.lift(x, z) - this.env.lift(at.x, at.z)) < 0.6
+		return Math.abs(this.env.lift(x, z) - this.env.under(at.x, at.z)) < 0.6
 	}
 	/** 地面的高度 */
 	ground(x, z) {

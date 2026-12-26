@@ -3185,6 +3185,7 @@ export const ready = (async () => {
 							sfx.stir({ gain: 0.6 + 0.4 * stage, rate: 0.9 + 0.15 * stage })
 					},
 					lift: terrain.lift,
+					under: terrain.under,
 					carts: {
 						at: (i) => terrain.pillars[i].group.position,
 						trip: terrain.trip,
@@ -3331,6 +3332,7 @@ export const ready = (async () => {
 			foes,
 			overlay: post.uniforms,
 			lift: terrain.lift,
+			under: terrain.under,
 			rattle,
 			room: roomFrom,
 			ladders,

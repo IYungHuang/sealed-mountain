@@ -1,15 +1,9 @@
 // 卸貨場灰盒：用方塊排出每一塊地。只供內部檢查，不當成品。
+import { topOf } from './kit.js'
 import { DeckEdge, DeckSkin, Piece } from './piece.js'
 
 const paint = (THREE, color) =>
 	new THREE.MeshStandardMaterial({ color, roughness: 0.92, metalness: 0.04 })
-
-const topOf = (kit, r) => {
-	const x = (r.x0 + r.x1) / 2,
-		z = (r.z0 + r.z1) / 2
-	const q = kit.def.zones.find((o) => x >= o.at.x0 && x <= o.at.x1 && z >= o.at.z0 && z <= o.at.z1)
-	return (q && q.y) || 0
-}
 
 const slab = (kit, r, color, thick = 0.4) => {
 	const { THREE, stageRig } = kit

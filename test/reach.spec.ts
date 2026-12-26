@@ -22,6 +22,7 @@ const actorAt = (x: number, z: number) => {
 			THREE,
 			parent: new THREE.Group(),
 			lift: () => 0,
+			under: () => 0,
 			fx: { smoke() {}, sparks() {} },
 			rubble: { drop: (p: { x: number; z: number }) => drops.push({ x: p.x, z: p.z }) },
 		},

@@ -513,7 +513,7 @@ export class Walker extends FoeActor {
 		this.landed = null
 		const { walk } = this.look
 		/** 走過來的路線；seen：看過第幾次走動了，剛進場不補演 */
-		this.route = walk && new Route({ speed: walk.speed, lift: env.lift, longest: 1900 })
+		this.route = walk && new Route({ speed: walk.speed, lift: env.under, longest: 1900 })
 		this.seen0 = null
 		this.next = null
 		this.going = null
@@ -706,7 +706,7 @@ export class Walker extends FoeActor {
 			jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.05 * body.amp : 0
 		this.group.position.set(
 			this.at.x - s * back + c * (jit + body.x * 0.12),
-			0.35 + this.env.lift(this.at.x, this.at.z) + this.up - sk * (look.height + 0.6),
+			0.35 + this.env.under(this.at.x, this.at.z) + this.up - sk * (look.height + 0.6),
 			this.at.z - c * back - s * (jit + body.x * 0.12),
 		)
 		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
@@ -918,7 +918,7 @@ export class Flyer extends Walker {
 			this.at.x - s * back + c * body.x * 0.12,
 			// 底下是空的時候，高度從井邊的地面算
 			0.35 +
-				(this.airborne ? 0 : this.env.lift(this.at.x, this.at.z)) +
+				(this.airborne ? 0 : this.env.under(this.at.x, this.at.z)) +
 				this.alt +
 				this.up +
 				offset -

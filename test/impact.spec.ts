@@ -107,6 +107,7 @@ describe('敵人走路', () => {
 			hit: uniform(new THREE.Color()),
 			ember: makeEmber(),
 			lift: () => 0,
+			under: () => 0,
 			fx: { sparks() {}, smoke() {} },
 			onImpact: (s: { kind: string }) => shocks.push(s),
 		} as never)

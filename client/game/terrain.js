@@ -6,6 +6,7 @@ import { space } from './camera/space.js'
 import { BossCine } from './core.js'
 import { PROP_LOOKS } from './propLooks.js'
 import { buildSet, rebuildSet, SetKit } from '../set/index.js'
+import { groundAt } from '../../src/rules/heights.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
 const SLAB = 10
@@ -37,6 +38,8 @@ BossCine.createTerrain = (THREE, env) => {
 		const q = def.zones.find((o) => x >= o.at.x0 && x <= o.at.x1 && z >= o.at.z0 && z <= o.at.z1)
 		return (q && q.y) || 0
 	}
+	/** 不算疊在上面的那幾層：敵人走在這個高度 */
+	const under = (x, z) => groundAt(def, { x, z })
 
 	// ── 石橋與岩台：鋪法在布景資料，這裡只交出工具 ──
 	const relief = space().relief || new Relief(-7, 7, -5, 11)
@@ -74,7 +77,7 @@ BossCine.createTerrain = (THREE, env) => {
 			const wide = r.x1 - r.x0
 			if (wide < 0.5) continue
 			const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
-				y = TOP + 0.035 + lift((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2),
+				y = TOP + 0.035 + (r.y ?? under((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2)),
 				n = at.length / 3
 			at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
 			at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
@@ -794,6 +797,7 @@ BossCine.createTerrain = (THREE, env) => {
 		},
 		update,
 		lift,
+		under,
 		shards: () => (pillars[0] ? pillars[0].chunks.map((c) => c.g) : []),
 		/** 特寫時藏起擋在鏡頭與主角之間的落地碎塊；star 為 null 表示全部顯示 */
 		clearView(cam, star) {

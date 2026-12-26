@@ -45,7 +45,7 @@ BossCine.createStage = (THREE, env) => {
 	const chestIn = (id) => {
 		const { look, at } = foeOf(id)
 		return look.walks
-			? new THREE.Vector3(at.x, look.chest + lift(at.x, at.z), at.z)
+			? new THREE.Vector3(at.x, look.chest + env.under(at.x, at.z), at.z)
 			: new THREE.Vector3(0, CHEST_AT.y, CHEST_AT.z)
 	}
 	/** 從箭尖穿過胸口，再往後延伸到 z */
@@ -907,7 +907,7 @@ BossCine.createStage = (THREE, env) => {
 			return { x: pt.x, y: pt.y - (pt.y < 2 ? lift(pt.x, pt.z) : 0), z: pt.z + 0.2 }
 		}
 		const c = chestIn(id)
-		const top = a.look.walks ? a.look.height * 0.86 + lift(a.at.x, a.at.z) : c.y + 1.8
+		const top = a.look.walks ? a.look.height * 0.86 + env.under(a.at.x, a.at.z) : c.y + 1.8
 		return { x: c.x, y: Math.max(c.y + 0.7, top), z: c.z + 0.25 }
 	}
 	const itemStage = new ItemStage({

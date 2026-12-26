@@ -24,7 +24,7 @@ export class Route {
 	add(from, path) {
 		const tail = this.segs[this.segs.length - 1]
 		let at = tail ? tail.b : { x: from.x, z: from.z },
-			y = tail ? tail.y : from.y > 1 ? from.y : 0
+			y = tail ? tail.y : this.lift(from.x, from.z)
 		const run = (b) => {
 			const len = Math.hypot(b.x - at.x, b.z - at.z)
 			if (len > 0.02) this.segs.push({ a: at, b: { x: b.x, z: b.z }, len, y, t: 0 })
@@ -34,10 +34,12 @@ export class Route {
 			const next = path[n + 1],
 				ladder = next && this.ladders.find((l) => l.is(b))
 			if (!ladder) return run(b)
-			const up = this.lift(next.x, next.z) > 1
-			if (up === y > 1) return
+			// 下一段踩在梯子哪一頭的高度，就是往哪邊去；兩頭都不是就只是路過
+			const mid = this.lift((b.x + next.x) / 2, (b.z + next.z) / 2),
+				up = Math.abs(mid - ladder.y) < Math.abs(mid - ladder.base)
+			if (Math.abs(y - (up ? ladder.y : ladder.base)) < 0.2) return
 			run(up ? ladder.foot : ladder.ledge)
-			y = up ? ladder.y : 0
+			y = up ? ladder.y : ladder.base
 			at = up ? ladder.ledge : ladder.foot
 			this.segs.push({ ladder, up, b: at, y, t: 0 })
 		})

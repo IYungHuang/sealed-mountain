@@ -73,4 +73,47 @@ describe('梯子', () => {
 			}
 		}
 	})
+	it('疊三層的梯子：從底下連爬到頂，再一路下來，每一層都踩在對的高度', () => {
+		const deck = (y: number, z1: number) => ({
+			x0: -4,
+			x1: 0,
+			z0: 0,
+			z1,
+			y,
+			ladders: [{ x: -2, z: z1 }],
+		})
+		const floor = [deck(4.5, 2), deck(3, 4), deck(1.5, 6)]
+		const lift = (x: number, z: number) =>
+			floor.find((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)?.y ?? 0
+		const ladders = laddersOf(floor, lift)
+		expect(ladders.map((l: any) => [l.base, l.y])).toEqual([
+			[3, 4.5],
+			[1.5, 3],
+			[0, 1.5],
+		])
+		for (const l of ladders) {
+			expect(l.body(0).y).toBeCloseTo(l.base)
+			expect(l.body(1).y).toBeCloseTo(l.y)
+			expect(l.top).toBeGreaterThan(l.y + 0.25)
+		}
+		const home = { x: -2, z: 8, y: 0 }
+		const route = new Route({ speed: 5.5, lift, ladders, climbMs: 1000 })
+		const walk = (path: any[]) => {
+			route.add(home, path)
+			const seen: number[] = []
+			let last = home.y
+			for (let i = 0; i < 900 && !route.done; i++) {
+				const now = route.step(33, home)
+				expect(Math.abs(home.y - last)).toBeLessThan(0.3)
+				last = home.y
+				if (now?.ladder && seen.at(-1) !== now.ladder.y) seen.push(now.ladder.y)
+			}
+			return seen
+		}
+		const at = (z: number) => ({ x: -2, z })
+		expect(walk([6, 4, 2, 1].map(at))).toEqual([1.5, 3, 4.5])
+		expect(home.y).toBeCloseTo(4.5)
+		expect(walk([2, 4, 6, 8].map(at))).toEqual([4.5, 3, 1.5])
+		expect(home.y).toBeCloseTo(0)
+	})
 })
