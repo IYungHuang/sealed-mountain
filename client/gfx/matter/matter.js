@@ -173,7 +173,7 @@ export class Earth extends Matter {
 export class Cloth extends InkMatter {
 	id = 'cloth'
 	aged = [
-		new Skin({ file: 'weave', size: 0.2, bold: 0.4, deep: 0.4 }),
+		new Skin({ file: 'weave', size: 0.09, bold: 0.28, deep: 0.35 }),
 		new Bleached(),
 		new Stained(),
 		new Mildew(),

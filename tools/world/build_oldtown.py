@@ -22,6 +22,7 @@ from timber import IRON, ROPE, RUNG, WOOD
 
 from vault import Arch, arcade
 import doors
+import drape
 import millrace
 import plot
 import uptown
@@ -505,7 +506,6 @@ def cloths(side):
             grid.append(row)
         stripe = lambda r, c, p, col=col: [v * (1.7 if (c // 3) % 2 else 0.8) * (0.85 + 0.2 * noise.noise(p * 3)) for v in (col if (c // 3) % 2 else LINEN)]  # noqa: E731
         k.patch(grid, stripe)
-        k.patch([r[::-1] for r in grid], stripe)
     return k.mesh()
 
 
@@ -524,18 +524,10 @@ def lines(kind):
             rod(k, (-SIDE, high, z), (SIDE, high, z), 0.018, ROPE, 0.55, 24, 6)
             continue
         for start, wide, drop, col in sheets:
-            grid = []
-            for r in range(9):
-                fall = r / 8
-                row = []
-                for c in range(15):
-                    u = start + wide * c / 14
-                    ripple = math.sin(c * 1.15 + start * 40) * 0.05 * (0.3 + fall)
-                    row.append(Vector((-SIDE + 2 * SIDE * u, -(z + ripple), TOP + sag(u) - fall * drop)))
-                grid.append(row)
-            t = lambda r, c, p, col=col: [v * (0.8 + 0.25 * math.sin(c * 1.7 + r)) for v in col]  # noqa: E731
+            rope = lambda u, z=z: Vector((-SIDE + 2 * SIDE * u, -z, TOP + sag(u)))  # noqa: E731
+            grid = drape.hung(rope, (0, -1, 0), start, start + wide, drop, max(3, round(wide * 32)), int(start * 100))
+            t = lambda r, c, p, col=col: [v * (0.72 + 0.07 * math.sin(c * 0.9 + r * 0.4)) for v in col]  # noqa: E731
             k.patch(grid, t)
-            k.patch([r[::-1] for r in grid], t)
     return k.mesh()
 
 
