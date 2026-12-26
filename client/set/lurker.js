@@ -20,11 +20,14 @@ export class Lurker extends Piece {
 	/** 湊過來、退回去各幾秒；看多久才走（引牠過來的事還在，就一直看） */
 	approach = 3.2
 	retreat = 5
+	/** 湊到最近之後最多看幾秒，看完就走 */
+	linger = Infinity
 	/** 湊過來幾成 0～1、走過去幾成（null 是沒在走） */
 	near = 0
 	walk = null
 	air = 0
 	pace = 0
+	stay = 0
 	due = 12
 	lured = new Set()
 	constructor() {
@@ -54,9 +57,16 @@ export class Lurker extends Piece {
 		this.kit?.fx?.heard?.(this.voice, act, { gain, pan: this.pan })
 	}
 	on(event) {
-		// 導演要牠現在走過一趟
-		if (event.type === 'stroll' && event.id === this.id && this.walk === null) this.stroll()
-		const lure = this.lures(event)
+		// 導演要牠現在走過一趟（stroll；from：從第幾成開始），halt 立刻不見；beckon：湊過來看、退回去
+		if (event.type === 'stroll' && event.id === this.id && this.walk === null) {
+			this.stroll()
+			this.walk = event.from ?? 0
+		}
+		if (event.type === 'halt' && event.id === this.id) this.walk = null
+		const lure =
+			event.type === 'beckon' && event.id === this.id
+				? { key: 'beckon', on: event.on }
+				: this.lures(event)
 		if (!lure) return
 		const was = this.lured.size
 		this.lured[lure.on ? 'add' : 'delete'](lure.key)
@@ -67,6 +77,8 @@ export class Lurker extends Piece {
 		const s = dv / 1000,
 			here = this.lured.size > 0
 		this.near = Math.min(1, Math.max(0, this.near + (here ? s / this.approach : -s / this.retreat)))
+		this.stay = this.near === 1 ? this.stay + s : 0
+		if (this.stay > this.linger) this.lured.clear()
 		this.breathe(s)
 		this.wander(s, here)
 		this.trudge(s, here ? this.near < 1 : this.near > 0)

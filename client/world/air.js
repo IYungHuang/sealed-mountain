@@ -16,6 +16,7 @@ import {
 } from 'three/tsl'
 import { cloud } from '../gfx/cloud.js'
 import { fxTime } from '../gfx/fx.js'
+import { skyShade } from '../gfx/matter/skyShade.js'
 import { additive } from './world.js'
 
 /** 空氣被風帶走了多遠（公尺，一直累加）；沒風的場景永遠是 0。由 set/wind.js 的 AirDrift 推 */
@@ -43,8 +44,14 @@ export class Beam {
 			.mul(this.gain)
 	}
 }
-/** 主光只從幾道縫漏進來：照到的地方全亮，其他地方剩 dim。邊緣有岩縫的缺口，不是乾淨的圓 */
-export function leaking(color, power, beams, dim) {
+/** 從天上照下來的光柱：有東西飛過上空，這一道就跟著斷 */
+export class SkyBeam extends Beam {
+	at(p) {
+		return super.at(p).mul(skyShade.over(p))
+	}
+}
+/** 主光只從幾道縫漏進來：照到的地方全亮，其他地方剩 dim。over：漏進來之前被天上的東西擋掉多少，見 SkyBeam。邊緣有岩縫的缺口，不是乾淨的圓 */
+export function leaking(color, power, beams, dim, over = float(1)) {
 	const p = positionWorld
 	const ragged = cloud(p.xz.add(p.y.mul(0.6)).mul(1.3)).mul(0.7)
 	const c = new THREE.Color(color).multiplyScalar(power)
@@ -52,7 +59,7 @@ export function leaking(color, power, beams, dim) {
 		lit(beams, p.add(ragged))
 			.min(1)
 			.mul(1 - dim)
-			.add(dim),
+			.add(over.mul(dim)),
 	)
 }
 const lit = (beams, p) => beams.reduce((sum, b) => sum.add(b.at(p)), float(0))

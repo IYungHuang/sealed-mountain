@@ -3,6 +3,7 @@ import * as THREE from 'three/webgpu'
 import { soakStone } from './ground.js'
 import { bounced } from './matter/bounce.js'
 import { LIT } from './matter/light.js'
+import { skyShade } from './matter/skyShade.js'
 import {
 	BRDF_GGX,
 	BRDF_Lambert,
@@ -16,6 +17,7 @@ import {
 	normalWorld,
 	positionGeometry,
 	positionViewDirection,
+	positionWorld,
 	reflectVector,
 	roughness,
 	smoothstep,
@@ -83,6 +85,7 @@ class InkLighting extends THREE.LightingModel {
 		reflectedLight.indirectDiffuse.addAssign(
 			irradiance
 				.add(bounced())
+				.mul(skyShade.veil(positionWorld))
 				.mul(BRDF_Lambert({ diffuseColor: base }))
 				.mul(ambientOcclusion),
 		)

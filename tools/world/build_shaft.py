@@ -236,9 +236,24 @@ def ledges(face):
     return t.mesh()
 
 
-def shaft_wall(name, x0, x1, place):
+#: 北牆的大破口：水從上面掉下來，後面是塔外的霧。中心 x、半寬、底、頂；與 client/set/curtain.js 的 BREACH 一致
+BREACH = (-5.7, 3.7, -0.3, 13.2)
+
+
+def torn(y):
+    """破口在這個高度有多寬（半寬）：震開的，兩側參差，越往上越收"""
+    _, half, low, top = BREACH
+    if not low < y < top:
+        return 0
+    k = (y - low) / (top - low)
+    # 每一層石頭斷在不同的地方
+    bite = random.uniform(-0.55, 0.35)
+    return max(0.5, half * (1 - max(0, (k - 0.5) / 0.5) ** 2) ** 0.5 + 0.5 * math.sin(y * 0.9 + 0.6) + bite)
+
+
+def shaft_wall(name, x0, x1, place, hole=None):
     """井壁又高又寬，體素比大廳粗一點，不然重網格要跑好幾分鐘"""
-    ob = rock(name, courses(x0, x1, MOUTH - DEEP), (0, 0, 0), 0.22, 7000, 0.85)
+    ob = rock(name, courses(x0, x1, MOUTH - DEEP, hole), (0, 0, 0), 0.22, 7000, 0.85)
     up = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
     ob.data.transform(up)
     ob.data.flip_normals()
@@ -292,7 +307,7 @@ PARTS = {
     "ledgesN": lambda: ledges("N"),
     "ledgesE": lambda: ledges("E"),
     "ledgesW": lambda: ledges("W"),
-    "wallN": lambda: shaft_wall("wallN", -WALL - 0.3, WALL + 0.3, at(0, DEEP, -WALL)),
+    "wallN": lambda: shaft_wall("wallN", -WALL - 0.3 - BREACH[0], WALL + 0.3 - BREACH[0], at(BREACH[0], DEEP, -WALL), lambda h: torn(h + DEEP)),
     "wallS": lambda: shaft_wall("wallS", -WALL - 0.3, WALL + 0.3, at(0, DEEP, WALL, math.pi)),
     "wallW": lambda: shaft_wall("wallW", -WALL - 0.3, WALL + 0.3, at(-WALL, DEEP, 0, math.pi / 2)),
     "wallE": lambda: shaft_wall("wallE", -WALL - 0.3, WALL + 0.3, at(WALL, DEEP, 0, -math.pi / 2)),

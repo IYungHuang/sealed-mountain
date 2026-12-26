@@ -1,5 +1,6 @@
 // 沿路的燈：照到哪裡、什麼顏色。掛在哪由這一份決定，光、霧、間接光與模型都讀它。
 import { float, uniform } from 'three/tsl'
+import { skyShade } from '../../../gfx/matter/skyShade.js'
 import { Lamp } from '../../lamps.js'
 
 const COAL = [1, 0.36, 0.13]
@@ -72,5 +73,6 @@ export class GateGap {
 			.oneMinus()
 			.mul(deep.smoothstep(this.reach * 0.25, this.reach).oneMinus())
 			.mul(this.gap.smoothstep(0, 0.06))
+			.mul(skyShade.over(p))
 	}
 }

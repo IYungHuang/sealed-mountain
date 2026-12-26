@@ -73,4 +73,18 @@ describe('不下場的龐然大物', () => {
 		run(it, it.approach + 3)
 		expect(steps).toBe(3)
 	})
+	it('看夠了就走；導演可以叫牠來、從中途開始走、立刻不見', () => {
+		const it = made()
+		it.linger = 2
+		it.on({ type: 'beckon', id: it.id, on: true, snap: true })
+		expect(it.near).toBe(1)
+		run(it, 3)
+		expect(it.lured.size).toBe(0)
+		run(it, it.retreat)
+		expect(it.near).toBe(0)
+		it.on({ type: 'stroll', id: it.id, from: 0.4 })
+		expect(it.walk).toBe(0.4)
+		it.on({ type: 'halt', id: it.id })
+		expect(it.walk).toBeNull()
+	})
 })

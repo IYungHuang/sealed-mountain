@@ -15,6 +15,8 @@ export class WalkWorld extends World {
 	glows = []
 	/** 沿路的火苗：[x, y, z]；只有一盞真的燈，跟著最近的那一處 */
 	wicks = []
+	/** 不下場的龐然大物，見 set/lurker.js；這裡沒有地板與高度圖，只給它們聲音與震動 */
+	lurkers = []
 	/** 地還在震多大，鏡頭跟著晃 */
 	quake = 0
 	/** 隊伍自己帶著的光多亮 */
@@ -80,6 +82,18 @@ export class WalkWorld extends World {
 			this.glow.power *
 			(this.level ?? 1) *
 			(1 + 0.05 * Math.sin(t * 5.3) + 0.04 * Math.sin(t * 13.1))
+	}
+	/** sound：(哪個聲音, 哪個動作, { gain, pan }) */
+	haunt(heard) {
+		const kit = { fx: { heard, loom: (_at, power) => this.shake(power) } }
+		for (const it of this.lurkers) it.build(kit)
+	}
+	/** 地面震一下；掛著的東西會不會晃由子類別決定 */
+	shake(k) {
+		this.quake = Math.max(this.quake, k)
+	}
+	stir(dt) {
+		for (const it of this.lurkers) it.step(dt * 1000)
 	}
 	/** 每幀：會動的擺設 */
 	step(_dt, _t) {}

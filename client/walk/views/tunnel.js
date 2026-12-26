@@ -175,7 +175,7 @@ export class TunnelView extends WalkWorld {
 		return { put, charms, mess, flasks, items }
 	}
 	shake(k) {
-		this.quake = Math.max(this.quake, k)
+		super.shake(k)
 		for (const s of this.swings) s.kick({ x: 0, z: 3 }, 1.6 * k)
 	}
 	flicker(t) {

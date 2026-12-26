@@ -1,7 +1,7 @@
 // 第 1～4 層，舊地城的地下街：兩側店面的火把，頭上兩處格柵漏下來的天光，石階口透進來的冷空氣。
 import { Fn, mix, smoothstep, vec3 } from 'three/tsl'
 import { Bounce } from '../gfx/matter/bounce.js'
-import { Beam, Dust, leaking, Mist, Shaft } from './air.js'
+import { Beam, Dust, leaking, Mist, Shaft, SkyBeam } from './air.js'
 import { flames, World } from './world.js'
 
 const BASE = 0.45
@@ -23,7 +23,7 @@ const POOLS = [
 /** 水車頭上那道冷光，從第 5 層那麼高的地方漏下來 */
 const MILL = new Beam({ from: [13.4, 20, -3.5], to: [10.3, -1.4, 1.4], r: 2.3, gain: 1.15 })
 const BEAMS = POOLS.map(
-	([x, z, r, gain]) => new Beam({ from: [x - 5, 16, z - 4], to: [x, BASE, z], r, gain }),
+	([x, z, r, gain]) => new SkyBeam({ from: [x - 5, 16, z - 4], to: [x, BASE, z], r, gain }),
 )
 
 /** 暖褐的暗處；石階口那一頭是冷的 */

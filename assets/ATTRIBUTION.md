@@ -275,6 +275,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | --- | --- | --- |
 | `models/dragon_red.glb` | 作者自製，原始檔在 repo 外的 `dragon-sources/` | 頭與身體接合、烘焙底色與法線、減面到 31,998 並合成一張圖集；還沒有骨架與動作 |
 | `models/hound_head.glb` | 由 repo 外 `cerberus-sources/` 的高解析原始檔切出 | `tools/world/hound_head.py`：中間那顆頭閉上嘴、去項圈、毛色洗成冷黑，另附整隻的剪影 |
+| `shade/dragon_wings.png`、`shade/dragon_face.png` | 由 repo 外 `dragon-sources/` 的高解析原始檔算出 | `tools/world/dragon_shade.py`：展翼俯視的剪影、側臉的輪廓與明暗 |
 | `models/cerberus.glb` | 作者自製，原始檔在 repo 外的 `cerberus-sources/` | 減面到 32,000、貼圖縮到底色 2K 與其餘 1K；還沒有骨架與動作 |
 
 ## 道具手持模型 `models/items.glb`

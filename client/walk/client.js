@@ -84,7 +84,8 @@ export const ready = (async () => {
 		fetch: (u) => fetch(u),
 		doc: document,
 	})
-	void air.enter({ stageId: area.id, foeIds: [] })
+	void air.enter({ stageId: area.id, foeIds: world.lurkers.map((it) => it.voice) })
+	world.haunt((id, act, mix) => air.voiceOf(id)?.release(act, mix))
 
 	const vessels = new VesselKit({
 		stageRig: scene,
@@ -304,6 +305,7 @@ export const ready = (async () => {
 		world.follow(at, dt)
 		world.flicker(t)
 		world.step(dt, t)
+		world.stir(dt)
 		puffs.step(dt)
 		finds.step(lead.at, !moments.busy && !panel.open)
 		const { star } = world.lights,

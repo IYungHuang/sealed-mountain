@@ -879,6 +879,30 @@ for (const [id, label] of [
 }
 registerVoice('stringer', (env, bank, pool) => new StringerVoice(env, bank, pool))
 
+/** 盤在塔外的巨龍：翅膀一下一下很慢，叫聲隔著整座山 */
+registerVoiceSpec({
+	id: 'dragon',
+	label: '巨龍（塔外）',
+	moves: {
+		breath: { release: { layers: [L('hum_deep', 1, 0.14, 0, 0.6), L('hush', 2, 0.2, 0.2, 0.34)] } },
+		pass: {
+			release: {
+				layers: [
+					L('wing_heavy', 2, 0.42, 0.9, 0.36),
+					L('wing_heavy', 2, 0.5, 3.1, 0.33),
+					L('wing_heavy', 2, 0.34, 5.6, 0.34),
+					L('hum_deep', 1, 0.2, 0.4, 0.42),
+					L('stone_groan', 2, 0.2, 3.4, 0.42),
+				],
+			},
+		},
+		call: { release: { layers: [L('roar', 2, 0.14, 0, 0.27), L('hum_deep', 1, 0.16, 0.3, 0.36)] } },
+		stir: {
+			release: { layers: [L('stone_groan', 2, 0.3, 0, 0.36), L('hum_deep', 1, 0.2, 0.6, 0.4)] },
+		},
+	},
+})
+
 /** 看水口的三頭犬：不下場，只有鼻息、走過的低響與遠處的叫聲。取樣放慢到不像任何一種狗 */
 registerVoiceSpec({
 	id: 'hound',

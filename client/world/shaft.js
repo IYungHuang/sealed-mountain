@@ -1,9 +1,10 @@
 // 第 11 層，風井：直通塔外的方形豎井。天光從井口灌下來，井底是深而冷的霧。
 import { Group } from 'three/webgpu'
-import { Fn, mix, smoothstep, vec3 } from 'three/tsl'
+import { Fn, mix, positionWorld, smoothstep, vec3 } from 'three/tsl'
 import { SHAFT } from '../../src/rules/arenas/shaft.ts'
 import { Bounce } from '../gfx/matter/bounce.js'
-import { Beam, Dust, leaking, Mist, Shaft, Streaks } from './air.js'
+import { skyShade } from '../gfx/matter/skyShade.js'
+import { Dust, leaking, Mist, Shaft, SkyBeam, Streaks } from './air.js'
 import { fadeable, flames, World } from './world.js'
 
 const BASE = 0.45
@@ -16,7 +17,7 @@ const POOLS = [
 	[6.3, 0.8, 1.6, 0.75],
 ]
 const BEAMS = POOLS.map(
-	([x, z, r, gain]) => new Beam({ from: [x - 3.2, 18, z - 4], to: [x, BASE, z], r, gain }),
+	([x, z, r, gain]) => new SkyBeam({ from: [x - 3.2, 18, z - 4], to: [x, BASE, z], r, gain }),
 )
 
 /** 頭頂是青白的天光，往井底沉成冷霧 */
@@ -37,7 +38,7 @@ export class ShaftWorld extends World {
 		color: 0xd4e8ee,
 		power: 11,
 		at: [-3.2, 24, -5],
-		shape: leaking(0xd4e8ee, 11, BEAMS, 0.32),
+		shape: leaking(0xd4e8ee, 11, BEAMS, 0.32, skyShade.over(positionWorld)),
 	}
 	fill = { color: 0xb7cdd4, power: 3, at: [-6, 10, 12] }
 	glow = { color: 0xff8a40, power: 22, reach: 8, at: [7, 1.6, 7.9] }

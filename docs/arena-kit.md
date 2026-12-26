@@ -160,7 +160,9 @@ interface CameraSpace {
 
 ## 會用到的共用元件（2026-12-26）
 
-- **不下場的龐然大物**：`client/set/lurker.js` 的抽象類別 `Lurker`。平常不在，偶爾走過或遠遠叫一聲，`lures` 說的事會引牠過來；聲音登記在 `voices.ts` 的 `breath`、`pass`、`call`、`stir`。導演可以送 `{ type: 'stroll', id }` 叫牠現在走過。新的一隻＝一個子類別加一份聲音。
+- **不下場的龐然大物**：`client/set/lurker.js` 的抽象類別 `Lurker`。平常不在，偶爾走過或遠遠叫一聲，`lures` 說的事會引牠過來；聲音登記在 `voices.ts` 的 `breath`、`pass`、`call`、`stir`。導演可以送 `{ type: 'stroll', id }` 叫牠現在走過（`from` 從中途開始）、`beckon` 叫牠湊過來、`halt` 立刻不見；`stride`、`weight` 是腳步帶來的震動。新的一隻＝一個子類別加一份聲音。走路的場景列在 `WalkWorld.lurkers`。
+- **飛過上空的影子**：`client/gfx/matter/skyShade.js`。剪影擋的是主光與環境光，地、牆、人、光柱一起暗；從天上來的光柱用 `SkyBeam`，主光用 `leaking(…, over)`。換剪影：`tools/world/dragon_shade.py` 從模型算出來。
+- **水簾後面的東西**：`client/water/veil.js` 的 `Veil`，給一張剪影圖，自己會被水拉扯、動的時候拖殘像。
 - **水**：`client/water/`，給範圍、深度與水往哪流。東西落水就送 `{ type: 'ripple', at, r, push }`。
 
 ## 刻意不做

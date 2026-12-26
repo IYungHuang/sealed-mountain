@@ -1,4 +1,5 @@
 // 哪一種零件對到哪一個類別。新零件＝新的子類別，加上這裡一筆
+import { DragonFace, DragonWing } from './dragon.js'
 import { DrainHound } from './hound.js'
 import { BridgeCliff, BrokenWall, Causeway, HighDeck, Shoulder } from './bridge.js'
 import {
@@ -61,6 +62,8 @@ export const PIECES = {
 	scaffold: Scaffold,
 	mill: TownMill,
 	drainhound: DrainHound,
+	dragonwing: DragonWing,
+	dragonface: DragonFace,
 	basket: TownBasket,
 	bundle: WetBundle,
 	towngoods: TownGoods,
@@ -150,6 +153,7 @@ export const OLDTOWN_SET = {
 		{ type: 'townwalls' },
 		{ type: 'mill' },
 		{ type: 'drainhound' },
+		{ type: 'dragonwing', every: [120, 240], sun: [-5, 16, -4] },
 		{ type: 'washhouse' },
 		{ type: 'townlanding' },
 		{ type: 'highwalks' },
@@ -186,6 +190,8 @@ export const SHAFT_SET = {
 		{ type: 'shaftwind' },
 		{ type: 'shaftmoult' },
 		{ type: 'shaftflock' },
+		{ type: 'dragonface' },
+		{ type: 'dragonwing' },
 		{ type: 'ladders' },
 	],
 }

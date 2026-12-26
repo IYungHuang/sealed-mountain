@@ -15,6 +15,8 @@ import {
 import { PASSAGE_ROOMS as R } from '../../../src/rules/walk/areas/passage.ts'
 import { cloud } from '../../gfx/cloud.js'
 import { inkModel } from '../../gfx/ink.js'
+import { skyShade } from '../../gfx/matter/skyShade.js'
+import { DragonWing } from '../../set/dragon.js'
 import { Bounce } from '../../gfx/matter/bounce.js'
 import { matterOf, PassageRig } from '../../gfx/matter/index.js'
 import { Dust, Mist } from '../../world/air.js'
@@ -58,6 +60,21 @@ const airColor = Fn(([dir]) =>
 	mix(vec3(0.007, 0.0065, 0.006), vec3(0.024, 0.02, 0.016), smoothstep(-0.5, 0.5, dir.y)),
 )
 const gate = new GateGap({ z: GATE.z, half: 2.3, reach: 13 })
+/** 門還開著的時候，外頭有東西低低飛過去，照進門的光整個斷掉一下；門關上就只剩隔著石頭的聲音 */
+class PastGate extends DragonWing {
+	due = 3.5
+	every = [16, 30]
+	crossing = 6.5
+	path = [
+		[36, 2],
+		[-36, -6],
+	]
+	sun = [0, 1, 0]
+	stroll() {
+		if (gate.gap.value > 0.3) super.stroll()
+		else this.say('call', 0.5)
+	}
+}
 const BEAMS = LIT_LAMPS.map((l) => l.beam)
 
 export class PassageView extends TunnelView {
@@ -137,6 +154,7 @@ export class PassageView extends TunnelView {
 		),
 	]
 	gapNow = 1
+	lurkers = [new PastGate()]
 
 	airColor(dir) {
 		return airColor(dir)
@@ -166,7 +184,7 @@ export class PassageView extends TunnelView {
 		const m = new THREE.MeshBasicNodeMaterial({ fog: false })
 		const p = uv()
 		m.colorNode = mix(vec3(0.16, 0.22, 0.32), vec3(0.62, 0.78, 1), p.y.smoothstep(0, 0.7)).mul(
-			cloud(p.mul(5)).mul(0.5).add(0.75),
+			cloud(p.mul(5)).mul(0.5).add(0.75).mul(skyShade.over(positionWorld)),
 		)
 		const sky = new THREE.Mesh(new THREE.PlaneGeometry(16, 12), m)
 		sky.position.set(0, 4.4, 11)
