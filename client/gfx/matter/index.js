@@ -6,6 +6,7 @@ import {
 	Earth,
 	Flagstone,
 	Gravel,
+	HungCloth,
 	Iron,
 	Masonry,
 	Paper,
@@ -221,6 +222,9 @@ export const MATTERS = {
 	dyed: Object.assign(new DyedCloth(), {
 		ink: { flat: 0.3, sat: 0.72, gain: 0.72, brush: 5, rim: 0.6, bump: false, metal: 0 },
 	}),
+	hung: Object.assign(new HungCloth(), {
+		ink: { flat: 0.3, sat: 0.72, gain: 0.72, brush: 5, rim: 0.6, bump: false, metal: 0 },
+	}),
 }
 
 export function matterOf(id) {
@@ -235,6 +239,7 @@ export {
 	Earth,
 	Flagstone,
 	Gravel,
+	HungCloth,
 	Iron,
 	Masonry,
 	Matter,

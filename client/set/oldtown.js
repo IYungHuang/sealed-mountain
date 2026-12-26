@@ -37,7 +37,7 @@ export class TownWalls extends Piece {
 	build(kit) {
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
-			const { dyed, plank, stageRig } = kit,
+			const { hung, plank, stageRig } = kit,
 				masonry = gloom(kit.masonry, ...DUSK)
 			for (const tag of ['L', 'R']) {
 				const side = new THREE.Group()
@@ -48,7 +48,7 @@ export class TownWalls extends Piece {
 					pick(res, 'panes' + tag, lamplight(), false),
 				)
 				// 棚布伸到街上，自己一組：擋到人才收，牆還在
-				const awnings = pick(res, 'cloths' + tag, dyed)
+				const awnings = pick(res, 'cloths' + tag, hung)
 				stageRig.add(side, awnings)
 				kit.near.push(
 					{ object: side, mats: fadeable(side) },
@@ -143,7 +143,7 @@ export class TownRoof extends Overhead {
 			of('spans', 'masonry'),
 			of('joists', 'plank'),
 			of('lines_wood', 'plank'),
-			of('lines_cloth', 'dyed'),
+			of('lines_cloth', 'hung'),
 		]
 	}
 }

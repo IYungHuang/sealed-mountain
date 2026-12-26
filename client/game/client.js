@@ -2939,6 +2939,7 @@ export const ready = (async () => {
 			plank,
 			cloth: matterOf('cloth').mesh(),
 			dyed: matterOf('dyed').mesh(),
+			hung: matterOf('hung').mesh(),
 			paper: matterOf('paper').mesh(),
 			feather: (m) => toInk(m, { flat: 0.2, sat: 0.55, gain: 2.1, brush: 5, rim: 1.8 }),
 			def,

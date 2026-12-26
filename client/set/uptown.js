@@ -94,7 +94,7 @@ export class HighWalks extends Piece {
 			for (const [wood, cloth] of [['footbridge'], ['loft', 'sheets']]) {
 				const object = new THREE.Group()
 				object.add(pick(res, wood, kit.plank))
-				if (cloth) object.add(pick(res, cloth, kit.dyed))
+				if (cloth) object.add(pick(res, cloth, kit.hung))
 				kit.stageRig.add(object)
 				kit.near.push({ object, mats: fadeable(object), people: true })
 			}

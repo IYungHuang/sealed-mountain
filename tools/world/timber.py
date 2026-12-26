@@ -13,6 +13,8 @@ class Timber:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.name = name
         self.verts, self.faces, self.cols = [], [], []
+        #: 布料才有：第幾個頂點 → 離邊多遠、離釘住的地方多遠，見 drape.measure
+        self.marks = {}
 
     def tube(self, points, radius, col, seg=14, rough=0.12, ends=True):
         """沿折線長出一根不規則的圓木（或繩）"""
@@ -41,11 +43,13 @@ class Timber:
                 loop = [base + i * seg + k for k in range(seg)]
                 self.faces.append(tuple(reversed(loop)) if flip else tuple(loop))
 
-    def patch(self, grid, col, close=False):
-        """rows × cols 的點陣鋪成一張面；col(r, c, 位置) 給顏色"""
+    def patch(self, grid, col, close=False, marks=None):
+        """rows × cols 的點陣鋪成一張面；col(r, c, 位置) 給顏色；marks：布料每一點的量測值"""
         base, w = len(self.verts), len(grid[0])
         for r, row in enumerate(grid):
             for c, p in enumerate(row):
+                if marks:
+                    self.marks[len(self.verts)] = marks[r][c]
                 self.verts.append(p)
                 self.cols.append(col(r, c, p))
         for r in range(len(grid) - 1):
@@ -100,6 +104,13 @@ class Timber:
         for i, c in enumerate(self.cols):
             att.data[i].color = (*[max(0, x) for x in c], 1)
         me.color_attributes.active_color = att
+        if self.marks:
+            # glTF 匯出會把 v 上下顛倒，先顛倒一次，讀到的就是公尺
+            for i, name in enumerate(('Edge', 'Hang')):
+                layer = me.uv_layers.new(name=name)
+                for loop in me.loops:
+                    u, v = self.marks.get(loop.vertex_index, ((9, 9), (0, 0)))[i]
+                    layer.data[loop.index].uv = (u, 1 - v)
         for p in me.polygons:
             p.use_smooth = len(p.vertices) == 4
         ob = bpy.data.objects.new(self.name, me)

@@ -37,6 +37,7 @@ describe('Aging', () => {
 			'pillar',
 			'cloth',
 			'dyed',
+			'hung',
 			'sacking',
 			'paper',
 		])

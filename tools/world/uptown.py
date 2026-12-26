@@ -7,6 +7,7 @@ import random
 
 from mathutils import Matrix, Vector
 
+import drape
 from carpentry import board, kit, rod, tone
 from dwelling import house, join, slab_roof
 from masonry import quad
@@ -94,21 +95,15 @@ def railing(k, x0, x1, y, z, gaps=(), high=0.82):
 
 
 def hung(k, a, b, sheets):
-    """一條繩上晾的布，兩面都看得到。a、b：繩的兩端；sheets：[(從哪、多寬、垂多長、顏色)]"""
+    """一條繩上晾的布。a、b：繩的兩端；sheets：[(從哪、多寬、垂多長、顏色)]，從哪與多寬是繩長的幾成"""
     a, b = Vector(a), Vector(b)
-    flat = Vector((b.z - a.z, 0, a.x - b.x)).normalized()
+    long = (b - a).length
+    rope = lambda u: Vector((a.x + (b.x - a.x) * u, -(a.z + (b.z - a.z) * u), TOP + a.y + (b.y - a.y) * u - 0.16 * math.sin(math.pi * u)))  # noqa: E731
+    face = (b.z - a.z, b.x - a.x, 0)
     for start, wide, drop, col in sheets:
-        grid = []
-        for r in range(9):
-            fall, row = r / 8, []
-            for c in range(17):
-                u = start + wide * c / 16
-                p = a.lerp(b, u) + flat * math.sin(c * 1.15 + start * 40) * 0.05 * (0.3 + fall)
-                row.append(Vector((p.x, -p.z, TOP + p.y - 0.16 * math.sin(math.pi * u) - fall * drop - 0.05 * fall * math.sin(c * 0.55 + start * 5))))
-            grid.append(row)
-        t = lambda r, c, p, col=col: [v * (0.8 + 0.25 * math.sin(c * 1.7 + r)) for v in col]  # noqa: E731
-        k.patch(grid, t)
-        k.patch([r[::-1] for r in grid], t)
+        grid = drape.hung(rope, face, start, start + wide, drop, max(3, round(wide * long * 1.6)), int(start * 100))
+        t = lambda r, c, p, col=col: [v * (0.9 + 0.1 * math.sin(c * 0.7 + r * 0.4)) for v in col]  # noqa: E731
+        k.patch(grid, t, marks=drape.measure(grid))
 
 
 # ── 舊地城的 ──

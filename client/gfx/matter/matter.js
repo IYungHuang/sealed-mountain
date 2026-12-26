@@ -1,3 +1,4 @@
+import { flutter, Frayed, Stitched, Streaked } from './hung.js'
 import * as THREE from 'three/webgpu'
 import { materialColor, vec3, vertexColor } from 'three/tsl'
 import {
@@ -200,6 +201,29 @@ export class DyedCloth extends Cloth {
 	mesh() {
 		const m = super.mesh()
 		m.side = THREE.DoubleSide
+		return m
+	}
+}
+
+/** 掛在繩上、架上的布：要用 tools/world/drape.py 量過的模型 */
+export class HungCloth extends DyedCloth {
+	id = 'hung'
+	aged = [
+		// 織紋幾步外就看不見，重了反而像毛線
+		new Skin({ file: 'weave', size: 0.09, bold: 0.1, deep: 0.22 }),
+		new Bleached({ power: 0.7 }),
+		new Streaked(),
+		new Stained(),
+		new Stitched(),
+		new Mildew(),
+		new Threadbare({ size: 0.34, rare: 0.62 }),
+		new Frayed(),
+	]
+	/** 風：見 hung.js 的 flutter */
+	wind = {}
+	mesh() {
+		const m = super.mesh()
+		m.positionNode = flutter(this.wind)
 		return m
 	}
 }

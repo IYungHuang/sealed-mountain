@@ -161,7 +161,8 @@ def paving(x0, x1, z0, z1, count, gap):
     return [(p, TOP + random.uniform(-0.012, 0.006), TOP - random.uniform(0.75, 1.25)) for p in stones if p]
 
 
-def write(path):
+def write(path, marked=False):
+    """marked：帶著布料的量測值（drape.measure），存在 uv 裡；其餘的模型都沒有 uv"""
     bpy.ops.object.select_all(action='SELECT')
-    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_texcoords=False)
+    bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_texcoords=marked)
     print('DONE', sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'))

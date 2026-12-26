@@ -158,7 +158,7 @@ def merge(parts, folder, out):
     reset(0)
     for name in parts:
         bpy.ops.import_scene.gltf(filepath=os.path.join(folder, name + ".glb"))
-    write(out)
+    write(out, any(o.data.uv_layers for o in bpy.data.objects if o.type == "MESH"))
 
 
 def run(parts, args, out, extras=None):
@@ -171,4 +171,4 @@ def run(parts, args, out, extras=None):
     else:
         reset(sum(map(ord, what)))
         parts[what]()
-        write(os.path.join(folder, what + ".glb"))
+        write(os.path.join(folder, what + ".glb"), any("Edge" in o.data.uv_layers for o in bpy.data.objects if o.type == "MESH"))

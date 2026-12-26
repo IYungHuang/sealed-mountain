@@ -505,7 +505,8 @@ def cloths(side):
                 row.append(Vector((side * x, -(z - 1.5 + 3 * u), TOP + y + 0.02 * math.sin(c * 1.9 + t * 3))))
             grid.append(row)
         stripe = lambda r, c, p, col=col: [v * (0.38 if (c // 3) % 2 else 1.05) * (0.85 + 0.2 * noise.noise(p * 3)) for v in (col if (c // 3) % 2 else LINEN)]  # noqa: E731
-        k.patch(grid, stripe)
+        # 綁在架子上的部分不動，只有垂下來的邊會飄
+        k.patch(grid, stripe, marks=drape.measure(grid, 6))
     return k.mesh()
 
 
@@ -527,7 +528,7 @@ def lines(kind):
             rope = lambda u, z=z: Vector((-SIDE + 2 * SIDE * u, -z, TOP + sag(u)))  # noqa: E731
             grid = drape.hung(rope, (0, -1, 0), start, start + wide, drop, max(3, round(wide * 32)), int(start * 100))
             t = lambda r, c, p, col=col: [v * (0.72 + 0.07 * math.sin(c * 0.9 + r * 0.4)) for v in col]  # noqa: E731
-            k.patch(grid, t)
+            k.patch(grid, t, marks=drape.measure(grid))
     return k.mesh()
 
 
