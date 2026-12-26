@@ -119,13 +119,15 @@ class Act:
 @dataclass(frozen=True)
 class Take:
     """一支動作：身體照哪一段；手臂另有來源的寫 left／right。
-    body 是 None 就留著自己原本的身體，手臂跟著胸口走。pace：手臂的步伐要跟自己的腳對上（走、跑）"""
+    body 是 None 就留著自己原本的身體，手臂跟著胸口走。pace：手臂的步伐要跟自己的腳對上（走、跑）；
+    refit：保留原動作但把指定側的 Held 重新貼合原前臂方向（例如爬梯時讓盾牌順著前臂走）"""
 
     name: str
     body: Act = None
     left: Act = None
     right: Act = None
     pace: bool = False
+    refit: tuple = ()
 
 
 class Enactor(HeroClipRefiner):
@@ -217,6 +219,8 @@ class Enactor(HeroClipRefiner):
         own = list(self.poses(anim, clock))
         arms = {}
         for side, act in (("Left", take.left or take.body), ("Right", take.right or take.body)):
+            if act is None:
+                continue
             arms[side] = act.over(clock)
             if take.pace:
                 k = self.in_step(own, arms[side])
@@ -237,13 +241,31 @@ class Enactor(HeroClipRefiner):
             chest = self.by_name["Chest"]
             now = self._eval_world(ct, cr)[chest][:3, :3] @ self.rest("Chest")[:3, :3].T
             for side in self.SIDES:
-                j, r = arms[side][i]
-                self.reach(ct, cr, self.arm_of(j, r, side).turned(now @ r["Chest"].T), side)
+                if side in arms:
+                    j, r = arms[side][i]
+                    self.reach(ct, cr, self.arm_of(j, r, side).turned(now @ r["Chest"].T), side)
+                elif side in take.refit:
+                    self.refit_held(ct, cr, side)
             for n in names:
                 k = self.by_name[n]
                 moved[n][0][i], q = ct[k], cr[k] / np.linalg.norm(cr[k])
                 moved[n][1][i] = -q if i and q @ moved[n][1][i - 1] < 0 else q
         return clock, moved
+
+    def refit_held(self, ct, cr, side):
+        """保留原本手臂動作，只把 Held（如盾牌）的旋轉與位置貼合目前前臂方向與手腕位置"""
+        held, chest = self.held[side], self.by_name["Chest"]
+        upper, lower, hold = (self.by_name[n] for n in (side + "UpperArm", side + "LowerArm", held.bone))
+        w = self._eval_world(ct, cr)
+        fore_dir = safe_unit(w[lower][:3, 1])
+        # 以原 Held 的面朝向作為參考，讓它貼著前臂方向轉正
+        cur_face = w[hold][:3, :3] @ np.asarray(held.face if hasattr(held, "face") else held.shaft, "f8")
+        arm = Arm(safe_unit(w[lower][:3, 3] - w[upper][:3, 3]), fore_dir, cur_face, cur_face)
+        turn = held.turn(arm)
+        self.turned(cr, ct, held.bone, turn)
+        at = w[lower][:3, 3] + fore_dir * self.length(side, np.zeros(3))
+        inv = np.linalg.inv(w[chest])
+        ct[hold] = inv[:3, :3] @ (at - turn @ np.asarray(held.wrist)) + inv[:3, 3]
 
     def write(self, made, out):
         """made：{動作名: enact() 的結果}"""

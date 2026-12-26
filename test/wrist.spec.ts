@@ -58,6 +58,11 @@ async function stage(kind: number, solved = true) {
 }
 
 const SIDES = ['Left', 'Right']
+/** 真人動捕實測手腕彎角上限（HANDOFF：揮砍/大劍/投擲 95% 為 61～62°，最大 66～68°） */
+const MOCAP_BEND_MAX = 72
+const MOCAP_BEND_HIGH = 62
+/** 已換成全身動捕的英雄編號（逐一完成後加入） */
+const MOCAP_HEROES = new Set([3])
 /** 手肘相對肩膀的位置 */
 const elbows = (s: Awaited<ReturnType<typeof stage>>) =>
 	SIDES.map((k) => s.at(`${k}LowerArm`).sub(s.at(`${k}UpperArm`)))
@@ -96,12 +101,14 @@ HEROES.forEach(([who, , holds], kind) =>
 					base.push(was.map((e, i) => e.distanceTo(past[i])))
 					last = now
 					past = was
+					const maxBend = MOCAP_HEROES.has(kind) ? MOCAP_BEND_MAX : 90
+					const highBend = MOCAP_HEROES.has(kind) ? MOCAP_BEND_HIGH : 65
 					for (const m of s.wrists.measure()) {
 						const where = `${clip.name} ${t.toFixed(2)}s ${m.name}`
 						expect(m.gap, where).toBeLessThan(0.002)
-						expect(m.bend, where).toBeLessThan(90)
+						expect(m.bend, where).toBeLessThan(maxBend)
 						frames++
-						if (m.bend > 65) bent++
+						if (m.bend > highBend) bent++
 						if (Math.abs(m.turned ?? 0) > 100) wrung++
 					}
 					// 兩隻手握同一根柄時，前臂不能疊在一起

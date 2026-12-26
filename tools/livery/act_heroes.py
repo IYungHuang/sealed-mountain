@@ -35,7 +35,7 @@ PALADIN = (
     Take("Idle", IDLE),
     Take("ReadySteady", IDLE),
     Take("ReadyGuard", BLOCK),
-    Take("ReadyDefend", BLOCK),
+    Take("ReadyDefend", Act(ss("crouch_block_idle"))),
     Take("ReadyPower", Act("mixamo:ax_wide", ((0, 14),), 0.8)),
     Take("ReadySmash", Act("mixamo:ax_down", ((0, 21),), 0.5)),
     Take("ReadyRally", Act(ss("casting"), ((0, 24),), 4)),
@@ -66,6 +66,8 @@ PALADIN = (
     Take("Walk", left=Act(ss("walk")), right=Act(ss("walk")), pace=True),
     # 右手照原本那段丟東西的真人，左手帶著盾
     Take("Throw", left=IDLE, right=Act("mixamo:throw1", ((0, 50), (6 / 30, 62), (28 / 30, 84), (29 / 30, 87), (44 / 30, 132)))),
+    # 爬梯沿用原身體與雙臂，左手盾牌順著左前臂轉正
+    Take("Climb", refit=("Left",)),
 )
 
 

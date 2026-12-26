@@ -3788,6 +3788,7 @@ BossCine.createStage = (THREE, env) => {
 		walk,
 		buffet,
 		homeAt: (i) => heroes[i].home,
+		debugHero: (i) => heroes[i],
 		walking: (i) => !!(heroes[i] && heroes[i].walk),
 		/** 不等了：直接站到目的地 */
 		settle() {

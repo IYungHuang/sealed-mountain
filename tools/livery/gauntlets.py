@@ -78,14 +78,21 @@ class Tile(Step):
         self.name, self.paint, self.sizes = name, paint, sizes
 
     def apply(self, body):
-        cell, full = 32, body.color.shape[0]
-        n = full // cell
-        busy = ((body.bone >= 0) | body.kept)[: n * cell, : n * cell].reshape(n, cell, n, cell).any((1, 3))
-        for size in self.sizes:
-            k = size // cell
-            spot = next(((y, x) for y in range(n - k + 1) for x in range(n - k + 1) if not busy[y : y + k, x : x + k].any()), None)
+        cell = 32
+        for _ in range(2):
+            h, w = body.color.shape[:2]
+            ny, nx = h // cell, w // cell
+            busy = ((body.bone >= 0) | body.kept)[: ny * cell, : nx * cell].reshape(ny, cell, nx, cell).any((1, 3))
+            spot, size = None, None
+            for s in self.sizes:
+                k = s // cell
+                spot = next(((y, x) for y in range(ny - k + 1) for x in range(nx - k + 1) if not busy[y : y + k, x : x + k].any()), None)
+                if spot:
+                    size = s
+                    break
             if spot:
                 break
+            body.extend()
         else:
             raise ValueError("貼圖放不下：" + self.name)
         y, x = spot[0] * cell, spot[1] * cell
@@ -94,19 +101,20 @@ class Tile(Step):
         put = np.s_[y : y + size, x : x + size]
         body.color[put] = color.reshape(size, size, 3)
         body.orm[put][..., 1], body.orm[put][..., 2] = np.reshape(rough, (size, size)), metal
-        h = high.reshape(size, size)
-        dy, dx = np.gradient(h * size * 0.02)
-        way = np.stack([-dx, -dy, np.ones_like(h)], -1)
+        h_map = high.reshape(size, size)
+        dy, dx = np.gradient(h_map * size * 0.02)
+        way = np.stack([-dx, -dy, np.ones_like(h_map)], -1)
         body.bump[put] = way / np.linalg.norm(way, axis=-1, keepdims=True) * 0.5 + 0.5
         body.flare[put], body.kept[put] = 0, True
         edge = 3 / size
-        body.swatch[self.name] = ((x + edge * size) / full, (y + edge * size) / full, (1 - 2 * edge) * size / full)
+        body.swatch[self.name] = ((x + edge * size) / w, (y + edge * size) / h, (1 - 2 * edge) * size / w, (1 - 2 * edge) * size / h)
 
 
 def on(body, name, uv):
     """料子裡的位置（0～1）→ 貼圖座標"""
-    u0, v0, k = body.swatch[name]
-    return np.stack([u0 + np.clip(uv[:, 0], 0, 1) * k, v0 + np.clip(uv[:, 1], 0, 1) * k], 1)
+    s = body.swatch[name]
+    u0, v0, ku, kv = s if len(s) == 4 else (s[0], s[1], s[2], s[2])
+    return np.stack([u0 + np.clip(uv[:, 0], 0, 1) * ku, v0 + np.clip(uv[:, 1], 0, 1) * kv], 1)
 
 
 def hide(u, v):
@@ -203,7 +211,7 @@ def plate(rows, thick):
 class Lames(Piece):
     """每節手指背上一片，前一片壓著後一片；手背一整片"""
 
-    ARC = np.radians(np.linspace(-98, 98, 11))
+    ARC = np.radians(np.linspace(-88, 88, 11))
 
     def apply(self, body):
         grip = closed(DIGITS, self.held.haft(), PALM)
@@ -217,16 +225,18 @@ class Lames(Piece):
                 across = np.cross(way, back)
                 r = d.radius[i] + HIDE
                 rows = []
-                # 靠近手掌那頭翹起來，蓋住前一片的尾巴
-                for t, lift in ((-0.10, 0.0042), (0.10, 0.0040), (0.5, 0.0030), (0.86, 0.0024), (0.97, 0.0016)):
+                # 靠近手掌那頭翹起來，蓋住前一片的尾巴；末節往指尖收貼
+                lifts = ((-0.05, 0.0032), (0.12, 0.0028), (0.5, 0.0022), (0.82, 0.0014), (0.95, 0.0006)) if i == 2 else ((-0.10, 0.0042), (0.10, 0.0040), (0.5, 0.0030), (0.86, 0.0024), (0.97, 0.0016))
+                for t, lift in lifts:
                     c = p[i] + (p[i + 1] - p[i]) * t
-                    rows.append(c + (np.cos(self.ARC)[:, None] * back + np.sin(self.ARC)[:, None] * across) * (r + lift))
+                    taper = (1.0 - 0.16 * max(0.0, t - 0.45)) if i == 2 else 1.0
+                    rows.append(c + (np.cos(self.ARC)[:, None] * back + np.sin(self.ARC)[:, None] * across) * (r * taper + lift))
                 if d.lift and i == 0:
                     continue
                 self.put(body, rows, 0.0016)
-        # 手背：順著掌骨微微拱起，邊緣往下包
+        # 手背：順著掌骨微微拱起，邊緣往下包（留足間隙不讓皮手套穿出）
         xs, ys = np.linspace(-1, 1, 11), np.linspace(0, 1, 7)
-        rows = [[(-0.0125 + x * (0.034 + 0.006 * y), 0.052 + 0.064 * y - 0.010 * max(0, -x) * y, -0.0215 - 0.003 * np.sin(y * np.pi) + 0.017 * abs(x) ** 2.6) for x in xs] for y in ys]
+        rows = [[(-0.0125 + x * (0.036 + 0.006 * y), 0.052 + 0.064 * y - 0.010 * max(0, -x) * y, -0.0268 - 0.0035 * np.sin(y * np.pi) - 0.0025 * y + 0.018 * abs(x) ** 2.6) for x in xs] for y in ys]
         self.put(body, rows, 0.0022)
 
     def put(self, body, rows, thick):
@@ -304,21 +314,33 @@ def paladin(path):
         deep = (p - [0.387, 1.101, 0.228]) @ face
         r = np.hypot((p - [0.387, 1.101, 0.228]) @ side, (p - [0.387, 1.101, 0.228]) @ top)
         behind = deep < -0.028 - 0.055 * smooth(0.12, 0.34, r)
+        # 拆掉盾牌的 bare 模型左手已由 wear_fill 封口，只拆右手舊拳頭
+        if body.on("HandL").sum() <= 200:
+            return body.on("FistR")
         return body.on("FistL", "FistR") | body.on("HandL") & behind
 
     a = np.radians(np.linspace(0, 180, 9))
-    grip = [fist + top * 0.085 * np.cos(t) + face * 0.055 * (1 - np.sin(t)) for t in a]
+    grip = [fist + top * 0.085 * np.cos(t) + face * 0.075 * (1 - np.sin(t)) for t in a]
     arm = wrist - way * 0.15
-    b = np.radians(np.linspace(-110, 110, 13))
+    b = np.radians(np.linspace(-125, 125, 15))
     up = UNIT(top - way * (top @ way))
     band = [arm + (up * np.sin(t) - face * np.cos(t)) * 0.072 for t in b]
+
+    class IfShield(Step):
+        def __init__(self, inner):
+            self.inner = inner
+
+        def apply(self, body):
+            if body.on("HandL").sum() > 200:
+                self.inner.apply(body)
+
     return [
         Shed(old),
         Tile("glove", hide),
         Tile("lame", iron),
         *(s for h in (right, left) for s in (Glove(h, "glove", path), Lames(h, "lame"), Flare(h, "lame"), Mark(h))),
-        Loop("HandL", grip, side * 0.03, "glove"),
-        Loop("HandL", band, way * 0.05, "glove"),
+        IfShield(Loop("HandL", grip, side * 0.03, "glove")),
+        IfShield(Loop("HandL", band, way * 0.05, "glove")),
     ]
 
 

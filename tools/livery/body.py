@@ -70,8 +70,14 @@ class Body:
         self.color, self.orm = (decode(self.glb.image(self.image[k])) for k in SLOTS)
         self.image["bump"] = g["textures"][self.material["normalTexture"]["index"]]["source"]
         self.bump = decode(self.glb.image(self.image["bump"]))
-        # 出招才亮的部位：r 徽記的針腳，g 內裡
-        self.flare = np.zeros_like(self.color)
+        # 出招才亮的部位：r 徽記的針腳，g 內裡；既有模型已有發光圖就讀回來保留
+        if "emissiveTexture" in self.material:
+            self.image["flare"] = g["textures"][self.material["emissiveTexture"]["index"]]["source"]
+            flare = decode(self.glb.image(self.image["flare"]))
+            kh, kw = self.color.shape[0] // flare.shape[0], self.color.shape[1] // flare.shape[1]
+            self.flare = flare.repeat(kh, 0).repeat(kw, 1) if (kh > 1 or kw > 1) else flare
+        else:
+            self.flare = np.zeros_like(self.color)
         # 原本沒用到、後來拿來放新零件顏色的地方
         self.kept = np.zeros(self.color.shape[:2], bool)
         # 還沒改過的顏色：判斷哪裡是什麼料子都看它，不受前面步驟影響
@@ -100,17 +106,37 @@ class Body:
         """模型原本的補面：整片三角形只取一個像素的顏色"""
         return (np.ptp(self.uv[self.tris], axis=1) < 1e-5).all(1)
 
+    def extend(self):
+        """貼圖空位不夠時把寬度加倍：舊像素與 UV 移到左半，右半全空。"""
+        h, w = self.color.shape[:2]
+        blank = np.zeros((h, w, 3), "f4")
+        flat = np.broadcast_to(np.array([0.5, 0.5, 1.0], "f4"), (h, w, 3)).copy()
+        self.color = np.concatenate([self.color, blank], axis=1)
+        self.orm = np.concatenate([self.orm, blank], axis=1)
+        self.bump = np.concatenate([self.bump, flat], axis=1)
+        self.origin = np.concatenate([self.origin, blank], axis=1)
+        self.flare = np.concatenate([self.flare, blank], axis=1)
+        self.kept = np.concatenate([self.kept, np.zeros((h, w), bool)], axis=1)
+        self.at = np.concatenate([self.at, blank], axis=1)
+        self.facing = np.concatenate([self.facing, blank], axis=1)
+        self.bone = np.concatenate([self.bone, np.full((h, w), -1, "i2")], axis=1)
+        self.uv = self.uv.copy()
+        self.uv[:, 0] *= 0.5
+        for k, v in list(self.swatch.items()):
+            self.swatch[k] = (v[0] * 0.5, v[1], v[2] * 0.5, v[3]) if len(v) == 4 else (v[0] * 0.5, v[1])
+
     def map(self):
         """把三角形攤到貼圖上，記下每個像素的位置、法線與骨頭"""
-        size = self.color.shape[0]
-        self.at = np.zeros((size, size, 3), "f4")
-        self.facing = np.zeros((size, size, 3), "f4")
-        self.bone = np.full((size, size), -1, "i2")
+        h, w = self.color.shape[:2]
+        self.at = np.zeros((h, w, 3), "f4")
+        self.facing = np.zeros((h, w, 3), "f4")
+        self.bone = np.full((h, w), -1, "i2")
         bones, dots = self.bone_of(), []
+        scale = np.array([w, h], "f8")
         for t in self.tris:
-            p = self.uv[t] * size - 0.5
+            p = self.uv[t] * scale - 0.5
             lo = np.maximum(np.floor(p.min(0)).astype(int) - 1, 0)
-            hi = np.minimum(np.ceil(p.max(0)).astype(int) + 2, size)
+            hi = np.minimum(np.ceil(p.max(0)).astype(int) + 2, [w, h])
             x, y = np.meshgrid(np.arange(lo[0], hi[0]), np.arange(lo[1], hi[1]))
             a, b, c = p
             area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
@@ -119,20 +145,21 @@ class Body:
                 dots.append((p, t))
                 continue
             v = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / area
-            w = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area
+            w_ = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / area
             # 邊緣多畫一點，取樣時才不會吃到隔壁的顏色
             slack = 1.2 / max(np.sqrt(abs(area)), 1.2)
-            inside = (v > -slack) & (w > -slack) & (v + w < 1 + slack)
-            core = (v >= 0) & (w >= 0) & (v + w <= 1)
+            inside = (v > -slack) & (w_ > -slack) & (v + w_ < 1 + slack)
+            core = (v >= 0) & (w_ >= 0) & (v + w_ <= 1)
             free = self.bone[y, x] < 0
             use = core | (inside & free)
-            yy, xx, vv, ww = y[use], x[use], v[use][:, None], w[use][:, None]
+            yy, xx, vv, ww = y[use], x[use], v[use][:, None], w_[use][:, None]
             self.at[yy, xx] = self.pos[t[0]] * (1 - vv - ww) + self.pos[t[1]] * vv + self.pos[t[2]] * ww
             self.facing[yy, xx] = self.nrm[t[0]] * (1 - vv - ww) + self.nrm[t[1]] * vv + self.nrm[t[2]] * ww
             self.bone[yy, xx] = bones[t[0]]
         for p, t in dots:
             for corner, v in zip(p, t):
-                x, y = np.clip(np.floor(corner).astype(int), 1, size - 3)
+                x = np.clip(int(np.floor(corner[0])), 1, w - 3)
+                y = np.clip(int(np.floor(corner[1])), 1, h - 3)
                 near = np.s_[y - 1 : y + 3, x - 1 : x + 3]
                 free = self.bone[near] < 0
                 self.at[near][free], self.facing[near][free], self.bone[near][free] = self.pos[v], self.nrm[v], bones[v]
@@ -204,5 +231,9 @@ class Body:
         g.set_image(self.image["color"], encode(pad(self.color, used)))
         g.set_image(self.image["bump"], encode(pad(self.bump, used), 92))
         g.set_image(self.image["orm"], encode(self.shrink(pad(self.orm, used))))
-        self.material["emissiveTexture"] = {"index": g.add_texture("flare", encode(self.shrink(self.flare)))}
+        flare = encode(self.shrink(self.flare))
+        if "flare" in self.image:
+            g.set_image(self.image["flare"], flare)
+        else:
+            self.material["emissiveTexture"] = {"index": g.add_texture("flare", flare)}
         g.save(path)

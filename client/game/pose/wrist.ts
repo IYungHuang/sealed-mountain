@@ -396,6 +396,6 @@ export const HERO_WRISTS: readonly (readonly WristSpec[])[] = [
 	],
 	[
 		hand('Left', 'HandL', 0.2665, new Fixed()),
-		hand('Right', 'HandR', 0.2763, new Shaft([0, 1, 0], 22, -1)),
+		hand('Right', 'HandR', 0.2763, new Shaft([0, 1, 0], 22, 1)),
 	],
 ]
