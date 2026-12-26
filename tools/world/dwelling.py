@@ -10,9 +10,13 @@ from masonry import at, blunt, courses, quad
 from stonework import TOP, cells, inset, paving, rock, tidy
 
 
-def street(name, x0, x1, z0, z1, count, tris):
-    """街面是礦工自己鋪的：大小不一的碎石板"""
-    return rock(name, paving(x0, x1, z0, z1, count, 0.035), ((x0 + x1) / 2, 0, (z0 + z1) / 2), 0.075, tris, 0.8)
+def street(name, x0, x1, z0, z1, count, tris, packed=False):
+    """街面是礦工自己鋪的：大小不一的碎石板。packed：走久了縫裡填滿踩實的土，不會露出黑洞"""
+    middle = ((x0 + x1) / 2, 0, (z0 + z1) / 2)
+    if not packed:
+        return rock(name, paving(x0, x1, z0, z1, count, 0.035), middle, 0.075, tris, 0.8)
+    bed = [(quad(x0, x1, z0, z1), TOP - 0.055, TOP - 0.75)]
+    return rock(name, paving(x0, x1, z0, z1, count, 0.045), middle, 0.06, tris, 0.8, bed)
 
 
 def face(wide, high, door=None, windows=(), ruin=None, deep=0.2, gaps=()):

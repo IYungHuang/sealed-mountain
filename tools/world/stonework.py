@@ -66,10 +66,10 @@ def edge_dist(poly, p):
     return best
 
 
-def rock(name, stones, origin, voxel, tris, rough=1.0):
-    """stones：(多邊形, 頂, 底)。體素重建 → 雕刻位移 → 減面 → 頂點色"""
+def rock(name, stones, origin, voxel, tris, rough=1.0, bed=()):
+    """stones：(多邊形, 頂, 底)。體素重建 → 雕刻位移 → 減面 → 頂點色。bed：墊在底下填縫的土，格式一樣，但不算一塊石頭"""
     verts, faces = [], []
-    for poly, top, bottom in stones:
+    for poly, top, bottom in [*stones, *bed]:
         n, base = len(poly), len(verts)
         for y in (top, bottom):
             verts += [(p.x, -p.y, y) for p in poly]

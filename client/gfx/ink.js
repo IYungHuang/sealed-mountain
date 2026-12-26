@@ -4,6 +4,7 @@ import { soakStone } from './ground.js'
 import { bounced } from './matter/bounce.js'
 import { LIT } from './matter/light.js'
 import { skyShade } from './matter/skyShade.js'
+import { wearDown } from './matter/worn.js'
 import {
 	BRDF_GGX,
 	BRDF_Lambert,
@@ -293,7 +294,8 @@ export function inkModel(root, opts) {
 /** 石材：沒有貼圖，色塊、筆觸與磨白的邊全用算的。頂點色 r 深淺、g 到石縫距離、b 離頂面深度 */
 /** dry：牆與柱子不會濕也不會燒，省掉整套地面元素的運算 */
 /** dry：不吃地上的元素。tone：這座山的石頭偏什麼顏色（倍率） */
-export function stoneMaterial(seen, dry = false, tone = [1, 1, 1]) {
+/** wears：地面用過的痕跡，見 matter/worn.js */
+export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], wears = []) {
 	const m = new InkMaterial({ brush: 1.6, rim: 0.8 })
 	m.roughness = 0.56
 	m.metalness = 0
@@ -317,8 +319,9 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1]) {
 		.mul(fleck.mul(-0.22).add(1))
 		.mul(soot)
 		.mul(vec3(...tone))
-	if (dry) m.colorNode = vec4(plain, 1)
-	else soakStone(m, plain, m.roughness)
+	const { color, rough } = wearDown({ color: plain, rough: float(m.roughness) }, wears)
+	if (dry) m.colorNode = vec4(color, 1)
+	else soakStone(m, color, rough)
 	return m
 }
 

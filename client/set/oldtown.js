@@ -175,7 +175,7 @@ const CANAL = [-1.85, -4.7, 1.85, 4.9]
 
 const LIME = [0.92, 0.88, 0.76]
 /** 還有幾回合 → 多亮 */
-const GLOW = [1, 0.3, 0.05]
+const GLOW = [1, 0.14, 0]
 /** 射完之後箭影留多久（毫秒） */
 const FLASH = 520
 
@@ -191,7 +191,9 @@ export class LaneMarks extends Piece {
 		this.lanes = [...seen.values()].map((spec) => this.lane(kit, spec))
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
+			// 平常只是磨淡的刻痕，輪到的那一條才亮
 			const paint = new THREE.MeshStandardMaterial({
+				color: 0x7d786c,
 				vertexColors: true,
 				roughness: 0.95,
 				polygonOffset: true,

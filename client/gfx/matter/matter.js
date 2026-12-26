@@ -31,8 +31,10 @@ export class Flagstone extends Matter {
 	ink = { brush: 1.6, rim: 0.8 }
 	/** 這座山的石頭偏什麼顏色（倍率） */
 	tone = [1, 1, 1]
+	/** 哪裡被踩亮、哪裡一直濕，見 worn.js */
+	wears = []
 	ground(seen) {
-		return stoneMaterial(seen, false, this.tone)
+		return stoneMaterial(seen, false, this.tone, this.wears)
 	}
 	paint(root) {
 		return root

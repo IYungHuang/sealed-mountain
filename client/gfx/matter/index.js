@@ -1,4 +1,5 @@
 // 材料登記表。新材料＝新的子類別，加上這裡一筆
+import { Damp, Lane, Litter, Ruts } from './worn.js'
 import {
 	Cloth,
 	DyedCloth,
@@ -32,6 +33,71 @@ const LIME_ROCK = [1.18, 1.1, 0.85]
 
 /** 舊地城：天天有人踩的暖灰石頭，油煙薰過 */
 const TOWN = [1.14, 1.06, 0.95]
+/** 東牆水道的岸、街心的水溝、人從石階往下走的路、糧車進出的槽 */
+const TOWN_WEARS = [
+	new Litter(
+		[
+			[-8.6, -7.6],
+			[-8.6, 13],
+		],
+		{ half: 1.9 },
+	),
+	new Litter(
+		[
+			[8.6, 4.6],
+			[8.6, 13],
+		],
+		{ half: 1.7, seed: 4 },
+	),
+	new Lane(
+		[
+			[0, -7.8],
+			[-2.7, -4.6],
+			[-3, 1.4],
+			[-1.2, 6.6],
+			[0.4, 13],
+		],
+		{ half: 1.25 },
+	),
+	new Lane(
+		[
+			[-1.2, 6.4],
+			[3.2, 5.6],
+			[3.3, 0.6],
+		],
+		{ half: 0.95, power: 0.85, seed: 7 },
+	),
+	new Ruts(
+		[
+			[1.6, 16],
+			[1.2, 7.6],
+			[-1.4, 6.3],
+			[-12, 6.1],
+		],
+		{ half: 0.13, power: 0.7 },
+	),
+	new Damp(
+		[
+			[-1.95, -4.9],
+			[-1.95, 5.1],
+		],
+		{ half: 0.62, seed: 2 },
+	),
+	new Damp(
+		[
+			[1.95, -4.9],
+			[1.95, 5.1],
+		],
+		{ half: 0.62, seed: 5 },
+	),
+	new Damp(
+		[
+			[8.4, -3.8],
+			[8.4, 4.4],
+		],
+		{ half: 1.7, seed: 8 },
+	),
+]
 
 /** 卸貨場往上：被火門烤過的石頭，鐵鏽與乾掉的血之間 */
 const RUST = [1.3, 1, 0.86]
@@ -54,7 +120,7 @@ export const MATTERS = {
 	slateWall: Object.assign(new Masonry(), { id: 'slateWall', tone: SLATE }),
 	limeStone: Object.assign(new Flagstone(), { id: 'limeStone', tone: LIME_FLOOR }),
 	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
-	townStone: Object.assign(new Flagstone(), { id: 'townStone', tone: TOWN }),
+	townStone: Object.assign(new Flagstone(), { id: 'townStone', tone: TOWN, wears: TOWN_WEARS }),
 	townWall: Object.assign(new Masonry(), { id: 'townWall', tone: TOWN }),
 	rustStone: Object.assign(new Flagstone(), { id: 'rustStone', tone: RUST }),
 	rustWall: Object.assign(new Masonry(), { id: 'rustWall', tone: RUST }),

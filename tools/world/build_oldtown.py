@@ -553,12 +553,12 @@ def washtop(kind):
 
 DOOR = (0.5, 0.45, 1.1)
 PARTS = {
-    "west": lambda: street("west", -8.8, -CANAL, -4.7, 4.9, 52, 13000),
-    "east": lambda: street("east", CANAL, 8.8, -4.7, 4.9, 52, 13000),
-    "plaza": lambda: street("plaza", -8.8, 8.8, NORTH - 0.1, -4.7, 40, 9000),
-    "square": lambda: street("square", -8.8, 8.8, 4.9, 9.9, 60, 14000),
-    "south": lambda: street("south", -8.8, 8.8, 9.9, SOUTH, 26, 4500),
-    "bridge": lambda: street("bridge", -CANAL, CANAL, -0.9, 1.1, 9, 3000),
+    "west": lambda: street("west", -8.8, -CANAL, -4.7, 4.9, 52, 13000, packed=True),
+    "east": lambda: street("east", CANAL, 8.8, -4.7, 4.9, 52, 13000, packed=True),
+    "plaza": lambda: street("plaza", -8.8, 8.8, NORTH - 0.1, -4.7, 40, 9000, packed=True),
+    "square": lambda: street("square", -8.8, 8.8, 4.9, 9.9, 60, 14000, packed=True),
+    "south": lambda: street("south", -8.8, 8.8, 9.9, SOUTH, 26, 4500, packed=True),
+    "bridge": lambda: street("bridge", -CANAL, CANAL, -0.9, 1.1, 9, 3000, packed=True),
     "bed": bed,
     "kerbs": kerbs,
     "pierL": lambda: piers("pierL", -1),

@@ -120,8 +120,10 @@ export class TimberWalk extends DeckSkin {
 
 /** 兩把梯子：同一份 ladder.glb，對準規則的梯口 */
 export class YardLadders extends Piece {
+	static FALL = 950
 	id = 'ladders'
 	later = true
+	rows = []
 	build(kit) {
 		const { load, ink } = kit
 		const spots = laddersOf(kit.def.floor, (x, z) => heightAt(kit.def, { x, z }))
@@ -149,8 +151,32 @@ export class YardLadders extends Piece {
 				l.userData.kind = 'ladder'
 				l.userData.at = { x: g.x, z: g.z }
 				lean(kit, l, g)
+				this.rows.push({ l, g, home: l.position.clone(), fell: 0, gone: false })
 			}
 		})
+	}
+	/** 靠著的平台垮了，梯子跟著倒；重來時擺回去 */
+	on(event) {
+		if (event.type !== 'reshape') return
+		const { floor } = event.kit.def
+		for (const row of this.rows) {
+			const { g } = row
+			row.gone = !floor.some((r) => r.ladders?.some((q) => q.x === g.x && q.z === g.z))
+			if (!row.gone) this.pose(row, 0)
+		}
+	}
+	step(dv) {
+		for (const row of this.rows)
+			if (row.gone && row.fell < 1) this.pose(row, Math.min(1, row.fell + dv / YardLadders.FALL))
+	}
+	pose(row, fell) {
+		const { l, home } = row
+		row.fell = fell
+		l.position.copy(home)
+		l.position.y -= 1.6 * Math.max(0, fell - 0.35) ** 2
+		l.rotation.order = 'YXZ'
+		l.rotation.x = 1.45 * fell * fell
+		l.visible = fell < 1
 	}
 }
 
