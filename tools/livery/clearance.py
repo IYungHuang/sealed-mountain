@@ -33,6 +33,12 @@ HUMANOID_BODY_PAIRS = (
 )
 
 
+#: 布骨的名字。衣服下襬有一半權重在腿上，把它量進去，腿就會粗到把自己的衣服頂起來
+DRAPES = ("Cape", "Cloth")
+#: 四肢至少要看得到這麼長一段才量，不然量到的是蓋在外面的衣服（長衣底下的大腿沒有做出來）
+SEEN = 0.5
+
+
 def fit_colliders(actor, pairs=HUMANOID_BODY_PAIRS):
     """依實際蒙皮頂點的 85 百分位自動擬合各肢體膠囊外包半徑。"""
     g = actor.glb
@@ -42,6 +48,8 @@ def fit_colliders(actor, pairs=HUMANOID_BODY_PAIRS):
     jw = g.read(prim["attributes"]["WEIGHTS_0"])
     skin_joints = g.json["skins"][0]["joints"]
     joint_idx = {g.json["nodes"][ni]["name"]: idx for idx, ni in enumerate(skin_joints)}
+    drapes = [idx for name, idx in joint_idx.items() if name.startswith(DRAPES)]
+    bare = (np.isin(ji, drapes) * jw).sum(1) < 0.02
 
     specs = []
     for a, b, group, fallback in pairs:
@@ -53,11 +61,14 @@ def fit_colliders(actor, pairs=HUMANOID_BODY_PAIRS):
         ab = pb - pa
         ab_sq = float(ab @ ab)
         idx_a = joint_idx.get(a, -1)
-        mask = ((ji == idx_a) * jw).sum(1) > 0.5 if idx_a >= 0 else np.zeros(len(pos), bool)
+        mask = bare & (((ji == idx_a) * jw).sum(1) > 0.5) if idx_a >= 0 else np.zeros(len(pos), bool)
         pts = pos[mask]
-        if len(pts) >= 12:
+        t = np.clip(((pts - pa) @ ab) / max(ab_sq, 1e-6), 0.0, 1.0)
+        # 落在關節以外的點（髖上面的衣服）不算看得到腿
+        on = t[(t > 0) & (t < 1)]
+        hidden = group == "limb" and (len(on) < 12 or np.ptp(np.percentile(on, (5, 95))) < SEEN)
+        if len(pts) >= 12 and not hidden:
             if ab_sq > 1e-6:
-                t = np.clip(((pts - pa) @ ab) / ab_sq, 0.0, 1.0)
                 proj = pa + t[:, None] * ab
                 d = np.linalg.norm(pts - proj, axis=1)
             else:
@@ -263,3 +274,21 @@ class ClearancePass:
                     target = w[hold][:3, :3] @ np.asarray(held.wrist) + w[hold][:3, 3]
                     pole = w[lo][:3, 3] - w[up][:3, 3]
                     actor._solve_arm_ik(side, ct, cr, target, pole, bone_v, fore_v)
+
+
+def main(paths):
+    """只重量碰撞體，不動動作：python3 tools/livery/clearance.py <模型.glb> ..."""
+    from enact import Enactor
+
+    for path in paths:
+        actor = Enactor(path, {})
+        specs = fit_colliders(actor)
+        write_colliders(actor.glb, specs)
+        actor.glb.save(path)
+        print("OK", path, {s.bone: s.radius for s in specs})
+
+
+if __name__ == "__main__":
+    import sys
+
+    main(sys.argv[1:])

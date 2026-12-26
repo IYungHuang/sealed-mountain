@@ -41,6 +41,21 @@ export function windAt(out, x, y, z, t) {
 	return out
 }
 
+/** 綁定姿勢（剪裁時的樣子）裡每根骨頭的矩陣，單位是模型的公尺；沒有蒙皮就用現在的姿勢 */
+function bindPose(THREE, root) {
+	const known = new Map()
+	root.traverse((o) => {
+		if (!o.isSkinnedMesh) return
+		o.skeleton.bones.forEach((b, i) => {
+			if (!known.has(b.name))
+				known.set(b.name, new THREE.Matrix4().copy(o.skeleton.boneInverses[i]).invert())
+		})
+	})
+	const home = new THREE.Matrix4().copy(root.matrixWorld).invert()
+	return (bone) =>
+		known.get(bone.name) || new THREE.Matrix4().multiplyMatrices(home, bone.matrixWorld)
+}
+
 /** 沒有布骨的模型回傳 null */
 export function createCloth(THREE, root) {
 	const bone = {}
@@ -69,6 +84,8 @@ export function createCloth(THREE, root) {
 			old: Array.from({ length: bones.length + 1 }, V),
 			hit: new Uint8Array(bones.length + 1),
 			len: new Float32Array(bones.length + 1),
+			/** 每個碰撞體對每個布節、每段中點各能推多遠：[節點, 中點]，見 fit */
+			room: [],
 		}
 	})
 	const links = []
@@ -98,6 +115,33 @@ export function createCloth(THREE, root) {
 	}
 	function readBody() {
 		for (const c of body) c.update(scale)
+	}
+	/** 碰撞體不可大到把剪裁時就貼身的布推開：量綁定姿勢裡布離它多遠，最多只推到那裡。
+	 *  少了這一條，腰上那顆球會把整圈下襬頂起來 */
+	function fit() {
+		const bound = bindPose(THREE, root),
+			at = (b, out) => out.setFromMatrixPosition(bound(b))
+		const p = V(),
+			prev = V(),
+			dir = V()
+		for (const r of ropes) {
+			r.room = body.map(() => [new Float32Array(r.at.length), new Float32Array(r.at.length)])
+			body.forEach((c, k) => {
+				const a = at(c.boneA, V()),
+					b = at(c.boneB || c.boneA, V())
+				const line = new THREE.Line3(a, b),
+					far = (q) => line.closestPointToPoint(q, true, w).distanceTo(q)
+				at(r.bones[0], prev)
+				for (let i = 1; i < r.at.length; i++) {
+					if (i < r.bones.length) at(r.bones[i], p)
+					else p.copy(prev).addScaledVector(dir, r.tip)
+					dir.subVectors(p, prev).normalize()
+					r.room[k][0][i] = far(p)
+					r.room[k][1][i] = far(mid.addVectors(prev, p).multiplyScalar(0.5))
+					prev.copy(p)
+				}
+			})
+		}
 	}
 	function snap() {
 		for (const r of ropes)
@@ -134,6 +178,7 @@ export function createCloth(THREE, root) {
 				links.push([c, d, i, ropes[c].rest[i].distanceTo(ropes[d].rest[i])])
 			}
 		for (const c of body) c.update(scale)
+		fit()
 		snap()
 		ready = true
 	}
@@ -156,12 +201,13 @@ export function createCloth(THREE, root) {
 			r.at[i].copy(r.at[i - 1]).addScaledVector(v, r.len[i])
 		}
 	}
-	function pushPoint(p, c) {
+	function pushPoint(p, c, room) {
 		c.nearest(p, w)
 		push.subVectors(p, w)
-		const d = push.length()
-		if (d >= c.r || d < 1e-6) return false
-		p.copy(w).addScaledVector(push, c.r / d)
+		const d = push.length(),
+			far = Math.min(c.r, room * scale)
+		if (d >= far || d < 1e-6) return false
+		p.copy(w).addScaledVector(push, far / d)
 		return true
 	}
 	function collide(r, floor) {
@@ -174,15 +220,18 @@ export function createCloth(THREE, root) {
 				p.y = floor
 				hit = true
 			}
-			for (const c of body) {
-				if (pushPoint(p, c)) hit = true
+			for (let k = 0; k < body.length; k++) {
+				const c = body[k],
+					[ends, middles] = r.room[k]
+				if (pushPoint(p, c, ends[i])) hit = true
 				// 額外檢查骨段中點，避免膝蓋從兩個節點之間貫穿布面
 				mid.addVectors(prev, p).multiplyScalar(0.5)
 				c.nearest(mid, w)
 				push.subVectors(mid, w)
-				const dm = push.length()
-				if (dm < c.r && dm > 1e-6) {
-					const extra = (c.r - dm) / dm
+				const dm = push.length(),
+					far = Math.min(c.r, middles[i] * scale)
+				if (dm < far && dm > 1e-6) {
+					const extra = (far - dm) / dm
 					if (i === 1) {
 						p.addScaledVector(push, extra * 2.1)
 					} else {

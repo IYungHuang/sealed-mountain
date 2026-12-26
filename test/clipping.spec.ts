@@ -162,4 +162,41 @@ describe('通用穿模閘門（ColliderSpec + ClearancePass + ClothLayer）', ()
 			}
 		},
 	)
+
+	it.each(HEROES)('%s：站著不動時布自然垂著，不會被自己的身體撐開', async (_who, model) => {
+		const { scene, animations } = await loadHero(model)
+		const cloth = createCloth(THREE, scene)
+		if (!cloth) return
+		const mixer = new THREE.AnimationMixer(scene)
+		mixer.clipAction(animations.find((c: any) => c.name === 'Idle')).play()
+		const parts: [any, any][] = []
+		scene.traverse((o: any) => {
+			const m = /^(?:(Cloth\d+)a|(Cape[LMR])([12]))$/.exec(o.name)
+			if (m) parts.push([o, scene.getObjectByName(m[1] ? `${m[1]}b` : `${m[2]}${+m[3] + 1}`)])
+		})
+		const down = new THREE.Vector3(0, -1, 0)
+		const a = new THREE.Vector3()
+		const b = new THREE.Vector3()
+		/** 每一段離「垂直往下」幾度 */
+		const lean = () => {
+			scene.updateWorldMatrix(true, true)
+			return parts.map(([p, q]) => {
+				a.setFromMatrixPosition(p.matrixWorld)
+				b.setFromMatrixPosition(q.matrixWorld).sub(a)
+				return THREE.MathUtils.radToDeg(b.angleTo(down))
+			})
+		}
+		const extra = parts.map(() => 0)
+		// 先讓布靜下來 2 秒，再取 2 秒的平均，風一陣一陣的不影響
+		for (let i = 0; i < 240; i++) {
+			cloth.restore()
+			mixer.update(1 / 60)
+			const guide = i >= 120 ? lean() : []
+			cloth.step({ dt: 1 / 60, floorY: 0 })
+			if (i >= 120) lean().forEach((d, k) => (extra[k] += (d - guide[k]) / 120))
+		}
+		parts.forEach(([p], k) =>
+			expect(extra[k], `${model} ${p.name} 比動作本身多張開幾度`).toBeLessThan(35),
+		)
+	})
 })

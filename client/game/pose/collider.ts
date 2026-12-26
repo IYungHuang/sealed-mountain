@@ -85,6 +85,7 @@ function measureBoneRadius(
 	boneA: BoneLike,
 	boneB: BoneLike | null,
 	fallback: number,
+	group: ColliderGroup,
 ): number {
 	const invA = boneA.matrixWorld.clone().invert()
 	const segEnd = boneB
@@ -92,6 +93,7 @@ function measureBoneRadius(
 		: new THREE.Vector3(0, 0, 0)
 	const segLenSq = segEnd.lengthSq()
 	const radii: number[] = []
+	const along: number[] = []
 	const p = new THREE.Vector3()
 	const proj = new THREE.Vector3()
 	root.traverse((o: any) => {
@@ -102,15 +104,26 @@ function measureBoneRadius(
 		const si = o.geometry.attributes.skinIndex
 		const sw = o.geometry.attributes.skinWeight
 		if (!pos || !si || !sw) return
+		const drape = new Set(
+			o.skeleton.bones.flatMap((b: BoneLike, i: number) =>
+				/^(Cape|Cloth)/.test(b.name) ? [i] : [],
+			),
+		)
 		const step = Math.max(1, Math.floor(pos.count / 1200))
 		for (let i = 0; i < pos.count; i += step) {
-			let w = 0
-			for (let k = 0; k < 4; k++) if (si.getComponent(i, k) === idxA) w += sw.getComponent(i, k)
-			if (w < 0.5) continue
+			let w = 0,
+				cloth = 0
+			for (let k = 0; k < 4; k++) {
+				if (si.getComponent(i, k) === idxA) w += sw.getComponent(i, k)
+				if (drape.has(si.getComponent(i, k))) cloth += sw.getComponent(i, k)
+			}
+			// 衣服不是身體，量進去腿會粗到把自己的下襬頂起來
+			if (w < 0.5 || cloth > 0.02) continue
 			p.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(invA)
 			let d: number
 			if (segLenSq > 1e-6) {
 				const t = Math.max(0, Math.min(1, p.dot(segEnd) / segLenSq))
+				if (t > 0 && t < 1) along.push(t)
 				proj.copy(segEnd).multiplyScalar(t)
 				d = p.distanceTo(proj)
 			} else {
@@ -120,6 +133,10 @@ function measureBoneRadius(
 		}
 	})
 	if (radii.length < 12) return fallback
+	// 四肢看得到的不到一半長：量到的是蓋在外面的衣服，不是腿（和 clearance.py 的 SEEN 同一條）
+	along.sort((a, b) => a - b)
+	const seen = (k: number) => along[Math.floor((along.length - 1) * k)] ?? 0
+	if (group === 'limb' && seen(0.95) - seen(0.05) < 0.5) return fallback
 	radii.sort((a, b) => a - b)
 	const p85 = radii[Math.floor(radii.length * 0.85)]
 	// 轉回未縮放的模型本地單位
@@ -146,7 +163,7 @@ export function readColliders(
 	if (!specs.length) {
 		for (const [a, b, group, defR] of FALLBACK_PAIRS) {
 			if (!bones[a] || (b && !bones[b])) continue
-			const r = measureBoneRadius(THREE, root, bones[a], b ? bones[b] : null, defR)
+			const r = measureBoneRadius(THREE, root, bones[a], b ? bones[b] : null, defR, group)
 			specs.push({ bone: a, to: b, group, radius: r })
 		}
 	}
