@@ -90,6 +90,23 @@ class Glb:
         skin["joints"].append(len(nodes) - 1)
         return len(skin["joints"]) - 1
 
+    def move_bone(self, name, at, way):
+        """已經有的骨頭換個靜置的位置與方向（+Y 朝 way）。沒有網格或子骨頭跟著它才可以用"""
+        nodes, skin = self.json["nodes"], self.json["skins"][0]
+        me = next(i for i, n in enumerate(nodes) if n.get("name") == name)
+        up = next(i for i, n in enumerate(nodes) if me in n.get("children", []))
+        bind = self.read(skin["inverseBindMatrices"]).copy()
+        inverse = bind[skin["joints"].index(up)].reshape(4, 4).T.astype("f8")
+        nodes[me]["translation"] = (inverse @ [*at, 1])[:3].tolist()
+        turn = swing(inverse[:3, :3] @ way)
+        nodes[me]["rotation"] = turn.tolist()
+        x, y, z, w = turn
+        local = np.eye(4)
+        local[:3, :3] = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+        local[:3, 3] = nodes[me]["translation"]
+        bind[skin["joints"].index(me)] = np.linalg.inv(np.linalg.inv(inverse) @ local).T.reshape(16)
+        skin["inverseBindMatrices"] = self.add(bind.astype("f4"), "MAT4")
+
     def adopt_clips(self, other):
         """補上另一個模型才有的動作（改裝之後才加的那幾支）；骨頭照名字對，這裡沒有的骨頭略過"""
         spot = {n["name"]: i for i, n in enumerate(self.json["nodes"]) if "name" in n}
