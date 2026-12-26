@@ -24,6 +24,8 @@ export interface DeviceContext {
 	bringDown(dmg: number): void
 	/** 割斷弦：吊著的地塊垮掉，站在上面的敵人摔下去，扣掉滿血的 share 成 */
 	sever(string: string, share: number): void
+	/** 陷阱現在就發動；這回合不會再發一次 */
+	loose(trap: string): void
 }
 /** 用之前看得到的局勢 */
 export interface DeviceView {
@@ -33,6 +35,8 @@ export interface DeviceView {
 	melee: number
 	/** 這條弦還繃著：吊著的地上敵人滿血加起來多少、有幾個自己人；斷了就是 null */
 	hung(string: string): { foeHp: number; heroes: number } | null
+	/** 這個陷阱這回合上了膛：現在發動，敵人一共掉多少血、打到幾個自己人；沒上膛是 null */
+	aimed(trap: string): { foeHp: number; heroes: number } | null
 }
 
 export abstract class Device {
@@ -108,10 +112,25 @@ export class CutString extends Device {
 	}
 }
 
+/** 拉鏈子：不等敵人出手，現在就放箭 */
+export class PullChain extends Device {
+	override wanted(view: DeviceView): boolean {
+		return !!view.aimed(this.spec.trap ?? '')
+	}
+	override worth(view: DeviceView): number {
+		const on = view.aimed(this.spec.trap ?? '')
+		return on && !on.heroes ? on.foeHp : 0
+	}
+	apply(ctx: DeviceContext): void {
+		ctx.loose(this.spec.trap ?? '')
+	}
+}
+
 const KINDS: Record<string, new (spec: DeviceSpot) => Device> = {
 	dropLoad: DropLoad,
 	harpoon: Harpoon,
 	cutString: CutString,
+	pullChain: PullChain,
 }
 
 export function deviceOf(spec: DeviceSpot): Device {

@@ -19,6 +19,8 @@ export interface DeviceSpot {
 	share?: number
 	/** 割的是哪一條弦 */
 	string?: string
+	/** 拉的是哪一個陷阱 */
+	trap?: string
 }
 
 /** 一盞燈：照得到的範圍裡看得出誰有影子 */
@@ -38,6 +40,7 @@ export interface Layout {
 	moorings?: ArenaDef['moorings']
 	gale?: ArenaDef['gale']
 	devices?: readonly DeviceSpot[]
+	traps?: ArenaDef['traps']
 	lamps?: readonly Lamp[]
 }
 
@@ -59,9 +62,10 @@ export type Laid = Pick<
 	| 'moorings'
 	| 'gale'
 	| 'lamps'
+	| 'traps'
 >
 export function groundOf(layout: Layout): Laid {
-	const { flames, marks, springs, devices, drops, moorings, gale, lamps } = layout
+	const { flames, marks, springs, devices, drops, moorings, gale, lamps, traps } = layout
 	return {
 		...lay(layout.decks),
 		// 沒寫的沿用場地原本的，不會被蓋成空的
@@ -73,5 +77,6 @@ export function groundOf(layout: Layout): Laid {
 		...(moorings ? { moorings } : {}),
 		...(gale ? { gale } : {}),
 		...(lamps ? { lamps } : {}),
+		...(traps ? { traps } : {}),
 	}
 }

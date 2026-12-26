@@ -3,7 +3,7 @@
 import type { Vec } from './arena.js'
 import { type Surface, touching } from './surfaces.js'
 
-export type SpringKind = 'vent'
+export type SpringKind = 'vent' | 'seep'
 export interface SpringSpot extends Vec {
 	kind: SpringKind
 }
@@ -43,7 +43,24 @@ class Vent extends Spring {
 	}
 }
 
-const SPRINGS: Record<SpringKind, Spring> = { vent: new Vent() }
+/** 一直有水的地方：燒不起來，結了冰下一回合又化開 */
+class Seep extends Spring {
+	private readonly r = 1.4
+	tend(at: Vec): Omit<Surface, 'id'> {
+		return {
+			x: at.x,
+			z: at.z,
+			kind: 'water',
+			r: this.r,
+			high: false,
+			left: 2,
+			rooted: true,
+			by: '',
+		}
+	}
+}
+
+const SPRINGS: Record<SpringKind, Spring> = { vent: new Vent(), seep: new Seep() }
 
 /** 每一處都過一回合 */
 export function welling(list: readonly Surface[], spots: readonly SpringSpot[]): Surface[] {

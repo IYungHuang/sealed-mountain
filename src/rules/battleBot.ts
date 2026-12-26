@@ -50,6 +50,7 @@ import {
 	applied,
 	strideOf,
 	threatened,
+	trapHurtAt,
 	type PourPlan,
 	rollBossSlot,
 	submitBossBeat,
@@ -129,6 +130,8 @@ function hold(room: BossRoomState, uid: string, at: Vec, t: Taste): number {
 	const scared = (dmg: number) => dmg * t.fear * (p.hp <= dmg ? 4 : p.hp < p.maxHp * 0.45 ? 1.5 : 1)
 	const burn = burnAt(room, p, at)
 	if (burn) sum -= scared(burn)
+	const bolts = trapHurtAt(room, p, at)
+	if (bolts) sum -= scared(bolts)
 	const wind = room.gust && planWind(room, uid, at)
 	if (wind?.fell) sum -= scared(FALL_DMG) + FALL_TAX * 5
 	for (const foe of foes) sum = brace(room, foe, uid, at, t, sum)

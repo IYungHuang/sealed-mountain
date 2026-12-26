@@ -17,6 +17,7 @@ import type { Flasks } from './sources.js'
 import type { SpringSpot } from './springs.js'
 import type { TautString } from './strings.js'
 import type { Throng } from './throng.js'
+import type { TrapSpec } from './traps.js'
 import type { GaleSpec } from './wind.js'
 
 /** 場地上有名字的落點：招式與階段變化只說名字，換一個場地就落在別處 */
@@ -188,6 +189,8 @@ export interface ArenaDef {
 	strings?: readonly TautString[]
 	/** 玩家能操作的機關 */
 	devices?: readonly DeviceSpot[]
+	/** 照節拍自己發動的陷阱，見 traps.ts */
+	traps?: readonly TrapSpec[]
 }
 
 /** 場上的一個敵人：同一種可以放好幾個，id 不可重複 */

@@ -133,6 +133,7 @@ import {
 	SURFACE_TURNS,
 } from './surfaces.js'
 import type { Relay } from './throng.js'
+import { type Trap, trapOf } from './traps.js'
 import { type Target, targetOf } from './targets.js'
 import type { Arrival, Travel } from './travel.js'
 import {
@@ -391,6 +392,13 @@ export interface BossActionRecord {
 	at: number
 	/** 用的是哪一個機關 */
 	device?: string
+	/** 拉發的陷阱打到誰 */
+	shot?: Shot
+}
+export interface Shot {
+	traps: string[]
+	hurt: Record<string, number>
+	foes: Record<string, number>
 }
 export interface Blown {
 	from: Vec
@@ -426,6 +434,8 @@ export interface BossDefenseRecord {
 	spread: number
 	/** 被風或翅膀推走的人：從哪裡到哪裡、有沒有掉下去 */
 	blown?: Record<string, Blown>
+	/** 陷阱發動：哪幾個、打到誰各掉多少血 */
+	shot?: Shot
 	/** 推出去的車：第幾個、停在哪、撞到哪個同伴 */
 	rolled?: Strike['rolled']
 	at: number
@@ -563,6 +573,8 @@ export interface BossRoomState {
 	spent?: Record<string, number>
 	/** 這回合敵人都出完手之後會吹的風；沒有風的場地不寫 */
 	gust?: Gust | null
+	/** 這回合已經被人拉發的陷阱；沒有就不寫 */
+	loosed?: string[]
 }
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
@@ -1228,6 +1240,7 @@ function clearMatch(room: BossRoomState): void {
 	room.paces = {}
 	delete room.botAt
 	delete room.gust
+	delete room.loosed
 	room.strikeSeq = 0
 	room.props = []
 	room.surfaces = []
@@ -1857,6 +1870,7 @@ function startPlayerTurn(room: BossRoomState, now: number, fresh = true): void {
 	room.strike = null
 	room.queue = []
 	room.swung = []
+	delete room.loosed
 	startClock(room, now)
 	stirThrong(room)
 	for (const f of room.foes) {
@@ -2371,6 +2385,8 @@ function closeRound(
 	}
 	scatter(room, now)
 	if (gust) blowAll(room, gust, rec)
+	const shot = looseAll(room, trapsDue(room))
+	if (shot) rec.shot = shot
 	settleWings(room)
 	const graded =
 		seen &&
@@ -2905,6 +2921,47 @@ function blowAll(room: BossRoomState, gust: Gust, rec: BossDefenseRecord): void 
 	const across = (u: string) => room.players[u].x * c - room.players[u].z * s
 	for (const u of activeSeats(room).sort((a, b) => along(b) - along(a) || across(a) - across(b)))
 		push(room, u, gust, rec)
+}
+/** 這回合還會發動的陷阱：輪到、而且還沒被人先拉發 */
+export const trapsDue = (room: BossRoomState): Trap[] =>
+	(defOf(room).traps ?? [])
+		.map(trapOf)
+		.filter((t) => t.armed(room.turnNo) && !room.loosed?.includes(t.id))
+/** 站在這裡，這個陷阱打不打得到 */
+export const caughtBy = (room: BossRoomState, trap: Trap, at: Vec): boolean =>
+	trap.strikes({ x: at.x, z: at.z, high: isHigh(defOf(room), at) }, room.props)
+/** 站在這裡，這回合的陷阱一共讓他掉多少血 */
+export const trapHurtAt = (room: BossRoomState, p: BossPlayerState, at: Vec): number =>
+	trapsDue(room)
+		.filter((t) => caughtBy(room, t, at))
+		.reduce((n, t) => n + Math.round(t.spec.dmg * hurtShareAt(room, p, at)), 0)
+/** 打在這個敵人身上掉多少血 */
+const trapOnFoe = (room: BossRoomState, trap: Trap, foe: FoeState): number =>
+	!foe.y && caughtBy(room, trap, foe) ? Math.round(foe.maxHp * trap.spec.share) : 0
+/** 發動：不分敵我。hit：敵人的血怎麼扣，拉鏈子的人要算功勞 */
+function looseAll(
+	room: BossRoomState,
+	traps: readonly Trap[],
+	hit: (foe: FoeState, dmg: number) => void = (foe, dmg) => hurtFoe(room, foe, dmg),
+): Shot | null {
+	if (!traps.length) return null
+	const shot: Shot = { traps: traps.map((t) => t.id), hurt: {}, foes: {} }
+	for (const trap of traps) {
+		for (const u of activeSeats(room)) {
+			const p = room.players[u]
+			if (!caughtBy(room, trap, p)) continue
+			const dmg = Math.round(trap.spec.dmg * hurtShareAt(room, p))
+			shot.hurt[u] = (shot.hurt[u] ?? 0) + Math.min(p.hp, dmg)
+			harm(room, p, dmg)
+		}
+		for (const foe of livingFoes(room)) {
+			const dmg = trapOnFoe(room, trap, foe)
+			if (!dmg) continue
+			shot.foes[foe.id] = (shot.foes[foe.id] ?? 0) + Math.min(foe.hp, dmg)
+			hit(foe, dmg)
+		}
+	}
+	return shot
 }
 /** 飛著的敵人掉下來摔多重 */
 export const CRASH_DMG = 12
@@ -3811,6 +3868,16 @@ export const deviceView = (room: BossRoomState): DeviceView => ({
 			null
 		)
 	},
+	aimed(id) {
+		const trap = trapsDue(room).find((t) => t.id === id)
+		return (
+			(trap && {
+				foeHp: livingFoes(room).reduce((n, f) => n + Math.min(f.hp, trapOnFoe(room, trap, f)), 0),
+				heroes: activeSeats(room).filter((u) => caughtBy(room, trap, room.players[u])).length,
+			}) ??
+			null
+		)
+	},
 	aloft: livingFoes(room).some((f) => !!f.y),
 	melee: activeSeats(room).filter((u) => loadoutOf(room.players[u]).melee).length,
 })
@@ -3832,7 +3899,18 @@ function executeDevice(
 	let damage = 0
 	let shieldBroken = false
 	let hitId: string | undefined
+	let shot: Shot | undefined
 	device.apply({
+		loose(id) {
+			const due = trapsDue(room).filter((t) => t.id === id)
+			room.loosed = [...(room.loosed ?? []), id]
+			shot =
+				looseAll(room, due, (foe, dmg) => {
+					deal(room, foe, uid, dmg)
+					damage += dmg
+					hitId = foe.id
+				}) ?? undefined
+		},
 		hurt(at, r, dmg, foot) {
 			for (const foe of livingFoes(room)) {
 				const reach = foot ? r + kindOf(room, foe).foot : r
@@ -3878,7 +3956,14 @@ function executeDevice(
 			else room.props.push({ kind, x: at.x, z: at.z, standing: true })
 		},
 	})
-	record(room, uid, now, { card: 'device', device: device.id, damage, foe: hitId, shieldBroken })
+	record(room, uid, now, {
+		card: 'device',
+		device: device.id,
+		damage,
+		foe: hitId,
+		shieldBroken,
+		...(shot ? { shot } : {}),
+	})
 	return true
 }
 
