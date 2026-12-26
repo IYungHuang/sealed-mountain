@@ -47,6 +47,16 @@ export function lamplight({ color, power, leak, top }) {
 	)
 }
 
+/** 貼著人的點光：near 公尺以內不再越近越亮，提燈的人才不會被照成一片白。強度照樣改 light.intensity */
+export function closeLight(light, near) {
+	const lit = uniform(new THREE.Color()).onRenderUpdate((_, self) =>
+		self.value.copy(light.color).multiplyScalar(light.intensity),
+	)
+	const far = positionWorld.sub(uniform(light.position)).lengthSq()
+	light.colorNode = lit.mul(far.div(far.add(near * near)))
+	return light
+}
+
 /** 掛著的燈用位置認，提著走的用名字認：人走動時光跟著滑過去，不是舊的熄掉、新的亮起 */
 const keyOf = (l) => l.id ?? `${l.x.toFixed(1)},${l.z.toFixed(1)}`
 /** lights：規則的 lightsOf()；time：秒 */

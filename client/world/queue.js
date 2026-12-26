@@ -20,7 +20,7 @@ export class QueueWorld extends World {
 	sky = [0x949da8, 0x20242c, 1.7]
 	key = { color: LAMP, power: POWER, at: [-5.5, 8, -7] }
 	fill = { color: 0x949fb0, power: 2.8, at: [5, 10, 13] }
-	glow = { color: LAMP, power: 26, reach: 6.5, at: [4.1, 2.3, 4.1] }
+	glow = { color: LAMP, power: 26, reach: 6.5, at: [4.1, 2.3, 4.1], near: 1.1 }
 	spot = 0xffdcb4
 	haze = [0.01, 0.022]
 	bounces = [
@@ -68,7 +68,7 @@ export class QueueWorld extends World {
 		this.held = k
 		this.lights.ember.position.copy(at)
 		this.carried.at = [at.x, at.y + 0.2, at.z]
-		this.carried.tint = [2.2 * k, 1.05 * k, 0.4 * k]
+		this.carried.tint = [1.3 * k, 0.62 * k, 0.24 * k]
 		useBounces(this.bounces)
 	}
 	flicker(t) {

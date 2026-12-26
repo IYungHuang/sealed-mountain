@@ -423,7 +423,7 @@ class Miner extends Digger {
 	temper = new Vigil()
 	arms = { hurl: 'Hurl', cough: 'Cough' }
 	force = { hurl: 0, cough: 0 }
-	lifts = { at: [0.5, 1.72, 0.3], limb: MINER_ARM }
+	lifts = { at: [0.42, 1.56, 0.47], limb: MINER_ARM }
 	walk = { clip: 'Walk', length: 1.25, stride: 1.38, speed: 2.7, beats: [0, 0.5] }
 	reaches = {
 		hurl: (a) => new Hurled(a, { part: 'pick' }),

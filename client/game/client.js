@@ -4264,6 +4264,13 @@ export const ready = (async () => {
 						aim: v.aim,
 						floorY: v.group.parent.position.y + 0.35 + v.home.y,
 					})
+			for (const a of foes)
+				if (a.pose && a.group.visible)
+					a.pose.step({
+						dt: director.clock.dVis / 1000,
+						floorY: a.group.parent.position.y + 0.35 + terrain.lift(a.at.x, a.at.z),
+					})
+			// 手臂擺好了才掛燈，不然燈會跟著還沒舉起來的手
 			lamp?.step(
 				(S?.relay &&
 					S.status === 'playing' &&
@@ -4274,12 +4281,6 @@ export const ready = (async () => {
 				director.clock.dVis / 1000,
 			)
 			if (lamp) gate.carry(lamp.flameAt(), lamp.level)
-			for (const a of foes)
-				if (a.pose && a.group.visible)
-					a.pose.step({
-						dt: director.clock.dVis / 1000,
-						floorY: a.group.parent.position.y + 0.35 + terrain.lift(a.at.x, a.at.z),
-					})
 			villagers.forEach((v, i) => {
 				if (v.belt) v.belt.set(carriedBy(i, v.kind))
 			})

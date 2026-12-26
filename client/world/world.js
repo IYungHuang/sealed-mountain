@@ -25,6 +25,7 @@ import { fxTime } from '../gfx/fx.js'
 import { blaze, flame } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
 import { useBounces } from '../gfx/matter/bounce.js'
+import { closeLight } from './lamplight.js'
 import { matterOf } from '../gfx/matter/index.js'
 import { aboveSeen, Settled } from '../game/camera/clearance.js'
 import { space } from '../game/camera/space.js'
@@ -229,6 +230,7 @@ export class World {
 		scene.add(cold)
 		const ember = new THREE.PointLight(glow.color, glow.power, glow.reach, 1.7)
 		ember.position.set(...glow.at)
+		if (glow.near) closeLight(ember, glow.near)
 		scene.add(ember)
 		// 主角的補光：跟著特寫的人走，從鏡頭那側打
 		const star = new THREE.PointLight(this.spot, 0, 9, 1.4)
