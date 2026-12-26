@@ -1,5 +1,5 @@
 """拆聖騎士的盾、騎士的劍與披風；補齊切口破洞、剛體轉掛點座標、清除未用貼圖與緩衝區。
-PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/blender -b --python-exit-code 1 -P tools/livery/wear_split.py
+PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/blender -b --python-exit-code 1 -P tools/livery/wear_split.py [-- knight …]
 """
 import os
 import sys
@@ -449,8 +449,9 @@ def split_knight():
 
 
 if __name__ == "__main__":
-	split_paladin()
-	split_knight()
-	split_mage()
-	split_archer()
+	ALL = {"paladin": split_paladin, "knight": split_knight, "mage": split_mage, "archer": split_archer}
+	# -- 後面寫名字就只拆那幾位
+	only = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else list(ALL)
+	for name in only:
+		ALL[name]()
 	check()

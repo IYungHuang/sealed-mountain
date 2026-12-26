@@ -7,8 +7,9 @@ import numpy as np
 
 from body import Body
 from crest import bar, gate, larger
+from glb import Glb
 from hands import Cuff, Grasp, Transplant, Wrap, Wrist
-from paladin import iron_glove, lend
+from mage import gloved
 from steps import Badge, Blank, CalmHem, CutAway, Drip, Drop, Lining, Paint, Swatch, noise, rgb, smooth
 
 IRON, WORN, SOOT = rgb("#2c2f34"), rgb("#8b9097"), rgb("#16171a")
@@ -70,8 +71,9 @@ def hold(side, x, y):
     return Grasp(side, (0, y, 0.42), (0, 1, 0), (x, y + 0.01, 0.355))
 
 
-HOLDS = (hold("Left", 0.1, 1.29), hold("Right", -0.1, 1.41))
-GLOVE = lend(iron_glove)
+# 靜置時劍尖朝下，1.23 附近是護手：右手在前（靠護手），左手在後（靠柄尾），前臂才不會交叉
+HOLDS = (hold("Left", 0.1, 1.392), hold("Right", -0.1, 1.29))
+GLOVE = gloved()
 
 
 STEPS = [
@@ -87,18 +89,22 @@ STEPS = [
     Swatch("plate", "#2c2f34", 0.55, 0.7),
     Swatch("edge", "#565b62", 0.5, 0.8),
     Drop(("Weapon",), mitts),
-    Wrist("Left", "Weapon", (0.1, 1.32, 0.355), mitts, (0, 1.29, 0.42), 0),
-    Wrist("Right", "Weapon", (-0.1, 1.38, 0.355), mitts, (0, 1.41, 0.42), 0),
-    *(Transplant(GLOVE, h, 0.92) for h in HOLDS),
+    Wrist("Left", "Weapon", (0.1, 1.362, 0.355), mitts, (0, 1.392, 0.42), 0),
+    Wrist("Right", "Weapon", (-0.1, 1.32, 0.355), mitts, (0, 1.29, 0.42), 0),
+    *(Transplant(GLOVE, h, 1.04) for h in HOLDS),
     Wrap("Weapon", ((0, 1.18, 0.42), (0, 1.5, 0.42)), 0.026, "strap", 14),
-    *(Cuff("Fist" + h.side[0], h.seat, [(-0.06, 0.068), (-0.03, 0.061), (0.004, 0.06), (0.026, 0.063)], "plate", "edge") for h in HOLDS),
-    Drip("FistL", (0.075, 1.3, 0.7), (0.3, 0.1, 1), 0.024, SPARE_WAX),
+    *(Cuff("Fist" + h.side[0], h.seat, [(-0.06, 0.058), (-0.03, 0.05), (0.0, 0.047), (0.018, 0.05)], "plate", "edge") for h in HOLDS),
+    Drip("FistL", (0.06, 1.44, 0.7), (0.3, 0.1, 1), 0.024, SPARE_WAX),
 ]
 
 if __name__ == "__main__":
     source, out = sys.argv[-2:]
     body = Body(source)
+    before = Glb(out) if os.path.exists(out) else None
     for step in STEPS:
         step.apply(body)
+    # 走路是改裝之後才加的，重做時從上一版帶過來
+    if before:
+        body.glb.adopt_clips(before)
     body.save(out)
     print("寫出", out, len(body.tris), "面")

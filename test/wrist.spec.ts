@@ -81,6 +81,7 @@ HEROES.forEach(([who, , holds], kind) =>
 		it('每個動作：手接在前臂上、手腕不折斷、手肘不瞬移', () => {
 			let frames = 0
 			let bent = 0
+			let wrung = 0
 			for (const clip of s.clips) {
 				for (let i = 0; i < 12; i++) for (const x of [s, raw]) x.step([[clip.name, 0, 1]])
 				let last = elbows(s)
@@ -101,7 +102,11 @@ HEROES.forEach(([who, , holds], kind) =>
 						expect(m.bend, where).toBeLessThan(90)
 						frames++
 						if (m.bend > 65) bent++
+						if (Math.abs(m.turned ?? 0) > 100) wrung++
 					}
+					// 兩隻手握同一根柄時，前臂不能疊在一起
+					if (kind === 0)
+						expect(s.wrists.apart(), `${clip.name} ${t.toFixed(2)}s`).toBeGreaterThan(0.04)
 				}
 				// 動作本來就快的地方手肘跟著快；比前後幾格都多出一截才算瞬移
 				own.forEach((f, i) =>
@@ -113,6 +118,8 @@ HEROES.forEach(([who, , holds], kind) =>
 			}
 			// 盾綁在前臂上，聖騎士的左手只能靠手肘
 			expect(bent / frames).toBeLessThan(kind === 3 ? 0.06 : 0.03)
+			// 前臂不能像擰毛巾一樣轉過頭
+			expect(wrung / frames).toBeLessThan(0.02)
 		})
 
 		it('動作交接：手不脫開、不折斷，手肘不會突然換邊', () => {

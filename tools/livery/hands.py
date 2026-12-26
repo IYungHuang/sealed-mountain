@@ -298,6 +298,29 @@ class Transplant(Step):
         body.add_bone("Palm" + b.side[0], fist, b.wrist, b.way())
 
 
+class Regrasp(Step):
+    """把自己的手拆下來，換個方向接回同一根拳頭骨；貼圖原樣沿用。take(body)：哪些點是手（不含柄）"""
+
+    def __init__(self, take, was, now, size=1.0):
+        self.take, self.was, self.now, self.size = take, was, now, size
+
+    def apply(self, body):
+        a, b = self.was, self.now
+        turn = b.frame() @ a.frame().T
+        fist = "Fist" + b.side[0]
+        mask = self.take(body)
+        tris = Donor.whole(body, body.tris[mask[body.tris].all(1)])
+        used, tris = np.unique(tris, return_inverse=True)
+        tris = tris.reshape(-1, 3)
+        put = lambda p: (p - a.pivot) @ turn.T * self.size + b.pivot
+        page = put(body.pos[used].astype("f8")), body.nrm[used] @ turn.T, body.uv[used]
+        body.tris = body.tris[~body.on(fist)[body.tris].any(1)]
+        body.grow(*page, tris, fist)
+        body.map()
+        b.wrist = put(a.wrist)
+        body.add_bone("Palm" + b.side[0], fist, b.wrist, b.way())
+
+
 class Cuff(Step):
     """護腕：蓋住手和前臂的接縫。bone：跟著手還是前臂走；seat()：手腕在哪、朝哪；rows：沿前臂的（離手腕多遠, 半徑），往手肘為負；trim：兩端滾邊的顏色"""
 

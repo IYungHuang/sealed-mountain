@@ -90,6 +90,32 @@ class Glb:
         skin["joints"].append(len(nodes) - 1)
         return len(skin["joints"]) - 1
 
+    def adopt_clips(self, other):
+        """補上另一個模型才有的動作（改裝之後才加的那幾支）；骨頭照名字對，這裡沒有的骨頭略過"""
+        spot = {n["name"]: i for i, n in enumerate(self.json["nodes"]) if "name" in n}
+        own = {a["name"] for a in self.json["animations"]}
+        copied = {}
+
+        def bring(index):
+            if index not in copied:
+                a = other.json["accessors"][index]
+                new = self.add(other.read(index), a["type"], "min" in a)
+                copied[index] = new
+            return copied[index]
+
+        for clip in other.json["animations"]:
+            if clip["name"] in own:
+                continue
+            channels, samplers = [], []
+            for c in clip["channels"]:
+                name = other.json["nodes"][c["target"]["node"]].get("name")
+                if name not in spot:
+                    continue
+                s = clip["samplers"][c["sampler"]]
+                samplers.append({**s, "input": bring(s["input"]), "output": bring(s["output"])})
+                channels.append({"sampler": len(samplers) - 1, "target": {**c["target"], "node": spot[name]}})
+            self.json["animations"].append({**clip, "channels": channels, "samplers": samplers})
+
     def save(self, path):
         used = {a["bufferView"] for a in self.json["accessors"]} | {i["bufferView"] for i in self.json["images"]}
         body, views, moved = bytearray(), [], {}

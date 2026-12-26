@@ -1,6 +1,7 @@
 // 手腕：動作檔只管武器在哪；拳頭怎麼握、手肘往哪擺照 armPlan 的走法，這裡負責把手臂接好、分擔扭轉。
 // 除了扭轉要接著上一格的方向，不記任何狀態。武器的位置和方向一概不動。放在拉弓之後、布料之前。
 import type { PlannedArm } from './armPlan.js'
+import { forearmTwist, segmentsApart } from './anatomy.js'
 import { type Grip, Fixed, Open, Shaft } from './grip.js'
 import { bonesByName, type BoneLike, type PoseContext, PoseLayer } from './layer.js'
 import { Limb, type LimbSpec } from './limb.js'
@@ -172,8 +173,14 @@ export class WristLayer extends PoseLayer {
 		})
 	}
 
-	/** 手腕彎了幾度、前臂扭了幾度、手腕離前臂末端多遠（世界單位），測試與除錯用 */
-	measure(): { name: string; bend: number; twist: number; gap: number }[] {
+	/** 兩隻前臂的中心線靠多近（模型單位）；只有一隻手就是無限遠 */
+	apart(): number {
+		const [a, b] = this.hands.map((h) => [h.limb.elbow(this.v()), h.limb.wrist(this.v())])
+		if (!b) return Infinity
+		return segmentsApart(a[0], a[1], b[0], b[1]) / this.root.getWorldScale(this.v()).x
+	}
+	/** 手腕彎了幾度、前臂扭了幾度（turned 是解剖上的角度）、手腕離前臂末端多遠（世界單位），測試與除錯用 */
+	measure(): { name: string; bend: number; twist: number; turned: number | null; gap: number }[] {
 		return this.hands.map((h) => {
 			const fist = this.turnOf(h.fist)
 			const elbow = h.limb.elbow(this.v())
@@ -183,11 +190,21 @@ export class WristLayer extends PoseLayer {
 				name: h.spec.fist,
 				bend: h.along.clone().applyQuaternion(fist).angleTo(way) / RAD,
 				twist: h.roll / RAD,
+				turned: this.turned(h, fist),
 				gap: end.distanceTo(h.wrist.clone().applyMatrix4(h.fist.matrixWorld)),
 			}
 		})
 	}
 
+	private turned(h: Hand, fist: any): number | null {
+		const thumb = h.spec.grip.thumbOf()
+		if (!thumb) return null
+		const way = this.v(...thumb)
+			.applyQuaternion(h.rest.clone().invert())
+			.applyQuaternion(fist)
+		const [shoulder, elbow] = [h.limb.shoulder(this.v()), h.limb.elbow(this.v())]
+		return forearmTwist(shoulder, elbow, h.limb.wrist(this.v()), way, h.spec.fist === 'FistL')
+	}
 	private place(h: Hand, dt: number, free: number): void {
 		const { limb, fist } = h
 		const scale = this.root.getWorldScale(this.v()).x
@@ -367,11 +384,18 @@ const hand = (
 
 /** 依英雄編號：騎士、法師、弓手、聖騎士。長度與 tools/rigging 的骨架一致 */
 export const HERO_WRISTS: readonly (readonly WristSpec[])[] = [
-	[hand('Left', 'Weapon', 0.2738, new Shaft()), hand('Right', 'Weapon', 0.277, new Shaft())],
+	// 劍柄的 +Y 朝劍尖，兩手的拇指都朝柄尾
+	[
+		hand('Left', 'Weapon', 0.2738, new Shaft([0, 1, 0], 22, -1)),
+		hand('Right', 'Weapon', 0.277, new Shaft([0, 1, 0], 22, -1)),
+	],
 	[hand('Left', 'HandL', 0.2607, new Open()), hand('Right', 'HandR', 0.2708, new Shaft())],
 	[
 		hand('Left', 'HandL', 0.3015, new Shaft([-0.942, 0, -0.336])),
 		hand('Right', 'HandR', 0.3015, new Open(), true),
 	],
-	[hand('Left', 'HandL', 0.2665, new Fixed()), hand('Right', 'HandR', 0.2763, new Shaft())],
+	[
+		hand('Left', 'HandL', 0.2665, new Fixed()),
+		hand('Right', 'HandR', 0.2763, new Shaft([0, 1, 0], 22, -1)),
+	],
 ]

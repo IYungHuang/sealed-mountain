@@ -161,6 +161,16 @@ def lend(dye=None, fine=1.0):
     return Donor(os.path.join(os.path.dirname(__file__), "../../assets/models/hero_mage.glb"), fist, held, dye, fine)
 
 
+def gloved():
+    """戴深色皮手套的同一隻手：握得貼柄，指節不外翹；要鐵的部分交給護腕"""
+
+    def leather(color, orm):
+        light = (color @ [0.3, 0.59, 0.11])[..., None]
+        return np.clip(light * [0.27, 0.215, 0.175], 0, 0.3), np.maximum(orm, [0, 0.78, 0]) * [1, 1, 0]
+
+    return lend(leather, 0.8)
+
+
 def crest(scale):
     return [larger(f, scale) for f in (slate, gate, bar)]
 

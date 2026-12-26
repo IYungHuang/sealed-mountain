@@ -7,7 +7,8 @@ import numpy as np
 
 from body import Body
 from crest import bar, gate, larger
-from hands import Donor, Grasp, Sever, Wrap, Wrist
+from glb import Glb
+from hands import Cuff, Grasp, Regrasp, Wrap, Wrist
 from parts import MutedBell
 from steps import Badge, Iron, Lining, Paint, Press, Swatch, noise, rgb, smooth
 
@@ -25,25 +26,19 @@ def grasp(p):
     return (p[:, 1] > 1.13) & (p[:, 1] < 1.39) & (away > 0.034) | (p[:, 1] > 1.2) & (p[:, 1] < 1.33)
 
 
-GRASP = Grasp("Right", shaft(np.array(1.265)), (0, 1, 0), (-0.436, 1.268, 0.165))
+def held(axis):
+    return Grasp("Right", shaft(np.array(1.265)), axis, (-0.436, 1.268, 0.165))
+
+
+# 拇指改朝柄尾：這位的動作都是鎚頭垂在下面拿的，照原本的方向前臂要擰一百多度
+WAS, GRASP = held((0, 1, 0)), held((0, -1, 0))
 
 
 def gauntlet(body):
-    """借給別人的鐵手套：拳頭加一小截手腕，不含錘柄"""
+    """自己的鐵手套：拳頭加一小截手腕，不含錘柄"""
     p = body.pos
     away = np.hypot(*(p - shaft(p[:, 1]))[:, [0, 2]].T)
-    held = (body.share("HandR") > 0.5) & grasp(p) & (away > 0.03)
-    return held | (body.share("RightLowerArm", "HandR") > 0.9) & (p[:, 2] > 0.15) & (p[:, 1] > 1.13) & (p[:, 1] < 1.39) & (away > 0.03)
-
-
-def iron_glove(color, orm):
-    """金邊磨成鐵灰"""
-    light = (color @ [0.3, 0.59, 0.11])[..., None]
-    return np.clip(light * [0.36, 0.39, 0.43] + 0.05, 0, 0.34), np.maximum(orm, [0, 0.52, 0]) * [1, 1, 0.85]
-
-
-def lend(dye=None, fine=1.0):
-    return Donor(os.path.join(os.path.dirname(__file__), "../../assets/models/hero_paladin.glb"), gauntlet, GRASP, dye, fine)
+    return (body.share("FistR", "RightLowerArm", "TwistR1", "TwistR2") > 0.9) & (p[:, 2] > 0.15) & (p[:, 1] > 1.13) & (p[:, 1] < 1.39) & (away > 0.03)
 
 
 def spread(color):
@@ -197,15 +192,22 @@ STEPS = [
     MutedBell("Cloth0a", (-0.105, 0.985), 1.15, "bell", "wood", "cord"),
     # 盾綁在前臂上，拳頭不另外轉
     Wrist("Left", "HandL", (0.43, 1.24, 0.17), lambda p: np.zeros(len(p), bool)),
-    Wrist("Right", "HandR", (-0.41, 1.275, 0.17), grasp, shaft(np.array(1.265))),
-    Sever("FistR", "HandR", closed=False),
+    Wrist("Right", "HandR", (-0.41, 1.275, 0.17), grasp, shaft(np.array(1.265)), 0),
+    Regrasp(gauntlet, WAS, GRASP, 0.94),
+    Swatch("plate", "#5b5a57", 0.6, 0.6),
+    Swatch("edge", "#5f5d59", 0.6, 0.65),
+    Cuff("FistR", GRASP.seat, [(-0.062, 0.071), (-0.03, 0.064), (0.01, 0.06), (0.045, 0.066)], "plate", "edge"),
     Wrap("HandR", shaft(np.array([1.14, 1.385])), 0.0305, "strap", 10),
 ]
 
 if __name__ == "__main__":
     source, out = sys.argv[-2:]
     body = Body(source)
+    before = Glb(out) if os.path.exists(out) else None
     for step in STEPS:
         step.apply(body)
+    # 走路是改裝之後才加的，重做時從上一版帶過來
+    if before:
+        body.glb.adopt_clips(before)
     body.save(out)
     print("寫出", out, len(body.tris), "面")

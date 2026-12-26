@@ -271,8 +271,8 @@ export const LOOKS = {
 						grip: [0, -0.04, 0],
 						seat: [0, 0.05, 0],
 						hands: {
-							handR: [0, -0.07, 0],
-							handL: [0, 0.08, 0],
+							handR: [0, 0.08, 0],
+							handL: [0, -0.08, 0],
 						},
 						tip: [0, 1.48, 0],
 						length: 1.52,

@@ -12,6 +12,10 @@ export abstract class Grip {
 	axisOf(): readonly [number, number, number] | null {
 		return null
 	}
+	/** 不轉拳頭時拇指朝哪（握持骨座標）；張著的手不管 */
+	thumbOf(): readonly [number, number, number] | null {
+		return null
+	}
 	/** 規劃好的轉法：拳頭在握持骨裡轉 angle（弧度） */
 	at(_THREE: GripMath, _angle: number, out: any): any {
 		return out.identity()
@@ -44,15 +48,20 @@ export class Open extends Grip {
 /** 握著一根柄：拳頭繞著柄轉，柄還能在掌心斜一點 */
 export class Shaft extends Grip {
 	override readonly spins = true
-	/** axis：柄的方向（握持骨座標）；lean：最多斜幾度 */
+	/** axis：柄的方向（握持骨座標）；lean：最多斜幾度；thumb：拇指朝 axis 那頭是 1，另一頭是 -1 */
 	constructor(
 		private readonly axis: readonly [number, number, number] = [0, 1, 0],
 		private readonly lean = 22,
+		private readonly thumb: 1 | -1 = 1,
 	) {
 		super()
 	}
 	override axisOf(): readonly [number, number, number] {
 		return this.axis
+	}
+	override thumbOf(): readonly [number, number, number] {
+		const [x, y, z] = this.axis
+		return [x * this.thumb, y * this.thumb, z * this.thumb]
 	}
 	override at(THREE: GripMath, angle: number, out: any): any {
 		return out.setFromAxisAngle(new THREE.Vector3(...this.axis).normalize(), angle)

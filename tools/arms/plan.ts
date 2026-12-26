@@ -1,9 +1,10 @@
 // 替每位英雄的每個動作規劃手臂：拳頭繞握柄轉多少、手肘往哪擺。
-// 整段動作一起算（動態規劃，先粗後細），在「手腕不折、手肘不瞬移、少偏離原動作」之間取捨。
+// 整段動作一起算（動態規劃，先粗後細），在「手腕不折、前臂不擰、兩臂不穿過彼此、手肘不瞬移、少偏離原動作」之間取捨。
 // 模型或動作改了要重跑：npx tsx tools/arms/plan.ts [hero_knight_courier …]
 import { mkdirSync, writeFileSync } from 'node:fs'
 // @ts-expect-error three 沒有附型別宣告
 import * as THREE from 'three'
+import { forearmTwist, segmentsApart } from '../../client/game/pose/anatomy.js'
 import { BossCine } from '../../client/game/core.js'
 import { type ArmPlan } from '../../client/game/pose/armPlan.js'
 import { BowLayer } from '../../client/game/pose/bow.js'
@@ -11,17 +12,26 @@ import { PoseStack } from '../../client/game/pose/layer.js'
 import { elbowAt, HERO_WRISTS, WristLayer } from '../../client/game/pose/wrist.js'
 import { loadHero } from '../../test/helpers.js'
 
-const HEROES = ['hero_knight_courier', 'hero_mage_timer', 'hero_archer_warden', 'hero_paladin_crier']
+const HEROES = [
+	'hero_knight_courier',
+	'hero_mage_timer',
+	'hero_archer_warden',
+	'hero_paladin_crier',
+]
 const HZ = 60
 const RAD = Math.PI / 180
 const LOOPS = ['Idle', 'Run', 'Walk']
+/** 前臂扭到幾度以內不費力；兩隻前臂的中心線至少隔多遠（手臂約 0.12 粗） */
+const COMFY = 60
+const CLEAR = 0.12
 
-type Arm = ReturnType<WristLayer['arms']>[number]
+type Arm = ReturnType<WristLayer['arms']>[number] & { other?: { elbow: any; wrist: any } }
 interface Option {
 	/** 拳頭的角度、手肘在圓上的角度 */
 	spin: number
 	side: number
 	elbow: any
+	wrist: any
 	cost: number
 }
 
@@ -54,8 +64,23 @@ function option(arm: Arm, spin: number, side: number): Option {
 	const bend = arm.along.clone().applyQuaternion(turn).applyQuaternion(hold).angleTo(way) / RAD
 	const lack = Math.max(0, wrist.distanceTo(shoulder) - (upper + lower) * 0.99)
 	const off = elbow.distanceTo(arm.elbow)
-	const cost = (Math.max(0, bend - 30) / 30) ** 2 + 6 * (lack / 0.03) ** 2 + 0.2 * (off / 0.2) ** 2
-	return { spin, side, elbow: elbow.sub(shoulder), cost }
+	const thumb = arm.spec.grip.thumbOf()
+	const toward = thumb && new THREE.Vector3(...thumb).applyQuaternion(turn).applyQuaternion(hold)
+	const twist = toward
+		? forearmTwist(shoulder, elbow, wrist, toward, arm.spec.fist === 'FistL')
+		: null
+	const wrung = Math.max(0, Math.abs(twist ?? 0) - COMFY)
+	const near = arm.other
+		? Math.max(0, CLEAR - segmentsApart(elbow, wrist, arm.other.elbow, arm.other.wrist))
+		: 0
+	const cost =
+		(Math.max(0, bend - 30) / 30) ** 2 +
+		(Math.max(0, bend - 65) / 8) ** 2 +
+		(wrung / 30) ** 2 +
+		(near / 0.035) ** 2 +
+		6 * (lack / 0.03) ** 2 +
+		0.2 * (off / 0.2) ** 2
+	return { spin, side, elbow: elbow.sub(shoulder), wrist, cost }
 }
 
 /** 相鄰兩格：手肘比原動作多動多少、拳頭轉多快 */
@@ -166,8 +191,18 @@ async function plan(kind: number): Promise<ArmPlan> {
 		for (let i = 0; i < 30; i++) at(0)
 		const frames = Array.from({ length: count }, (_, i) => at(i))
 		clips[clip.name] = {}
-		HERO_WRISTS[kind].forEach((spec, h) => {
-			const own = frames.map((f) => f[h])
+		const specs = HERO_WRISTS[kind]
+		const done: Option[][] = []
+		// 兩手握同一根柄：先各自走，再照著另一隻手讓開
+		const both = specs.length === 2 && specs[0].hold === specs[1].hold
+		for (const h of both ? [0, 1, 0] : specs.keys()) {
+			const spec = specs[h]
+			const own: Arm[] = frames.map((f, t) => {
+				const other = both && done[1 - h]?.[t]
+				if (!other) return f[h]
+				const elbow = other.elbow.clone().add(f[1 - h].shoulder)
+				return { ...f[h], other: { elbow, wrist: other.wrist } }
+			})
 			// 循環的動作接三遍，取中間那遍，頭尾才接得上
 			const loop = LOOPS.includes(clip.name)
 			const long = loop ? [...own, ...own, ...own] : own
@@ -175,12 +210,13 @@ async function plan(kind: number): Promise<ArmPlan> {
 				loop ? count : 0,
 				loop ? count * 2 : count,
 			)
+			done[h] = path
 			if (clip.name === 'Idle') idle[spec.fist] = path[0]
 			clips[clip.name][spec.fist] = path.flatMap((o, t) => {
 				const p = o.elbow.clone().add(own[t].shoulder).applyMatrix4(own[t].back)
 				return [o.spin, p.x, p.y, p.z].map((v) => +v.toFixed(3))
 			})
-		})
+		}
 	}
 	return { hz: HZ, clips }
 }
