@@ -8,13 +8,13 @@ import { QueueWorld } from './queue.js'
 import { QuartersWorld } from './quarters.js'
 import { SealedWorld } from './sealed.js'
 import { ShaftWorld } from './shaft.js'
-import { TunnelWorld } from './tunnel.js'
 import { WellWorld } from './well.js'
 import { YardWorld } from './yard.js'
 
 const WORLDS = {
-	warden: TunnelWorld,
 	oldtown: OldTownWorld,
+	sentinel: OldTownWorld,
+	warden: OldTownWorld,
 	yard: YardWorld,
 	hall: HallWorld,
 	quarters: QuartersWorld,

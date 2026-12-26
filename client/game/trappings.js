@@ -36,6 +36,21 @@ export class Grown extends Trapping {
 	}
 }
 
+/** 釘在地上的底座：身體轉向時它不轉 */
+export class Footing extends Trapping {
+	constructor(actor, { bone }) {
+		super(actor)
+		this.name = bone
+	}
+	dress(model) {
+		this.bone = model.getObjectByName(this.name)
+		this.home = this.bone?.rotation.y
+	}
+	step() {
+		if (this.bone) this.bone.rotation.y = this.home - this.actor.group.rotation.y
+	}
+}
+
 const UP = new THREE.Vector3(0, 1, 0)
 
 /** 一節繃緊的索：兩端隨時可以搬 */

@@ -596,6 +596,7 @@ export const ready = (async () => {
 	const airOf = (s, def) => ({
 		wind: s?.gust?.force || 0,
 		stage: s?.layout || layoutsOf(def)[0]?.id,
+		idle: s?.still || [],
 	})
 	const music =
 		musicCtx &&
@@ -2959,6 +2960,8 @@ export const ready = (async () => {
 				wood: (o) => matterOf('timber').paint(o),
 				/** 活的植物：照頂點色，不換成木料 */
 				living: (o) => inkModel(o, { brush: 7, rim: 1.4 }),
+				/** 麻布、草繩：頂點色加上算出來的織紋 */
+				woven: (o) => inkModel(o, { brush: 6, rim: 0.7, grain: 0.7 }),
 				/** 布景自己調材質時用的底 */
 				matters: { masonry, stone: stonework, plank },
 			},

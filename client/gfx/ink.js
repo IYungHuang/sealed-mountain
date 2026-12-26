@@ -10,6 +10,7 @@ import {
 	diffuseColor,
 	float,
 	luminance,
+	materialColor,
 	metalness,
 	mix,
 	mx_noise_float,
@@ -175,9 +176,21 @@ export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 	}
 }
 
+/** 沒有貼圖的東西用算的粗糙：大片的髒、細的織紋。用擺姿勢之前的位置，動起來才不會游移 */
+function coarse(grain) {
+	const p = positionGeometry
+	const dirt = mx_noise_float(p.mul(2.6)).mul(0.5).add(0.5).smoothstep(0.25, 0.8)
+	const weave = mx_noise_float(p.mul(vec3(46, 46, 46))).mul(0.6)
+	const streak = mx_noise_float(p.mul(vec3(15, 9, 15))).mul(0.5)
+	return float(1)
+		.sub(dirt.mul(grain * 0.75))
+		.add(weave.add(streak).mul(grain * 0.8))
+		.clamp(0.15, 1.5)
+}
+
 /**
  * 把 glTF 材質換成風格化版本。
- * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色；smolder：makeSmolder() 的一組 uniform，要跟 ember 一起給
+ * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色；smolder：makeSmolder() 的一組 uniform，要跟 ember 一起給；grain：沒有貼圖的模型表面有多粗（0～1）
  */
 export function toInk(
 	src,
@@ -193,6 +206,7 @@ export function toInk(
 		bump = true,
 		metal = 0.6,
 		smolder = null,
+		grain = 0,
 		...ink
 	} = {},
 ) {
@@ -208,6 +222,7 @@ export function toInk(
 	m.metalness = Math.min(metal, src.metalness)
 	if (!src.map) {
 		m.color.copy(src.color)
+		if (grain) m.colorNode = materialColor.mul(coarse(grain))
 		return m
 	}
 	m.map = src.map

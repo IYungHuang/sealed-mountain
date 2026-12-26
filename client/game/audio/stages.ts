@@ -360,11 +360,7 @@ registerAmbienceSpec({
 	},
 })
 
-for (const [id, label] of [
-	['sentinel', '門外石像'],
-	['warden', '封道坑道'],
-	['field', '石砌岔路'],
-] as const) {
+for (const [id, label] of [['field', '石砌岔路']] as const) {
 	registerAmbienceSpec({
 		id,
 		label,
@@ -373,6 +369,61 @@ for (const [id, label] of [
 		lowpassHz: 1250,
 		cues: FIRE_GATE_CUES,
 	})
+}
+
+/** 第 1～4 層舊地城：水道與水車整天不停。關了水閘，全場只剩滴水，才聽得見牆後面有東西在呼吸 */
+const OLDTOWN: Omit<LayeredAmbienceSpec, 'id' | 'label'> = {
+	bedUrl: '/sfx/amb_millrace.m4a',
+	bedGain: 0.9,
+	lowpassHz: 4200,
+	cues: [
+		{
+			id: 'axle',
+			label: '水車的木軸',
+			layers: [L('rig_strain', 2, 0.16, 0, 0.62), L('plank', 2, 0.14, 0.12, 0.6)],
+			every: [3.6, 4.4],
+			lowpassHz: 1700,
+		},
+		{
+			id: 'drip',
+			label: '簷口滴水',
+			layers: [L('drip', 3, 0.2, 0, 1.1)],
+			every: [4.0, 9.0],
+			panSpread: 0.7,
+		},
+		{
+			id: 'hoist',
+			label: '上面有人在收吊籃',
+			layers: [L('chain', 2, 0.12, 0, 1.2), L('plank', 2, 0.12, 0.3, 0.9)],
+			every: [14.0, 26.0],
+			lowpassHz: 1500,
+			panSpread: 0.6,
+		},
+	],
+	stages: {
+		slow: {},
+		// 閘板扯掉了：水灌進來，輪子越轉越快
+		fast: {
+			bedGain: 1.45,
+			lowpassHz: 6400,
+			rate: 1.12,
+			cues: { axle: { gain: 1.8, every: [1.4, 1.9] } },
+		},
+	},
+	idle: {
+		wheel: {
+			bedGain: 0.1,
+			lowpassHz: 420,
+			cues: { axle: { enabled: false }, drip: { gain: 1.5, every: [1.6, 3.6] } },
+		},
+	},
+}
+for (const [id, label] of [
+	['oldtown', '舊地城'],
+	['sentinel', '木人街'],
+	['warden', '趕集日'],
+] as const) {
+	registerAmbienceSpec({ ...OLDTOWN, id, label })
 }
 
 /** 山門後面到礦工住處的路：悶住的低風，坑木吃力、岩縫滴水，沒有人聲 */

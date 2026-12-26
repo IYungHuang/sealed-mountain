@@ -33,7 +33,7 @@ export class PropLook {
 	ruin(_scene, _tools) {
 		return null
 	}
-	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry, living, matters } */
+	/** 換上風格化材質，回傳高 1 的模型。tools：{ rock, wood, masonry, living, woven, matters } */
 	dress(scene, tools) {
 		return tools.rock(scene)
 	}
@@ -78,6 +78,19 @@ class TimberLook extends PropLook {
 	sound = 'splinter'
 	dress(scene, tools) {
 		return tools.wood(scene)
+	}
+}
+/** 市集堆在街上的糧袋：從鷹架上卸下來的，頂點色已經畫好 */
+export class BalesLook extends PropLook {
+	file = 'market_bales.glb'
+	size = [1.35, 1.25, 1.35]
+	dust = 0xb09a6a
+	sound = 'splinter'
+	turn(i) {
+		return 0.12 + i * 1.3
+	}
+	dress(scene, tools) {
+		return tools.unit(tools.woven(scene))
 	}
 }
 class RackLook extends TimberLook {

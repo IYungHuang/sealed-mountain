@@ -55,7 +55,7 @@ export class OldTownWorld extends World {
 		shape: leaking(0xe6dcc8, 7, BEAMS, 0.2),
 	}
 	fill = { color: 0xe0b98c, power: 2.1, at: [4, 9, 14] }
-	glow = { color: 0xff9a4c, power: 30, reach: 11, at: [0, 3.4, -5.4] }
+	glow = { color: 0xff9a4c, power: 26, reach: 11, at: [0, 4.6, -8] }
 	spot = 0xffe2bf
 	haze = [0.012, 0.012]
 	aloft = 7

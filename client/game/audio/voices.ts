@@ -861,8 +861,6 @@ for (const [id, label] of [
 	['herlan', '閉門王 赫蘭'],
 	['guard', '石衛'],
 	['hauler', '搬石衛'],
-	['sentinel', '石像守衛'],
-	['warden', '封道石像'],
 ] as const) {
 	registerVoiceSpec({
 		id,
@@ -877,6 +875,37 @@ for (const [id, label] of [
 		},
 	})
 }
+
+/** 旋臂木人：木頭、麻繩、鐵鏈，沒有喉嚨。出手前先聽見立柱被擰緊 */
+const QUINTAIN: Omit<SampledVoiceSpec, 'id' | 'label'> = (() => {
+	const wind = {
+		layers: [L('rig_strain', 2, 0.42, 0, 0.8), L('chain', 2, 0.26, 0.18, 1.1)],
+	}
+	const sweep = {
+		perHit: true,
+		layers: [L('swing', 3, 0.42, 0, 0.72), L('chain', 2, 0.28, 0.04, 1.25)],
+	}
+	const thud = { layers: [L('slam', 3, 0.4, 0, 1.15), L('plank', 2, 0.4, 0.02, 0.8)] }
+	const act = { charge: wind, release: sweep, land: thud }
+	return {
+		moves: Object.fromEntries(
+			['slam', 'swing', 'combo', 'quake', 'crush', 'stomp'].map((id) => [id, act]),
+		),
+		events: {
+			hurt: { layers: [L('plank', 2, 0.42, 0, 0.9), L('cloth', 2, 0.3, 0.01, 0.8)] },
+			down: {
+				layers: [
+					L('rig_strain', 2, 0.5, 0, 0.6),
+					L('plank', 2, 0.5, 0.35, 0.6),
+					L('chain', 2, 0.4, 0.6, 0.9),
+					L('slam', 3, 0.5, 0.68, 0.7),
+				],
+			},
+		},
+	}
+})()
+registerVoiceSpec({ ...QUINTAIN, id: 'post', label: '旋臂木人' })
+registerVoiceSpec({ ...QUINTAIN, id: 'rigged', label: '掛袋木人' })
 registerVoice('stringer', (env, bank, pool) => new StringerVoice(env, bank, pool))
 
 /** 盤在塔外的巨龍：翅膀一下一下很慢，叫聲隔著整座山 */

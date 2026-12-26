@@ -24,7 +24,7 @@ import {
 	ShaftRig,
 	WellRig,
 } from '../gfx/matter/index.js'
-import { BlockLook, ColumnLook } from './propLooks.js'
+import { BalesLook, BlockLook, ColumnLook } from './propLooks.js'
 import { Breach, LaidCrown } from './setpieces.js'
 import { BraceLook, CourseLook } from '../set/sealedLooks.js'
 import {
@@ -45,6 +45,17 @@ import {
 const BRIDGE = { space: BridgeSpace, set: BRIDGE_SET, causeway: true, setpieces: [] }
 /** 赫蘭站的直橋：他腳下的缺口與放在一旁的王冠 */
 const HERLAN_BRIDGE = { ...BRIDGE, setpieces: [new Breach(), new LaidCrown()] }
+
+/** 第 1～4 層的市街 */
+const TOWN = {
+	space: TownSpace,
+	set: OLDTOWN_SET,
+	causeway: false,
+	setpieces: [],
+	stone: { floor: 'townStone', wall: 'townWall' },
+	light: new TownRig(),
+	cues: { fast: { at: { x: -5.6, y: 2.4, z: -5.4 }, from: { x: 1.4, y: 4.2, z: 2.6 } } },
+}
 
 /** stone：地板與牆用哪一種石頭；沒寫就是山門那一種 */
 const VIEWS = {
@@ -67,15 +78,10 @@ const VIEWS = {
 		light: new NaveRig(),
 		cues: { fallen: { at: { x: 6, y: 1.9, z: -0.6 }, from: { x: -2.6, y: 2.7, z: 5.2 } } },
 	},
-	oldtown: {
-		space: TownSpace,
-		set: OLDTOWN_SET,
-		causeway: false,
-		setpieces: [],
-		stone: { floor: 'townStone', wall: 'townWall' },
-		light: new TownRig(),
-		cues: { fast: { at: { x: -5.6, y: 2.4, z: -5.4 }, from: { x: 1.4, y: 4.2, z: 2.6 } } },
-	},
+	oldtown: TOWN,
+	// 兩堂課在同一條街上，趕集日多了一堆擋得住的糧袋
+	sentinel: TOWN,
+	warden: { ...TOWN, looks: { boulder: new BalesLook() } },
 	quarters: {
 		space: QuartersSpace,
 		set: QUARTERS_SET,

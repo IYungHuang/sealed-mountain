@@ -3,7 +3,7 @@ import { ButtressLook } from './buttress.js'
 import { Breath, Fissure, Hurled, Quake, Trundled } from './reach.js'
 import { Weathering } from './rubble.js'
 import { Fired } from './shots.js'
-import { Grown, Tether } from './trappings.js'
+import { Footing, Grown, Tether } from './trappings.js'
 import { GAZE } from './pose/gaze.js'
 import { FALLEN } from './pose/shedding.ts'
 import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
@@ -283,6 +283,36 @@ class Sentinel extends BossLook {
 
 class Warden extends Sentinel {
 	win = '去路通了'
+	next = null
+	arm(move, i) {
+		if (move === 'crush' || move === 'slam') return ''
+		return i % 2 ? 'L' : 'R'
+	}
+}
+
+/** 旋臂木人：民兵練刀的靶。底座釘在地上，上面的立柱會轉；沒有眼睛，出手看配重往哪邊擰 */
+class Quintain extends Sentinel {
+	model = 'boss_quintain.glb'
+	height = 6.27
+	rooted = true
+	at = [0, 0, -5.6]
+	ink = { brush: 6, rim: 0.7, grain: 0.7 }
+	// 木頭與沙袋，不是石像：甩過來沉，停下來還會晃
+	heft = { windup: 640, stick: 90, tail: 620 }
+	chest = 2.9
+	tagY = 6.6
+	sway = 0
+	temper = new Temper()
+	rocky = false
+	trappings = [(a) => new Footing(a, { bone: 'Base' })]
+	win = '木人散了'
+	sinkAt() {
+		return 0
+	}
+}
+/** 趕集日的那一座：多掛了一圈沙袋 */
+class RiggedQuintain extends Quintain {
+	model = 'boss_quintain_rigged.glb'
 	next = null
 	arm(move, i) {
 		if (move === 'crush' || move === 'slam') return ''
@@ -740,6 +770,8 @@ const LOOKS = {
 	horse: new PitHorse(),
 	mason: new Mason(),
 	miner: new Miner(),
+	post: new Quintain(),
+	rigged: new RiggedQuintain(),
 	sentinel: new Sentinel(),
 	stringer: new Stringer(),
 	timekeeper: new Timekeeper(),

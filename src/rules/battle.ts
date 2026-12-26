@@ -66,8 +66,7 @@ import { COURT } from './bosses/court.js'
 import { FIELD_FIGHT } from './bosses/field.js'
 import { FREIGHT_FIGHT } from './bosses/freight.js'
 import { GATE_FIGHT, YARD_FIGHT } from './bosses/herlan.js'
-import { OUTSIDE } from './bosses/sentinel.js'
-import { BLOCKED_WAY } from './bosses/warden.js'
+import { DRILL, HARD_DRILL } from './bosses/quintain.js'
 import { hungGround, intact } from './strings.js'
 import { equip, type Owned, type TraitContext, wearable } from './gear.js'
 import { DEFEAT_ALL } from './goals.js'
@@ -166,8 +165,8 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[YARD_FIGHT.id]: YARD_FIGHT,
 	[FIELD_FIGHT.id]: FIELD_FIGHT,
 	[FREIGHT_FIGHT.id]: FREIGHT_FIGHT,
-	[OUTSIDE.id]: OUTSIDE,
-	[BLOCKED_WAY.id]: BLOCKED_WAY,
+	[DRILL.id]: DRILL,
+	[HARD_DRILL.id]: HARD_DRILL,
 	[COURT.id]: COURT,
 	[GATE_HALL.id]: GATE_HALL,
 	[MINERS.id]: MINERS,

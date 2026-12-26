@@ -8,6 +8,8 @@
 | `boss_herlan.glb`   | 由 `tools/livery/herlan.py` 產生：骨架取自 `boss_lich.glb`，左臂取自 `boss_sentinel.glb`，右手取自 `hero_mage.glb`，頭取自「Elderly Man Bust」（[mint.gg](https://mint.gg)，CC0，原檔在 `tools/livery/heads/elderly-man-bust.glb`）；袍子、岩殼、門閂與動作是程式做的 |
 | `boss_sentinel.glb` | Stone Golem（骨架與動作由 `tools/rigging/rig_sentinel.py` 產生） |
 | `guard_stone.glb` | 由 `tools/livery/guard.py` 從 `boss_sentinel.glb` 產生；灰漿、裂紋與鐵扒釘是程式做的 |
+| `boss_quintain.glb`、`boss_quintain_rigged.glb` | 自製，模型、骨架與動作都由 `tools/livery/quintain.py` 產生 |
+| `market_bales.glb` | 自製，由 `tools/world/build_bales.py` 產生 |
 | `guard_fallen.glb` | 由 `tools/livery/fallen.py` 從 `boss_sentinel.glb` 產生；風化石皮、斷臂碎石與鐵扒釘是程式做的 |
 | `hero_knight.glb`   | Black Armored Knight      |
 | `hero_knight_courier.glb` | 同上，由 `tools/livery/knight.py` 改裝：切牛角、重新上色、加封蠟；雙手換成 `hero_paladin.glb` 的鐵手套；加手腕骨頭，動作不變 |
@@ -103,6 +105,7 @@
 | `amb_quarters.m4a` | `dungamb`（`dungeon_ambient_1.ogg`）＋`sfx100v2`（`sfx100v2_loop_ambient_01.ogg`） | 擷取 16 秒、低通 520/260 Hz 混音為地底巷弄低鳴、轉 AAC 並校準至 -32.0 LUFS |
 | `amb_shaft.m4a` | `arwen`（`storm_arwen_2022.mp3`） | 擷取 16 秒風暴段、帶通 70～2400 Hz 加短井壁回音、轉 AAC 並校準至 -32.1 LUFS |
 | `amb_cradle.m4a` | `windig`（`Wind.ogg`）＋`firecrk`（`fire-1.wav`） | 擷取 15 秒、低通 290 Hz 悶氣疊微弱燈芯細響、限幅後轉 AAC 並校準至 -32.0 LUFS |
+| `amb_millrace.m4a` | 自製 | 全部由 `tools/audio/millrace.py` 合成（水流噪音、氣泡、槳葉拍水），16 秒頭尾相接，轉 AAC 並校準至 -31.2 LUFS |
 | `grit_1.wav` | `sfx100v2`（`sfx100v2_stones_01.ogg`） | 去頭靜音、裁至 0.47 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `grit_2.wav` | `sfx100v2`（`sfx100v2_stones_02.ogg`） | 去頭靜音、裁至 0.53 秒、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |
 | `stone_groan_1.wav` | `loops30`（`rolling.ogg`）＋`brk`（`bfh1_rock_breaking_03.ogg`） | 降音高至 0.58x/0.55x 並低通 340/420 Hz 混音、尾端淡出、轉單聲道 44.1 kHz WAV、峰值 -3.0 dB |

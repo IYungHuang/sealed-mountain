@@ -19,6 +19,8 @@ export interface AmbienceSignals {
 	readonly wind?: number
 	readonly stage?: string
 	readonly phase?: number
+	/** 停著的動力（水車之類）的 id */
+	readonly idle?: readonly string[]
 }
 
 /** 單一零星環境音定義 */
@@ -77,6 +79,8 @@ export interface LayeredAmbienceSpec {
 	readonly cues: readonly SporadicCueSpec[]
 	readonly defaultStage?: string
 	readonly stages?: Readonly<Record<string, AmbienceStageOverride>>
+	/** 哪一種動力停下來時改用的混音，蓋過階段的 */
+	readonly idle?: Readonly<Record<string, AmbienceStageOverride>>
 	readonly wind?: WindModulationSpec
 }
 
@@ -293,6 +297,7 @@ export class LayeredAmbience extends Ambience {
 	private vacuumRecoverSec = 0
 	private vacuumGain = 1
 	private elapsedSec = 0
+	private idle: readonly string[] = []
 
 	constructor(
 		env: AudioEnv,
@@ -375,8 +380,18 @@ export class LayeredAmbience extends Ambience {
 		this.applyMixTargets(0.45)
 	}
 
+	/** 現在用哪一份混音：停著的動力優先，再來才是階段 */
+	private get mix(): AmbienceStageOverride | undefined {
+		const stopped = this.idle.find((id) => this.spec.idle?.[id])
+		return stopped ? this.spec.idle![stopped] : this.spec.stages?.[this.stage]
+	}
+
 	setSignal(signals: AmbienceSignals): void {
 		let dirty = false
+		if (signals.idle !== undefined && signals.idle.join() !== this.idle.join()) {
+			this.idle = [...signals.idle]
+			dirty = true
+		}
 		if (signals.stage !== undefined && signals.stage !== this.stage) {
 			this.stage = signals.stage
 			dirty = true
@@ -426,7 +441,7 @@ export class LayeredAmbience extends Ambience {
 		if (this.vacuumGain < 0.25) return
 
 		const rand = this.env.random ?? Math.random
-		const stageCfg = this.spec.stages?.[this.stage]
+		const stageCfg = this.mix
 		const windScale = this.windIntervalScale()
 
 		for (const cue of this.spec.cues) {
@@ -516,7 +531,7 @@ export class LayeredAmbience extends Ambience {
 
 	private targetBedGain(): number {
 		const base = this.spec.bedGain ?? 1
-		const stageMult = this.spec.stages?.[this.stage]?.bedGain ?? 1
+		const stageMult = this.mix?.bedGain ?? 1
 		const w = this.spec.wind
 		if (!w) return base * stageMult
 		const k = Math.max(0, Math.min(1, this.windForce / Math.max(0.01, w.refForce)))
@@ -525,7 +540,7 @@ export class LayeredAmbience extends Ambience {
 	}
 
 	private targetLowpassHz(): number {
-		const stageHz = this.spec.stages?.[this.stage]?.lowpassHz
+		const stageHz = this.mix?.lowpassHz
 		const baseHz = stageHz ?? this.spec.lowpassHz ?? 4000
 		const w = this.spec.wind
 		if (!w) return baseHz
@@ -535,7 +550,7 @@ export class LayeredAmbience extends Ambience {
 	}
 
 	private targetBedRate(): number {
-		const base = this.spec.stages?.[this.stage]?.rate ?? 1
+		const base = this.mix?.rate ?? 1
 		const w = this.spec.wind
 		if (!w?.rateRange) return base
 		const k = Math.max(0, Math.min(1, this.windForce / Math.max(0.01, w.refForce)))
