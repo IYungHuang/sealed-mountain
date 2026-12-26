@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { canStand, dist, findPath, nearestSpot, onFloor, type Vec } from '../src/rules/arena.js'
 import { ENCOUNTERS } from '../src/rules/battle.js'
 import { OLDTOWN_FIGHT } from '../src/rules/bosses/goblins.js'
+import { DRILL, HARD_DRILL } from '../src/rules/bosses/quintain.js'
 import type { Marks } from '../src/rules/bossdata.js'
 import { type Deck, lay, plain } from '../src/rules/decks.js'
 import { layoutsOf } from '../src/rules/layout.js'
@@ -17,7 +18,7 @@ const strict = (marks: Marks = {}): Marks =>
 	})
 
 /** 規則先做好、畫面還沒做的，也要過同一套檢查 */
-const PENDING = [OLDTOWN_FIGHT]
+const PENDING = [OLDTOWN_FIGHT, DRILL, HARD_DRILL]
 const ALL = [...new Set([...Object.values(ENCOUNTERS), ...PENDING])]
 
 describe.each(ALL)('$name（$id）的場地', (def) => {

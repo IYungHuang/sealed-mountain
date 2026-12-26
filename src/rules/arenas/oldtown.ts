@@ -1,7 +1,7 @@
 // 第 1～4 層，舊地城。城裡的人每天來打水、洗衣、擺攤的地下街，中間一條淺水道。
 // 牆上的弩是守城的人裝的，現在歸哥布林用；哪一條、什麼時候射，一直都看得到。
 import type { ArenaDef } from '../bossdata.js'
-import { type Deck, lay } from '../decks.js'
+import { type Deck, lay, plain } from '../decks.js'
 import type { DeviceSpot, Layout } from '../layout.js'
 import type { SpringSpot } from '../springs.js'
 import type { TrapSpec } from '../traps.js'
@@ -10,6 +10,15 @@ const deck = (id: string, x0: number, x1: number, z0: number, z1: number): Deck 
 	id,
 	at: { x0, x1, z0, z1 },
 })
+const WASHHOUSE: Deck = {
+	id: 'washhouse',
+	name: '洗衣房頂',
+	at: { x0: 4.8, x1: 8, z0: -4.6, z1: 2 },
+	ladders: [{ x: 4.8, z: -1.6 }],
+	climb: 1,
+	y: 1.5,
+	ranged: 1.15,
+}
 const DECKS: readonly Deck[] = [
 	// 往上的石階前、兩側的攤位街、入口的空地
 	deck('stairs', -8, 8, -7.6, -4.6),
@@ -21,16 +30,17 @@ const DECKS: readonly Deck[] = [
 	deck('waterN', -1.8, 1.8, -4.6, -0.9),
 	deck('bridge', -1.8, 1.8, -0.9, 1.1),
 	deck('waterS', -1.8, 1.8, 1.1, 4.8),
-	{
-		id: 'washhouse',
-		name: '洗衣房頂',
-		at: { x0: 4.8, x1: 8, z0: -4.6, z1: 2 },
-		ladders: [{ x: 4.8, z: -1.6 }],
-		climb: 1,
-		y: 1.5,
-		ranged: 1.15,
-	},
+	WASHHOUSE,
 ]
+/** 趕集的日子水道上鋪滿木板，中間空出來給民兵練刀。教學用：沒有水、沒有弩 */
+const MARKET: readonly Deck[] = [
+	deck('ring', -8, 4.8, -3.2, 9),
+	deck('corner', 4.8, 8, 2, 9),
+	{ ...WASHHOUSE, at: { ...WASHHOUSE.at, z0: -3.2 } },
+]
+export const QUIET_MARKET: Pick<ArenaDef, 'floor' | 'zones'> = lay(plain(MARKET))
+/** 木人立在石階前 */
+export const AT_MARKET = { x: 0, z: -5.6 }
 
 const pool = (x: number, z: number): SpringSpot => ({ kind: 'seep', x, z })
 const POOLS = [pool(0, -3.4), pool(0, -1.9), pool(0, 2.2), pool(0, 3.7)]
