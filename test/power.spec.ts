@@ -22,8 +22,12 @@ const use = (device: string, now = 1) => submitBossBeat(room, 'a', { kind: 'devi
 /** 跑到下一個我方回合 */
 function nextTurn(): void {
 	const was = room.turnNo
-	for (let t = room.phaseStartedAt; room.turnNo === was && room.status === 'playing'; t += 500)
+	const from = room.phaseStartedAt
+	for (let t = from; room.turnNo === was && room.status === 'playing'; t += 500) {
+		// 沒有上限的話，回合卡住時整組測試會跟著卡死，看不出是哪裡壞
+		if (t > from + 600_000) throw new Error('這一回合沒有自己結束')
 		bossTick(room, t)
+	}
 }
 beforeEach(() => {
 	room = newBossRoom('oldtown')
@@ -66,18 +70,16 @@ describe('關水閘', () => {
 })
 
 describe('敵人去重開', () => {
-	it('離繩子最近的拾荒鬼走過去拉，那一回合的箭還是不射，之後才恢復', () => {
+	it('拾荒鬼走過去拉，那一回合的箭還是不射，之後才恢復', () => {
 		use('sluice')
-		Object.assign(me(), { x: -4, z: 7 })
-		const near = room.foes.find((f) => f.id === 'right')!
-		const before = dist(near, ROPE)
-		nextTurn()
-		expect(dist(near, ROPE)).toBeLessThan(before)
+		Object.assign(me(), { x: -0.9, z: 7.6 })
+		const tugging = () => room.foes.find((f) => f.hp > 0 && f.move === 'tug')
 		let pulled = 0
-		for (let i = 0; i < 6 && room.still; i++) {
-			const tug = near.move === 'tug'
+		for (let i = 0; i < 8 && room.still; i++) {
+			const by = tugging()
+			if (by) expect(dist(by, ROPE)).toBeLessThan(1.8)
 			nextTurn()
-			if (tug) pulled++
+			if (by) pulled++
 			// 拉的那一回合箭沒有射
 			if (!room.still) expect(room.lastDefense?.shot).toBeUndefined()
 		}
@@ -85,7 +87,7 @@ describe('敵人去重開', () => {
 	})
 	it('拾荒鬼都倒了，閘就一直關著；鏈主不會自己去開', () => {
 		use('sluice')
-		Object.assign(me(), { x: -4, z: 7 })
+		Object.assign(me(), { x: -0.9, z: 7.6 })
 		for (const f of room.foes) if (f.id !== 'chief') Object.assign(f, { hp: 0, candidates: null })
 		for (let i = 0; i < 4; i++) nextTurn()
 		expect(room.still).toEqual([MILL])

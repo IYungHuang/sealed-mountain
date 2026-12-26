@@ -129,6 +129,15 @@ describe('魔王不等人', () => {
 		expect(room.phase).toBe('player_turn')
 	})
 
+	it('全部的敵人都打不到人、只在走位，時間到了一樣換回合', () => {
+		const room = open('oldtown', 2)
+		run(room, 0, 200)
+		for (const f of room.foes) Object.assign(f, { holding: true, candidates: null })
+		run(room, 200, 60_000, (r) => r.turnNo > 1)
+		expect(room.turnNo).toBe(2)
+		// 走位的不會憑空揮一下
+		expect(room.players.a.hp).toBe(room.players.a.maxHp)
+	})
 	it('從容：一直等；只有房主能改', () => {
 		const room = open('herlan', 1)
 		expect(setBossCalm(room, 'x', true, 0)).toBe(false)

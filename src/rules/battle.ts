@@ -2163,6 +2163,13 @@ function startClock(room: BossRoomState, now: number): void {
 	// 載入中的例外：一去不回的人只等他一次，不是每回合都重等
 	for (const u in room.paces) if (!freezes(room.paces[u])) room.paces[u].since = now
 }
+/** 鐘走在誰身上：還沒出手的；全部都在走位、沒有人要出手時改算走位的，不然這回合永遠不會自己結束 */
+const ticking = (room: BossRoomState): FoeState[] => {
+	const ready = unswung(room)
+	return ready.length
+		? ready
+		: livingFoes(room).filter((f) => !f.echo && !room.swung.some((s) => s.foe === f.id))
+}
 /** 這一場有沒有敵人會等不及 */
 const pressed = (room: BossRoomState): boolean =>
 	!room.calm && !room.lesson && livingFoes(room).some((f) => f.patience !== null)
@@ -2176,7 +2183,7 @@ const chargedSince = (room: BossRoomState, now: number): number =>
 export function chargeOf(room: BossRoomState, foe: FoeState, now: number): number {
 	if (room.status !== 'playing' || !pressed(room) || !foe.patience) return 0
 	if (foe.echo) return chargeOf(room, trueSelf(room, foe), now)
-	if (!unswung(room).includes(foe)) return 0
+	if (!ticking(room).includes(foe)) return 0
 	return clamp((foe.charge + chargedSince(room, now)) / foe.patience, 0, 1)
 }
 /** 離這個敵人出手還有幾毫秒 */
@@ -2194,16 +2201,21 @@ export const graceOf = (room: BossRoomState, now: number): number | null =>
 /** 把蓄力結算到現在：鐘的快慢要變之前都得先結 */
 function settle(room: BossRoomState, now: number): void {
 	const more = chargedSince(room, now)
-	if (more) for (const f of unswung(room)) f.charge += more
+	if (more) for (const f of ticking(room)) f.charge += more
 	room.clockAt = Math.max(room.clockAt, now)
 }
 /** 等不及的敵人先出手；有人正在演出就等他做完 */
 function losePatience(room: BossRoomState, now: number): boolean {
 	settle(room, now)
 	if (anyoneActing(undecided(room), now)) return false
-	const due = unswung(room).filter((f) => chargeOf(room, f, now) >= 1)
+	const due = ticking(room).filter((f) => chargeOf(room, f, now) >= 1)
 	if (!due.length) return false
-	enterBossTurn(room, now, due)
+	// 走位的到了就換下一回合，不會憑空揮一下
+	enterBossTurn(
+		room,
+		now,
+		due.filter((f) => !f.holding),
+	)
 	return true
 }
 /** 房主決定要不要從容地打 */
