@@ -62,4 +62,15 @@ describe('不下場的龐然大物', () => {
 		it.on({ type: 'stroll', id: it.id })
 		expect(it.walk).toBe(0)
 	})
+	it('走動時一步一步踩，站定就安靜', () => {
+		const it = made() as ReturnType<typeof made> & { kit: { fx: Record<string, unknown> } }
+		let steps = 0
+		it.stride = 1
+		it.kit.fx.loom = () => steps++
+		run(it, 5)
+		expect(steps).toBe(0)
+		it.on({ type: 'hush', on: true })
+		run(it, it.approach + 3)
+		expect(steps).toBe(3)
+	})
 })

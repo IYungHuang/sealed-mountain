@@ -1,6 +1,7 @@
 """看水口的三頭犬：只取中間那顆頭當遠景。閉上嘴、去掉項圈與鏈子，毛色洗成冷黑，眼睛留一張遮罩給畫面端睜閉。
 
-blender -b -P tools/world/hound_head.py -- <cerberus.glb> <輸出.glb>
+blender -b -P tools/world/hound_head.py -- <Cerberus_v1_final.glb> <輸出.glb>
+牠的頭有一座水車那麼大，會被貼近看，所以從高解析的原始檔切，不用遊戲裡那份減過面的。
 houndhead 朝 -Y（遊戲裡是 +Z）、原點在下巴的正中間，單位照原模型；頂點色 r 是眼睛，g 是濕的地方（鼻頭），b 是脖子沒入黑暗多少。
 houndshape 是整隻的輪廓，只拿來當走過去的黑影，沒有貼圖，原點同樣在中間那顆頭的下巴。
 """
@@ -96,7 +97,15 @@ def main():
     bm.to_mesh(me)
     bm.free()
     p = np.array([v.co for v in me.vertices])
-    img = next(n for n in me.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
+    # 頭自己有一張貼圖：留下用得最多的那個材質
+    used = np.bincount([f.material_index for f in me.polygons])
+    skin = me.materials[int(used.argmax())]
+    print("SKIN", skin.name, used)
+    me.materials.clear()
+    me.materials.append(skin)
+    for f in me.polygons:
+        f.material_index = 0
+    img = next(n for n in skin.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
     w, h = img.size
     page = np.array(img.pixels[:], "f4").reshape(h, w, 4)
     uv = np.empty(len(me.loops) * 2, "f4")
@@ -122,7 +131,10 @@ def main():
     cold = np.clip(0.05 + lum * 0.42, 0, 0.5)[..., None] * [0.92, 1.0, 1.12]
     page[..., :3] = cold
     img.pixels.foreach_set(page.ravel())
-    img.scale(1024, 1024)
+    for n in [n for n in skin.node_tree.nodes if n.type == "TEX_IMAGE" and n.image != img]:
+        skin.node_tree.nodes.remove(n)
+    if img.size[0] > 2048:
+        img.scale(2048, 2048)
     img.pack()
     me.transform(Matrix.Translation(-CHIN))
     me.update()

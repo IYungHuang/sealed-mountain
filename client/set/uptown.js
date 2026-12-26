@@ -58,8 +58,8 @@ export class TownMill extends MillRace {
 	glints = [
 		// 高處漏下來的冷光、對岸亮著的兩扇窗、街上那支火把
 		new Glint({ at: [13.4, 20, -3.5], color: [0.55, 0.75, 0.85], wide: 5 }),
-		new Glint({ at: [13.8, 1.7, -1], color: [0.36, 0.17, 0.06], wide: 2 }),
-		new Glint({ at: [13.8, 3.2, 1.6], color: [0.3, 0.14, 0.05], wide: 2 }),
+		new Glint({ at: [13.8, 1.3, 6.2], color: [0.36, 0.17, 0.06], wide: 2 }),
+		new Glint({ at: [13.8, 6.8, 0.9], color: [0.3, 0.14, 0.05], wide: 2 }),
 		new Glint({ at: [8.3, 2.9, 3.8], color: [0.34, 0.16, 0.055], wide: 2 }),
 	]
 	build(kit) {

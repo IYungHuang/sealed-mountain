@@ -20,13 +20,30 @@ FAR, WATER = 13.6, -1.9
 WET, SLIME = (0.115, 0.082, 0.055), (0.085, 0.10, 0.045)
 #: 對岸的窗：(z, 窗臺高, 半寬, 高, 亮不亮)
 HOMES = (
-    (-5.6, 1.0, 0.34, 0.8, 1), (-3.2, 2.7, 0.3, 0.7, 0), (-1.0, 0.4, 0.36, 0.85, 1), (1.6, 1.9, 0.3, 0.75, 1), (4.1, 0.7, 0.34, 0.8, 0),
-    (-5.0, 4.7, 0.3, 0.7, 0), (-2.4, 5.9, 0.34, 0.8, 1), (0.6, 4.9, 0.3, 0.7, 1), (3.2, 5.6, 0.34, 0.8, 1),
-    (-4.2, 8.1, 0.3, 0.7, 1), (-0.6, 8.6, 0.3, 0.7, 0), (2.2, 8.0, 0.3, 0.7, 1),
+    (-6.6, 1.0, 0.34, 0.8, 1), (-7.4, 3.4, 0.3, 0.7, 0), (6.2, 0.5, 0.34, 0.8, 1), (6.9, 2.9, 0.3, 0.75, 0),
+    (-5.4, 5.3, 0.3, 0.7, 0), (-2.4, 6.3, 0.34, 0.8, 1), (0.9, 6.1, 0.3, 0.7, 1), (3.9, 6.0, 0.34, 0.8, 0),
+    (-4.2, 8.4, 0.3, 0.7, 1), (-0.6, 8.8, 0.3, 0.7, 0), (2.2, 8.4, 0.3, 0.7, 1),
 )  # fmt: skip
 
-#: 對岸牆腳的暗渠口：中心 z、[(半寬, 從多高, 到多高)]，一層層往內挑成尖頂。水從這裡出山，尺寸與 client/set/hound.js 一致
-DRAIN = (0.9, ((1.25, WATER - 0.6, 0.2), (0.95, 0.2, 0.62), (0.5, 0.62, 1.0)))
+#: 對岸的大暗渠口：中心 z、底邊半寬、起拱的高度、拱頂的高度。整座水車都塞得進去，旁邊的窗還不到它的十分之一。
+#: 水從這裡出山；與 client/set/millrace.js 的 DRAIN 一致
+DRAIN = (0.5, 4.3, 1.2, 5.1)
+
+
+def bore(y):
+    """這個高度的洞有多寬（半寬）"""
+    _, half, spring, top = DRAIN
+    return half if y <= spring else half * math.sqrt(max(0, 1 - ((y - spring) / (top - spring)) ** 2)) ** 0.9
+
+
+def slabs(tall=0.3):
+    """把拱切成一層層，給 face() 的 gaps"""
+    _, half, spring, top = DRAIN
+    out, y = [(half, WATER - 0.6, spring)], spring
+    while y < top - 0.05:
+        out.append((bore(y + tall * 0.6), y, min(top, y + tall)))
+        y += tall
+    return out
 
 
 def on(a, r):
@@ -112,29 +129,42 @@ def flume(k):
 
 
 def grate():
-    """暗渠口的直柵，其中一根從裡面往外頂彎了"""
+    """暗渠口的大鐵柵：直柱比人的腿還粗，中間兩根被什麼從裡面頂開了；兩道橫箍只剩兩頭"""
     k = kit("millgrate")
-    c, _ = DRAIN
-    x = FAR + 0.12
-    for i in range(6):
-        z = c - 1.02 + i * 0.41
-        top = 1.0 if abs(z - c) < 0.5 else 0.62 if abs(z - c) < 0.95 else 0.2
-        push = 0.42 if i == 3 else 0.0
-        mid = lambda t, push=push: push * math.exp(-(((t - 0.45) / 0.2) ** 2))  # noqa: E731
-        pts = [Vector((x - mid(t), -(z + 0.3 * mid(t)), TOP + WATER - 0.3 + (top + 0.1 - WATER + 0.3) * t)) for t in (j / 16 for j in range(17))]
-        k.tube(pts, 0.05, IRON, 8, 0.08)
+    c, half, *_ = DRAIN
+    x = FAR + 0.25
+    n = 8
+    for i in range(n):
+        off = -half + 0.5 + i * (2 * half - 1.0) / (n - 1)
+        z, top = c + off, DRAIN[2]
+        while bore(top) > abs(off) + 0.05 and top < DRAIN[3]:
+            top += 0.1
+        # 被頂開的那兩根：各往旁邊、往外彎
+        push = {4: -0.42, 5: 0.5}.get(i, 0.0)
+        pts = []
+        for j in range(23):
+            t = j / 22
+            b = math.exp(-(((t - 0.36) / 0.2) ** 2))
+            pts.append(Vector((x - abs(push) * 1.1 * b, -(z + push * b), TOP + WATER - 0.4 + (top + 0.25 - WATER + 0.4) * t)))
+        k.tube(pts, 0.135, IRON, 10, 0.1)
+    for y in (2.1,):
+        for s in (-1, 1):
+            a, b = c + s * (half - 0.15), c + s * 1.75
+            k.tube([Vector((x - 0.02, -(a + (b - a) * t), TOP + y + 0.12 * t * t)) for t in (j / 8 for j in range(9))], 0.1, IRON, 8, 0.1)
     return k.mesh()
 
 
 def alms(k):
-    """上頭人家垂到暗渠口的籃子"""
-    bx, bz = FAR - 0.5, DRAIN[0] - 1.05
-    rod(k, (bx, 1.35, bz), (bx, -0.62, bz), 0.018, ROPE, 0.02, 10, 6)
+    """上頭人家垂到水面的籃子：很長的一條繩"""
+    bx, bz = FAR - 0.62, 2.0
+    high = 6.1 - 0.55
+    rod(k, (bx, high, 1.3), (bx, high, bz + 0.1), 0.05, RUNG, n=4, seg=6)
+    rod(k, (bx, high, bz), (bx, -0.9, bz), 0.018, ROPE, 0.03, 16, 6)
     for i in range(7):
-        r, y = 0.2 + 0.05 * math.sin(i / 6 * math.pi * 0.8), -1.02 + i * 0.062
+        r, y = 0.2 + 0.05 * math.sin(i / 6 * math.pi * 0.8), -1.3 + i * 0.062
         k.tube([Vector((bx + r * math.cos(a), -bz + r * math.sin(a), TOP + y)) for a in (j / 14 * math.tau for j in range(15))], 0.036, WOOD if i % 2 else RUNG, 6, 0.12)
     for a in (0.4, 2.5, 4.6):
-        rod(k, (bx + 0.21 * math.cos(a), -0.64, bz + 0.21 * math.sin(a)), (bx, -0.2, bz), 0.012, ROPE, n=3, seg=5)
+        rod(k, (bx + 0.21 * math.cos(a), -0.92, bz + 0.21 * math.sin(a)), (bx, -0.5, bz), 0.012, ROPE, n=3, seg=5)
 
 
 def works():
@@ -181,7 +211,7 @@ def race():
     lo, hi = -10.5, 8.5
     mid, base = (lo + hi) / 2, WATER - 0.6
     windows = [(z - mid, half, sill - base, sill + tall - base) for z, sill, half, tall, _ in HOMES]
-    far = raise_wall("far", face(hi - lo, 14, windows=windows, deep=0.4, gaps=[(DRAIN[0] - mid, half, y0 - base, y1 - base) for half, y0, y1 in DRAIN[1]]), at(FAR, TOP + base, mid, -math.pi / 2), 15000, 0.09)
+    far = raise_wall("far", face(hi - lo, 14, windows=windows, deep=0.4, gaps=[(DRAIN[0] - mid, half, y0 - base, y1 - base) for half, y0, y1 in slabs()]), at(FAR, TOP + base, mid, -math.pi / 2), 15000, 0.09)
     end = raise_wall("end", face(5.4, 13.0, windows=[(1.3, 0.62, 7.7, 9.6)], deep=0.5), at(11, TOP + base, -9.4, 0), 6000, 0.09)
     sill, z = [], HUB[2] - 3.9
     while z < 7.1:

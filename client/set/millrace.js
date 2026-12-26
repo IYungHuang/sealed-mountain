@@ -18,7 +18,7 @@ const WATER = TOP - 1.9
 const LIP = { y: TOP + 6.36, z: HUB.z - 0.35 }
 
 /** 對岸牆腳的暗渠口：水車打下來的水都往這裡流出山。與 tools/world/millrace.py 的 DRAIN 一致 */
-export const DRAIN = { x: 13.6, z: 0.9, floor: WATER, half: 1.25 }
+export const DRAIN = { x: 13.6, z: 0.5, floor: WATER, half: 4.3 }
 /** 水道的範圍；水打在哪裡 */
 const RACE = [8.9, -9.3, 13.72, 7.5]
 const PIT = { x: HUB.x, z: HUB.z + 3.35 }

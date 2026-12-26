@@ -2967,6 +2967,8 @@ export const ready = (async () => {
 				sparks: (o) => cine.sparks(o),
 				smoke: (o) => cine.smoke(o),
 				sound: (n, ...more) => sfx[n](...more),
+				/** 看不見的龐然大物踏了一步，整條街跟著晃 */
+				loom: (at, power) => impacts.strike(new Shock({ at, power, kind: 'step' })),
 				/** 不下場的東西出聲，見 set/lurker.js */
 				heard: (id, act, mix) => stageAudio.voiceOf(id)?.release(act, mix),
 				onRubble: (big, id) => {

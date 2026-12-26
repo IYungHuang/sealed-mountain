@@ -14,6 +14,9 @@ export class Lurker extends Piece {
 	lungs = 7
 	every = [26, 58]
 	crossing = 6
+	/** 隔幾秒踏一步；0 是聽不出腳步。踩下去多重見 tread */
+	stride = 0
+	weight = 0.3
 	/** 湊過來、退回去各幾秒；看多久才走（引牠過來的事還在，就一直看） */
 	approach = 3.2
 	retreat = 5
@@ -21,6 +24,7 @@ export class Lurker extends Piece {
 	near = 0
 	walk = null
 	air = 0
+	pace = 0
 	due = 12
 	lured = new Set()
 	constructor() {
@@ -35,6 +39,14 @@ export class Lurker extends Piece {
 	/** 把 near、walk、吸氣幾成（0～1）擺成樣子 */
 	pose(_near, _walk, _breath) {
 		throw new Error('Lurker.pose 要由子類別實作')
+	}
+	/** 踏了一步：場上跟著震，near 或走過去的時候才有 */
+	tread() {
+		this.kit?.fx?.loom?.(this.from(), this.weight)
+	}
+	/** 震動從場上哪裡傳來 */
+	from() {
+		return { x: 0, z: 0 }
 	}
 	/** 0～1 的亂數；測試時換掉 */
 	random = Math.random
@@ -57,7 +69,16 @@ export class Lurker extends Piece {
 		this.near = Math.min(1, Math.max(0, this.near + (here ? s / this.approach : -s / this.retreat)))
 		this.breathe(s)
 		this.wander(s, here)
+		this.trudge(s, here ? this.near < 1 : this.near > 0)
 		this.pose(smooth(this.near), this.walk, 0.5 - 0.5 * Math.cos(this.air * Math.PI * 2))
+	}
+	/** 走動的時候一步一步踩 */
+	trudge(s, moving) {
+		if (!this.stride || (!moving && this.walk === null)) return void (this.pace = 0)
+		this.pace += s
+		if (this.pace < this.stride) return
+		this.pace -= this.stride
+		this.tread()
 	}
 	/** 鼻息只有湊近了才聽得到 */
 	breathe(s) {
