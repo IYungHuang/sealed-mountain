@@ -23,6 +23,14 @@ def gs(name):
     return "mixamo:gs_" + name
 
 
+def lb(name):
+    return "mixamo:lb_" + name
+
+
+def mg(name):
+    return "mixamo:mg_" + name
+
+
 @dataclass(frozen=True)
 class Role:
     files: tuple
@@ -135,9 +143,85 @@ def knight(actor):
     }
 
 
+LB_IDLE = Act(lb("idle"))
+# 弓箭手保留原本已對齊 BowLayer 扣弦與箭骨的 Shoot / ReadyShoot / Riposte / Volley / Cleave / Crush / Counter / Throw / Climb
+ARCHER = (
+    Take("Idle", LB_IDLE),
+    Take("ReadySteady", LB_IDLE),
+    Take("ReadyGuard", Act(lb("block"))),
+    Take("ReadyDefend", Act(lb("block"), ((0, 28),), 4)),
+    Take("ReadyPower", Act(lb("overdraw"), ((0, 35),), 5)),
+    Take("ReadySmash", Act(lb("overdraw"), ((0, 60),), 5)),
+    Take("ReadyRally", Act(lb("idle2"), ((0, 20),), 6)),
+    Take("Slash", Act(lb("recoil"), ((0, 0), (0.24, 5), (0.36, 7), (1.1, 21)))),
+    Take("Ram", Act(lb("kick"), ((0, 0), (0.24, 8), (0.36, 14), (1.07, 43)))),
+    Take("Ward", Act(lb("block"), ((0, 0), (0.3, 12), (0.48, 28), (1.5, 58)))),
+    Take("Roar", Act(lb("idle2"), ((0, 0), (0.4, 30), (1.33, 93)))),
+    Take("Flare", Act(lb("draw"), ((0, 0), (0.35, 14), (1.1, 30)))),
+    Take("ParryA", Act(lb("hit"), ((0, 0), (0.1, 5), (0.5, 38)))),
+    Take("ParryB", Act(lb("dodge_l"), ((0, 0), (0.1, 6), (0.5, 29)))),
+    Take("Hit", Act(lb("hit"))),
+    Take("Dodge", Act(lb("dodge_b"), ((0, 0), (0.25, 20), (0.53, 49)))),
+    Take("Down", Act(lb("death"), ((0, 0), (0.7, 78)))),
+    Take("Run", left=Act(lb("run")), right=Act(lb("run")), pace=True),
+    Take("Walk", left=Act(lb("walk")), right=Act(lb("walk")), pace=True),
+)
+
+MG_IDLE = Act(mg("idle"))
+# 法師保留原本已對齊的 Repel / Invoke / Throw / Climb
+MAGE = (
+    Take("Idle", MG_IDLE),
+    Take("ReadySteady", MG_IDLE),
+    Take("ReadyGuard", Act(mg("block"))),
+    Take("ReadyDefend", Act(mg("crouch"))),
+    Take("ReadyPower", Act(mg("1h1"), ((0, 14),), 4)),
+    Take("ReadySmash", Act(mg("area1"), ((0, 18),), 4)),
+    Take("ReadyRally", Act(mg("cast"), ((0, 14),), 4)),
+    Take("Slash", Act(mg("1h2"), ((0, 0), (0.24, 12), (0.36, 15), (1.1, 66)))),
+    Take("Cleave", Act(mg("1h1"), ((0, 0), (0.3, 18), (0.43, 24), (1.4, 69)))),
+    Take("Crush", Act(mg("2h2"), ((0, 0), (0.42, 30), (0.54, 39), (1.8, 79)))),
+    Take("Call", Act(mg("cast"), ((0, 0), (0.28, 14), (0.4, 19), (1.75, 65)))),
+    Take("Counter", Act(mg("2h1"), ((0, 0), (0.6, 28), (0.72, 34), (2.0, 80)))),
+    Take("Ram", Act(mg("1h3"), ((0, 0), (0.24, 18), (0.36, 25), (1.07, 69)))),
+    Take("Ward", Act(Splice((mg("block_s"), 0, 15), (mg("block"), 0, 30)), ((0, 0), (0.3, 15), (0.48, 25), (1.55, 44)))),
+    Take("Roar", Act(mg("area2"), ((0, 0), (0.28, 24), (0.4, 54), (1.33, 94)))),
+    Take("ParryA", Act(mg("parry"), ((0, 0), (0.1, 6), (0.5, 39)))),
+    Take("ParryB", Act(mg("block_s"), ((0, 0), (0.1, 6), (0.5, 15)))),
+    Take("Hit", Act(mg("hit"))),
+    Take("Dodge", Act(Splice((mg("to_crouch"), 0, 28), (mg("from_crouch"), 0, 30)), ((0, 0), (0.26, 28), (0.53, 57)))),
+    Take("Down", Act(mg("death"), ((0, 0), (0.7, 90)))),
+    Take("Run", left=Act(mg("run")), right=Act(mg("run")), pace=True),
+    Take("Walk", left=Act(mg("run")), right=Act(mg("run")), pace=True),
+)
+
+
+def _gripped_from_palm(actor, bone, palm, shaft_world):
+    rest = actor.rest(bone)
+    p = actor.rest(palm)
+    lp = tuple(float(x) for x in rest[:3, :3].T @ (p[:3, 3] - rest[:3, 3]))
+    lv = lambda v: tuple(float(x) for x in rest[:3, :3].T @ np.asarray(v, "f8"))  # noqa: E731
+    return Gripped(bone, lp, lv(p[:3, 1]), lv(shaft_world))
+
+
+def archer(actor):
+    return {
+        "Left": _gripped_from_palm(actor, "HandL", "PalmL", (-0.942, -0.336, 0)),
+        "Right": _gripped_from_palm(actor, "HandR", "PalmR", (0.942, -0.336, 0)),
+    }
+
+
+def mage(actor):
+    return {
+        "Left": _gripped_from_palm(actor, "HandL", "PalmL", (0, 0, 1)),
+        "Right": _gripped_from_palm(actor, "HandR", "PalmR", (0, 1, 0)),
+    }
+
+
 ROLES = {
     "paladin": Role(("hero_paladin.glb", "hero_paladin_crier.glb", "hero_paladin_crier_bare.glb"), paladin, {"Left": 0.2665, "Right": 0.2763}, PALADIN),
     "knight": Role(("hero_knight.glb", "hero_knight_courier.glb", "hero_knight_courier_bare.glb"), knight, {"Left": 0.2738, "Right": 0.277}, KNIGHT),
+    "archer": Role(("hero_archer.glb", "hero_archer_warden.glb", "hero_archer_warden_bare.glb"), archer, {"Left": 0.3015, "Right": 0.3015}, ARCHER),
+    "mage": Role(("hero_mage.glb", "hero_mage_timer.glb", "hero_mage_timer_bare.glb"), mage, {"Left": 0.2607, "Right": 0.2708}, MAGE),
 }
 
 

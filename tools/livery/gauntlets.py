@@ -100,7 +100,8 @@ class Tile(Step):
         color, rough, metal, high = self.paint(u.ravel(), v.ravel())
         put = np.s_[y : y + size, x : x + size]
         body.color[put] = color.reshape(size, size, 3)
-        body.orm[put][..., 1], body.orm[put][..., 2] = np.reshape(rough, (size, size)), metal
+        body.orm[put][..., 1] = np.full((size, size), rough) if np.ndim(rough) == 0 else np.reshape(rough, (size, size))
+        body.orm[put][..., 2] = metal
         h_map = high.reshape(size, size)
         dy, dx = np.gradient(h_map * size * 0.02)
         way = np.stack([-dx, -dy, np.ones_like(h_map)], -1)
@@ -366,7 +367,37 @@ def knight(path):
     ]
 
 
-KITS = {"paladin": paladin, "knight": knight}
+def skin(u, v):
+    """曬黑的手掌膚色（弓箭手／法師裸手用）"""
+    p = np.stack([u, v, u * 0], -1)
+    grain = 0.88 + 0.16 * noise(p, 55, 2) + 0.08 * noise(p, 16, 4)
+    color = rgb("#8a6450") * grain[:, None]
+    return color, 0.76, 0, grain * 0.25
+
+
+def archer(path):
+    # 左手握弓把（軸 (-0.942, -0.336, 0)），右手空手／扣弦自然微握
+    left = Held(1, "FistL", (0.275, 0.9, 0.155), (-0.942, -0.336, 0), 0.018, (0.238, -0.667, 0.706), 1.1)
+    right = Held(-1, "FistR", (-0.275, 0.9, 0.155), (0.942, -0.336, 0), 0.025, (-0.238, -0.667, 0.706), 1.1)
+    return [
+        Shed(lambda body: body.on("FistL", "FistR")),
+        Tile("skin", skin),
+        *(s for h in (right, left) for s in (Glove(h, "skin", path), Mark(h))),
+    ]
+
+
+def mage(path):
+    # 右手握測桿（+Y 朝上，半徑 0.0275），左手空手微張放鬆
+    right = Held(-1, "FistR", (-0.3235, 1.29, 0.286), (0, 1, 0), 0.0275, (-0.1, 0, 1), 1.15)
+    left = Held(1, "FistL", (0.365, 0.95, -0.02), (0, 0, 1), 0.032, (0.03, -1, 0), 1.15)
+    return [
+        Shed(lambda body: body.on("FistL", "FistR")),
+        Tile("skin", skin),
+        *(s for h in (right, left) for s in (Glove(h, "skin", path), Mark(h))),
+    ]
+
+
+KITS = {"paladin": paladin, "knight": knight, "archer": archer, "mage": mage}
 
 
 def main(who, hand, *files):
