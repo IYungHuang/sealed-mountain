@@ -62,7 +62,7 @@ const SIDES = ['Left', 'Right']
 const MOCAP_BEND_MAX = 72
 const MOCAP_BEND_HIGH = 62
 /** 已換成全身動捕的英雄編號（逐一完成後加入） */
-const MOCAP_HEROES = new Set([3])
+const MOCAP_HEROES = new Set([0, 3])
 /** 手肘相對肩膀的位置 */
 const elbows = (s: Awaited<ReturnType<typeof stage>>) =>
 	SIDES.map((k) => s.at(`${k}LowerArm`).sub(s.at(`${k}UpperArm`)))

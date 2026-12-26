@@ -344,7 +344,29 @@ def paladin(path):
     ]
 
 
-KITS = {"paladin": paladin}
+def dark_iron(u, v):
+    """騎士的深炭鐵甲：偏冷黑鐵，邊緣磨亮"""
+    p = np.stack([u, v, u * 0], -1)
+    grain = 0.85 + 0.2 * noise(p, 28) + 0.1 * noise(p, 85, 2)
+    rim = smooth(0.09, 0.02, np.minimum(np.minimum(u, 1 - u), np.minimum(v, 1 - v)))
+    color = rgb("#2c2f34") * grain[:, None]
+    color = color + (rgb("#8b9097") * grain[:, None] - color) * (rim * 0.65)[:, None]
+    return color, 0.54 - 0.14 * rim, 0.72, grain * 0.5
+
+
+def knight(path):
+    # 靜置時劍尖朝下（-Y），右手靠護手、左手靠柄尾，雙手拇指皆朝護手（-Y）
+    right = Held(-1, "FistR", (0.0, 1.29, 0.42), (0, -1, 0), 0.026, (0.838, 0, 0.545), 1.2)
+    left = Held(1, "FistL", (0.0, 1.392, 0.42), (0, -1, 0), 0.026, (-0.838, 0, 0.545), 1.2)
+    return [
+        Shed(lambda body: body.on("FistL", "FistR")),
+        Tile("glove", hide),
+        Tile("lame", dark_iron),
+        *(s for h in (right, left) for s in (Glove(h, "glove", path), Lames(h, "lame"), Flare(h, "lame"), Mark(h))),
+    ]
+
+
+KITS = {"paladin": paladin, "knight": knight}
 
 
 def main(who, hand, *files):

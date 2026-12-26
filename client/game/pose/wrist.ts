@@ -384,10 +384,10 @@ const hand = (
 
 /** 依英雄編號：騎士、法師、弓手、聖騎士。長度與 tools/rigging 的骨架一致 */
 export const HERO_WRISTS: readonly (readonly WristSpec[])[] = [
-	// 劍柄的 +Y 朝劍尖，兩手的拇指都朝柄尾
+	// 劍柄的 +Y 朝劍尖，換上真人握法後兩手拇指皆朝護手／劍尖
 	[
-		hand('Left', 'Weapon', 0.2738, new Shaft([0, 1, 0], 22, -1)),
-		hand('Right', 'Weapon', 0.277, new Shaft([0, 1, 0], 22, -1)),
+		hand('Left', 'Weapon', 0.2738, new Shaft([0, 1, 0], 22, 1)),
+		hand('Right', 'Weapon', 0.277, new Shaft([0, 1, 0], 22, 1)),
 	],
 	[hand('Left', 'HandL', 0.2607, new Open()), hand('Right', 'HandR', 0.2708, new Shaft())],
 	[

@@ -10,13 +10,17 @@ from typing import Callable
 
 import numpy as np
 
-from enact import Act, Enactor, Gripped, Splice, Strapped, Take
+from enact import Act, Enactor, Follow, Gripped, Splice, Strapped, Take
 
 MODELS = Path(__file__).resolve().parents[2] / "assets" / "models"
 
 
 def ss(name):
     return "mixamo:ss_" + name
+
+
+def gs(name):
+    return "mixamo:gs_" + name
 
 
 @dataclass(frozen=True)
@@ -88,8 +92,52 @@ def paladin(actor):
     return {"Left": board(actor, 0.1, 0.03, 0.075), "Right": Gripped("HandR", (0.006, -0.008, -0.075), (-0.235, 0, 0.972), (0, 1, 0))}
 
 
+GS_IDLE = Act(gs("idle"))
+KNIGHT = (
+    Take("Idle", GS_IDLE),
+    Take("ReadySteady", GS_IDLE),
+    Take("ReadyGuard", Act(gs("block"))),
+    Take("ReadyDefend", Act(gs("block2"))),
+    Take("ReadyPower", Act(gs("slash"), ((0, 12),), 1.5)),
+    Take("ReadySmash", Act(gs("casting"), ((0, 19),), 1.5)),
+    Take("ReadyRally", Act(gs("powerup"), ((0, 15),), 2.0)),
+    # 三連斬：對準 core.js beats [0, 250, 500]（0.36s, 0.61s, 0.86s）
+    Take("Slash", Act(Splice((gs("slash"), 0, 25), (gs("slash3"), 12, 34), (gs("slash4"), 5, 44)), ((0, 0), (0.24, 13), (0.36, 17), (0.61, 38), (0.86, 54), (1.5, 88)))),
+    Take("Cleave", Act(gs("slash"), ((0, 0), (0.3, 14), (0.43, 17), (0.65, 25), (1.5, 38)))),
+    # 重砸二連：0.54s 與 1.02s（收在 80 格，避開尾段大回拉）
+    Take("Crush", Act(gs("slash2"), ((0, 0), (0.42, 16), (0.54, 21), (1.02, 56), (1.9, 80)))),
+    Take("Counter", Act(gs("spin"), ((0, 0), (0.6, 26), (0.72, 32), (1.1, 42), (2.0, 56)))),
+    Take("Ram", Act(gs("attack"), ((0, 0), (0.24, 10), (0.36, 14), (1.07, 36)))),
+    Take("Ward", Act(Splice((gs("crouch"), 0, 20), (gs("block2"), 0, 14), (gs("crouch2"), 0, 21)), ((0, 0), (0.3, 16), (0.48, 28), (1.1, 38), (1.6, 56)))),
+    Take("Roar", Act(gs("powerup"), ((0, 0), (0.28, 10), (0.4, 18), (0.9, 55), (1.33, 93)))),
+    Take("ParryA", Act(gs("impact"), ((0, 0), (0.1, 4), (0.5, 26)))),
+    Take("ParryB", Act(gs("impact2"), ((0, 0), (0.1, 14), (0.5, 36)))),
+    Take("Hit", Act(gs("impact2"))),
+    Take("Dodge", Act(Splice((gs("crouch"), 0, 18), (gs("crouch2"), 0, 18)), ((0, 0), (0.2, 18), (0.53, 36)))),
+    # 倒地：身體照 gs_death 倒下，雙手維持握劍不鬆開（避免撒手後左手翻轉）
+    Take("Down", body=Act(gs("death"), ((0, 0), (0.7, 52))), left=Act(gs("crouch"), ((0, 0), (0.7, 20))), right=Act(gs("crouch"), ((0, 0), (0.7, 20)))),
+    Take("Run", left=Act(gs("run")), right=Act(gs("run")), pace=True),
+    Take("Walk", left=Act(gs("walk")), right=Act(gs("walk")), pace=True),
+    # 雙手甩劍將劍尖瓶罐拋出（release 0.50s）
+    Take("Throw", Act(gs("attack"), ((0, 0), (0.133, 6), (0.5, 14), (1.467, 36)))),
+)
+
+
+def knight(actor):
+    rest = actor.rest("Weapon")
+    local_p = lambda p: tuple(float(x) for x in rest[:3, :3].T @ (np.asarray(p) - rest[:3, 3]))  # noqa: E731
+    local_v = lambda v: tuple(float(x) for x in rest[:3, :3].T @ np.asarray(v))  # noqa: E731
+    # 讀取新換好的 PalmL / PalmR 手腕點與朝向；Weapon 本地 +Y 是劍尖（世界 -Y）
+    palm_r, palm_l = actor.rest("PalmR"), actor.rest("PalmL")
+    return {
+        "Right": Gripped("Weapon", local_p(palm_r[:3, 3]), local_v(palm_r[:3, 1]), (0, 1, 0)),
+        "Left": Follow("Weapon", local_p(palm_l[:3, 3]), local_v(palm_l[:3, 1])),
+    }
+
+
 ROLES = {
     "paladin": Role(("hero_paladin.glb", "hero_paladin_crier.glb", "hero_paladin_crier_bare.glb"), paladin, {"Left": 0.2665, "Right": 0.2763}, PALADIN),
+    "knight": Role(("hero_knight.glb", "hero_knight_courier.glb", "hero_knight_courier_bare.glb"), knight, {"Left": 0.2738, "Right": 0.277}, KNIGHT),
 }
 
 

@@ -66,6 +66,14 @@ class Gripped(Held):
         return frame(arm.shaft, arm.fore) @ frame(np.asarray(self.shaft), np.asarray(self.along)).T
 
 
+@dataclass(frozen=True)
+class Follow(Held):
+    """副手跟著同一根武器骨（例如雙手大劍的左手）：不移動武器骨，只用兩骨 IK 把手臂接到武器上的握點"""
+
+    def turn(self, arm):
+        return np.eye(3)
+
+
 class Splice(MotionSource):
     """幾段接成一段，接縫用 over 格慢慢換過去。parts：(來源, 起格, 迄格)…，都算在內"""
 
@@ -175,13 +183,41 @@ class Enactor(HeroClipRefiner):
             self._solve_leg_ik(side, ct, cr, foot, knee, r[side + "Foot"] @ self.rest(side + "Foot")[:3, :3])
 
     def reach(self, ct, cr, arm, side):
-        """手臂照方向擺，武器跟著手腕"""
+        """手臂照方向擺，武器跟著手腕；若為 Follow（副手），則由武器骨反推手臂 2-bone IK"""
         held, chest = self.held[side], self.by_name["Chest"]
         upper, lower, hold = (self.by_name[n] for n in (side + "UpperArm", side + "LowerArm", held.bone))
         rest = {k: self.rest_w[k] for k in (upper, lower, hold)}
         bone = rest[lower][:3, 3] - rest[upper][:3, 3]
         wrist = rest[hold][:3, :3] @ np.asarray(held.wrist) + rest[hold][:3, 3]
         fore = wrist - rest[lower][:3, 3]
+        if isinstance(held, Follow):
+            w = self._eval_world(ct, cr)
+            sh = w[upper][:3, 3]
+            target = w[hold][:3, :3] @ np.asarray(held.wrist) + w[hold][:3, 3]
+            lu, ll = float(np.linalg.norm(bone)), self.length(side, fore)
+            max_reach = (lu + ll) * 0.95
+            d = target - sh
+            dist = float(np.linalg.norm(d))
+            if dist > max_reach:
+                # 副手快搆不到時，把武器沿副手肩線拉回可達半徑內，並同步用 IK 更新主手
+                shift = safe_unit(d) * (max_reach - dist)
+                inv = np.linalg.inv(w[chest])
+                ct[hold] = ct[hold] + inv[:3, :3] @ shift
+                w = self._eval_world(ct, cr)
+                target = w[hold][:3, :3] @ np.asarray(held.wrist) + w[hold][:3, 3]
+                other = "Right" if side == "Left" else "Left"
+                oh = self.held[other]
+                ou, ol = self.by_name[other + "UpperArm"], self.by_name[other + "LowerArm"]
+                obone = self.rest_w[ol][:3, 3] - self.rest_w[ou][:3, 3]
+                owrist_r = self.rest_w[hold][:3, :3] @ np.asarray(oh.wrist) + self.rest_w[hold][:3, 3]
+                ofore = owrist_r - self.rest_w[ol][:3, 3]
+                otarget = w[hold][:3, :3] @ np.asarray(oh.wrist) + w[hold][:3, 3]
+                osh = w[ou][:3, 3]
+                opole = safe_unit(w[ol][:3, 3] - osh)
+                self._solve_arm_ik(other, ct, cr, otarget, opole, obone, ofore)
+                w = self._eval_world(ct, cr)
+            self._solve_arm_ik(side, ct, cr, target, arm.upper, bone, fore)
+            return
         self.turned(cr, ct, side + "UpperArm", rot_between(bone, arm.upper) @ rest[upper][:3, :3])
         self.turned(cr, ct, side + "LowerArm", rot_between(fore, arm.fore) @ rest[lower][:3, :3])
         w = self._eval_world(ct, cr)
@@ -190,6 +226,25 @@ class Enactor(HeroClipRefiner):
         self.turned(cr, ct, held.bone, turn)
         inv = np.linalg.inv(w[chest])
         ct[hold] = inv[:3, :3] @ (at - turn @ np.asarray(held.wrist)) + inv[:3, 3]
+
+    def _solve_arm_ik(self, side, ct, cr, target, pole_hint, bone, fore):
+        """兩骨手臂 IK：把 side 側上臂與前臂接到世界座標 target"""
+        upper, lower = self.by_name[side + "UpperArm"], self.by_name[side + "LowerArm"]
+        w = self._eval_world(ct, cr)
+        sh = w[upper][:3, 3]
+        lu, ll = float(np.linalg.norm(bone)), self.length(side, fore)
+        d = target - sh
+        dist = float(np.linalg.norm(d))
+        dist_c = np.clip(dist, abs(lu - ll) + 1e-4, (lu + ll) * 0.998)
+        line = safe_unit(d)
+        along = (lu * lu - ll * ll + dist_c * dist_c) / (2 * dist_c)
+        out = float(np.sqrt(max(0.0, lu * lu - along * along)))
+        pole = pole_hint - line * float(pole_hint @ line)
+        if np.linalg.norm(pole) < 1e-6:
+            pole = np.cross(line, np.array([0.0, 1.0, 0.0]))
+        elbow = sh + line * along + safe_unit(pole) * out
+        self.turned(cr, ct, side + "UpperArm", rot_between(bone, safe_unit(elbow - sh)) @ self.rest_w[upper][:3, :3])
+        self.turned(cr, ct, side + "LowerArm", rot_between(fore, safe_unit(target - elbow)) @ self.rest_w[lower][:3, :3])
 
     def length(self, side, fore):
         """前臂多長：遊戲裡的手腕那一層用固定的長度，兩邊要一致"""
@@ -240,10 +295,18 @@ class Enactor(HeroClipRefiner):
                 self.stand(ct, cr, *body[i], sole, scale)
             chest = self.by_name["Chest"]
             now = self._eval_world(ct, cr)[chest][:3, :3] @ self.rest("Chest")[:3, :3].T
-            for side in self.SIDES:
+            # 主手先擺（定位武器），Follow 副手後擺（IK 接上武器握點）
+            order = sorted(self.SIDES, key=lambda s: isinstance(self.held[s], Follow))
+            two_hand = len({h.bone for h in self.held.values()}) == 1 and any(isinstance(h, Follow) for h in self.held.values())
+            for side in order:
                 if side in arms:
                     j, r = arms[side][i]
-                    self.reach(ct, cr, self.arm_of(j, r, side).turned(now @ r["Chest"].T), side)
+                    arm = self.arm_of(j, r, side)
+                    if two_hand and not isinstance(self.held[side], Follow):
+                        span = j["RightHand"] - j["LeftHand"]
+                        if 0.04 < float(np.linalg.norm(span)) < 0.35:
+                            arm = Arm(arm.upper, arm.fore, safe_unit(span), arm.back)
+                    self.reach(ct, cr, arm.turned(now @ r["Chest"].T), side)
                 elif side in take.refit:
                     self.refit_held(ct, cr, side)
             for n in names:
