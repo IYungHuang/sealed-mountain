@@ -380,7 +380,13 @@ export class FoeActor {
 		this.place(f)
 		reach?.step(D, f.el, f.dv)
 		for (const t of this.trappings ?? [])
-			t.step({ dv: f.dv, phase: f.phase || 0, down: f.down && this.sink > 0.45 })
+			t.step({
+				dv: f.dv,
+				phase: f.phase || 0,
+				down: f.down && this.sink > 0.45,
+				strike: D,
+				el: f.el,
+			})
 	}
 	/** 換了位置的不用走的，熄一下再從別處亮起來；散掉的分身就此不見。走過去會讓人一路盯著本尊 */
 	fade(f) {

@@ -953,3 +953,79 @@ registerVoiceSpec({
 		},
 	},
 })
+
+/** 哥布林：聽得到的是手上的東西與腳步，不叫囂。同一族共用受擊與倒下的聲音 */
+const GOBLIN_EVENTS: SampledVoiceSpec['events'] = {
+	hurt: { layers: [L('cough', 2, 0.34, 0, 1.35), L('cloth', 2, 0.3, 0.02, 1.05)] },
+	phase: { layers: [L('chain', 2, 0.5, 0, 0.85), L('cough', 2, 0.36, 0.1, 1.1)] },
+	down: { layers: [L('cloth', 2, 0.46, 0, 0.85), L('plank', 2, 0.3, 0.12, 0.95)] },
+}
+const beats = (
+	charge: ReturnType<typeof L>[],
+	release: ReturnType<typeof L>[],
+	land: ReturnType<typeof L>[],
+	perHit = false,
+) => ({ charge: { layers: charge }, release: { perHit, layers: release }, land: { layers: land } })
+
+registerVoiceSpec({
+	id: 'scrapper',
+	label: '拾荒鬼',
+	events: GOBLIN_EVENTS,
+	moves: {
+		pounce: beats(
+			[L('cloth', 2, 0.32, 0, 1.2), L('grit', 2, 0.28, 0.06, 1.3)],
+			[L('swing', 3, 0.42, 0, 1.2)],
+			[L('plank', 2, 0.46, 0, 1.1), L('grit', 2, 0.28, 0.03, 1.1)],
+		),
+		pot: beats(
+			[L('drip', 3, 0.3, 0, 0.8), L('cloth', 2, 0.24, 0.05, 1.15)],
+			[L('swing', 3, 0.34, 0, 1.35)],
+			[L('burst', 1, 0.42, 0, 1.15), L('drip', 3, 0.34, 0.08, 0.7)],
+		),
+		tug: beats(
+			[L('plank', 2, 0.32, 0, 1.2)],
+			[L('swing', 3, 0.36, 0, 1.05), L('cloth', 2, 0.26, 0.04, 1)],
+			[L('plank', 2, 0.42, 0, 0.95)],
+		),
+	},
+})
+registerVoiceSpec({
+	id: 'bolter',
+	label: '弩手',
+	events: GOBLIN_EVENTS,
+	moves: {
+		bolt: beats(
+			[L('rig_strain', 2, 0.4, 0, 1.35)],
+			[L('plank', 2, 0.4, 0, 1.5), L('swing', 3, 0.3, 0.02, 1.5)],
+			[L('pick', 2, 0.34, 0, 1.3)],
+		),
+		butt: beats(
+			[L('cloth', 2, 0.3, 0, 1.1)],
+			[L('swing', 3, 0.36, 0, 1.1)],
+			[L('plank', 2, 0.48, 0, 0.85)],
+		),
+	},
+})
+registerVoiceSpec({
+	id: 'chief',
+	label: '鏈主',
+	events: GOBLIN_EVENTS,
+	moves: {
+		smash: beats(
+			[L('chain', 2, 0.5, 0, 0.8), L('stone_groan', 2, 0.22, 0.1, 1.1)],
+			[L('chain', 2, 0.42, 0, 1), L('swing', 3, 0.4, 0.02, 0.75)],
+			[L('rockbreak', 2, 0.56, 0, 0.9), L('chain', 2, 0.4, 0.05, 0.75)],
+		),
+		whirl: beats(
+			[L('chain', 2, 0.48, 0, 0.95)],
+			[L('swing', 3, 0.48, 0, 0.7), L('chain', 2, 0.34, 0.03, 1.1)],
+			[L('slam', 3, 0.44, 0, 1.05), L('chain', 2, 0.32, 0.04, 0.9)],
+			true,
+		),
+		haul: beats(
+			[L('chain', 2, 0.42, 0, 1.15)],
+			[L('chain', 2, 0.52, 0, 1.3), L('swing', 3, 0.34, 0, 0.95)],
+			[L('chain', 2, 0.54, 0, 0.7), L('clang', 3, 0.3, 0.02, 0.85)],
+		),
+	},
+})

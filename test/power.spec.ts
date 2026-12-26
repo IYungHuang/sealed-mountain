@@ -5,7 +5,6 @@ import {
 	type BossRoomState,
 	bossTick,
 	devicesIn,
-	ENCOUNTERS,
 	joinBossRoom,
 	newBossRoom,
 	startBossMatch,
@@ -16,7 +15,6 @@ import {
 import { MILL } from '../src/rules/arenas/oldtown.js'
 import { OLDTOWN_FIGHT } from '../src/rules/bosses/goblins.js'
 
-ENCOUNTERS.oldtown = OLDTOWN_FIGHT
 const ROPE = OLDTOWN_FIGHT.powers![0].rope!
 let room: BossRoomState
 const me = () => room.players.a

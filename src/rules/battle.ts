@@ -45,6 +45,7 @@ import type {
 	Scene,
 	Zone,
 } from './bossdata.js'
+import { OLDTOWN_FIGHT } from './bosses/goblins.js'
 import { GATE_HALL } from './bosses/brann.js'
 import { WIND_SHAFT } from './bosses/blackwing.js'
 import { CHILDREN } from './bosses/eve.js'
@@ -175,6 +176,7 @@ export const ENCOUNTERS: Record<string, Encounter> = {
 	[WALLED_UP.id]: WALLED_UP,
 	[QUEUE.id]: QUEUE,
 	[STRINGER_FIGHT.id]: STRINGER_FIGHT,
+	[OLDTOWN_FIGHT.id]: OLDTOWN_FIGHT,
 }
 
 // ── 數值 ──

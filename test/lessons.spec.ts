@@ -148,7 +148,7 @@ describe('第一關教學', () => {
 		expect(r.bossId).toBe('herlan')
 		expect(r.lesson).toBeUndefined()
 	})
-	it('關卡在開房時決定，不認得的名字當成赫蘭', () => {
+	it('關卡在開房時決定，沒指定或不認得的名字從第一站開始', () => {
 		const who = { uid: 'x', name: 'x', send() {} }
 		const go = (id: string, stage?: string) => {
 			const room = enter(id, who, stage)!
@@ -159,7 +159,7 @@ describe('第一關教學', () => {
 		const again = go('t-a', 'herlan')
 		expect([a.boss, again.boss]).toEqual(['sentinel', 'sentinel'])
 		const odd = [go('t-b', '__proto__'), go('t-c', 'nope'), go('t-d')]
-		expect(odd.map((x) => x.boss)).toEqual(['herlan', 'herlan', 'herlan'])
+		expect(odd.map((x) => x.boss)).toEqual(['oldtown', 'oldtown', 'oldtown'])
 		for (const x of [a, ...odd]) x.close()
 		expect(Object.keys(ENCOUNTERS)).toContain('sentinel')
 	})

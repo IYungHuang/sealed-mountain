@@ -12,7 +12,7 @@ export class Trapping {
 	}
 	/** 模型載入後 */
 	dress(_model) {}
-	/** 每幀，姿勢擺好之後。f：{ dv, phase, down } */
+	/** 每幀，姿勢擺好之後。f：{ dv, phase, down, strike（正在出的招，沒有是 null）, el（走到哪，毫秒） } */
 	step(_f) {
 		throw new Error('Trapping.step 要由子類別實作')
 	}

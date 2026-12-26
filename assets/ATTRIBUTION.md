@@ -319,3 +319,12 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | `wear_string_gun.glb`、`ui/gear_stringGun.png` | 作者自製（三向圖生成），原始檔在 repo 外的 `stringer-sources/` | 減面到 4,500、底色 1K，見 `tools/livery/stringer_kit.py` |
 | `wear_gate_bar_pry.glb`、`wear_gate_bar_bolt.glb` | 改自 `wear_knight_greatsword.glb` | 專案既有橫閂大劍塑形變體 |
 | `ui/gear_sealMaul.png`、`ui/gear_cordBow.png`、`ui/gear_lanternStaff.png` | 由上述穿戴模型算圖 | 見 `tools/livery/gear_icons.py` |
+
+## 舊地城的哥布林（2026-12-26）
+
+| 檔案 | 來源 | 說明 |
+| --- | --- | --- |
+| `foe_scrapper.glb`、`foe_bolter.glb`、`foe_chief.glb` 的身體、鍋子頭盔、手弩、木鉤 | 作者自製（三向圖生成） | 原始檔在 repo 外的 `goblin-sources/`，由 `tools/livery/goblins.py` 綁骨、減面、做動作 |
+| 同上，軀幹與重心的動作 | Quaternius「Universal Animation Library 1 & 2」（CC0 1.0） | 來源網址見前面動作一節 |
+| `foe_scrapper.glb` 的油罐 | 取自 `flasks.glb` | Quaternius「Fantasy Props MegaKit」（CC0） |
+| `foe_chief.glb` 的鏈頭 | 作者自製的滑輪吊架，切下配重石 | 原始檔在 repo 外的素材庫 |

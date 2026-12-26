@@ -5,7 +5,6 @@ import { OLDTOWN, OLDTOWN_LAYOUTS } from '../src/rules/arenas/oldtown.js'
 import {
 	bossTick,
 	type BossRoomState,
-	ENCOUNTERS,
 	joinBossRoom,
 	newBossRoom,
 	planDevice,
@@ -15,12 +14,10 @@ import {
 	trapsDue,
 	WHIFF_MS,
 } from '../src/rules/battle.js'
-import { OLDTOWN_FIGHT } from '../src/rules/bosses/goblins.js'
 import { deviceOf } from '../src/rules/devices.js'
 import { trapOf } from '../src/rules/traps.js'
 
 // 模型與布景還沒做好，正式的清單裡沒有它
-ENCOUNTERS.oldtown = OLDTOWN_FIGHT
 
 const FAR = { x: -7.5, z: 8.4 }
 /** 一個人、第 turn 回合、敵人都不出手也站得遠遠的 */

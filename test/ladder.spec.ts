@@ -55,7 +55,7 @@ describe('梯子', () => {
 				def.zones.find((q) => x >= q.at.x0 && x <= q.at.x1 && z >= q.at.z0 && z <= q.at.z1)?.y ?? 0
 			const ladders = laddersOf(def.floor, lift)
 			for (const l of ladders) {
-				const home = { ...l.off(2), y: 0 }
+				const home = { ...l.off(2), y: l.base }
 				const route = new Route({ speed: 5.5, lift, ladders, climbMs: 2000 })
 				const go = (path: any[], y: number) => {
 					route.add(home, path)
@@ -65,7 +65,7 @@ describe('梯子', () => {
 					expect(home.y, def.id).toBeCloseTo(y)
 				}
 				go([l, l.off(-0.9)], l.y)
-				go([l, l.off(1.5)], 0)
+				go([l, l.off(1.5)], l.base)
 				const cam = new ClimbLayer(def.floor)
 				cam.step({ ladder: l, rdt: 1 })
 				expect(cam.at.look.y).toBeGreaterThan(l.y)

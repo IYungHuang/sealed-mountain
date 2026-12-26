@@ -10,7 +10,7 @@ import {
 	setBossBots,
 	startBossMatch,
 } from '../src/rules/battle.js'
-import { Ascent } from '../src/rules/journey.js'
+import { Ascent, TOWER } from '../src/rules/journey.js'
 
 const A = { uid: 'a', name: '甲' }
 
@@ -35,12 +35,13 @@ describe('往上走', () => {
 		expect(way.after('別處', () => true)).toBeNull()
 	})
 	it('從第一站一路走得到底，每一站都登記過', () => {
-		const seen = ['hall']
-		for (let s = nextStop({ bossId: 'hall' }); s; s = nextStop({ bossId: s.stage })) {
+		const seen = [TOWER.first.stage]
+		for (let s = nextStop({ bossId: seen[0] }); s; s = nextStop({ bossId: s.stage })) {
 			expect(ENCOUNTERS).toHaveProperty(s.stage)
 			seen.push(s.stage)
 		}
 		expect(new Set(seen).size).toBe(seen.length)
+		expect(seen.slice(0, 2)).toEqual(['oldtown', 'hall'])
 		expect(seen.at(-1)).toBe('well')
 	})
 	it('換到下一層：隊伍原班人馬，敵人換新，回到大廳', () => {

@@ -20,6 +20,10 @@ export class Ascent extends Journey {
 	constructor(readonly stops: readonly Stop[]) {
 		super()
 	}
+	/** 從哪裡開始往上 */
+	get first(): Stop {
+		return this.stops[0]
+	}
 	stop(stage: string): Stop | null {
 		return this.stops.find((s) => s.stage === stage) ?? null
 	}
@@ -29,8 +33,9 @@ export class Ascent extends Journey {
 	}
 }
 
-/** 第一幕：山門到火門 */
+/** 第一幕：舊地城到火門 */
 const ACT_ONE: readonly Stop[] = [
+	{ stage: 'oldtown', floor: '第 1～4 層' },
 	{ stage: 'hall', floor: '第 5 層' },
 	{ stage: 'quarters', floor: '第 6 層', way: 'passage' },
 	{ stage: 'shaft', floor: '第 11 層' },

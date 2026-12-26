@@ -125,7 +125,6 @@ describe('站得高的好處與代價', () => {
 })
 
 describe('舊地城：一整圈三層樓', () => {
-	ENCOUNTERS.oldtown = OLDTOWN_FIGHT
 	const { floor } = OLDTOWN
 	const def = OLDTOWN
 	const town = (x: number, z: number) => {

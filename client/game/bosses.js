@@ -1,5 +1,7 @@
 // 每隻魔王在畫面上的樣子：模型、站的位置、揮擊動作、斬波與結算用字。新魔王＝新的子類別，舞台不認得任何一隻。
+import { Loosed } from './arrows.js'
 import { ButtressLook } from './buttress.js'
+import { Cast, Lash, Orbit, Overhead } from './lash.js'
 import { Breath, Fissure, Hurled, Quake, Trundled } from './reach.js'
 import { Weathering } from './rubble.js'
 import { Fired } from './shots.js'
@@ -749,6 +751,75 @@ class Stringer extends BossLook {
 	}
 }
 
+/** 舊地城的哥布林：本來就住在牆縫裡的人。倒下是跪坐縮起來，不沉進地裡 */
+class Goblin extends Digger {
+	ink = { flat: 0.2, sat: 0.85, gain: 1.3, brush: 7, rim: 1.3, glow: 5 }
+	temper = new Vigil()
+	win = '街上靜下來了'
+	again = '再走一次舊地城'
+}
+/** 小的那一種身體：耳朵寬、頭低，步子又碎又快 */
+class SmallGoblin extends Goblin {
+	height = 1.5
+	chest = 0.95
+	gap = 1.2
+	tagY = 1.75
+	heart = [0, 0.8, 0]
+	gaze = { ...GAZE, yaw: 0.7, wander: 0.35 }
+}
+class Scrapper extends SmallGoblin {
+	model = 'foe_scrapper.glb'
+	jump = 1.1
+	lunge = 0.5
+	arms = { pot: 'Pot', tug: 'Tug' }
+	force = { pot: 0, tug: 0 }
+	walk = { clip: 'Walk', length: 0.42, stride: 1.32, speed: 3.4, beats: [0, 0.5] }
+	reaches = { pot: (a) => new Hurled(a, { part: 'pot', turns: 1 }) }
+	// 兩隻站在一起時分得出來
+	shades = { left: {}, right: { size: 1.05, gain: 0.86 } }
+}
+/** 弩口：右手握骨座標（模型單位） */
+const BOLT_MUZZLE = { bone: 'HandR', at: [0, -0.46, 0.26] }
+class Bolter extends SmallGoblin {
+	model = 'foe_bolter.glb'
+	height = 1.62
+	arms = { butt: 'Butt' }
+	force = { bolt: 0 }
+	walk = { clip: 'Walk', length: 0.5, stride: 1.25, speed: 2.6, beats: [0, 0.5] }
+	reaches = { bolt: (a) => new Loosed(a, { muzzle: BOLT_MUZZLE, scale: 1.2 }) }
+}
+/** 鏈主：管絞盤的。鏈頭是吊架上拆下來的配重石 */
+class Chief extends Goblin {
+	model = 'foe_chief.glb'
+	height = 2.2
+	chest = 1.45
+	gap = 1.9
+	tagY = 2.5
+	linger = 2400
+	heart = [0, 0.95, 0.05]
+	heft = { windup: 620, stick: 80, tail: 560 }
+	force = { whirl: 0.5, smash: 1.5, haul: 0.5 }
+	stances = [{ phase: 1, clip: 'IdleWild', length: 1.6 }]
+	walk = { clip: 'Walk', length: 0.95, stride: 1.7, speed: 2.3, beats: [0, 0.5] }
+	trappings = [
+		(a) =>
+			new Lash(a, {
+				hand: { bone: 'HandR', at: [0.005, -0.115, 0.03] },
+				off: { bone: 'HandL', at: [-0.005, -0.115, 0.03] },
+				head: 'Weight',
+				ring: 0.3,
+				half: 0.23,
+				long: 2.1,
+				swings: { whirl: new Orbit(), smash: new Overhead(), haul: new Cast() },
+			}),
+	]
+	win = '鏈主坐下了'
+	arm(move, i) {
+		if (move === 'whirl') return i ? 'WhirlOn' : 'Whirl'
+		return move === 'haul' ? 'Haul' : ''
+	}
+}
+
 /** 照 shades 的一份資料改造載入好的模型。只在建立時做一次：執行中切換投影會重編著色器 */
 export function dressShade(root, { castShadow = true, hide = [] }) {
 	root.traverse((o) => {
@@ -759,8 +830,10 @@ export function dressShade(root, { castShadow = true, hide = [] }) {
 }
 
 const LOOKS = {
+	bolter: new Bolter(),
 	blackwing: new BlackWing(),
 	brann: new Brann(),
+	chief: new Chief(),
 	eve: new Eve(),
 	front: new FrontOfLine(),
 	gaffer: new Gaffer(),
@@ -772,6 +845,7 @@ const LOOKS = {
 	miner: new Miner(),
 	post: new Quintain(),
 	rigged: new RiggedQuintain(),
+	scrapper: new Scrapper(),
 	sentinel: new Sentinel(),
 	stringer: new Stringer(),
 	timekeeper: new Timekeeper(),

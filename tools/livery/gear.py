@@ -207,3 +207,55 @@ class Tags(Gear):
         nrm = np.repeat(np.cross(b - a, c - a), 3, 0)
         nrm /= np.maximum(np.linalg.norm(nrm, axis=1, keepdims=True), 1e-12)
         return pos, nrm, np.zeros((len(pos), 2)), tris, {"doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [*map(float, self.color), 1], "roughnessFactor": self.rough, "metallicFactor": self.metal}}
+
+
+class Cut(Borrowed):
+    """從一件東西身上只留一塊：where(p) → 哪些點要；material：哪一種材質（這時原點與尺寸照原檔），None 是整件"""
+
+    def __init__(self, name, bone, path, material, where, grip, at, turn=np.eye(3), scale=1.0, shade=(1, 1, 1)):
+        super().__init__(name, bone, path, grip, at, turn, scale, shade)
+        self.material, self.where = material, where
+
+    def lift(self, src):
+        if not self.material:
+            return super().lift(src)
+        prims = [p for m in src.json["meshes"] for p in m["primitives"]]
+        prim = next(p for p in prims if src.json["materials"][p["material"]]["name"].startswith(self.material))
+        return prim, src.read(prim["attributes"]["POSITION"]).astype("f8")
+
+    def build(self, glb):
+        pos, nrm, uv, tris, mat = super().build(glb)
+        _, raw = self.lift(Glb(self.path))
+        tris = tris[self.where(raw)[tris].all(1)]
+        used, tris = np.unique(tris, return_inverse=True)
+        return pos[used], nrm[used], uv[used], tris.reshape(-1, 3), mat
+
+
+class Glazed(Piece):
+    """只有頂點色、沒有貼圖的東西：一個面一格，把顏色搬到一張小貼圖上"""
+
+    def build(self, glb):
+        src = Glb(self.path)
+        prim, raw = self.lift(src)
+        at = prim["attributes"]
+        tris = src.read(prim["indices"]).reshape(-1, 3)
+        color = src.read(at["COLOR_0"]).astype("f8")[:, :3]
+        color = color / {np.dtype("u1"): 255, np.dtype("u2"): 65535}.get(src.read(at["COLOR_0"]).dtype, 1)
+        tone = np.clip(color[tris].mean(1), 0, 1) ** (1 / 2.2)
+        side = int(np.ceil(np.sqrt(len(tris))))
+        sheet = np.zeros((side * side, 3))
+        sheet[: len(tris)] = tone * self.shade
+        out = io.BytesIO()
+        Image.fromarray((np.clip(sheet, 0, 1).reshape(side, side, 3) * 255).astype("u1")).save(out, "PNG")
+        g = glb.json
+        g["images"].append({"bufferView": glb.view(out.getvalue()), "mimeType": "image/png", "name": f"{self.name}_color"})
+        g["textures"].append({"sampler": 0, "source": len(g["images"]) - 1})
+        cell = np.arange(len(tris))
+        uv = np.repeat(np.c_[(cell % side + 0.5) / side, (cell // side + 0.5) / side], 3, 0)
+        pos = ((raw - self.grip) * self.scale) @ self.turn.T + self.at
+        nrm = src.read(at["NORMAL"]) @ self.turn.T
+        order = tris.ravel()
+        return pos[order], nrm[order], uv, np.arange(len(order)).reshape(-1, 3), {
+            "doubleSided": True,
+            "pbrMetallicRoughness": {"baseColorTexture": {"index": len(g["textures"]) - 1}, "metallicFactor": 0, "roughnessFactor": 0.6},
+        }

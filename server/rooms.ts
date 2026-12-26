@@ -22,6 +22,7 @@ import {
 	travelBossRoom,
 } from '../src/rules/battle.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
+import { TOWER } from '../src/rules/journey.js'
 import { areaOf, Walk } from '../src/rules/walk/index.js'
 import { MemoryVault, type Vault } from './vault.js'
 
@@ -156,7 +157,7 @@ export function push(room: Room, now = Date.now()): void {
 	}
 }
 
-/** stage 只在開新房時有用；房間已經在了，就照房間的 */
+/** stage 只在開新房時有用，沒指定就從塔的第一站開始；房間已經在了，就照房間的 */
 export function enter(id: string, client: Client, stage = ''): Room | null {
 	let room = rooms.get(id)
 	if (!room) {
@@ -164,7 +165,7 @@ export function enter(id: string, client: Client, stage = ''): Room | null {
 		const area = areaOf(stage),
 			to = area?.def.leads ?? stage
 		room = {
-			boss: newBossRoom(Object.hasOwn(ENCOUNTERS, to) ? to : undefined),
+			boss: newBossRoom(Object.hasOwn(ENCOUNTERS, to) ? to : TOWER.first.stage),
 			walk: null,
 			clients: new Set(),
 			leaving: new Map(),
