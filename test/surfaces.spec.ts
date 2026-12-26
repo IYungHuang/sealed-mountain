@@ -19,12 +19,12 @@ import { addStatus, hasStatus } from '../src/rules/status.js'
 import { tickBossRoom } from '../src/rules/battleBot.js'
 import { type Element, MAX_SURFACES, type Surface } from '../src/rules/surfaces.js'
 
-const at = (kind: Element, x = 0, z = 0, high = false) => ({
+const at = (kind: Element, x = 0, z = 0, level = 0) => ({
 	kind,
 	x,
 	z,
 	r: 1.5,
-	high,
+	level,
 	left: 2,
 	by: 'p0',
 })
@@ -87,7 +87,7 @@ describe('元素反應', () => {
 		expect(r.kinds).toEqual(Array(6).fill('fire'))
 	})
 	it('高台與橋面互不影響，數量有上限', () => {
-		expect(pourAll(at('oil'), at('fire', 0, 0, true)).types).toEqual([])
+		expect(pourAll(at('oil'), at('fire', 0, 0, 1)).types).toEqual([])
 		const many = Array.from({ length: 20 }, (_, i) => at('oil', i * 5))
 		expect(pourAll(...many).list).toHaveLength(MAX_SURFACES)
 	})

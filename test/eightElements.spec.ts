@@ -42,7 +42,7 @@ const pool = (kind: Surface['kind'], at: { x: number; z: number }, more = {}): S
 	id: 1,
 	kind,
 	r: 1.5,
-	high: false,
+	level: 0,
 	left: 2,
 	by: 'a',
 	...at,

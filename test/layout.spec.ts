@@ -81,7 +81,7 @@ describe('Reshape', () => {
 		const hp = room.players.a.hp
 		Object.assign(room.players.a, CRACK)
 		room.surfaces = [
-			{ id: 1, kind: 'fire', x: CRACK.x, z: CRACK.z, r: 1.2, high: false, left: 3, by: 'a' },
+			{ id: 1, kind: 'fire', x: CRACK.x, z: CRACK.z, r: 1.2, level: 0, left: 3, by: 'a' },
 		]
 		room.props = [{ kind: 'rack', x: CRACK.x, z: CRACK.z, standing: true }]
 		leadFoe(room).stage = 1

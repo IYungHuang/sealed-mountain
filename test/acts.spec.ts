@@ -193,7 +193,7 @@ describe('幕', () => {
 		const p = room.players.p1
 		Object.assign(at(room, 'a'), { hp: 1, statuses: [{ id: 'burning', left: 3 }] })
 		p.hp = 6
-		room.surfaces = [{ id: 1, kind: 'fire', x: p.x, z: p.z, r: 1.5, high: false, left: 3, by: '' }]
+		room.surfaces = [{ id: 1, kind: 'fire', x: p.x, z: p.z, r: 1.5, level: 0, left: 3, by: '' }]
 		submitBossBeat(room, 'p1', { kind: 'end' }, T0 + 100)
 		const done = T0 + 100 + room.strike!.hits[0] + WHIFF_MS + 50
 		submitBossBeat(room, 'p1', { kind: 'defend', inputs: [] }, done)

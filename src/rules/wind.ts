@@ -140,8 +140,8 @@ const WHIPPED = { far: 0.4, wider: 0.4 }
 export function waft(
 	list: readonly Surface[],
 	gustOn: (s: Surface) => Gust | null,
-	/** 吹到這裡是在高處還是低處；null 是吹出場外 */
-	place: (at: Vec) => boolean | null,
+	/** 吹到這裡是第幾層；null 是吹出場外 */
+	place: (at: Vec) => number | null,
 ): { list: Surface[]; reactions: Reaction[] } {
 	let out = [...list]
 	const reactions: Reaction[] = []
@@ -158,7 +158,7 @@ export function waft(
 				x: s.x + Math.sin(gust.angle) * far,
 				z: s.z + Math.cos(gust.angle) * far,
 				r: s.r + WHIPPED.wider,
-				high: s.high,
+				level: s.level,
 			})
 			continue
 		}
@@ -170,9 +170,9 @@ export function waft(
 			x: s.x + Math.sin(gust.angle) * next.far,
 			z: s.z + Math.cos(gust.angle) * next.far,
 		}
-		const high = place(at)
-		if (high === null) continue
-		const met = pour(out, { ...next.surface, ...at, high, kind: s.kind as Element })
+		const level = place(at)
+		if (level === null) continue
+		const met = pour(out, { ...next.surface, ...at, level, kind: s.kind as Element })
 		out = met.list
 		reactions.push(...met.reactions)
 	}

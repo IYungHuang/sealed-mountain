@@ -28,7 +28,7 @@ function open(...uids: string[]): BossRoomState {
 	return room
 }
 const drop = (list: Surface[], kind: Element, x = 0, z = 0) =>
-	pour(list, { kind, x, z, r: 1.5, high: false, left: 2, by: 'a' })
+	pour(list, { kind, x, z, r: 1.5, level: 0, left: 2, by: 'a' })
 function pass(room: BossRoomState, now: number): void {
 	for (const u of room.seatOrder) submitBossBeat(room, u, { kind: 'end' }, now)
 	for (let i = 0; i < 6 && room.phase === 'boss_turn'; i++) {

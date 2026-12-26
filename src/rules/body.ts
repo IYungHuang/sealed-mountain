@@ -3,7 +3,7 @@ import { pour } from './reactions.js'
 import { STATUSES, type StatusId, type StatusState, withStatus } from './status.js'
 import { type Element, type Flash, type Surface, SURFACE_TURNS } from './surfaces.js'
 
-const SPOT = { x: 0, z: 0, r: 1, high: false, by: '' }
+const SPOT = { x: 0, z: 0, r: 1, level: 0, by: '' }
 const COATS = Object.values(STATUSES).filter((s) => s.coat)
 const coatId = (kind: Surface['kind']): StatusId | undefined =>
 	COATS.find((s) => s.coat === kind)?.id

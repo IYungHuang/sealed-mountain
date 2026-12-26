@@ -30,7 +30,7 @@ class Vent extends Spring {
 			kind: 'poison',
 			r: own ? Math.min(this.big, own.r + this.grow) : this.small,
 			dose: own ? Math.min(this.thick, (own.dose ?? 1) + 1) : 1,
-			high: false,
+			level: 0,
 			// 每回合重新冒；封掉之後下一回合就散了
 			left: 2,
 			rooted: true,
@@ -52,7 +52,7 @@ class Seep extends Spring {
 			z: at.z,
 			kind: 'water',
 			r: this.r,
-			high: false,
+			level: 0,
 			left: 2,
 			rooted: true,
 			by: '',

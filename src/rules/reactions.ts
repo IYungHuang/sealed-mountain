@@ -220,8 +220,8 @@ export function pour(
 		near: (s, kind) => out.filter((o) => o.kind === kind && touching(o, s)),
 		remove: (gone) => (out = out.filter((s) => !gone.includes(s))),
 		settle: (s) => out.push({ ...s, id: ++id }),
-		note: (type, { x, z, r, high, dose }) =>
-			reactions.push({ type, x, z, r, high, ...(dose ? { dose } : {}) }),
+		note: (type, { x, z, r, level, dose }) =>
+			reactions.push({ type, x, z, r, level, ...(dose ? { dose } : {}) }),
 	}
 	if (!rules.some((r) => r.react(now, pool))) {
 		// 同一種幾乎疊在一起：併成一塊

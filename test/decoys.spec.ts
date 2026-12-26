@@ -33,7 +33,7 @@ function playing(uids = ['a'], stage = 'cradle') {
 /** 在暗處放一個 */
 function stand(r: BossRoomState, more: Partial<DecoyState> = {}) {
 	r.decoys = [
-		{ id: 1, kind: 'likeness', by: 'a', hero: 0, x: 0.4, z: 3, high: false, left: 2, ...more },
+		{ id: 1, kind: 'likeness', by: 'a', hero: 0, x: 0.4, z: 3, level: 0, left: 2, ...more },
 	]
 	return r.decoys[0]
 }
@@ -147,7 +147,7 @@ describe('影灰', () => {
 		expect(r.surfaces).toEqual([])
 	})
 	it('每個人只有一個；放的人離開、倒下、回大廳就沒有了', () => {
-		const one = placed([], { kind: 'likeness', by: 'a', hero: 0, x: 0, z: 0, high: false })
+		const one = placed([], { kind: 'likeness', by: 'a', hero: 0, x: 0, z: 0, level: 0 })
 		expect(placed(one, { ...one[0], x: 2 })).toMatchObject([{ x: 2 }])
 		const r = playing(['a', 'b'])
 		stand(r, { by: 'b' })
@@ -186,7 +186,7 @@ describe('假人的畫面', () => {
 		const fx = { sparks: () => {}, smoke: () => seen.smoke++ }
 		return { parent, body, troupe: new Troupe({ parent, fx, bodyOf: () => who }) }
 	}
-	const one = { id: 1, kind: 'likeness', by: 'a', hero: 0, x: 1, z: 2, high: false, left: 2 }
+	const one = { id: 1, kind: 'likeness', by: 'a', hero: 0, x: 1, z: 2, level: 0, left: 2 }
 	it('每一種規則都有對應的樣子', () => {
 		for (const id in DECOYS) expect(FIGURES).toHaveProperty(id)
 	})

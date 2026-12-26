@@ -4,7 +4,7 @@ import {
 	activeSeats,
 	type BossRoomState,
 	defOf,
-	isHigh,
+	levelAt,
 	isNear,
 	kindOf,
 	livingFoes,
@@ -69,7 +69,7 @@ class Roamer extends Nature {
 	/** 高處最好；還上不去就先往梯腳靠 */
 	private climbing(room: BossRoomState, at: Vec): number {
 		const def = defOf(room)
-		if (isHigh(def, at)) return 24
+		if (levelAt(def, at)) return 24
 		const ladders = def.floor.flatMap((r) => r.ladders ?? [])
 		return Math.max(0, ...ladders.map((l) => 16 - dist(at, l) * 2))
 	}

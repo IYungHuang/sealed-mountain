@@ -10,7 +10,7 @@ export interface DecoyState extends Vec {
 	/** 誰留下的，長得像哪位英雄 */
 	by: string
 	hero: number
-	high: boolean
+	level: number
 	/** 還會撐過幾次敵人出手 */
 	left: number
 	/** 身上帶著的元素 */

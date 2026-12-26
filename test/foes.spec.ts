@@ -212,7 +212,7 @@ describe('好幾個敵人', () => {
 			x: 6,
 			z: 8,
 			r: 1.5,
-			high: false,
+			level: 0,
 			left: 2,
 			by: 'p0',
 		}

@@ -60,6 +60,13 @@ const PIECE_IDS = [
 	'wellladder',
 	'wellstrings',
 	'wellworks',
+	'townfloor',
+	'townwalls',
+	'washhouse',
+	'towngoods',
+	'townroof',
+	'canal',
+	'lanes',
 ]
 
 function boxOf(floor: readonly { x0: number; x1: number; z0: number; z1: number }[]) {

@@ -52,7 +52,7 @@ const lay = (
 	x,
 	z,
 	r: 1,
-	high: false,
+	level: 0,
 	left: 5,
 	by: '',
 	...more,

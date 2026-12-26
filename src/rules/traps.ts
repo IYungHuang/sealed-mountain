@@ -22,7 +22,7 @@ export interface TrapSpec {
 }
 /** 被打的東西站在哪、是不是在高處 */
 export interface Mark extends Vec {
-	high: boolean
+	level: number
 }
 
 export abstract class Trap {
@@ -60,7 +60,7 @@ class Volley extends Trap {
 		}
 	}
 	strikes(at: Mark, props: readonly PropState[]): boolean {
-		if (at.high || !inShape(this.shape(), at, at)) return false
+		if (at.level || !inShape(this.shape(), at, at)) return false
 		const { from, to } = this.spec
 		// 箭是平行的：正對著他的那一個箭孔
 		const slot = from.x === to.x ? { x: at.x, z: from.z } : { x: from.x, z: at.z }

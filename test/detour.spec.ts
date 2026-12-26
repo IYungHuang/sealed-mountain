@@ -182,7 +182,7 @@ describe('暗處', () => {
 		Object.assign(foe, { x: 0, z: 0 })
 		Object.assign(p, { x: 0, z: 1.6 })
 		const dark = damageFrom(r, 'a', 'steady', p, foe)
-		r.surfaces.push({ id: 1, kind: 'fire', x: 0.9, z: 0, r: 1, left: 2, high: false, by: 'a' })
+		r.surfaces.push({ id: 1, kind: 'fire', x: 0.9, z: 0, r: 1, left: 2, level: 0, by: 'a' })
 		const lit = damageFrom(r, 'a', 'steady', p, foe)
 		expect(dark).toBeGreaterThan(0)
 		expect(dark / lit).toBeCloseTo(0.65)

@@ -3,6 +3,7 @@
 //   player_turn：看得到招名與兩個候選範圍。每人 4 點，走動、出招、推柱、救人，順序自由
 //   boss_turn：全員結束後才抽出實際範圍。範圍內要擋整套，範圍外只挨最後的餘波，躲在掩體後再少一段
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
+import { heightAt, levelAt, zoneAt } from './heights.js'
 import type { Errand } from './agenda.js'
 import { TOWER, type Journey } from './journey.js'
 import { areaOf } from './walk/index.js'
@@ -447,7 +448,7 @@ export interface Spill extends Vec {
 	/** 施放的人；魔王留下的是空字串 */
 	by: string
 	element: Element
-	high: boolean
+	level: number
 	/** 打在誰身上；丟在地上就沒有 */
 	foe?: string
 	/** 打在哪個自己人身上 */
@@ -653,7 +654,7 @@ export const isNear = (room: BossRoomState, foe: FoeState, at: Vec): boolean =>
 export const REACH_UP = 1.2
 /** 牠飛得太高，近戰搆不著；站在高處就差得少 */
 export const inReachUp = (room: BossRoomState, foe: FoeState, at: Vec): boolean =>
-	!foe.y || foe.y - (zoneAt(defOf(room), at)?.y ?? 0) <= REACH_UP
+	!foe.y || foe.y - heightAt(defOf(room), at) <= REACH_UP
 /** 反擊牠的演出多長 */
 export const reelOf = (room: BossRoomState, foe: FoeState): number =>
 	kindOf(room, foe).reel ?? COUNTER_SHOW_MS
@@ -797,20 +798,19 @@ function cleanInputs(raw: unknown, lastHit: number): DefenseInput[] {
 	return out
 }
 
+export { heightAt, levelAt, zoneAt }
+
 // ── 位置 ──────────────────────────────────────────
 
-export function zoneAt(def: Encounter, p: Vec): Zone | undefined {
-	return def.zones.find((z) => p.x >= z.at.x0 && p.x <= z.at.x1 && p.z >= z.at.z0 && p.z <= z.at.z1)
-}
-/** 橋面與高台是兩層，地上的元素互不影響 */
-export const isHigh = (def: Encounter, p: Vec): boolean => (zoneAt(def, p)?.y ?? 0) >= 1
 const inKind = (room: BossRoomState, kind: Surface['kind'], at: Vec): boolean =>
-	standingIn(room.surfaces, kind, at, isHigh(defOf(room), at))
+	standingIn(room.surfaces, kind, at, levelAt(defOf(room), at))
 /** 這個人站在這裡，魔王出手後會被身上與腳下的元素傷掉多少 */
 export const burnAt = (room: BossRoomState, p: BossPlayerState, at: Vec): number =>
 	room.surfaces.length || soiled(p)
-		? endure({ ...soakedHero(room, p), ...pick(at), high: isHigh(defOf(room), at) }, room.surfaces)
-				.hurt
+		? endure(
+				{ ...soakedHero(room, p), ...pick(at), level: levelAt(defOf(room), at) },
+				room.surfaces,
+			).hurt
 		: 0
 export const steamAt = (room: BossRoomState, at: Vec): boolean => inKind(room, 'steam', at)
 /** 會沾上元素的：主角、隊友、小怪、魔王 */
@@ -822,7 +822,7 @@ export const soakedHero = (room: BossRoomState, p: BossPlayerState): Soaked => (
 	x: p.x,
 	z: p.z,
 	build: 'hero',
-	high: isHigh(defOf(room), p),
+	level: levelAt(defOf(room), p),
 	grounded: true,
 	statuses: p.statuses,
 	resists: [...loadoutOf(p).resists, ...sourcesWith(p)],
@@ -835,7 +835,7 @@ export const soakedFoe = (room: BossRoomState, foe: FoeState): Soaked => {
 		x,
 		z,
 		build: 'boss',
-		high: false,
+		level: 0,
 		grounded: !!body && !foe.y,
 		statuses,
 		resists: [{ origin: 'nature', resists }, ...sourcesWith(foe)],
@@ -845,7 +845,7 @@ export const soakedFoe = (room: BossRoomState, foe: FoeState): Soaked => {
 export const treads = (
 	room: BossRoomState,
 	foe: FoeState,
-	s: Vec & { r: number; high: boolean },
+	s: Vec & { r: number; level: number },
 ): boolean => standsIn(soakedFoe(room, foe), s)
 export const treadsOn = (room: BossRoomState, foe: FoeState, kind: Surface['kind']): boolean =>
 	room.surfaces.some((s) => s.kind === kind && treads(room, foe, s))
@@ -855,11 +855,11 @@ export const edgeGap = (room: BossRoomState, foe: FoeState, at: Vec): number =>
 /** 身旁有沒有火可以沾：場景裡的、地上的、燒著的東西 */
 export function flameNear(room: BossRoomState, at: Vec): boolean {
 	const def = defOf(room)
-	const high = isHigh(def, at)
+	const level = levelAt(def, at)
 	return (
-		(!high && !!def.flames?.some((f) => dist(f, at) <= TOUCH)) ||
-		room.surfaces.some((s) => s.kind === 'fire' && s.high === high && dist(s, at) < s.r + 0.8) ||
-		(!high && room.props.some((c) => c.standing && !!c.burn && dist(c, at) <= TOUCH))
+		(!level && !!def.flames?.some((f) => dist(f, at) <= TOUCH)) ||
+		room.surfaces.some((s) => s.kind === 'fire' && s.level === level && dist(s, at) < s.r + 0.8) ||
+		(!level && room.props.some((c) => c.standing && !!c.burn && dist(c, at) <= TOUCH))
 	)
 }
 /** 還站著的成員：出招、防守、逾時與勝負都只看他們 */
@@ -915,7 +915,7 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	if (len < 0.05) return null
 	// 冰上滑過去的那一段不花力氣
 	const stride = strideOf(p)
-	const far = len - icyLength(room.surfaces, p, path, (q) => isHigh(def, q))
+	const far = len - icyLength(room.surfaces, p, path, (q) => levelAt(def, q))
 	const walk = moveCost(far, p.spare, stride)
 	const paid = Math.max(0, walk - (p.hops ? 0 : glideWith(p)))
 	const zone = zoneAt(def, to)
@@ -1779,13 +1779,13 @@ function chanceOf(room: BossRoomState, foe: FoeState, scene: Scene, move: BossMo
 }
 /** 貼著地的招從站在高處的人腳下過去 */
 const beneath = (room: BossRoomState, foe: FoeState, move: BossMove, at: Vec): boolean => {
-	const yOf = (p: Vec) => zoneAt(defOf(room), p)?.y ?? 0
+	const yOf = (p: Vec) => heightAt(defOf(room), p)
 	return !!move.low && yOf(at) - yOf(foe) >= 1
 }
 const SIGHT_STEP = 0.3
 /** 兩點之間有沒有屋子：路上沒有地的地方是牆，比兩端都高的屋頂底下也是 */
 export function inSight(def: Encounter, a: Vec, b: Vec): boolean {
-	const yOf = (p: Vec) => zoneAt(def, p)?.y ?? 0
+	const yOf = (p: Vec) => heightAt(def, p)
 	const top = Math.max(yOf(a), yOf(b)) + 0.5
 	const n = Math.ceil(dist(a, b) / SIGHT_STEP)
 	for (let i = 1; i < n; i++) {
@@ -1928,7 +1928,7 @@ function lessonView(room: BossRoomState, uid: string): LessonView {
 				for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += 0.5)
 					for (let z = r.z0 + 0.4; z <= r.z1 - 0.2; z += 0.5) {
 						const at = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 }
-						const plan = isHigh(def, at) ? null : planMove(room, uid, at)
+						const plan = levelAt(def, at) ? null : planMove(room, uid, at)
 						if (plan) near.push({ ...at, cost: plan.cost })
 					}
 			return near.sort((a, b) => a.cost - b.cost || dist(a, p) - dist(b, p))
@@ -1966,7 +1966,7 @@ function poseLesson(room: BossRoomState, fresh: boolean): void {
 				...s,
 				id: i + 1,
 				r: SURFACE_R,
-				high: false,
+				level: 0,
 				left: LESSON_SURFACE_TURNS,
 				by: '',
 			}))
@@ -2845,10 +2845,10 @@ function moveContext(
 
 // ── 風與高度 ───────────────────────────────────────
 
-/** 這裡是高處還是低處；不在地上是 null */
+/** 這裡是第幾層；不在地上是 null */
 const ground = (room: BossRoomState) => {
 	const def = defOf(room)
-	return (at: Vec): boolean | null => (onFloor(def.floor, at) ? isHigh(def, at) : null)
+	return (at: Vec): number | null => (onFloor(def.floor, at) ? levelAt(def, at) : null)
 }
 export interface WindPlan extends Shove {
 	/** 吹不動他的原因 */
@@ -2876,11 +2876,11 @@ export interface GustPlan extends PourPlan {
 /** 站在這裡朝這個敵人搧一陣風會怎樣。預覽、AI 與結算都問這裡 */
 export function planGust(room: BossRoomState, uid: string, foe: FoeState, force: number): GustPlan {
 	const p = room.players[uid]
-	const high = isHigh(defOf(room), p)
+	const level = levelAt(defOf(room), p)
 	const angle = angleFrom(p, foe)
 	const { list: surfaces, reactions } = waft(
 		room.surfaces,
-		(s) => (s.high === high && inDraft(p, foe, s, s.r) ? { angle, force } : null),
+		(s) => (s.level === level && inDraft(p, foe, s, s.r) ? { angle, force } : null),
 		ground(room),
 	)
 	const plan = weigh(room, uid, { surfaces, props: room.props, reactions })
@@ -2937,7 +2937,7 @@ export const trapWaits = (room: BossRoomState): Record<string, number> =>
 	)
 /** 站在這裡，這個陷阱打不打得到 */
 export const caughtBy = (room: BossRoomState, trap: Trap, at: Vec): boolean =>
-	trap.strikes({ x: at.x, z: at.z, high: isHigh(defOf(room), at) }, room.props)
+	trap.strikes({ x: at.x, z: at.z, level: levelAt(defOf(room), at) }, room.props)
 /** 站在這裡，這回合的陷阱一共讓他掉多少血 */
 export const trapHurtAt = (room: BossRoomState, p: BossPlayerState, at: Vec): number =>
 	trapsDue(room)
@@ -3051,7 +3051,7 @@ export function planPour(room: BossRoomState, by: string, element: Element, at: 
 		x: at.x,
 		z: at.z,
 		r: SURFACE_R,
-		high: isHigh(def, at),
+		level: levelAt(def, at),
 		left: SURFACE_TURNS,
 		by,
 	})
@@ -3065,7 +3065,7 @@ function weigh(room: BossRoomState, by: string, g: Ground): PourPlan {
 	let { props } = g
 	for (const e of g.reactions) {
 		const { status, grows, coat } = ruleOf(e.type)
-		if (grows && !e.high) props = withRaised(room, props, grows, e)
+		if (grows && !e.level) props = withRaised(room, props, grows, e)
 		if (!status && !coat) continue
 		const caught = (who: Soaked): StatusState[] => {
 			const next = coat ? soak(who, [coat]).statuses : [...who.statuses]
@@ -3119,14 +3119,14 @@ function spreadFrom(
 ): PourPlan {
 	const def = defOf(room)
 	const hero = isHero(host)
-	const { x, z, high } = soakedOf(room, host)
+	const { x, z, level } = soakedOf(room, host)
 	const near = (at: Vec) => (hero ? dist(host, at) : edgeGap(room, host, at)) < BODY_BLAST
 	const mates = activeSeats(room).filter((u) => {
 		const p = room.players[u]
-		return isHigh(def, p) === high && near(p)
+		return levelAt(def, p) === level && near(p)
 	})
 	const struck = livingFoes(room).filter(
-		(f) => f === host || (!high && soakedFoe(room, f).grounded && near(f)),
+		(f) => f === host || (!level && soakedFoe(room, f).grounded && near(f)),
 	)
 	return {
 		surfaces: room.surfaces,
@@ -3139,7 +3139,7 @@ function spreadFrom(
 			x,
 			z,
 			r: SURFACE_R,
-			high,
+			level,
 			hurt: ruleOf(type).hero
 				? Object.fromEntries(
 						mates.map((u) => [u, reactionHurt(soakedHero(room, room.players[u]), type, dose)]),
@@ -3204,7 +3204,7 @@ export function planTread(
 	const me = room.players[uid]
 	let view = room
 	let out = null as TreadPlan | null
-	const touches = trail(soakedHero(room, me), room.surfaces, path, (p) => isHigh(def, p))
+	const touches = trail(soakedHero(room, me), room.surfaces, path, (p) => levelAt(def, p))
 	for (const { surface, stay, x, z } of touches) {
 		// 前面的反應可能已經把它燒掉了
 		if (surface.kind === 'steam' || !view.surfaces.includes(surface)) continue
@@ -3246,7 +3246,7 @@ function scatter(room: BossRoomState, now: number): void {
 		if (!element) continue
 		const foe = foeById(room, struck)
 		const at = { x: d.x, z: d.z }
-		const splashed = !!foe && foe.hp > 0 && !foe.y && !d.high && edgeGap(room, foe, d) < BODY_BLAST
+		const splashed = !!foe && foe.hp > 0 && !foe.y && !d.level && edgeGap(room, foe, d) < BODY_BLAST
 		publish(
 			room,
 			splashed ? { by: '', element, at: foe, foe: foe.id } : { by: '', element, at },
@@ -3257,9 +3257,9 @@ function scatter(room: BossRoomState, now: number): void {
 }
 /** 丟在假人身上：他帶著，地上不留東西。沒丟中或他沾不住就是 null */
 export function planCoat(room: BossRoomState, element: Element, at: Vec): PourPlan | null {
-	const high = isHigh(defOf(room), at)
+	const level = levelAt(defOf(room), at)
 	const on = room.decoys?.find(
-		(d) => d.high === high && dist(d, at) < DECOY_GRASP && DECOYS[d.kind].holds(d, element),
+		(d) => d.level === level && dist(d, at) < DECOY_GRASP && DECOYS[d.kind].holds(d, element),
 	)
 	if (!on) return null
 	return {
@@ -3466,7 +3466,7 @@ function publish(
 		...what,
 		x: at.x,
 		z: at.z,
-		high: isHigh(defOf(room), at),
+		level: levelAt(defOf(room), at),
 		reactions: [...same, ...reactions],
 	}
 	for (const e of reactions) {
@@ -3729,8 +3729,8 @@ export function canUse(
 /** 在他站的地方留下一個假人 */
 function leaveDecoy(room: BossRoomState, who: BossPlayerState, kind: DecoyKind): void {
 	const { uid: by, hero, x, z } = who
-	const high = isHigh(defOf(room), who)
-	room.decoys = placed(room.decoys ?? [], { kind, by, hero, x, z, high })
+	const level = levelAt(defOf(room), who)
+	room.decoys = placed(room.decoys ?? [], { kind, by, hero, x, z, level })
 }
 /** 風吹過去：牠轉過身，沿路的東西跟著走 */
 function fanned(room: BossRoomState, uid: string, foe: FoeState, force: number, now: number): void {

@@ -19,7 +19,7 @@ export interface Soaked extends Vec {
 	/** 傷害表看哪一欄：差別在體型，不在敵我 */
 	build: 'hero' | 'boss'
 	/** 在高台上 */
-	high: boolean
+	level: number
 	/** 腳踩得到地；嵌在場景裡的魔王碰不到 */
 	grounded: boolean
 	statuses: readonly StatusState[]
@@ -27,8 +27,8 @@ export interface Soaked extends Vec {
 }
 
 /** 是不是真的踩在裡面 */
-export const standsIn = (who: Soaked, s: Vec & Pick<Surface, 'r' | 'high'>): boolean =>
-	who.grounded && s.high === who.high && dist(s, who) < s.r
+export const standsIn = (who: Soaked, s: Vec & Pick<Surface, 'r' | 'level'>): boolean =>
+	who.grounded && s.level === who.level && dist(s, who) < s.r
 
 const hurtBy = (who: Soaked, kinds: readonly ResistKind[], dmg: number): number =>
 	eased(dmg, resistAll(who.resists, kinds))

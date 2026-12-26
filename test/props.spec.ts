@@ -26,7 +26,7 @@ const fire = (x: number, z: number, r = 1.5): Surface => ({
 	x,
 	z,
 	r,
-	high: false,
+	level: 0,
 	left: 2,
 	by: 'a',
 })

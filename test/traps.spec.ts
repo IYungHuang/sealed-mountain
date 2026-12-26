@@ -65,13 +65,13 @@ describe('弩線', () => {
 	it('旁邊、屋頂上、攤子後面都沒事', () => {
 		const r = match(FAR, 3)
 		const [east] = trapsDue(r)
-		expect(east.strikes({ x: 3.3, z: 4, high: false }, [])).toBe(true)
-		expect(east.strikes({ x: 5, z: 4, high: false }, [])).toBe(false)
-		expect(east.strikes({ x: 3.3, z: 4, high: true }, [])).toBe(false)
+		expect(east.strikes({ x: 3.3, z: 4, level: 0 }, [])).toBe(true)
+		expect(east.strikes({ x: 5, z: 4, level: 0 }, [])).toBe(false)
+		expect(east.strikes({ x: 3.3, z: 4, level: 1 }, [])).toBe(false)
 		const stall = { kind: 'rack' as const, x: 3.3, z: 2.8, standing: true }
-		expect(east.strikes({ x: 3.3, z: 4, high: false }, [stall])).toBe(false)
+		expect(east.strikes({ x: 3.3, z: 4, level: 0 }, [stall])).toBe(false)
 		// 箭從北邊來：站在攤子前面擋不到
-		expect(east.strikes({ x: 3.3, z: 1.6, high: false }, [stall])).toBe(true)
+		expect(east.strikes({ x: 3.3, z: 1.6, level: 0 }, [stall])).toBe(true)
 	})
 	it('站在線上的敵人一樣中箭', () => {
 		const r = match(FAR, 2)

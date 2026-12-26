@@ -21,7 +21,7 @@ export function splash(
 ): Pick<Ground, 'surfaces' | 'reactions'> {
 	const last = elements.at(-1)
 	if (!last) return { surfaces: [...list], reactions: [] }
-	const base = { x: at.x, z: at.z, r: SURFACE_R, high: false, left: SURFACE_TURNS, by }
+	const base = { x: at.x, z: at.z, r: SURFACE_R, level: 0, left: SURFACE_TURNS, by }
 	let id = list.reduce((n, s) => Math.max(n, s.id), 0)
 	const laid = elements.slice(0, -1).map((kind) => ({ ...base, kind, id: ++id }))
 	const out = pour([...list, ...laid], {
@@ -34,7 +34,7 @@ export function splash(
 
 /** 碰得到它的火 */
 const licked = (p: PropState, list: readonly Surface[]): Surface | undefined =>
-	list.find((s) => s.kind === 'fire' && !s.high && dist(s, p) < s.r + propOf(p).radius * 0.5)
+	list.find((s) => s.kind === 'fire' && !s.level && dist(s, p) < s.r + propOf(p).radius * 0.5)
 
 const change = (g: Ground, i: number, pick: 'catchFire' | 'burnOut', direct = false) => {
 	const p = g.props[i]

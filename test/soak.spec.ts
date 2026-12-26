@@ -26,7 +26,7 @@ const who = (statuses: StatusState[] = [], resists: Resists = {}): Soaked => ({
 	x: 0,
 	z: 0,
 	build: 'boss',
-	high: false,
+	level: 0,
 	grounded: true,
 	statuses,
 	resists: nature(resists),
@@ -37,7 +37,7 @@ const fire = (more: Partial<Surface> = {}): Surface => ({
 	x: 0,
 	z: 0,
 	r: 1.5,
-	high: false,
+	level: 0,
 	left: 2,
 	by: '',
 	...more,
@@ -161,7 +161,7 @@ describe('掉多少血', () => {
 		expect(searOf({ ...up, statuses: [worn('burning')] }, [])).toBeGreaterThan(0)
 	})
 	it('高台上下互不影響', () => {
-		expect(searOf(who(), [fire({ high: true })])).toBe(0)
+		expect(searOf(who(), [fire({ level: 1 })])).toBe(0)
 	})
 	it('耐火的少燒，怕火的多燒；耐冰的一樣痛', () => {
 		const at = (resists: Resists) => searOf(who([], resists), [fire()])

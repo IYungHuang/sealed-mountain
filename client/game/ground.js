@@ -72,7 +72,7 @@ export function createGround(THREE, { stageRig, lift, floor, flames }) {
 		const keys = new Set()
 		for (const s of list) {
 			// 編號會重用（清空後從頭算起），要靠位置認
-			const key = [s.kind, s.x, s.z, s.high].join()
+			const key = [s.kind, s.x, s.z, s.level].join()
 			keys.add(key)
 			let slot = slots.find((q) => q.key === key)
 			if (slot) {

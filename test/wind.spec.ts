@@ -109,7 +109,7 @@ describe('地上的東西', () => {
 		x,
 		z: 0,
 		r: 1,
-		high: false,
+		level: 0,
 		left: 3,
 		by: '',
 		...more,
@@ -119,7 +119,7 @@ describe('地上的東西', () => {
 		waft(
 			list,
 			() => east,
-			(p) => (p.x > 5 ? null : false),
+			(p) => (p.x > 5 ? null : 0),
 		)
 	it('火往下風處移，水與油不動，蒸汽散掉', () => {
 		const { list } = blow(lay('fire', -4), lay('water', 0), lay('steam', 3))

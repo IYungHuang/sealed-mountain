@@ -82,11 +82,11 @@ export function trail(
 	who: Soaked,
 	surfaces: readonly Surface[],
 	path: readonly Vec[],
-	high: (p: Vec) => boolean,
+	level: (p: Vec) => number,
 ): Touch[] {
 	if (!surfaces.length) return []
 	const within = (p: Vec) => {
-		const here = { ...who, x: p.x, z: p.z, high: high(p) }
+		const here = { ...who, x: p.x, z: p.z, level: level(p) }
 		return surfaces.filter((s) => standsIn(here, s))
 	}
 	const known = new Set(within(who))
