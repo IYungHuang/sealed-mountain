@@ -178,6 +178,7 @@
 | 弓手的 `Riposte`、法師的 `Repel`（`tools/rigging/mocap/dodge_back.json`、`magic2h.json`） | Adobe Mixamo「Standing Dodge Backward」「Standing 2H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
 | 四位角色的 `Throw`、法師的 `Invoke`（`tools/rigging/mocap/throw.json`、`magic1h.json`） | Adobe Mixamo「Throw Object」「Standing 1H Magic Attack 01」，專案擁有者的帳號下載 | 同上 |
 | 四位英雄其餘戰鬥與待機動作的軀幹與重心（`tools/livery/retarget_heroes.py`） | Quaternius「Universal Animation Library 1 & 2」（CC0 1.0），原發布頁：`https://quaternius.itch.io/universal-animation-library`、`https://quaternius.itch.io/universal-animation-library-2` | 原始檔 `UAL1_Standard.glb`、`UAL2_Standard.glb` 放 repo 外 `mocap-sources/quaternius/`，不放進版控 |
+| 布倫、領班、礦工與排隊者、伊芙、計時者的待機、行走、出招與受擊的軀幹與重心（`tools/livery/retarget_bosses.py`） | Quaternius「Universal Animation Library 1 & 2」（CC0 1.0），原發布頁：`https://quaternius.itch.io/universal-animation-library`、`https://quaternius.itch.io/universal-animation-library-2` | 原始檔 `UAL1_Standard.glb`、`UAL2_Standard.glb` 放 repo 外 `mocap-sources/quaternius/`，不放進版控 |
 | 瓶罐 `models/flasks.glb` 與按鈕圖示 `ui/flask_*.png` | Quaternius「Fantasy Props MegaKit」（CC0），取自 OpenGameArt | 用其中的藥水瓶、陶罐與袋子改形、重新上色、切出碎片，見 `tools/world/build_flasks.py`；原始素材包不放進版控 |
 | 藤蔓 `models/vine.glb` | 自製 | 程式產生，見 `tools/world/build_vine.py` |
 

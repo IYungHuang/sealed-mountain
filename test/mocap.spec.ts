@@ -83,3 +83,73 @@ print("REUSE_OK")
 		}
 	})
 })
+
+// ── tools/livery/retarget_bosses.py 疊過真人重心的人形敵人 ──
+const LAYERED = [
+	'boss_brann',
+	'boss_eve',
+	'boss_gaffer',
+	'boss_timekeeper',
+	'foe_miner',
+	'foe_waiting',
+]
+
+/** 主要跟著這些骨頭動的頂點，此刻最低在哪 */
+function lowest(scene: any, names: string[]) {
+	let low = Infinity
+	const p = new THREE.Vector3()
+	scene.traverse((o: any) => {
+		if (!o.isSkinnedMesh) return
+		const { position, skinIndex, skinWeight } = o.geometry.attributes
+		const mine = names.map((n) => o.skeleton.bones.findIndex((b: any) => b.name === n))
+		for (let i = 0; i < position.count; i++)
+			for (let k = 0; k < 4; k++)
+				if (skinWeight.getComponent(i, k) > 0.5 && mine.includes(skinIndex.getComponent(i, k))) {
+					o.getVertexPosition(i, p)
+					low = Math.min(low, p.applyMatrix4(o.matrixWorld).y)
+				}
+	})
+	return low
+}
+
+describe.each(LAYERED)('%s 的動作', (file) => {
+	const at = (model: any, name: string, u: number) => {
+		const clip = model.animations.find((a: any) => a.name === name)
+		const mixer = new THREE.AnimationMixer(model.scene)
+		mixer.clipAction(clip).setLoop(THREE.LoopOnce).play().clampWhenFinished = true
+		mixer.setTime(clip.duration * u)
+		model.scene.updateMatrixWorld(true)
+	}
+	it('站著時鞋底不陷進地裡，武器最多敲進地面一點點', async () => {
+		const model = await loadHero(file)
+		for (const { name } of model.animations) {
+			// 倒下與跪著另外擺；拖鎚、衝撞、落下是整個人壓低
+			if (!/^(Idle|Walk|Hit|Windup|Strike)/.test(name) || /Drag|Charge|Fall/.test(name)) continue
+			for (const u of [0, 0.4, 0.7]) {
+				at(model, name, u)
+				expect(lowest(model.scene, ['LeftFoot', 'RightFoot']), `${name} ${u}`).toBeGreaterThan(-0.1)
+				// 布倫的落鎖就是要把劍插進地裡
+				if (name !== 'StrikeLock')
+					expect(lowest(model.scene, ['HandL', 'HandR']), `${name} ${u}`).toBeGreaterThan(-0.22)
+			}
+		}
+	}, 60_000)
+	it('待機接蓄力、蓄力接出手都不跳', async () => {
+		const model = await loadHero(file)
+		const pose = (name: string, u: number) => {
+			at(model, name, u)
+			const bones = bonesByName(model.scene) as any
+			return ['Hips', 'Head', 'HandL', 'HandR', 'LeftFoot', 'RightFoot'].map((b) =>
+				bones[b].getWorldPosition(new THREE.Vector3()),
+			)
+		}
+		const gap = (a: any[], b: any[]) => Math.max(...a.map((v, i) => v.distanceTo(b[i])))
+		for (const { name } of model.animations)
+			if (name.startsWith('Windup')) {
+				expect(gap(pose('Idle', 0), pose(name, 0)), name).toBeLessThan(0.02)
+				expect(gap(pose(name, 1), pose(name.replace('Windup', 'Strike'), 0)), name).toBeLessThan(
+					0.02,
+				)
+			}
+	})
+})

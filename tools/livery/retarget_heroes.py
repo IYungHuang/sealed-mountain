@@ -55,6 +55,19 @@ class HeroClipSpec:
     loop: bool = False
     is_down: bool = False
     lock_feet: bool = True
+    mirror: bool = False
+    #: (這支動作的第幾秒, 真人動作的第幾秒)…：把舉到最高、打中這些時刻對齊；沒寫就等速
+    beats: tuple = ()
+    #: 頭、尾要不要慢慢疊上、慢慢退掉。前後兩支接著演的，相接的那一頭不要
+    fades: tuple = (True, True)
+
+    def when(self, t, seconds):
+        """這支動作的第 t 秒，看真人動作裡 t0～t1 的哪個比例"""
+        if not self.beats:
+            return t / seconds
+        mine, theirs = zip(*self.beats)
+        at = np.interp(t, mine, theirs)
+        return float((at - self.t0) / (self.t1 - self.t0))
 
 
 # ── 純資料英雄配方表（只針對剩餘手寫動作；既有 Mixamo 動作原封不動保留）──────────────
@@ -229,13 +242,61 @@ class HeroClipRefiner:
         w3 = self._eval_world(t_arr, r_arr)
         r_arr[if_] = m_to_q(w3[il][:3, :3].T @ orig_foot_rot_w)
 
-    def refine_clip(self, anim, spec: HeroClipSpec):
-        """回傳更新後的軌道 dict：{(node_idx, path): ndarray}，只改動 Hips/Spine/Chest/Neck/Head 與雙腿"""
+    def carried(self, bone):
+        """主要跟著這根骨頭動的頂點（手，連同握著的武器），用骨頭自己的座標表示"""
+        skin = self.glb.json["skins"][0]
+        at = skin["joints"].index(self.by_name[bone])
+        bind = self.glb.read(skin["inverseBindMatrices"])[at].reshape(4, 4).T.astype("f8")
+        out = []
+        for mesh in self.glb.json["meshes"]:
+            for part in mesh["primitives"]:
+                have = part["attributes"]
+                if "JOINTS_0" not in have:
+                    continue
+                spots, joints, weights = (self.glb.read(have[k]) for k in ("POSITION", "JOINTS_0", "WEIGHTS_0"))
+                mine = spots[((joints == at) & (weights > 0.5)).any(1)]
+                out.append(mine @ bind[:3, :3].T + bind[:3, 3])
+        return np.concatenate(out)
+
+    def refine_above(self, anim, spec, slack=0.03):
+        """疊完之後武器不能比原本插得更深（原本沒碰地的，不能碰到）；太深的那幾格少疊一點"""
+        held = [(self.by_name[b], self.carried(b)) for b in ("HandL", "HandR")]
+        clock, tracks = self._read_clip_data(anim)
+
+        def low(turns, hips=None):
+            depth = np.zeros(len(clock))
+            for i, t in enumerate(clock):
+                ct, cr = [x.copy() for x in self.rest_t], [x.copy() for x in self.rest_r]
+                for (ni, path), (ts, vs) in tracks.items():
+                    (ct if path == "translation" else cr)[ni] = self._sample_track(ts, vs, t, path == "rotation")
+                for ni, rows in turns.items():
+                    cr[ni] = rows[i]
+                if hips is not None:
+                    ct[self.by_name["Hips"]] = hips[i]
+                world = self._eval_world(ct, cr)
+                depth[i] = min(float((p @ world[b][1, :3]).min() + world[b][1, 3]) for b, p in held)
+            return depth
+
+        floor = np.minimum(low({}), 0) - slack
+        ease = np.ones(len(clock))
+        for _ in range(12):
+            out = self.refine_clip(anim, spec, ease)
+            deep = low(out[2], out[1]) < floor
+            if not deep.any():
+                break
+            # 前後幾格一起少疊，動作才不會抖
+            near = np.convolve(deep, np.hanning(11)[1:-1], "same")
+            ease *= 1 - 0.25 * np.minimum(near, 1)
+        return out
+
+    def refine_clip(self, anim, spec: HeroClipSpec, ease=None):
+        """ease：每一格各疊多少（0～1），沒給就是整支照 spec。
+        回傳更新後的軌道 dict：{(node_idx, path): ndarray}，只改動 Hips/Spine/Chest/Neck/Head 與雙腿"""
         clock, tracks = self._read_clip_data(anim)
         n = len(clock)
         dur = max(float(clock[-1]), 1e-4)
         motion = resolve_source(spec.source).load()
-        mclip = MotionClip(motion, spec.t0, spec.t1, in_place=True, mirror=False)
+        mclip = MotionClip(motion, spec.t0, spec.t1, in_place=True, mirror=spec.mirror)
 
         # 記錄動補第 0 幀相對旋轉作為零點，避免不同動作帶偏靜止朝向
         j0, r0 = mclip.sample_u(0.0)
@@ -268,10 +329,13 @@ class HeroClipRefiner:
             if spec.loop:
                 env = 1.0
             else:
-                env = smoothstep(min(u / 0.16, (1.0 - u) / 0.22, 1.0))
+                env = smoothstep(min(u / 0.16 if spec.fades[0] else 1.0, (1.0 - u) / 0.22 if spec.fades[1] else 1.0, 1.0))
+
+            if ease is not None:
+                env *= ease[i]
 
             ct, cr, ow = orig_states[i]
-            jm, rm = mclip.sample_u(u)
+            jm, rm = mclip.sample_u(spec.when(float(t), dur))
 
             # 1. Hips 位移疊加（微幅真實重心起伏與側移）
             hip_d = (jm["Hips"] - hip0_m)
