@@ -2917,6 +2917,7 @@ export const ready = (async () => {
 			earth: matterOf('earth').ground(attribute('color')),
 			plank,
 			cloth: matterOf('cloth').mesh(),
+			dyed: matterOf('dyed').mesh(),
 			feather: (m) => toInk(m, { flat: 0.2, sat: 0.55, gain: 2.1, brush: 5, rim: 1.8 }),
 			def,
 			load: loadGlb,

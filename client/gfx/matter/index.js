@@ -1,5 +1,16 @@
 // 材料登記表。新材料＝新的子類別，加上這裡一筆
-import { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Rock, Timber, Wrought } from './matter.js'
+import {
+	Cloth,
+	DyedCloth,
+	Earth,
+	Flagstone,
+	Gravel,
+	Iron,
+	Masonry,
+	Rock,
+	Timber,
+	Wrought,
+} from './matter.js'
 
 const rock = (id, ink) => Object.assign(new Rock(), { id, ink })
 const timber = (id, ink) => Object.assign(new Timber(), { id, ink })
@@ -123,6 +134,9 @@ export const MATTERS = {
 		id: 'cloth',
 		ink: { flat: 0.55, sat: 0.45, gain: 1.1, brush: 5, rim: 0.6, bump: false, metal: 0 },
 	}),
+	dyed: Object.assign(new DyedCloth(), {
+		ink: { flat: 0.3, sat: 0.72, gain: 0.72, brush: 5, rim: 0.6, bump: false, metal: 0 },
+	}),
 }
 
 export function matterOf(id) {
@@ -131,7 +145,18 @@ export function matterOf(id) {
 	return m
 }
 
-export { Cloth, Earth, Flagstone, Gravel, Iron, Masonry, Matter, Rock, Timber } from './matter.js'
+export {
+	Cloth,
+	DyedCloth,
+	Earth,
+	Flagstone,
+	Gravel,
+	Iron,
+	Masonry,
+	Matter,
+	Rock,
+	Timber,
+} from './matter.js'
 export { Blend } from './blend.js'
 export {
 	blendLight,

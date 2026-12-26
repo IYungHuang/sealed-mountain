@@ -114,3 +114,15 @@ export class Cloth extends InkMatter {
 		return m
 	}
 }
+
+/** 染過的布：顏色在頂點上，一塊一個樣 */
+export class DyedCloth extends Cloth {
+	id = 'dyed'
+	mesh() {
+		const m = super.mesh()
+		m.vertexColors = true
+		m.color.setScalar(1)
+		m.side = THREE.DoubleSide
+		return m
+	}
+}

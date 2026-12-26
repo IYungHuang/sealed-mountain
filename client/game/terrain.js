@@ -57,6 +57,7 @@ BossCine.createTerrain = (THREE, env) => {
 		/** 立在場中、擋到自己時要淡出的東西：[{ object, mats }] */
 		near: [],
 		cloth: env.cloth,
+		dyed: env.dyed,
 		feather: env.feather,
 		glower: env.glower,
 		def,
