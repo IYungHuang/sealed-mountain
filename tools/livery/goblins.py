@@ -82,6 +82,9 @@ BIG = Goblin(
     leg=(0.165, -0.05, 0.12, 0.13),
 )
 
+#: 小個子的手指彎攏，繞著前後向的柄
+CLOSED = tuple(SMALL.fist(0.445, 0.28, (0.352, 0.45), 68))
+
 # 生成時的皮膚偏粉、布偏黃：往灰褐壓一點，讓他像不見天日的人
 GRIME = Dye(ALL, rgb("#6f665a"), keep=0.8, rough=0.88, gain=0.92, dust=(rgb("#8f897c"), 0.18))
 
@@ -294,13 +297,15 @@ class Role:
     loose: tuple = ()
     #: 兩隻手怎麼握；沒寫的是握拳夾著前後向的柄
     holds: object = None
+    #: 手指怎麼彎攏；原始模型的手是攤開的
+    fists: tuple = ()
     #: 身體與每件裝備各留幾個三角面，0 是照舊
     keep: tuple = ()
 
     def build(self, src, out):
         path = str(Path(out) / self.file)
         glb = Glb(str(src / f"{self.source}_v1_single_atlas.glb"))
-        Riser(glb, self.body.joints(), self.body.regions(), [GRIME], fitted=True, blend=8).rise(self.file[:-4])
+        Riser(glb, self.body.joints(), self.body.regions(), [*self.fists, GRIME], fitted=True, blend=8).rise(self.file[:-4])
         for bone, up, at in self.loose:
             glb.add_bone(bone, up, at)
         for make in self.gear:
@@ -333,6 +338,7 @@ ROLES = {
         "foe_bolter.glb", "GoblinApprentice", SMALL, (crossbow, helmet), bolter,
         (idle("Idle", "UAL1:Sword_Idle", 0.4), *blow("Butt", SLASH, 0.5), flinch()),
         holds=cradled,
+        fists=CLOSED,
         keep=(15000, 3600, 3000),
     ),
     "chief": Role(
