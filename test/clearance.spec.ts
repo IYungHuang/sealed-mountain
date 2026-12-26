@@ -4,6 +4,7 @@ import {
 	aboveSeen,
 	chunkHidden,
 	pillarWant,
+	Settled,
 	sideHidden,
 	wallHidden,
 } from '../client/game/camera/clearance.js'
@@ -15,6 +16,18 @@ describe('Clearance', () => {
 		expect(aboveSeen(15)).toBeCloseTo(0.5)
 		expect(aboveSeen(14.4)).toBeCloseTo(1)
 		expect(aboveSeen(10)).toBe(1)
+	})
+
+	it('頭上的東西不停在半透明，在界線上晃動也不會忽有忽無', () => {
+		const s = new Settled()
+		for (let i = 0; i < 60; i++) s.step(0.5, 1 / 60)
+		expect(s.seen).toBe(1)
+		for (let i = 0; i < 60; i++) s.step(0.3, 1 / 60)
+		expect(s.seen).toBe(0)
+		for (let i = 0; i < 60; i++) s.step(0.6, 1 / 60)
+		expect(s.seen).toBe(0)
+		// 切鏡頭：馬上到位
+		expect(s.step(1, 1 / 60)).toBe(1)
 	})
 
 	it('右側岩塊：出招特寫或自己站在右路時收起來', () => {

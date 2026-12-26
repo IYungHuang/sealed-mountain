@@ -26,7 +26,7 @@ import { blaze, flame } from '../gfx/fx.tsl.js'
 import { inkModel } from '../gfx/ink.js'
 import { useBounces } from '../gfx/matter/bounce.js'
 import { matterOf } from '../gfx/matter/index.js'
-import { aboveSeen } from '../game/camera/clearance.js'
+import { aboveSeen, Settled } from '../game/camera/clearance.js'
 import { space } from '../game/camera/space.js'
 
 export const additive = (m) =>
@@ -166,6 +166,8 @@ export class World {
 	airs = []
 	/** 鏡頭升到這麼高之前，橫過上空的東西要全部淡掉 */
 	aloft = 15.6
+	overhead = new Settled()
+	clearedAt = 0
 
 	/** 玩家能轉的視角：正面朝哪、左右各幾度（弧度）、[最近, 最遠]、俯仰能加減多少。由場地空間給 */
 	get view() {
@@ -241,8 +243,9 @@ export class World {
 	/** 有人提著走的燈現在在哪（世界座標）、多亮 0～1；場上有這種燈的世界自己接 */
 	carry(_at, _k) {}
 	/** 鏡頭離地 y：越過上空的東西之前先讓它們消失。預設俯視時它們本來就在畫面外 */
-	clearAbove(y) {
-		const seen = aboveSeen(y, this.aloft)
+	clearAbove(y, now = performance.now()) {
+		const seen = this.overhead.step(aboveSeen(y, this.aloft), (now - this.clearedAt) / 1000)
+		this.clearedAt = now
 		for (const { object, mats } of this.above) {
 			object.visible = seen > 0
 			for (const m of mats) m.opacity = seen

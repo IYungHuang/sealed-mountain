@@ -8,6 +8,27 @@ export function aboveSeen(y, aloft = 15.6) {
 	return clamp01((aloft - y) / 1.2)
 }
 
+/**
+ * 半透明的東西滿是雜點，不能停在中間：只在「看得到」與「看不到」兩邊停留，中間只是過場。
+ * 兩邊的門檻錯開，鏡頭在界線上晃動時不會忽有忽無
+ */
+export class Settled {
+	seen = 1
+	want = 1
+	/** raw：照高度算出來的 0～1；dt：過了幾秒 */
+	step(raw, dt) {
+		if (raw > 0.65) this.want = 1
+		else if (raw < 0.35) this.want = 0
+		// 已經離開界線，多半是切了鏡頭：不留過場
+		if (raw === this.want) this.seen = raw
+		else {
+			this.seen += (this.want - this.seen) * (1 - Math.exp(-dt * 11))
+			if (Math.abs(this.want - this.seen) < 0.02) this.seen = this.want
+		}
+		return this.seen
+	}
+}
+
 /** 右側岩塊要不要整塊收起來 */
 export function sideHidden({ shot, path, close, starX }) {
 	return !!((shot && !path) || (close && starX > 3))
