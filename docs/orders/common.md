@@ -6,6 +6,7 @@
 - **不用程式拼幾何當成品**，不用 SVG、CSS 形狀畫圖。模型用專案裡現有的，或 mint.gg 的 CC0 模型改（`tools/world/mint.py`，目錄檔已在 `/private/tmp/claude-501/s/770479535044/scratchpad/mintcat/catalog.json`，不見了就從 github.com/mintdotgg/free-3d-models 取）。免費的可以直接下載；要花錢、要註冊帳號就停下來問使用者。每個來源記進 `assets/ATTRIBUTION.md`。
 - 美術禁忌：骷髏、角、尖刺、十字、外露齒輪、發光的眼睛、綠皮膚、血手印；第 25 層以前不出現黃銅。低彩度，石 `#5C5E63`、木 `#4A3F35`、鐵 `#3C3F45`、石灰白 `#A9A294`。
 - **東西都用了二十年**：石、木、鐵、布一律用 `client/gfx/matter` 的材料（`matterOf(...)`），它們帶掃描紋理與老化；不要自己調一塊乾淨的顏色。
+- **減面不准自己填面數**：外來的高面數模型一律用 `tools/livery/intake.py` 收，說清楚最近會被拍多近，面數與貼圖由程式算；沒有收據的模型過不了測試。見 [fineness.md](../fineness.md)。
 - **場地不是長方形**：外形用 `plot([[x,z],…])`；雙方開場不排成一排、不在同一平面，敵人的到場由劇情、事件或隨機決定。
 - 戰鬥畫面不加解說文字。執行中不增減燈、不切換 `castShadow`。
 - 格式：Tab、不加分號、單引號。改過的檔案跑 `npx prettier --write`。

@@ -1,11 +1,18 @@
 """收模型：把高面數的原檔減面、重新展開貼圖，再把原檔的顏色、粗糙度與凹凸烘到新的貼圖上。
 直接減面會沿著貼圖接縫裂開；先焊起來再減，細節改由凹凸貼圖留著。輸出的檔案一塊網格、一份材質，供 Riser 與 Gear 使用。
-用法：blender -b --python-exit-code 1 --python tools/livery/intake.py -- <高面數.glb> <輸出.glb> <面數> <貼圖邊長> [只留哪份材質] [保留細節的地方 y0,y1,r]"""
+面數與貼圖大小不能自己填，由 fineness.py 照「最近拍多近」算；達不到標準就不輸出。
+用法：blender -b --python-exit-code 1 --python tools/livery/intake.py -- <高面數.glb> <輸出.glb> <hand|face|body|near|far> <原檔一公尺在遊戲裡幾公尺> [只留哪份材質] [保留細節的地方 y0,y1,r]"""
+import json
+import random
 import sys
 import tempfile
 from pathlib import Path
 
 import bpy
+from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(Path(__file__).parent))
+from fineness import GRADES, Receipt
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 #: 往外找原檔表面的距離（公尺）；衣服的夾層比這個厚，不會烘到另一面
@@ -33,6 +40,33 @@ def load(path, material):
     return high
 
 
+tris_of = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
+area_of = lambda o: sum(p.area for p in o.data.polygons)
+
+
+def drift(points, low):
+    """原檔的點離減面後的表面多遠 → (百分之九十九的點以內, 最遠)"""
+    tree = BVHTree.FromPolygons([v.co for v in low.data.vertices], [p.vertices for p in low.data.polygons])
+    far = sorted(tree.find_nearest(p)[3] for p in points)
+    return far[int(len(far) * 0.99)], far[-1]
+
+
+def settle(high, grade, scale, keep):
+    """從邊長合格的面數開始，走樣就加，直到兩樣都合格 → (模型, 走樣, 最糟, 原檔面數)"""
+    g, px, source = GRADES[grade], GRADES[grade].pixel(scale), tris_of(high)
+    points = [v.co.copy() for v in high.data.vertices]
+    random.seed(1)
+    points = random.sample(points, min(len(points), 20000))
+    count = g.count(area_of(high), scale)
+    while True:
+        low = lighten(high, count, keep)
+        most, worst = (d / px for d in drift(points, low))
+        if (most <= g.drift and worst <= g.worst) or count >= source:
+            return low, most, worst, source
+        bpy.data.objects.remove(low)
+        count = min(source, int(count * 1.3))
+
+
 def lighten(high, count, keep):
     """keep：(y0, y1, r) 這段高度、離中線 r 以外的地方（手）少減一點"""
     low = high.copy()
@@ -56,15 +90,27 @@ def lighten(high, count, keep):
             group.add([v.index], 0.12 if fine else 1.0, "REPLACE")
         mod.vertex_group, mod.vertex_group_factor = "coarse", 1.0
     bpy.ops.object.modifier_apply(modifier="less")
+    return low
+
+
+def unwrap(low):
+    """重新展開貼圖 → 用到幾成"""
+    bpy.ops.object.select_all(action="DESELECT")
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
     for layer in list(low.data.uv_layers):
         low.data.uv_layers.remove(layer)
     low.data.uv_layers.new(name="UVMap")
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.003, area_weight=0.6)
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.001, area_weight=0.6)
     bpy.ops.object.mode_set(mode="OBJECT")
     low.data.shade_smooth()
-    return low
+    used, uv = 0.0, low.data.uv_layers[0].data
+    for p in low.data.polygons:
+        q = [uv[i].uv for i in p.loop_indices]
+        used += abs(sum(a.x * b.y - b.x * a.y for a, b in zip(q, q[1:] + q[:1]))) / 2
+    return used
 
 
 def bake(high, low, size):
@@ -128,10 +174,19 @@ def bake(high, low, size):
     links.new(bump.outputs[0], face.inputs["Normal"])
 
 
-def main(src, out, count, size, material="", keep=""):
+def main(src, out, grade, scale, material="", keep=""):
+    g, scale = GRADES[grade], float(scale)
     high = load(src, material)
-    low = lighten(high, int(count), tuple(map(float, keep.split(","))) if keep else None)
-    bake(high, low, int(size))
+    low, most, worst, source = settle(high, grade, scale, tuple(map(float, keep.split(","))) if keep else None)
+    used, area, tris = unwrap(low), area_of(low), tris_of(low)
+    size = g.size(area, used, scale) or 4096
+    px = g.pixel(scale)
+    paper = Receipt(grade, scale, source, tris, (area / tris / 0.433) ** 0.5 / px, most, worst, size, (used / area) ** 0.5 * size * px)
+    print("RECEIPT", Path(out).name, paper.record(), f"貼圖用到 {used:.0%}")
+    if paper.faults():
+        sys.exit("不合格：" + "、".join(paper.faults()))
+    bake(high, low, size)
+    low.data["intake"] = json.dumps(paper.record())
     low.name = low.data.name = Path(out).stem
     bpy.data.objects.remove(high)
     with tempfile.TemporaryDirectory() as folder:
@@ -139,7 +194,7 @@ def main(src, out, count, size, material="", keep=""):
             if image.name in ("color", "rough", "normal"):
                 image.filepath_raw, image.file_format = f"{folder}/{image.name}.png", "PNG"
                 image.save()
-        bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=False, export_image_format="AUTO", export_yup=True)
+        bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=False, export_image_format="AUTO", export_yup=True, export_extras=True)
     print("OK", out, sum(len(p.vertices) - 2 for p in low.data.polygons))
 
 
