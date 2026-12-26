@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canStand, dist, findPath, onFloor, type Vec } from '../src/rules/arena.js'
 import {
+	AURA,
 	COST,
 	RALLY_HEAL,
 	activeSeats,
@@ -169,6 +170,22 @@ describe('行動點', () => {
 		r.players.p0.ap = MAX_AP
 		expect(act(r, { kind: 'attack', card: 'guard' })).toBe(true)
 		expect(act(r, { kind: 'attack', card: 'guard' })).toBe(false)
+	})
+	it('守護記得是誰給的：還護著時別人再喊不換人，範圍外的人沒有', () => {
+		const r = room(3)
+		put(r, 'p0', { x: 0, z: 4 })
+		put(r, 'p1', { x: 1.5, z: 4 })
+		put(r, 'p2', { x: 1.5, z: 4 + AURA + 1 })
+		const giver = (u: string) => r.players[u].statuses.find((s) => s.id === 'guarded')?.by
+		for (const u of ['p0', 'p1', 'p2']) r.players[u].ap = MAX_AP
+		expect(act(r, { kind: 'attack', card: 'guard' })).toBe(true)
+		expect([giver('p0'), giver('p1'), giver('p2')]).toEqual(['p0', 'p0', undefined])
+		// p2 走近後由 p1 再喊一次：原本的兩個人不變，新的記 p1
+		put(r, 'p2', { x: 2.5, z: 4 })
+		expect(submitBossBeat(r, 'p1', { kind: 'attack', card: 'guard' } as never, 1).accepted).toBe(
+			true,
+		)
+		expect([giver('p0'), giver('p1'), giver('p2')]).toEqual(['p0', 'p0', 'p1'])
 	})
 	it('戰吼補血要 3 點：一回合的點數只夠喊一次，攢滿才能喊兩次', () => {
 		const r = room()

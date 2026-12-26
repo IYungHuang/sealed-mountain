@@ -58,6 +58,8 @@ export interface StatusState {
 	stack?: number
 	/** 用掉才消失的狀態有多重；沒寫是 1 */
 	power?: number
+	/** 誰給的（uid）。只給畫面用：守護在每個人腳邊長成施放者的樣子 */
+	by?: string
 }
 /** 能帶狀態的人或魔王 */
 export interface StatusHost {

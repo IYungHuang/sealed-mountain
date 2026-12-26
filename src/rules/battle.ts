@@ -3866,8 +3866,11 @@ function executeAttack(
 	if (shieldBroken && guarding) addStatus(foe, 'opened', { left: 1 })
 	for (const u of reached) {
 		const m = room.players[u]
-		if (card === 'guard') addStatus(m, 'guarded')
-		else {
+		// 已經被護著的人記得原本是誰給的，畫面才不會中途換樣
+		if (card === 'guard') {
+			const held = m.statuses.find((s) => s.id === 'guarded')
+			addStatus(m, 'guarded', { by: held?.by ?? uid })
+		} else {
 			m.hp = Math.min(m.maxHp, m.hp + RALLY_HEAL)
 			addStatus(m, 'rallied')
 		}
