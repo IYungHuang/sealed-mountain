@@ -1,11 +1,25 @@
 // 舊地城的哥布林。本來就住在牆縫裡，城裡清空地下街之後搬了出來，靠撿來的東西過活；弩是他們修好的。
 // 他們不懂戰術，看到人就追：把他們引到弩線上，或拉鏈子提早射，比硬打省事。
 import { angleFrom, dist, type Shape, type Vec } from '../arena.js'
-import { Loom, Rouse } from '../arenaChanges.js'
-import { AT_OLDTOWN, MILL, OLDTOWN } from '../arenas/oldtown.js'
+import { Drop, Loom, Rise, Tumble } from '../arenaChanges.js'
+import { AT_OLDTOWN, DEEP_WATER, MILL, OLDTOWN, PERCHES } from '../arenas/oldtown.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
+import {
+	All,
+	Any,
+	Chance,
+	FewLeft,
+	FoeBelow,
+	FromTurn,
+	HeroBelow,
+	LaidOut,
+	Opened,
+	type StageEvent,
+	Trodden,
+} from '../events.js'
 import { DefeatLeader } from '../goals.js'
 import { Leave, Pounce, Pull, Restart, Splash } from '../moves.js'
+import { type Opening, Remembered } from '../openings.js'
 
 const disc = (at: Vec, r: number): Shape => ({ type: 'disc', x: at.x, z: at.z, r })
 /** 兩個候選範圍：人在的地方，或他往旁邊讓一步會到的地方 */
@@ -141,8 +155,8 @@ export const CHIEF: FoeDef = {
 			reach: 0,
 			quick: 0.2,
 			patience: 20_000,
-			// 鏈子先繃緊，下一回合鷹架才垮；他把三條弩線接到同一個絞盤上，躺著的也被踢起來
-			enter: [new Loom('fast'), new Rouse('scrapper', 0.5)],
+			// 鏈子先繃緊，下一回合鷹架才垮；他把三條弩線接到同一個絞盤上
+			enter: [new Loom('fast')],
 		},
 	],
 	moves: [
@@ -190,6 +204,93 @@ export const CHIEF: FoeDef = {
 	],
 }
 
+/** 第一次來：他們正把別人家的東西搬走，鏈主背對著街口 */
+const HAUL: Opening = {
+	id: 'haul',
+	start: OLDTOWN.start,
+	foes: {
+		chief: { facing: Math.PI },
+		left: { at: { x: -6.6, z: -3.2 }, perch: 1.5 },
+		bolter: { at: { x: -7, z: -5.6 }, perch: 3 },
+	},
+}
+/** 上次輸了：這次對岸有人開門，從屋頂上繞進來；他們守著街口等人 */
+const DOOR: Opening = {
+	id: 'door',
+	start: [
+		{ x: -6.6, z: -3.2 },
+		{ x: -7, z: -5.6 },
+		{ x: -5, z: -6.8 },
+		{ x: -3.2, z: -6.8 },
+	],
+	foes: {
+		chief: { at: { x: -3.2, z: 1.8 } },
+		left: { at: { x: -1.4, z: 6.6 } },
+		bolter: { at: { x: 6.4, z: -1 }, perch: 1.5 },
+	},
+}
+/** 打贏過再來：走到橋上才被兩頭堵住 */
+const BRIDGE: Opening = {
+	id: 'bridge',
+	start: [
+		{ x: -0.8, z: 0.3 },
+		{ x: 0.8, z: -0.2 },
+		{ x: -1.2, z: -1.9 },
+		{ x: 1.4, z: 1.7 },
+	],
+	foes: {
+		chief: { at: { x: -0.6, z: 7.2 }, facing: Math.PI },
+		left: { at: { x: -5.4, z: -2 } },
+		bolter: { at: { x: 6.4, z: -1 }, perch: 1.5 },
+	},
+}
+export const OLDTOWN_OPENINGS = { HAUL, DOOR, BRIDGE }
+
+/** 鏈主之外還站著兩個以內，後面的人才擠得進來 */
+const ROOM_FOR_MORE = new FewLeft(3)
+const EVENTS: readonly StageEvent[] = [
+	// 放下箱子跳下來
+	{ id: 'jump', when: new Opened('haul'), then: [new Tumble('left', 0, 'underLanding')] },
+	// 水底一直有一個
+	{
+		id: 'wet',
+		when: new All(new Opened('haul', 'door'), new Any(new FromTurn(2), new Trodden(DEEP_WATER))),
+		then: [new Rise('right', 0, 1, 'drain')],
+	},
+	{ id: 'culvert', when: new Opened('bridge'), then: [new Rise('right', 0, 1, 'culvert')] },
+	// 腳下的木板有人踩上來，弩手站不住
+	{
+		id: 'slipWest',
+		when: new All(new Opened('haul'), new Any(new Trodden(PERCHES.west), new LaidOut('fast'))),
+		then: [new Tumble('bolter', 0.2, 'underLanding')],
+	},
+	{
+		id: 'slipEast',
+		when: new All(new Opened('door', 'bridge'), new Trodden(PERCHES.east)),
+		then: [new Tumble('bolter', 0.2, 'underWash')],
+	},
+	// 屋頂上的親戚看不下去
+	{
+		id: 'kin',
+		when: new Any(new FoeBelow('chief', 0.75), new FromTurn(5)),
+		hold: ROOM_FOR_MORE,
+		then: [new Rise('kin', 0, 0.5, 'awning')],
+	},
+	// 鷹架垮下來，震開了塌屋的地窖
+	{
+		id: 'cellar',
+		when: new LaidOut('fast'),
+		hold: ROOM_FOR_MORE,
+		then: [new Rise('cellar', 0, 0.5, 'cellar')],
+	},
+	// 樓上住的人推一張桌子下來替你擋
+	{
+		id: 'neighbour',
+		when: new All(new FromTurn(3), new HeroBelow(0.5), new Chance(0.3)),
+		then: [new Drop('rack', 'table')],
+	},
+]
+
 export const OLDTOWN_FIGHT: Encounter = {
 	id: 'oldtown',
 	name: '舊地城',
@@ -203,8 +304,12 @@ export const OLDTOWN_FIGHT: Encounter = {
 	foes: [
 		{ id: 'chief', foe: CHIEF, at: AT_OLDTOWN.chief },
 		{ id: 'left', foe: SCRAPPER, at: AT_OLDTOWN.left, lag: 4000 },
-		{ id: 'right', foe: SCRAPPER, at: AT_OLDTOWN.right, lag: 8000 },
+		{ id: 'right', foe: SCRAPPER, at: AT_OLDTOWN.right, lag: 8000, absent: true },
 		{ id: 'bolter', foe: BOLTER, at: AT_OLDTOWN.bolter, lag: 12_000 },
+		{ id: 'kin', foe: SCRAPPER, at: AT_OLDTOWN.kin, lag: 6000, absent: true },
+		{ id: 'cellar', foe: SCRAPPER, at: AT_OLDTOWN.cellar, lag: 10_000, absent: true },
 	],
+	casting: new Remembered(HAUL, DOOR, BRIDGE),
+	events: EVENTS,
 	goal: new DefeatLeader('chief'),
 }

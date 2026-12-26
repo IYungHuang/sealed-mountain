@@ -7,6 +7,7 @@ import { CoatLayer } from './coats.js'
 import { Feeling } from './temper.js'
 import { Duel, GiantFrame, STRAIGHT, SkyDuel, SwarmDuel } from './duel.js'
 import { space } from './camera/space.js'
+import { Perch } from './perch.js'
 import { Route } from './route.js'
 import { Buttress } from './buttress.js'
 import { GazeLayer } from './pose/gaze.js'
@@ -524,14 +525,16 @@ export class Walker extends FoeActor {
 		this.next = null
 		this.going = null
 		this.stepped = 0
+		this.perch = new Perch()
 		this.group.position.set(this.at.x, 0.35, this.at.z)
 	}
 	get walking() {
-		return !!this.going
+		return !!this.going || this.perch.falling
 	}
 	gait() {
 		const { walk } = this.look,
 			{ going } = this
+		if (this.perch.falling) return this.perch.way.pose()
 		if (!going) return null
 		const turn = going.gone / walk.stride,
 			k = going.back ? 1 - (turn % 1) : turn % 1
@@ -539,7 +542,9 @@ export class Walker extends FoeActor {
 	}
 	/** 伺服器說牠走了一趟：這一招收完才動身 */
 	travel(f) {
-		const { route } = this
+		const { route, perch } = this
+		perch.follow(f.y || 0, this.at, f.spot, this.env.under(f.spot.x, f.spot.z), f.dazed)
+		if (perch.falling) return this.descend(f)
 		if (!route) return
 		// 站穩了才走到規則說的地方
 		if (this.due && !this.scene && !f.down && this.sink === 0) {
@@ -581,6 +586,24 @@ export class Walker extends FoeActor {
 	follow(f) {
 		super.follow(f)
 		this.travel(f)
+	}
+	/** 從高處下來的那一段：位置由它說了算，落地那一下震一震 */
+	descend(f) {
+		const now = this.perch.step(f.dv)
+		this.at.x = this.home.x = now.x
+		this.at.z = this.home.z = now.z
+		this.seen0 = f.steps ?? 0
+		if (!now.landed) return
+		this.env.fx.smoke({
+			x: now.x,
+			y: 0.5,
+			z: now.z,
+			size: 1.1,
+			color: 0x77706a,
+			vy: 0.4,
+			life: 800,
+		})
+		this.env.onImpact?.({ at: this.at, power: this.look.weight * now.landed, kind: 'blow' })
 	}
 	blowAt(D) {
 		if (D.land) return D.land
@@ -668,12 +691,13 @@ export class Walker extends FoeActor {
 			this.at.z = this.home.z
 			this.up = 0
 		}
-		if (this.going) {
+		if (this.going || this.perch.falling) {
 			// 位置已經照路線擺好
 		} else if (D && D.land) {
 			// 躍起來砸，或是貼著地面衝過去
 			const flat = D.land.airborne === false,
 				k = flat ? this.dashAt(lead, D) : this.leapAt(lead)
+			this.perch.leave(k)
 			this.at.x = lerp(this.home.x, D.land.x, k)
 			this.at.z = lerp(this.home.z, D.land.z, k)
 			if (flat && look.veer)
@@ -710,9 +734,10 @@ export class Walker extends FoeActor {
 			s = Math.sin(this.facing),
 			c = Math.cos(this.facing),
 			jit = body.wait > 0 && !f.red ? Math.sin(f.shakeT * 0.16) * 0.05 * body.amp : 0
+		const ground = this.env.under(this.at.x, this.at.z)
 		this.group.position.set(
 			this.at.x - s * back + c * (jit + body.x * 0.12),
-			0.35 + this.env.under(this.at.x, this.at.z) + this.up - sk * (look.height + 0.6),
+			0.35 + ground + this.perch.over(ground) + this.up - sk * (look.height + 0.6),
 			this.at.z - c * back - s * (jit + body.x * 0.12),
 		)
 		this.group.rotation.set(-body.z * 0.22 - f.reel * 0.3, this.facing, -body.x * 0.1, 'YXZ')
@@ -724,7 +749,12 @@ export class Walker extends FoeActor {
 	}
 	coatAt() {
 		const { height } = this.look
-		return { ...this.at, y: 0.35 + this.up + height * 0.55, w: height * 0.4, h: height * 0.7 }
+		return {
+			...this.at,
+			y: this.group.position.y + height * 0.55,
+			w: height * 0.4,
+			h: height * 0.7,
+		}
 	}
 	gleamAt() {
 		const p = this.group.position

@@ -8,9 +8,27 @@ export const MODEL = 'oldtown.glb'
 /** 地面在舞台裡的高度 */
 export const TOP = 0.35
 
-export function pick(res, name, material, shade = true) {
-	const m = res.scene.getObjectByName(name)
+/** 拿走的零件會離開原本的場景，記著才找得到第二次 */
+const taken = new WeakMap()
+function part(res, name) {
+	if (!taken.has(res)) taken.set(res, new Map())
+	const known = taken.get(res),
+		m = known.get(name) ?? res.scene.getObjectByName(name)
 	if (!m) throw new Error(`${MODEL} 裡沒有「${name}」`)
+	known.set(name, m)
+	return m
+}
+/** 同一個零件在別處再用一份：共用形狀，材質與位置自己的，不動到原來那一份 */
+export function copyOf(res, name, material, shade = true) {
+	const m = part(res, name).clone()
+	m.material = material
+	m.castShadow = shade
+	m.receiveShadow = true
+	return grainwise(m)
+}
+
+export function pick(res, name, material, shade = true) {
+	const m = part(res, name)
 	m.material = material
 	m.castShadow = shade
 	m.receiveShadow = true

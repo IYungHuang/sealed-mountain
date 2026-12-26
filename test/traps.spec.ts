@@ -14,12 +14,13 @@ import {
 	trapsDue,
 	WHIFF_MS,
 } from '../src/rules/battle.js'
+import { OLDTOWN_FIGHT } from '../src/rules/bosses/goblins.js'
 import { deviceOf } from '../src/rules/devices.js'
 import { trapOf } from '../src/rules/traps.js'
 
 // 模型與布景還沒做好，正式的清單裡沒有它
 
-const FAR = { x: -7.5, z: 8.4 }
+const FAR = { x: -1, z: 8.4 }
 /** 一個人、第 turn 回合、敵人都不出手也站得遠遠的 */
 function match(at: Vec, turn: number): BossRoomState {
 	const r = newBossRoom('oldtown')
@@ -30,7 +31,16 @@ function match(at: Vec, turn: number): BossRoomState {
 	r.turnNo = turn
 	Object.assign(r.players.a, at, { from: { ...at } })
 	for (const [i, f] of r.foes.entries())
-		Object.assign(f, { x: 7, z: -7 + i * 0.1, candidates: [[], []], holding: i > 0 })
+		Object.assign(f, {
+			x: 7,
+			z: -7 + i * 0.1,
+			candidates: [[], []],
+			holding: i > 0,
+			y: undefined,
+			perched: undefined,
+		})
+	// 這裡只看弩線，不演開場之後的事件
+	r.events = Object.fromEntries(OLDTOWN_FIGHT.events!.map(({ id }) => [id, { omen: 0, done: 0 }]))
 	return r
 }
 function pass(r: BossRoomState): void {
@@ -51,7 +61,7 @@ describe('弩線', () => {
 		for (let t = 1; t < 9; t++) expect(west.armed(t)).toBe(west.wait(t) === 0)
 	})
 	it('預覽說掉多少血就掉多少血', () => {
-		const r = match({ x: -4.8, z: 6 }, 2)
+		const r = match({ x: -4.8, z: 3.6 }, 2)
 		const told = trapHurtAt(r, r.players.a, r.players.a)
 		expect(told).toBeGreaterThan(0)
 		const { hp } = r.players.a

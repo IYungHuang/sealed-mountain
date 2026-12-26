@@ -46,6 +46,7 @@ const scene = (over: Partial<Plight> = {}): Plight => ({
 	heroes: [{ x: 0, z: 0, hp: 50, maxHp: 100 }],
 	foeLeft: () => 1,
 	standing: 3,
+	opening: '',
 	used: () => false,
 	layout: '',
 	since: () => null,

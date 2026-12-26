@@ -23,6 +23,7 @@ from timber import IRON, ROPE, RUNG, WOOD
 from vault import Arch, arcade
 import doors
 import millrace
+import plot
 import uptown
 
 #: 街道兩側的牆、水道半寬、水道比街面低多少
@@ -30,10 +31,20 @@ SIDE, CANAL, DEEP = 8.7, 1.8, 0.34
 NORTH, SOUTH = -7.8, 13.0
 WASH = (4.8, 8.6, -4.6, 2)
 #: 店面的拱：中心 z。拱從 SPRING 起，柱子砌到那裡
-BAYS, SPRING = (-5.7, -1.9, 1.9, 5.7, 9.5), 1.35
+BAYS, SPRING = (-5.7, -1.9, 1.9), 1.35
 #: 東牆中段讓給水車：這一段沒有店面，(從, 到)
 MILL = (millrace.SPAN[0] + 0.2, millrace.SPAN[1] - 0.2)
 SHOP = Arch(1.3, 1.25)
+#: 南邊那段水道往東南彎進磨坊；兩岸的街面與它共用同一條邊
+WEST_BANK = [(-1.8, 1.1), (-1.2, 3.6), (1.4, 5.8), (4.6, 6.7), (8.9, 7.05)]
+EAST_BANK = [(1.8, 1.1), (2.4, 2.6), (4.2, 3.9), (8.9, 4.75)]
+BEND = [*WEST_BANK, *reversed(EAST_BANK)]
+#: 塌掉的屋子臨街的那一圈，與街口另一邊那間斜著的屋子；與 oldtown.ts 的外形一致
+FALLEN = [(-7.35, 2.6), (-5.95, 4.45), (-3.05, 5.85), (-2.25, 9), (-2.25, SOUTH)]
+LEANING = [(8.7, 7.3), (3.65, 9.05), (3.65, SOUTH)]
+RUIN = [(-8.5, 2.9), *FALLEN, (-8.5, SOUTH)]
+#: 地窖口：塌屋臨街那面牆底下 (x, z)
+CELLAR = (-4.35, 5.22)
 #: 頭上的大拱在哪幾個 z
 SPANS = (-4.4, 3.4, 10.4)
 AWNING = ((0.36, 0.13, 0.10), (0.30, 0.29, 0.22), (0.17, 0.22, 0.22))
@@ -47,15 +58,9 @@ def kerbs():
     """水道兩岸的石緣，一塊塊被踩得磨圓；石橋的兩側也有"""
     stones = []
     for side in (-1, 1):
-        for a, b in ((-4.6, -0.9), (1.1, 4.8)):
-            z = a
-            while z < b - 0.05:
-                e = min(b, z + random.uniform(0.7, 1.15))
-                e = b if b - e < 0.35 else e
-                x0, x1 = sorted((side * CANAL, side * (CANAL + 0.36)))
-                stones.append((quad(x0, x1, z + 0.012, e - 0.012), TOP + random.uniform(0.015, 0.045), TOP - 0.7))
-                z = e
-    for z0, z1 in ((-5.0, -4.6), (-1.0, -0.64), (0.84, 1.2), (4.8, 5.2)):
+        stones += plot.edging([(side * CANAL, -4.6), (side * CANAL, -0.9)], side=-side)
+    stones += plot.edging(WEST_BANK, side=1) + plot.edging(EAST_BANK, side=-1)
+    for z0, z1 in ((-5.0, -4.6), (-1.0, -0.64), (0.84, 1.2)):
         x = -CANAL
         while x < CANAL - 0.05:
             e = min(CANAL, x + random.uniform(0.6, 1.0))
@@ -67,9 +72,110 @@ def kerbs():
 
 def bed():
     """水道的底：鋪得比街面低"""
-    ob = street("bed", -CANAL, CANAL, -4.7, 4.9, 22, 4000)
-    ob.data.transform(Matrix.Translation((0, 0, -DEEP)))
-    return ob
+    ring = [(-CANAL, -4.7), (CANAL, -4.7), *EAST_BANK, *reversed(WEST_BANK)]
+    return plot.ground("bed", ring, 70, 6500, -DEEP)
+
+
+#: 西岸的街面太大一塊，切成三段各自鋪：名字 → 從哪個 z 到哪個 z
+WEST = {"west": (-4.7, 1.9), "square": (1.9, 6.6), "south": (6.6, SOUTH)}
+
+
+def west(name):
+    """西岸的街面，一路鋪到街口；塌屋底下不鋪"""
+    ring = [(-8.8, -4.7), (-CANAL, -4.7), *WEST_BANK, (8.9, 7.5), (3.9, 9.3), (3.9, SOUTH), (-2.5, SOUTH), (-2.5, 9), (-3.3, 6.1), (-6.2, 4.7), (-7.6, 2.9), (-8.8, 2.9)]
+    z0, z1 = WEST[name]
+    part = plot.within(ring, quad(-9, 9.2, z0, z1))
+    return plot.ground(name, [tuple(p) for p in part], round(9 * (z1 - z0) + 14), round(1500 * (z1 - z0)))
+
+
+def east():
+    """東岸的窄街，與洗衣房腳下"""
+    return plot.ground("east", [(CANAL, -4.7), (8.8, -4.7), *reversed(EAST_BANK)], 58, 11000)
+
+
+def indoors():
+    """塌屋與斜屋裡的地：踩實的土與裂掉的石板，比街面低一點"""
+    rings = [RUIN, [(8.8, 7.2), *LEANING[1:], (8.8, SOUTH)]]
+    return join("indoors", [plot.ground(f"in{i}", ring, 60, 4200, -0.1, 0.07, 0.075) for i, ring in enumerate(rings)])
+
+
+def approach():
+    """街口以南的路面：主角走進來的方向，只看得到走不到。兩側的牆由畫面端把街道轉過去再用一次"""
+    return plot.ground("approach", quad(-8.8, 8.8, SOUTH, 34), 130, 5200, gap=0.06, voxel=0.11)
+
+
+def ruin(kind):
+    """塌掉的那間屋子：臨街剩一圈斷牆，裡頭是石堆、斷樑、沒帶走的東西，牆腳有個地窖口"""
+    if kind == "wood":
+        k = plot.timbers("ruin_wood", RUIN, 22, 0.95)
+        x, z = CELLAR
+        # 地窖的門：兩片厚板，斜斜蓋著
+        way = Vector((2.9, 1.4)).normalized()
+        for i in range(5):
+            d = (i - 2) * 0.24
+            board(k, (x + way.x * d - 0.25, 0.62, z + way.y * d + 0.42), (x + way.x * d + 0.24, 0.06, z + way.y * d - 0.46), (way.x, 0, way.y), 0.22, 0.05, RUNG)
+        # 倒在石堆上的整根屋樑，一頭還靠著鄰居的牆
+        rod(k, (-8.5, 3.3, 8.6), (-4.2, 0.55, 7.0), 0.13, RUNG, n=10, seg=11)
+        rod(k, (-8.5, 2.5, 11.0), (-3.4, 0.4, 10.2), 0.12, RUNG, n=10, seg=11)
+        for bx, bz, y, t in ((-7.15, 3.15, 0.05, 0.4), (-6.95, 3.1, 0.6, 1.0), (-3.6, 7.2, 0.75, 0.9)):
+            crate(k, bx, bz, y=y, turn=t)
+        return k.mesh()
+    parts = [plot.rubble("heap", RUIN, 260, 0.95, 12000, clear=[(*CELLAR, 0.75)])]
+    for i, (a, b) in enumerate(zip(FALLEN, FALLEN[1:])):
+        parts.append(plot.stump(f"stump{i}", a, b, -1, 1.1, 2600, seed=i + 3))
+    return join("ruin", parts)
+
+
+def leaning():
+    """街口東邊那間屋子：順著路斜著蓋，門封了，樓上的牆塌了一角"""
+    parts = []
+    for i, (a, b) in enumerate(zip(LEANING, LEANING[1:])):
+        more = {"door": (0.6, 0.5, 1.5), "windows": [(-1.3, 0.4, 0.8, 1.6)]} if i == 0 else {"windows": [(0, 0.4, 0.8, 1.6)]}
+        parts.append(plot.stump(f"lean{i}", a, b, 1, 3.0, 5000, low=2.3, seed=i + 9, **more))
+    # 樓板塌進屋裡，石塊堆在牆角
+    parts.append(plot.rubble("leanheap", [(8.4, 7.9), (4.2, 9.5), (4.2, SOUTH), (8.4, SOUTH)], 90, 0.9, 5000))
+    return join("leaning", parts)
+
+
+def rafters():
+    """斜屋剩下的屋頂：三根樑還架在牆上，中間斷了一根，木板掉得剩幾片"""
+    k = kit("rafters")
+    for i, (z, sag) in enumerate(((9.6, 0), (10.9, 0.9), (12.2, 0))):
+        rod(k, (3.6, 2.75, z), (8.5, 2.9 - sag, z - 0.5), 0.11, RUNG, 0.06, n=10, seg=10)
+    for x, a, b in ((4.3, 9.4, 11.0), (4.75, 9.4, 12.4), (7.4, 9.1, 10.9), (7.9, 9.0, 12.2)):
+        board(k, (x, 2.93, a), (x + random.uniform(-0.1, 0.1), 2.93, b), (1, 0, 0), 0.3, 0.05)
+    for _ in range(6):
+        x, z = random.uniform(4.8, 7.6), random.uniform(9.8, 12.3)
+        turn, long = random.uniform(0, math.pi), random.uniform(0.6, 1.2)
+        dx, dz = math.cos(turn) * long, math.sin(turn) * long
+        board(k, (x - dx, 0.45, z - dz), (x + dx, random.uniform(0.6, 1.4), z + dz), (-dz, 0.3, dx), 0.26, 0.05, RUNG)
+    return k.mesh()
+
+
+def notices():
+    """貼在牆上的告示：清空地下街的公文，撕得剩一半，一張壓著一張"""
+    k = kit("notices")
+    dice = random.Random(11)
+    walls = [((side * (SIDE - 0.11), z), -side) for side, z in ((-1, 3.75), (-1, 0.95), (-1, -0.45))]
+    for (x, z), out in walls:
+        for _ in range(4):
+            w, h = dice.uniform(0.13, 0.21), dice.uniform(0.2, 0.32)
+            q, y, lean, torn = z + dice.uniform(-0.3, 0.3), dice.uniform(1.25, 1.85), dice.uniform(-0.12, 0.12), dice.uniform(0.35, 1)
+            tint = dice.uniform(0.75, 1)
+            grid = []
+            for i in range(7):
+                v, row = i / 6, []
+                for j in range(6):
+                    u = j / 5 * 2 - 1
+                    # 下緣撕掉一塊；沒黏牢的角捲起來
+                    drop = v * (torn + (1 - torn) * 0.5 * (1 + math.sin(u * 4 + q * 7)))
+                    curl = 0.05 * max(0, v - 0.55) * (1 + u)
+                    row.append(Vector((x + out * (0.02 + curl), -(q + u * w + lean * drop), TOP + y + h - 2 * h * drop + lean * u * w)))
+                grid.append(row)
+            col = lambda r, c, p, tint=tint: [0.52 * tint, 0.46 * tint, 0.34 * tint]  # noqa: E731
+            k.patch(grid, col)
+            k.patch([g[::-1] for g in grid], col)
+    return k.mesh()
 
 
 def bays(side):
@@ -353,7 +459,7 @@ def wares():
                 rod(k, (side * SIDE, 2.95, z + dz), (side * (SIDE - 1.05), 2.45, z + dz), 0.04, n=5)
                 rod(k, (side * SIDE, 1.95, z + dz), (side * (SIDE - 0.8), 2.5, z + dz), 0.03, n=4)
             rod(k, (side * (SIDE - 1.05), 2.45, z - 1.55), (side * (SIDE - 1.05), 2.45, z + 1.55), 0.045, n=6)
-    for x, z, y, t in ((-8.05, 3.75, 0, 0.2), (-8.0, 3.8, 0.56, 0.7), (-8.1, 7.55, 0, 1.2), (8.1, 7.6, 0, 0.4), (7.45, 7.75, 0, 1.0), (5.6, -7.2, 0, 0.3), (6.3, -7.25, 0, 1.2)):
+    for x, z, y, t in ((5.6, -7.2, 0, 0.3), (6.3, -7.25, 0, 1.2)):
         crate(k, x, z, y=y, turn=t)
     return k.mesh()
 
@@ -438,11 +544,15 @@ def market():
     # 板面要壓在預告範圍（地面上 0.035）底下，不然危險的地方會被木板蓋住
     LEVEL = -0.012
     k = kit("market")
-    for a, b in ((-4.5, -1.0), (1.2, 4.75)):
+    for a, b in ((-4.5, -1.0), (1.2, 7.0)):
         z = a + 0.16
         while z < b:
-            over = random.uniform(0.18, 0.42)
-            board(k, (-CANAL - over, LEVEL, z), (CANAL + random.uniform(0.18, 0.42), LEVEL, z + random.uniform(-0.03, 0.03)), (0, 0, 1), 0.31, 0.055, RUNG if random.random() < 0.4 else WOOD)
+            lo, hi = plot.span(BEND, z) or (-CANAL, CANAL) if z > 1.1 else (-CANAL, CANAL)
+            x, end = lo - random.uniform(0.18, 0.42), hi + random.uniform(0.18, 0.42)
+            while x < end - 0.05:
+                e = end if end - x < 4.4 else x + random.uniform(3, 4)
+                board(k, (x, LEVEL, z), (e - 0.02, LEVEL, z + random.uniform(-0.03, 0.03)), (0, 0, 1), 0.31, 0.055, RUNG if random.random() < 0.4 else WOOD)
+                x = e
             z += 0.33
     return k.mesh()
 
@@ -490,7 +600,7 @@ def bows():
 
 
 #: 拉發的鏈子掛在哪根柱上 (x, z)；要與 oldtown.ts 的 CHAINS 一致
-CHAINS = {"west": (-7.2, 3.6), "east": (7.3, 3.2), "bridge": (-2.6, 2.6)}
+CHAINS = {"west": (-6.6, 2.2), "east": (7.3, 3.2), "bridge": (-2.6, 2.6)}
 
 
 def winches():
@@ -511,7 +621,7 @@ def winches():
 def grooves():
     """三條弩線在石板上磨出來的刻痕：多年的箭頭都落在同一條線上"""
     k = kit("grooves")
-    for lane, (x0, z0, x1, z1) in {"west": (-4.8, -7.3, -4.8, 8.8), "east": (3.3, -7.3, 3.3, 8.8), "bridge": (-8.3, 0.1, 4.6, 0.1)}.items():
+    for lane, (x0, z0, x1, z1) in {"west": (-4.8, -7.3, -4.8, 4.75), "east": (3.3, -7.3, 3.3, 8.6), "bridge": (-8.3, 0.1, 4.6, 0.1)}.items():
         long = math.hypot(x1 - x0, z1 - z0)
         ux, uz = (x1 - x0) / long, (z1 - z0) / long
         for edge in (-1, 1):
@@ -522,7 +632,7 @@ def grooves():
                 p = (x0 + ux * d - uz * off, z0 + uz * d + ux * off)
                 q = (x0 + ux * e - uz * off, z0 + uz * e + ux * off)
                 # 橋以外的水道上沒有石板可刻
-                if not (abs(p[0]) < CANAL and not -0.9 < p[1] < 1.1):
+                if not (abs(p[0]) < CANAL and p[1] < -0.9) and not any(plot.holds(BEND, *c) for c in (p, q)):
                     w = random.uniform(0.018, 0.034)
                     row = lambda c: [Vector((c[0] - uz * w * s, -(c[1] + ux * w * s), TOP + 0.028)) for s in (-1, 1)]  # noqa: E731
                     k.patch([row(p), row(q)], lambda r, c, v: [0.66 * random.uniform(0.6, 1), 0.63 * random.uniform(0.6, 1), 0.57 * random.uniform(0.6, 1)])
@@ -560,11 +670,16 @@ def washtop(kind):
 DOOR = (0.5, 0.45, 1.1)
 EAST_DOOR = ((SIDE - 0.1, TOP + uptown.THREE + 0.03, -7.08), -math.pi / 2)
 PARTS = {
-    "west": lambda: street("west", -8.8, -CANAL, -4.7, 4.9, 52, 13000, packed=True),
-    "east": lambda: street("east", CANAL, 8.8, -4.7, 4.9, 52, 13000, packed=True),
+    **{name: lambda name=name: west(name) for name in WEST},
+    "east": east,
     "plaza": lambda: street("plaza", -8.8, 8.8, NORTH - 0.1, -4.7, 40, 9000, packed=True),
-    "square": lambda: street("square", -8.8, 8.8, 4.9, 9.9, 60, 14000, packed=True),
-    "south": lambda: street("south", -8.8, 8.8, 9.9, SOUTH, 26, 4500, packed=True),
+    "ruin": lambda: ruin("stone"),
+    "ruin_wood": lambda: ruin("wood"),
+    "leaning": leaning,
+    "rafters": rafters,
+    "indoors": indoors,
+    "approach": approach,
+    "notices": notices,
     "bridge": lambda: street("bridge", -CANAL, CANAL, -0.9, 1.1, 9, 3000, packed=True),
     "bed": bed,
     "kerbs": kerbs,

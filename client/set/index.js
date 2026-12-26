@@ -16,7 +16,16 @@ import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
 import { FreightFire, FreightFloor, FreightGoods, FreightWorks } from './freight.js'
 import { FallenAisle, GateVigil, HallFloor, HallRoof } from './hall.js'
 import { laySet } from './lay.js'
-import { CanalWater, LaneMarks, TownFloor, TownGoods, TownRoof, TownWalls } from './oldtown.js'
+import {
+	CanalWater,
+	LaneMarks,
+	TownFloor,
+	TownGoods,
+	TownRoof,
+	TownBeyond,
+	TownRuin,
+	TownWalls,
+} from './oldtown.js'
 import {
 	EastDoor,
 	HighWalks,
@@ -27,6 +36,7 @@ import {
 	WashHouse,
 	WetBundle,
 } from './uptown.js'
+import { Omens } from './omens.js'
 import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
 import { SealedFloor, SealedRelics, SealedTraces, SealedWalls } from './sealed.js'
@@ -69,6 +79,9 @@ export const PIECES = {
 	basket: TownBasket,
 	bundle: WetBundle,
 	towngoods: TownGoods,
+	townruin: TownRuin,
+	townbeyond: TownBeyond,
+	omens: Omens,
 	townroof: TownRoof,
 	canal: CanalWater,
 	lanes: LaneMarks,
@@ -103,10 +116,12 @@ export const PIECES = {
 	wellladder: WellLadder,
 }
 
-export function pieceOf(type) {
+/** 資料裡 type 以外的欄位是這一件的設定，蓋過類別的預設 */
+export function pieceOf(item) {
+	const { type, ...spec } = typeof item === 'string' ? { type: item } : item
 	const C = PIECES[type]
 	if (!C) throw new Error(`沒有叫「${type}」的零件`)
-	return new C()
+	return Object.assign(new C(), spec)
 }
 
 /** 直橋的布景：只有資料 */
@@ -165,8 +180,29 @@ export const OLDTOWN_SET = {
 		{ type: 'bundle' },
 		{ type: 'ladders' },
 		{ type: 'towngoods' },
+		{ type: 'townruin' },
+		{ type: 'townbeyond' },
 		{ type: 'townroof' },
 		{ type: 'canal' },
+		{
+			type: 'omens',
+			signs: {
+				jump: { sign: 'trickle', at: [[-5.2, 1.4, -2.7]] },
+				wet: { sign: 'bubbles', at: [[6.6, 0, 5.8]] },
+				culvert: { sign: 'bubbles', at: [[0, 0, -3.9]] },
+				slipWest: { sign: 'trickle', at: [[-4.6, 1.4, -3.6]] },
+				slipEast: { sign: 'trickle', at: [[4.2, 1.4, -0.7]] },
+				kin: {
+					sign: 'trickle',
+					at: [
+						[-6.9, 3.4, 0.6],
+						[-6.9, 3.4, 1.8],
+					],
+				},
+				cellar: { sign: 'knocks', at: [[-3.9, 0.7, 5.1]] },
+				neighbour: { sign: 'knocks', at: [[3.9, 2.4, 9.2]] },
+			},
+		},
 		{ type: 'lanes' },
 	],
 }
@@ -263,12 +299,12 @@ export function rebuildSet(kit, set = YARD_SET) {
 			}
 		}
 		drop(kit.stageRig)
-		for (const item of set.pieces) pieceOf(item.type).build(kit)
+		for (const item of set.pieces) pieceOf(item).build(kit)
 	} else rebuildGrey(kit)
 }
 
 export function buildSet(kit, set = BRIDGE_SET) {
-	kit.pieces = set.pieces.map((item) => pieceOf(item.type))
+	kit.pieces = set.pieces.map((item) => pieceOf(item))
 	return laySet(kit, kit.pieces)
 }
 

@@ -2702,6 +2702,7 @@ function stirEvents(room: BossRoomState): readonly StageEvent[] | null {
 			return !f || f.absent ? null : f.hp / f.maxHp
 		},
 		standing: livingFoes(room).length,
+		opening: room.opening ?? '',
 		used: (id) => !!room.spent?.[id],
 		layout: room.layout ?? '',
 		since(id) {
@@ -2979,6 +2980,11 @@ function moveContext(
 			const to = go && arrive(room, foe, go, shapes)
 			if (!to) return false
 			Object.assign(foe, to.at)
+			// 從高處躍下來的，之後就在地上
+			if (foe.perched) {
+				delete foe.perched
+				delete foe.y
+			}
 			if (to.prop < 0) return false
 			room.props[to.prop].standing = false
 			return true

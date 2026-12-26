@@ -6,6 +6,8 @@ import { OLDTOWN_FIGHT } from '../src/rules/bosses/goblins.js'
 import { DRILL, HARD_DRILL } from '../src/rules/bosses/quintain.js'
 import type { Marks } from '../src/rules/bossdata.js'
 import { type Deck, lay, plain } from '../src/rules/decks.js'
+import { heartOf } from '../src/rules/outline.js'
+import { heightAt } from '../src/rules/heights.js'
 import { layoutsOf } from '../src/rules/layout.js'
 
 /** 問到場地沒有的名字就報錯 */
@@ -26,10 +28,10 @@ describe.each(ALL)('$name（$id）的場地', (def) => {
 	const bodies = def.foes.flatMap(({ foe, at, absent }) =>
 		foe.body && !absent ? [{ ...at, body: foe.body, standing: true as const }] : [],
 	)
-	/** 每一塊地的中央 */
+	/** 每一塊地的中央；正中央站著敵人的，走到旁邊就算 */
 	const middles = def.floor
 		.filter((r) => !r.shut)
-		.map((r) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }))
+		.map((r) => nearestSpot(def.floor, bodies, [], heartOf(r)))
 
 	it('開場站位與道具都踩得到地，區域也都鋪了地', () => {
 		def.start.forEach((p, i) => {
@@ -38,8 +40,7 @@ describe.each(ALL)('$name（$id）的場地', (def) => {
 		})
 		for (const { spots } of def.props)
 			for (const p of spots) expect(onFloor(def.floor, p)).toBe(true)
-		for (const { at } of def.zones)
-			expect(onFloor(def.floor, { x: (at.x0 + at.x1) / 2, z: (at.z0 + at.z1) / 2 })).toBe(true)
+		for (const { at } of def.zones) expect(onFloor(def.floor, heartOf(at))).toBe(true)
 	})
 
 	it('從每個站位走得到每一塊地與每個敵人跟前', () => {
@@ -50,6 +51,35 @@ describe.each(ALL)('$name（$id）的場地', (def) => {
 				expect(findPath(def.floor, bodies, from, front)).not.toBeNull()
 			}
 		}
+	})
+
+	it('每一種開場：英雄踩得到地、互不相撞，地面上的敵人走得到，高處的站在地上那麼高', () => {
+		for (const { start, foes = {} } of def.casting?.openings ?? []) {
+			const cast = def.foes.map((f) => ({ ...f, ...foes[f.id] }))
+			const solid = cast.flatMap(({ foe, at, absent, perch }) =>
+				foe.body && !absent && !perch ? [{ ...at, body: foe.body, standing: true as const }] : [],
+			)
+			start.forEach((p, i) => {
+				const mates = start.filter((_, k) => k !== i)
+				expect(canStand(def.floor, solid, mates, p)).toBe(true)
+			})
+			for (const { foe, at, absent, perch } of cast) {
+				if (absent) continue
+				if (perch) expect(heightAt(def, at)).toBe(perch)
+				else {
+					const front = nearestSpot(def.floor, solid, [], { x: at.x, z: at.z + foe.foot + 1 })
+					for (const from of start) expect(findPath(def.floor, solid, from, front)).not.toBeNull()
+				}
+			}
+		}
+	})
+
+	it('事件要的落點，場地都有，而且踩得到地', () => {
+		const marks = strict(def.marks)
+		for (const { then } of def.events ?? [])
+			for (const change of then)
+				for (const name of change.marks)
+					for (const p of marks[name]) expect(onFloor(def.floor, p)).toBe(true)
 	})
 
 	it('招式與階段變化要的落點，場地都有，而且踩得到地', () => {

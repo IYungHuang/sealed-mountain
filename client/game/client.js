@@ -2939,6 +2939,7 @@ export const ready = (async () => {
 			plank,
 			cloth: matterOf('cloth').mesh(),
 			dyed: matterOf('dyed').mesh(),
+			paper: matterOf('paper').mesh(),
 			feather: (m) => toInk(m, { flat: 0.2, sat: 0.55, gain: 2.1, brush: 5, rim: 1.8 }),
 			def,
 			load: loadGlb,
@@ -3849,6 +3850,7 @@ export const ready = (async () => {
 						absent: !!x.absent,
 						spot: { x: x.x, z: x.z },
 						y: x.y || 0,
+						dazed: !!x.stunned,
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
 						phase: x.stage,
@@ -4595,6 +4597,8 @@ export const ready = (async () => {
 				if (instant) terrain.sync(s, true)
 				const def = defOf(s)
 				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
+				if (def.events)
+					terrain.tell({ type: 'events', log: s.status === 'playing' ? s.events : null })
 				if (def.traps) terrain.tell({ type: 'traps', waits: trapWaits(s) })
 				stageAudio.setSignal(airOf(s, def))
 				const cue = !interlude.on && view.cues?.[tellLoom(s) || changed(s)]

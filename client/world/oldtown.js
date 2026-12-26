@@ -127,17 +127,7 @@ export class OldTownWorld extends World {
 				})),
 			),
 		)
-		return [
-			this.rocks(
-				[
-					[-7.4, 17.4, 13, 1.6, -2],
-					[7.6, 17.8, 14, 3.4, -2],
-					[0.4, 23, 16, 5, -3],
-				],
-				1.12,
-				false,
-			),
-		]
+		return []
 	}
 	/** 火把穩穩地燒；鏈主越急，石階口那團火越亂 */
 	flicker(t, heat) {

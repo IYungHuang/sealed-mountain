@@ -5,13 +5,13 @@ import { attribute, mx_noise_float, positionWorld, uniform, uv, vec2, vec3, vec4
 import { STOREY } from '../../src/rules/heights.ts'
 import { trapOf } from '../../src/rules/traps.ts'
 import { fxTime } from '../gfx/fx.js'
-import { gloom } from '../gfx/matter/shy.js'
+import { gloom, recede } from '../gfx/matter/shy.js'
 import { Shallows } from '../water/shallows.js'
 import { Glint, WaterSheet } from '../water/skin.js'
 import { fadeable } from '../world/world.js'
 import { Overhead } from './overhead.js'
 import { DeckSkin, Piece } from './piece.js'
-import { lamplight, MODEL, pick, TOP } from './townkit.js'
+import { copyOf, lamplight, MODEL, pick, TOP } from './townkit.js'
 
 /** 街面、石橋、水道的底與兩岸石緣 */
 export class TownFloor extends DeckSkin {
@@ -20,7 +20,7 @@ export class TownFloor extends DeckSkin {
 	build(kit) {
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
-			for (const name of ['west', 'east', 'plaza', 'square', 'south', 'bridge', 'bed'])
+			for (const name of ['west', 'square', 'south', 'east', 'plaza', 'bridge', 'bed', 'indoors'])
 				kit.stageRig.add(pick(res, name, kit.stone, false))
 			kit.stageRig.add(pick(res, 'kerbs', kit.stone), pick(res, 'steps', kit.stone))
 		})
@@ -63,6 +63,54 @@ export class TownWalls extends Piece {
 		})
 	}
 }
+
+/** 西南角塌掉的屋子、街口斜著的那一間、牆上撕剩的告示 */
+export class TownRuin extends Piece {
+	id = 'townruin'
+	later = true
+	build(kit) {
+		return kit.fetch(MODEL).then((res) => {
+			if (!res) return
+			const { stageRig, masonry, plank, paper } = kit
+			stageRig.add(pick(res, 'ruin', masonry), pick(res, 'ruin_wood', plank))
+			stageRig.add(pick(res, 'notices', paper, false))
+			// 街口那間離鏡頭最近，擋到就淡出
+			const house = new THREE.Group()
+			house.add(pick(res, 'leaning', masonry), pick(res, 'rafters', plank))
+			stageRig.add(house)
+			kit.near.push({ object: house, mats: fadeable(house), people: true })
+		})
+	}
+}
+
+/** 街口再往南：主角走進來的那條街。把兩側店面與底牆繞著街口轉半圈再用一次，走不到，只看得到 */
+export class TownBeyond extends Piece {
+	id = 'townbeyond'
+	later = true
+	build(kit) {
+		return kit.fetch(MODEL).then((res) => {
+			if (!res) return
+			const masonry = recede(gloom(kit.masonry, ...DUSK), 15, 31),
+				street = new THREE.Group()
+			const again = (name, material) => street.add(copyOf(res, name, material, false))
+			for (const tag of ['L', 'R']) {
+				again('pier' + tag, masonry)
+				again('above' + tag, masonry)
+				again('shutters' + tag, kit.plank)
+				again('panes' + tag, lamplight())
+			}
+			again('backs', masonry)
+			again('north', masonry)
+			street.position.z = MOUTH * 2
+			street.rotation.y = Math.PI
+			kit.stageRig.add(street, pick(res, 'approach', recede(kit.stone, 13.5, 25), false))
+			// 鏡頭退到街口外面時，擋在中間的就淡出
+			kit.near.push({ object: street, mats: fadeable(street) })
+		})
+	}
+}
+/** 街口在哪個 z；與 tools/world/build_oldtown.py 的 SOUTH 一致 */
+const MOUTH = 13
 
 /** 店裡的貨、窗板、火把架、弩座、拉發的鏈子 */
 export class TownGoods extends Piece {
@@ -112,7 +160,8 @@ export class CanalWater extends Piece {
 				depth: 0.14,
 				calm: 1,
 				fizz: 1.2,
-				flow: () => [0, 0.32],
+				flow: stream,
+				inside: wet,
 			}),
 			{
 				y: TOP - 0.12,
@@ -142,6 +191,8 @@ export class CanalWater extends Piece {
 	}
 	on(event) {
 		if (event.type === 'reshape' && this.boards) this.settle(event.kit)
+		if (event.type === 'stir')
+			this.water.sim.strike(event.at, { r: event.r, push: event.push, foam: event.push * 0.55 })
 		if (event.type === 'shock')
 			this.water.sim.strike(event.at, { r: 0.8, push: event.power * 0.5, foam: event.power * 0.2 })
 	}
@@ -161,8 +212,39 @@ export class CanalWater extends Piece {
 	}
 	trod = new Map()
 }
-/** 水道的範圍 [x0, z0, x1, z1] */
-const CANAL = [-1.85, -4.7, 1.85, 4.9]
+/** 水道的範圍 [x0, z0, x1, z1]：北段是直的，過了橋往東南彎進磨坊 */
+const CANAL = [-1.9, -4.7, 8.8, 7.1]
+/** 南段的中線：[x, z, 半寬]；水沿著它流。與 oldtown.ts 的 waterS 一致 */
+const BEND = [
+	[0, 1.1, 1.9],
+	[0.7, 3.2, 1.9],
+	[2.8, 4.9, 1.7],
+	[6, 5.6, 1.3],
+	[9, 5.9, 1.3],
+]
+/** 離中線最近的那一段：多遠、多寬、往哪流 */
+function along(x, z) {
+	let best = { off: Infinity }
+	for (let i = 1; i < BEND.length; i++) {
+		const [ax, az, aw] = BEND[i - 1],
+			[bx, bz, bw] = BEND[i],
+			dx = bx - ax,
+			dz = bz - az,
+			long = Math.hypot(dx, dz),
+			k = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / long ** 2)),
+			off = Math.hypot(x - ax - dx * k, z - az - dz * k)
+		if (off < best.off) best = { off, half: aw + (bw - aw) * k, way: [dx / long, dz / long] }
+	}
+	return best
+}
+const wet = (x, z) => (z < 1.1 ? Math.abs(x) < 1.9 : along(x, z).off < along(x, z).half + 0.25)
+/** 收窄的地方流得快 */
+function stream(x, z) {
+	if (z < 1.1) return [0, 0.32]
+	const { half, way } = along(x, z),
+		v = (0.32 * 1.9) / half
+	return [way[0] * v, way[1] * v]
+}
 
 const LIME = [0.92, 0.88, 0.76]
 /** 還有幾回合 → 多亮 */

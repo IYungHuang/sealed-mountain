@@ -12,6 +12,8 @@ export interface Plight {
 	foeLeft(id: string): number | null
 	/** 場上還站著幾個敵人 */
 	readonly standing: number
+	/** 這一場是哪一種開場；只有一種的是空的 */
+	readonly opening: string
 	/** 用過這個機關 */
 	used(device: string): boolean
 	/** 場地現在是哪一個 Layout；沒有就是空的 */
@@ -80,6 +82,17 @@ export class DeviceUsed extends Cue {
 	}
 	met(scene: Plight): boolean {
 		return scene.used(this.id)
+	}
+}
+/** 只在這幾種開場 */
+export class Opened extends Cue {
+	private readonly ids: readonly string[]
+	constructor(...ids: string[]) {
+		super()
+		this.ids = ids
+	}
+	met({ opening }: Plight): boolean {
+		return this.ids.includes(opening)
 	}
 }
 /** 場地換成這個樣子之後 */

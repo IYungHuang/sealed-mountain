@@ -29,10 +29,19 @@ export function overhead(material, y) {
 	)
 	return m
 }
-/** 越高越沒入頭上的黑：牆頂沒有邊，才不像一個開了蓋的盒子。from、to：世界高度；dark：那片黑是什麼顏色 */
-export function gloom(material, from, to, dark = [0.021, 0.016, 0.012]) {
-	const m = material.clone()
-	const gone = smoothstep(from, to, positionWorld.y)
-	m.outputNode = vec4(mix(output.rgb, vec3(...dark).mul(output.a), gone), output.a)
+const UNLIT = [0.021, 0.016, 0.012]
+/** 沒入黑暗，可以疊好幾層。gone：0～1，每一點沒入幾成 */
+function drown(material, gone, dark) {
+	const m = material.clone(),
+		was = material.outputNode ?? output
+	m.outputNode = vec4(mix(was.rgb, vec3(...dark).mul(was.a), gone), was.a)
 	return m
+}
+/** 越高越沒入頭上的黑：牆頂沒有邊，才不像一個開了蓋的盒子。from、to：世界高度；dark：那片黑是什麼顏色 */
+export function gloom(material, from, to, dark = UNLIT) {
+	return drown(material, smoothstep(from, to, positionWorld.y), dark)
+}
+/** 往南越遠越沒入黑：走不到的那一頭不必收尾。from、to：世界 z */
+export function recede(material, from, to, dark = UNLIT) {
+	return drown(material, smoothstep(from, to, positionWorld.z), dark)
 }
