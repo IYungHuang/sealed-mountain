@@ -10,6 +10,7 @@ from PIL import Image
 
 from apose import Spread, X, Y, Z
 from garment import Clear, Garment, Part
+from digits import Digit, Hand, Mitt
 from gear import Borrowed
 from glb import Glb
 from riser import Chain, Joint, Region, Riser
@@ -55,10 +56,28 @@ def skull(p):
 
 spot = lambda *p, arm=0.0: tuple(reshape([p], np.array([arm]))[0])
 limb = lambda *p: spot(*p, arm=1.0)
-ELBOW, WRIST, GRIP = limb(0.345, 1.095, 0.095), limb(0.468, 0.952, 0.166), limb(0.505, 0.872, 0.192)
+#: 手腕在袖口正中間
+ELBOW, WRIST = limb(0.345, 1.095, 0.095), (0.562, 1.175, 0.200)
 #: 指尖：手指朝哪
 TIP = limb(0.538, 0.80, 0.212)
 yz = lambda y, z: spot(0, y, z)[1:]
+
+# ── 手：另外做的，手指各有兩節骨頭 ──
+DIGITS = (
+    Digit("Index", (0.013, 0.118, -0.008), (0.0175, 0.164, -0.010), (0.0207, 0.210, -0.011)),
+    Digit("Middle", (-0.006, 0.120, -0.011), (-0.008, 0.1665, -0.014), (-0.008, 0.220, -0.013)),
+    Digit("Ring", (-0.024, 0.115, -0.008), (-0.030, 0.161, -0.011), (-0.033, 0.207, -0.012)),
+    Digit("Little", (-0.040, 0.104, -0.003), (-0.051, 0.144, -0.001), (-0.058, 0.176, -0.001)),
+    Digit("Thumb", (0.020, 0.068, 0.005), (0.042, 0.105, 0.009), (0.063, 0.143, 0.007), close=(-0.6, 0.0, 0.8)),
+)
+POINT = np.subtract(TIP, WRIST)
+mirrored = lambda p, side: np.asarray(p, "f8") * [side, 1, 1]
+hand = lambda side: Hand(DIGITS, (0, 0.046, 0), (0, 0.100, 0.022), mirrored(WRIST, side), mirrored(POINT, side), (0, 0, 1), side, 1.18)
+LEFT, RIGHT = hand(1), hand(-1)
+#: 前臂朝哪；原本的手從手腕過去多遠的地方切掉，換成另外做的
+FORE, CUFF = np.subtract(WRIST, ELBOW) / np.linalg.norm(np.subtract(WRIST, ELBOW)), 0.022
+beyond = lambda p: (np.stack([abs(X(p)), Y(p), Z(p)], 1) - WRIST) @ FORE
+GRIP = tuple(LEFT.grip)
 
 BODY = Spread(
     trunk=(yz(0.88, 0.07), yz(1.00, 0.10), yz(1.13, 0.085), yz(1.385, 0.05), tuple(skull([0, 1.45, 0.06])[0][1:])),
@@ -146,11 +165,6 @@ def wool(p, c, l):
     return WOOL * (0.5 + 3.0 * l.clip(0, 0.3)) * felt[:, None]
 
 
-def hand(p, c, l):
-    """手上原本烘了一條條髒痕，抹平成乾淨的皮膚；換上另外做的手之後就用不到"""
-    return skin(p, c * 0.25 + rgb("#b08d7c") * 0.75, l * 0.25 + 0.40)
-
-
 def linen(p, c, l):
     weave = 0.93 + 0.12 * noise(p * np.array([90.0, 22.0, 90.0]), 2, 8)
     return LINEN * (0.35 + 0.95 * l) * weave[:, None]
@@ -162,11 +176,18 @@ def skin(p, c, l):
     return grey * 0.68 + c * 0.32
 
 
+def hand_skin(p, c, l):
+    """手的貼圖比臉紅、也比臉平：血色退得更多，關節與皺紋的明暗拉開，才像同一個人"""
+    mid = np.median(l)
+    deep = np.clip(0.38 + (l - mid) * 2.1, 0.05, 0.85)
+    return (0.16 + 0.84 * deep) * PALE / 0.76 * 0.90 + c * 0.10
+
+
 # 高度都是擺好之後的座標
 LOW = lambda p: smooth(0.62, 0.05, Y(p))
 SLIT = lambda p: smooth(0.16, 0.10, abs(X(p) + 0.01)) * smooth(0.10, 0.16, Z(p)) * smooth(1.06, 1.0, Y(p))
 COLLAR = lambda p: smooth(0.11, 0.07, abs(X(p))) * smooth(1.36, 1.42, Y(p)) * smooth(0.08, 0.12, Z(p))
-WRISTS = lambda p: BODY.arms(p) * smooth(WRIST[1] + 0.10, WRIST[1] + 0.05, Y(p))
+WRISTS = lambda p: BODY.arms(p) * smooth(-0.012, 0.0, beyond(p))
 bright = lambda c, a, b: smooth(a, b, c @ np.array([0.3, 0.59, 0.11]))
 BODY_CLOTH = Fabrics(
     # 袖子原本烘得比衣身亮
@@ -175,7 +196,6 @@ BODY_CLOTH = Fabrics(
     (lambda p, c: LOW(p) * bright(c, 0.10, 0.34) * (1 - SLIT(p) * bright(c, 0.4, 0.55)), lambda p, c, l: DUSTY * (0.35 + 1.5 * l), 0.98),
     (lambda p, c: np.maximum.reduce([SLIT(p), COLLAR(p), WRISTS(p)]) * bright(c, 0.30, 0.44) * smooth(0.22, 0.14, red(c)), linen, 0.86),
     (lambda p, c: smooth(1.70, 1.72, Y(p)) * smooth(0.06, 0.13, red(c)), skin, 0.68),
-    (lambda p, c: BODY.arms(p) * smooth(WRIST[1] + 0.03, WRIST[1] - 0.01, Y(p)) * np.maximum(smooth(0.06, 0.13, red(c)), smooth(WRIST[1] - 0.03, WRIST[1] - 0.06, Y(p))), hand, 0.68),
 )
 HOOD_CLOTH = Fabrics(
     # 頭巾原本畫了一大片亮面，壓下來才跟外袍是同一塊布
@@ -183,13 +203,18 @@ HOOD_CLOTH = Fabrics(
     (lambda p, c: bright(c, 0.30, 0.5) * smooth(0.14, 0.08, red(c)) * smooth(1.6, 1.66, Y(p)), linen, 0.88),
     (lambda p, c: smooth(1.44, 1.30, Y(p)) * bright(c, 0.2, 0.45) * 0.8, lambda p, c, l: DUSTY * (0.3 + 1.1 * l), 0.98),
 )
+HAND_SKIN = Fabrics((ALL, hand_skin, 0.66))
 #: 頭髮：偏灰、偏暗、又不紅的地方
 HEAD_SKIN = Fabrics((ALL, skin, 0.66), (lambda p, c: smooth(0.13, 0.08, red(c)) * smooth(0.55, 0.42, c.max(1)), lambda p, c, l: (l * 0.62 + c * 0.38) * [1.0, 0.97, 0.92], 0.8))
 
 
 # ── 零件擺上身 ──
 def as_body(pos, nrm):
-    return reshape(pos), nrm
+    p = reshape(pos)
+    # 袖口切平：剛過切口的點拉回切口上
+    over = beyond(p) - CUFF
+    near = (over > 0) & (over < 0.03) & (BODY.arms(p) > 0.5)
+    return p - np.where(near, over, 0)[:, None] * FORE * np.stack([np.sign(X(p)), np.ones(len(p)), np.ones(len(p))], 1), nrm
 
 
 def as_head(pos, nrm):
@@ -212,6 +237,13 @@ class Fitted:
 
 
 CHIN = spot(0, 1.402, 0.108)
+
+
+def bare(p):
+    """身體上不要的：原本的下巴與原本的手"""
+    return ((Y(p) > CHIN[1]) & (Z(p) > CHIN[2])) | ((BODY.arms(p) > 0.5) & (beyond(p) > CUFF + 1e-4))
+
+
 #: 頸根：頭與兜帽都繞著這裡縮放
 NAPE = skull(NECK)[0]
 HOOD_UP = Fitted((1.08, 0.98, 1.14), (0.0, 1.335, 0.075), 0.18)
@@ -406,43 +438,53 @@ def gear(lantern_path):
     return [ExtinguishedLantern("lantern", "Lantern", lantern_path, grip=(0.0, 1.86, 0.0), at=GRIP, scale=0.17, shade=(0.42, 0.43, 0.45))]
 
 
-#: 左手握住提環：指節以下往掌心收
-FINGERS = np.subtract(TIP, GRIP) / np.linalg.norm(np.subtract(TIP, GRIP))
-past = lambda p, d: (p - np.asarray(GRIP)) @ FINGERS - d
-FIST = [
-    Curl(lambda p, d=d: BODY.arm(1)(p) * smooth(-0.012, 0.012, past(p, d)), np.asarray(GRIP) + FINGERS * d, (0, 0, 1), -a) for d, a in ((0.045, 70), (0.005, 62))
-]
 
 # ── 動作資料表 ──
 FEET = {"Left": Stand((BODY.ankle[0], BODY.ankle[1], BODY.ankle[2]), (0.08, 0, 1)), "Right": Stand((-BODY.ankle[0], BODY.ankle[1], BODY.ankle[2]), (-0.08, 0, 1))}
 HOLDS = {
-    "Left": Hold("HandL", GRIP, (0, 0, 1), 120),
+    "Left": Hold("HandL", GRIP, (0, 0, 1), 120, LEFT.face),
     # 右手用手指指的方向說話
-    "Right": Hold("HandR", BODY.mirror(GRIP, -1), BODY.mirror(FINGERS, -1), 120),
+    "Right": Hold("HandR", RIGHT.grip, RIGHT.point, 150, RIGHT.face),
 }
 EL_L, EL_R = (0.66, 1.22, -0.10), (-0.66, 1.22, -0.10)
 
 
-def eve_pose(hips=(0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), left=((0.50, 1.02, 0.18), EL_L, (0.0, -0.10, 1.0)), right=((-0.44, 0.98, 0.14), EL_R, (-0.1, -0.98, 0.15)), legs=None):
+#: 右手手指的樣子：（第一節, 第二節）度
+GRASPS = {
+    "easy": {"Index": (10, 16), "Middle": (16, 20), "Ring": (20, 24), "Little": (22, 26), "Thumb": (6, 8)},
+    "open": {"Index": (-4, 8), "Middle": (2, 8), "Ring": (4, 10), "Little": (2, 12), "Thumb": (-6, 4)},
+    "hush": {"Index": (0, 3), "Middle": (78, 98), "Ring": (82, 100), "Little": (84, 100), "Thumb": (30, 38)},
+    "fist": {"Index": (80, 98), "Middle": (82, 100), "Ring": (84, 100), "Little": (84, 100), "Thumb": (32, 40)},
+}
+#: 左手圈著燈的提把
+AROUND = {"Index": (58, 82), "Middle": (62, 84), "Ring": (64, 86), "Little": (66, 88), "Thumb": (34, 40)}
+
+
+def eve_pose(hips=(0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), left=((0.50, 1.02, 0.18), EL_L, (0.0, -0.10, 1.0)), right=((-0.44, 0.98, 0.14), EL_R, (-0.1, -0.98, 0.15)), legs=None, fingers="easy"):
     trunk = {"Hips": spine, "Spine": spine, "Chest": chest, "Neck": neck, "Head": head}
-    return Pose(trunk, {"Left": Reach(*left), "Right": Reach(*right)}, hips, legs if legs is not None else FEET)
+    return Pose(trunk, {"Left": Reach(*left), "Right": Reach(*right)}, hips, legs if legs is not None else FEET, RIGHT.bend(GRASPS[fingers]))
 
 
 HOME = {n: np.array(j.at, "f8") for n, j in JOINTS.items()}
-#: 嘴在哪；噓的手離嘴多遠、比嘴低多少（指尖剛好到唇前）
-MOUTH, HUSH_GAP, HUSH_LOW = skull(np.array([0.0, 0.225, 0.150]) * BUST[0] + BUST[1])[0], 0.15, 0.15
+#: 嘴在哪；食指離嘴多遠、指尖比嘴高多少
+MOUTH, HUSH_GAP, HUSH_UP = skull(np.array([0.0, 0.225, 0.150]) * BUST[0] + BUST[1])[0], 0.035, -0.012
 
 
 def hush(near=0.0, **trunk):
-    """右手立在嘴前。照身體這時候的彎度算嘴在哪，換哪個姿勢手都對得準，也都不貼臉"""
+    """食指豎在唇前。照身體這時候的彎度算嘴在哪，換哪個姿勢手都對得準，也都不貼臉"""
     still = eve_pose(**trunk)
     spin, at, last = np.eye(3), HOME["Hips"] + still.hips, HOME["Hips"]
     for bone in ("Hips", "Spine", "Chest", "Neck", "Head"):
         at, last = at + spin @ (HOME[bone] - last), HOME[bone]
         spin = spin @ turn(*still.trunk[bone])
     lips = at + spin @ (MOUTH - last)
-    hand = lips + spin @ np.array([-0.012, -HUSH_LOW, HUSH_GAP + near])
-    trunk["right"] = (tuple(hand), (-0.62, 1.10, 0.20), tuple(spin @ np.array([0.10, 0.99, -0.06])))
+    way, face = np.array([0.06, 0.99, -0.10]), np.array([0.80, 0.0, -0.60])
+    # 手心朝著自己的左邊、略向內；從食指尖倒推手要放哪
+    turned = HOLDS["Right"].aim(None, way, face)
+    index = turned @ (RIGHT.spot(DIGITS[0].tip) - RIGHT.grip)
+    at = lips + spin @ (np.array([0.0, HUSH_UP, HUSH_GAP + near]) - index)
+    trunk["right"] = (tuple(at), (-0.62, 1.10, 0.20), tuple(spin @ way), tuple(spin @ face))
+    trunk["fingers"] = "hush"
     return eve_pose(**trunk)
 
 
@@ -452,8 +494,8 @@ IDLE_A = hush(chest=(1, 0, 0), neck=(4, 0, 0), head=(7, 0, 0), left=LAMP_LOW)
 IDLE_B = hush(hips=(0, -0.006, 0), chest=(2.2, 0, 0), neck=(4, -1, 0), head=(8, -2, 0), left=LAMP_LOW)
 
 # 頭巾落下之後：頭抬起來，燈舉高，另一隻手張開
-RAGE_A = eve_pose(spine=(-1, 0, 0), chest=(-3, 0, 0), head=(3, 2, 0), left=((0.60, 1.50, 0.36), (0.70, 1.28, 0.02), (0.0, -0.05, 1.0)), right=((-0.58, 1.12, 0.24), (-0.70, 1.30, -0.08), (-0.35, -0.92, 0.2)))
-RAGE_B = eve_pose(hips=(0, -0.008, 0), spine=(-1, 0, 0), chest=(-2, 0, 0), head=(4, -3, 0), left=((0.60, 1.52, 0.37), (0.70, 1.28, 0.03), (0.0, -0.05, 1.0)), right=((-0.59, 1.14, 0.25), (-0.70, 1.31, -0.07), (-0.35, -0.92, 0.2)))
+RAGE_A = eve_pose(fingers="open", spine=(-1, 0, 0), chest=(-3, 0, 0), head=(3, 2, 0), left=((0.60, 1.50, 0.36), (0.70, 1.28, 0.02), (0.0, -0.05, 1.0)), right=((-0.58, 1.12, 0.24), (-0.70, 1.30, -0.08), (-0.35, -0.92, 0.2)))
+RAGE_B = eve_pose(fingers="open", hips=(0, -0.008, 0), spine=(-1, 0, 0), chest=(-2, 0, 0), head=(4, -3, 0), left=((0.60, 1.52, 0.37), (0.70, 1.28, 0.03), (0.0, -0.05, 1.0)), right=((-0.59, 1.14, 0.25), (-0.70, 1.31, -0.07), (-0.35, -0.92, 0.2)))
 
 # 最後：身體撐不住了，一肩塌下去、頭歪著，手垂得很低。臉還是一樣平靜
 BROKEN_A = eve_pose(hips=(0.03, -0.09, 0.02), spine=(5, 4, -4), chest=(9, 6, -7), neck=(2, -4, 6), head=(-4, -6, 13), left=((0.60, 0.92, 0.30), (0.74, 1.16, -0.02), (0.1, -0.12, 1.0)), right=((-0.42, 0.92, 0.42), (-0.70, 1.18, 0.04), (0.1, -0.96, 0.25)))
@@ -473,23 +515,23 @@ def pace(phase):
 
 
 # 敲壁：跪下去，用指節在地上敲三下
-KNOCK_TOP = eve_pose(hips=(0, -0.04, 0), spine=(1, -4, 0), chest=(2, -8, 0), neck=(4, 6, 0), head=(6, 6, 0), left=LAMP_LOW, right=((-0.34, 1.86, 0.34), (-0.74, 1.56, 0.06), (0.05, 0.95, 0.30)))
-LAMP_ASIDE = ((0.62, 0.62, 0.24), (0.80, 0.86, -0.06), (0.0, -0.05, 1.0))
-KNOCK_HIT = eve_pose(hips=(0, -0.60, 0.06), spine=(16, 0, 0), chest=(18, -4, 0), neck=(-8, 2, 0), head=(-4, 2, 0), left=LAMP_ASIDE, right=((-0.26, 0.17, 0.80), (-0.62, 0.50, 0.40), (0.05, -0.80, 0.60)))
-KNOCK_BOUNCE = eve_pose(hips=(0, -0.56, 0.05), spine=(14, 0, 0), chest=(15, -5, 0), neck=(-6, 2, 0), head=(-2, 2, 0), left=LAMP_ASIDE, right=((-0.27, 0.40, 0.76), (-0.64, 0.64, 0.36), (0.05, -0.62, 0.78)))
+KNOCK_TOP = eve_pose(fingers="fist", hips=(0, -0.04, 0), spine=(1, -4, 0), chest=(2, -8, 0), neck=(4, 6, 0), head=(6, 6, 0), left=LAMP_LOW, right=((-0.34, 1.86, 0.34), (-0.74, 1.56, 0.06), (0.05, 0.95, 0.30)))
+LAMP_ASIDE = ((0.66, 0.50, 0.34), (0.80, 0.70, 0.02), (0.0, -0.05, 1.0))
+KNOCK_HIT = eve_pose(fingers="fist", hips=(0, -0.74, 0.0), spine=(26, 0, 0), chest=(26, -8, 0), neck=(-18, 4, 0), head=(-14, 4, 0), left=LAMP_ASIDE, right=((-0.20, 0.035, 0.64), (-0.66, 0.42, 0.30), (0.05, -0.80, 0.60)))
+KNOCK_BOUNCE = eve_pose(fingers="fist", hips=(0, -0.69, 0.0), spine=(24, 0, 0), chest=(23, -9, 0), neck=(-16, 4, 0), head=(-12, 4, 0), left=LAMP_ASIDE, right=((-0.21, 0.27, 0.66), (-0.68, 0.52, 0.28), (0.05, -0.62, 0.78)))
 
 # 舉燈：扭到最後面，燈從身前整個掃過去。頭巾落下之後扭得更開、跨得更遠
 LANTERN_TOP = eve_pose(hips=(0, -0.03, -0.03), spine=(1, 14, 0), chest=(2, 22, 0), neck=(2, -14, 0), head=(4, -20, 0), left=((0.72, 1.56, -0.06), (0.80, 1.36, -0.30), (0.6, 0.0, 0.8)), right=((-0.42, 1.10, 0.26), (-0.68, 1.26, -0.04), (0.0, -0.98, 0.2)))
 LANTERN_SWEEP = eve_pose(hips=(0, -0.10, 0.08), spine=(5, -14, 0), chest=(6, -22, 0), neck=(-2, 16, 0), head=(3, 18, 0), left=((-0.06, 1.34, 0.70), (0.42, 1.30, 0.62), (-0.3, 0.0, 0.95)), right=((-0.60, 1.12, 0.02), (-0.74, 1.30, -0.20), (-0.35, -0.92, 0.05)))
 LANTERN_TRAIL = eve_pose(hips=(0, -0.12, 0.08), spine=(6, -18, 0), chest=(8, -28, 0), neck=(-4, 20, 0), head=(2, 22, 0), left=((-0.34, 1.26, 0.60), (0.24, 1.22, 0.58), (-0.4, 0.0, 0.92)), right=((-0.62, 1.10, -0.02), (-0.74, 1.28, -0.22), (-0.35, -0.92, 0.05)))
-FLUNG_TOP = eve_pose(hips=(0, -0.12, -0.10), spine=(-2, 22, 3), chest=(-3, 32, 4), neck=(2, -20, 0), head=(4, -30, -4), left=((0.72, 1.74, -0.26), (0.84, 1.48, -0.42), (0.7, 0.1, 0.7)), right=((-0.52, 1.30, 0.40), (-0.76, 1.30, 0.10), (0.1, -0.9, 0.42)))
-FLUNG_SWEEP = eve_pose(hips=(0, -0.26, 0.18), spine=(10, -22, -3), chest=(14, -30, -5), neck=(-6, 22, 0), head=(0, 26, 5), left=((-0.12, 0.96, 0.84), (0.40, 0.98, 0.74), (-0.3, -0.1, 0.95)), right=((-0.78, 1.34, -0.10), (-0.84, 1.24, -0.30), (-0.85, -0.45, -0.1)))
-FLUNG_TRAIL = eve_pose(hips=(0, -0.28, 0.18), spine=(11, -28, -3), chest=(16, -36, -5), neck=(-8, 26, 0), head=(0, 30, 5), left=((-0.46, 0.94, 0.68), (0.18, 0.94, 0.70), (-0.4, -0.1, 0.9)), right=((-0.80, 1.36, -0.16), (-0.84, 1.24, -0.34), (-0.85, -0.45, -0.1)))
+FLUNG_TOP = eve_pose(fingers="open", hips=(0, -0.12, -0.10), spine=(-2, 22, 3), chest=(-3, 32, 4), neck=(2, -20, 0), head=(4, -30, -4), left=((0.72, 1.74, -0.26), (0.84, 1.48, -0.42), (0.7, 0.1, 0.7)), right=((-0.52, 1.30, 0.40), (-0.76, 1.30, 0.10), (0.1, -0.9, 0.42)))
+FLUNG_SWEEP = eve_pose(fingers="open", hips=(0, -0.26, 0.18), spine=(10, -22, -3), chest=(14, -30, -5), neck=(-6, 22, 0), head=(0, 26, 5), left=((-0.12, 0.96, 0.84), (0.40, 0.98, 0.74), (-0.3, -0.1, 0.95)), right=((-0.78, 1.34, -0.10), (-0.84, 1.24, -0.30), (-0.85, -0.45, -0.1)))
+FLUNG_TRAIL = eve_pose(fingers="open", hips=(0, -0.28, 0.18), spine=(11, -28, -3), chest=(16, -36, -5), neck=(-8, 26, 0), head=(0, 30, 5), left=((-0.46, 0.94, 0.68), (0.18, 0.94, 0.70), (-0.4, -0.1, 0.9)), right=((-0.80, 1.36, -0.16), (-0.84, 1.24, -0.34), (-0.85, -0.45, -0.1)))
 
 # 攬近：兩臂張開，再把人抱到胸前
-GATHER_TOP = eve_pose(hips=(0, -0.01, -0.03), spine=(-3, 0, 0), chest=(-4, 0, 0), neck=(5, 0, 0), head=(6, 0, 0), left=((0.80, 1.46, 0.30), (0.78, 1.30, -0.10), (0.4, 0.0, 0.9)), right=((-0.80, 1.46, 0.30), (-0.78, 1.30, -0.10), (-0.80, 0.1, 0.58)))
+GATHER_TOP = eve_pose(fingers="open", hips=(0, -0.01, -0.03), spine=(-3, 0, 0), chest=(-4, 0, 0), neck=(5, 0, 0), head=(6, 0, 0), left=((0.80, 1.46, 0.30), (0.78, 1.30, -0.10), (0.4, 0.0, 0.9)), right=((-0.80, 1.46, 0.30), (-0.78, 1.30, -0.10), (-0.80, 0.1, 0.58)))
 GATHER_CLASP = eve_pose(hips=(0, -0.08, 0.06), spine=(6, 0, 0), chest=(8, 0, 0), neck=(4, 0, 0), head=(8, 0, 0), left=((0.24, 1.26, 0.60), (0.66, 1.18, 0.34), (-0.5, -0.1, 0.85)), right=((-0.22, 1.34, 0.56), (-0.66, 1.20, 0.32), (0.93, 0.05, 0.35)))
-WIDE_TOP = eve_pose(hips=(0, -0.06, -0.10), spine=(-7, 0, 2), chest=(-9, 0, 4), neck=(8, 0, 0), head=(6, 0, -5), left=((0.84, 1.66, 0.12), (0.84, 1.44, -0.24), (0.5, 0.1, 0.85)), right=((-0.86, 1.62, 0.14), (-0.84, 1.40, -0.24), (-0.92, 0.25, 0.28)))
+WIDE_TOP = eve_pose(fingers="open", hips=(0, -0.06, -0.10), spine=(-7, 0, 2), chest=(-9, 0, 4), neck=(8, 0, 0), head=(6, 0, -5), left=((0.84, 1.66, 0.12), (0.84, 1.44, -0.24), (0.5, 0.1, 0.85)), right=((-0.86, 1.62, 0.14), (-0.84, 1.40, -0.24), (-0.92, 0.25, 0.28)))
 WIDE_CLASP = eve_pose(hips=(0, -0.30, 0.18), spine=(14, 0, 0), chest=(16, 0, -3), neck=(-12, 0, 0), head=(-10, 0, 6), left=((0.22, 0.92, 0.84), (0.64, 0.92, 0.54), (-0.5, -0.1, 0.85)), right=((-0.20, 1.00, 0.80), (-0.64, 0.92, 0.52), (0.93, -0.1, 0.35)))
 
 # 噓：挺身，再整個人靠過來；手一直停在嘴前
@@ -549,9 +591,9 @@ def report(glb):
 
 def main(folder, lantern, out):
     # 原本的頭切掉了，還剩一小截下巴，在頭雕底下會露出一片
-    body = Part(f"{folder}/body.glb", as_body, (BODY_CLOTH,), drop=lambda p: (Y(p) > CHIN[1]) & (Z(p) > CHIN[2]))
+    body = Part(f"{folder}/body.glb", as_body, (BODY_CLOTH,), drop=bare)
     glb = body.glb
-    riser = Riser(glb, JOINTS, REGIONS, FIST, fitted=True, blend=5)
+    riser = Riser(glb, JOINTS, REGIONS, fitted=True, blend=5)
     riser.pos, riser.nrm, riser.tris = body.riser.pos, body.riser.nrm, body.riser.tris
     riser.rise("eve")
     if not glb.json.get("samplers"):
@@ -560,6 +602,9 @@ def main(folder, lantern, out):
     for piece in garments(folder, (riser.pos, riser.nrm)):
         piece.hang(glb)
     glb.add_bone("Lantern", "HandL", at=GRIP)
+    RIGHT.bones(glb)
+    for mitt in (Mitt("hand_r", RIGHT, f"{folder}/hand.glb", (HAND_SKIN,)), Mitt("hand_l", LEFT, f"{folder}/hand.glb", (HAND_SKIN,), AROUND)):
+        mitt.hang(glb)
     for piece in gear(lantern):
         piece.hang(glb)
     perform(Rig(glb, HOLDS, bend=68, ease=0.03), CLIPS)

@@ -46,11 +46,13 @@ def matrix(q):
 
 @dataclass(frozen=True)
 class Reach:
-    """一隻手：hand 手的位置；elbow 手肘往哪邊撐；way 手上的東西（或手指）指哪。座標都以身體靜置時為準"""
+    """一隻手：hand 手的位置；elbow 手肘往哪邊撐；way 手上的東西（或手指）指哪；face 手心朝哪（沒寫就看手臂順不順）。
+    座標都以身體靜置時為準"""
 
     hand: tuple
     elbow: tuple
     way: tuple
+    face: tuple = None
 
 
 def haft(right, elbow_r, way, span, elbow_l):
@@ -71,23 +73,28 @@ class Stand:
 @dataclass(frozen=True)
 class Pose:
     """trunk：骨頭名 → (pitch, yaw, roll)，沿著脊椎往上累加；hips：身體重心移多少；arms：Left／Right → Reach；
-    legs：Left／Right → Stand，沒寫的腿跟著臀部走"""
+    legs：Left／Right → Stand，沒寫的腿跟著臀部走；small：手指這類小骨頭 → 相對靜置時轉多少（矩陣），同一支動作裡每個姿勢都要寫同樣幾根"""
 
     trunk: dict
     arms: dict
     hips: tuple = (0, 0, 0)
     legs: dict = field(default_factory=dict)
+    small: dict = field(default_factory=dict)
 
 
 class Hold:
-    """一隻手怎麼帶著前面的東西轉。at：手的位置；rest：靜置時那樣東西（柄、手指）指哪；roll：前臂最多幫忙扭幾度"""
+    """一隻手怎麼帶著前面的東西轉。at：手的位置；rest：靜置時那樣東西（柄、手指）指哪；roll：前臂最多幫忙扭幾度；face：靜置時手心朝哪"""
 
-    def __init__(self, bone, at, rest, roll=0):
+    def __init__(self, bone, at, rest, roll=0, face=None):
         self.bone, self.at, self.rest, self.roll = bone, np.asarray(at, "f8"), UNIT(rest), np.radians(roll)
+        self.face = face
 
-    def aim(self, arm, way):
+    def aim(self, arm, way, face=None):
         """arm：前臂轉了多少（矩陣）→ 手轉多少"""
-        return between(arm @ self.rest, way) @ arm
+        if face is None:
+            return between(arm @ self.rest, way) @ arm
+        frame = lambda d, n: np.stack([UNIT(d), UNIT(n - UNIT(d) * (n @ UNIT(d))), np.cross(UNIT(d), UNIT(n - UNIT(d) * (n @ UNIT(d))))], 1)
+        return frame(np.asarray(way, "f8"), np.asarray(face, "f8")) @ frame(self.rest, np.asarray(self.face, "f8")).T
 
 
 @dataclass
@@ -131,6 +138,9 @@ class Rig:
             above = self.up[name]
             world = lambda n: spin[n] @ self.rest[n][:3, :3] if n in spin else self.rest[n][:3, :3] if n in self.rest else np.eye(3)
             out[name] = quat(world(above).T @ world(name))
+        for name, d in pose.small.items():
+            above, own = self.rest[self.up[name]][:3, :3], self.rest[name][:3, :3]
+            out[name] = quat(above.T @ d @ own)
         return out, where["Hips"]
 
     def settle(self, side, reach, spin, where):
@@ -182,7 +192,7 @@ class Rig:
         e = UNIT(e - d * (e @ d)) * np.sqrt(max(0, l1 * l1 - along * along)) + d * along
         spin[upper] = between(chest @ (self.spot(lower) - self.spot(upper)), e) @ chest
         spin[lower] = between(spin[upper] @ fore, d * far - e) @ spin[upper]
-        hand = hold.aim(spin[lower], reach.way)
+        hand = hold.aim(spin[lower], reach.way, reach.face)
         # 沿著前臂的扭轉由前臂分擔，手腕只負責彎
         q, way = quat(hand @ spin[lower].T), UNIT(d * far - e)
         roll = 2 * np.arctan2(q[:3] @ way, q[3])

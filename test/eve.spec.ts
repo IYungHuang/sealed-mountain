@@ -95,7 +95,7 @@ describe('伊芙的外觀與資料', () => {
 		expect(look.transitions.down.clip).toBe('Down')
 	})
 
-	it('畫得到的面數在四萬以內，含獨立提燈網格與人形骨架', () => {
+	it('畫得到的面數在四萬三以內，含獨立提燈網格與人形骨架', () => {
 		let tris = 0
 		const meshes: string[] = []
 		model.scene.traverse((o: any) => {
@@ -106,7 +106,7 @@ describe('伊芙的外觀與資料', () => {
 			}
 		})
 		expect(tris).toBeGreaterThanOrEqual(18000)
-		expect(tris).toBeLessThanOrEqual(40000)
+		expect(tris).toBeLessThanOrEqual(43000)
 		expect(meshes.some((n) => n.toLowerCase().includes('lantern'))).toBe(true)
 		// 分身 hide 宣告的每一個子網格名稱都必須真的存在於模型中
 		for (const name of look.shades.decoy.hide) expect(meshes, name).toContain(name)
@@ -220,23 +220,27 @@ describe('布與地面', () => {
 			}
 	})
 
-	it('噓：手停在嘴前，不貼到臉', () => {
+	it('噓：只豎食指，指尖在嘴前，不貼到臉', () => {
 		for (const [name, t] of [
 			['Idle', 0],
 			['StrikeHush', 0.267],
 		] as const) {
-			const bones = bonesByName(model.scene) as any
 			const head = cloud(name, t, (o) => o.name === 'head')
-			const mixer = new THREE.AnimationMixer(model.scene)
-			mixer.clipAction(clip(name)).play()
-			mixer.setTime(t)
-			model.scene.updateMatrixWorld(true)
-			const hand = bones.HandR.getWorldPosition(new THREE.Vector3())
-			mixer.stopAllAction()
-			const gap = Math.min(...head.map((p) => p.distanceTo(hand)))
-			expect(gap, name).toBeGreaterThan(0.06)
-			expect(gap, name).toBeLessThan(0.3)
+			const hand = cloud(name, t, (o) => o.name === 'hand_r')
+			const gap = Math.min(...hand.map((h) => Math.min(...head.map((p) => p.distanceTo(h)))))
+			expect(gap, name).toBeGreaterThan(0.01)
+			expect(gap, name).toBeLessThan(0.08)
+			// 比食指矮一截的地方才有別的手指
+			const top = hand.reduce((a, b) => (b.y > a.y ? b : a))
+			for (const p of hand.filter((h) => h.y > top.y - 0.05))
+				expect(Math.hypot(p.x - top.x, p.z - top.z), name).toBeLessThan(0.05)
 		}
+	})
+
+	it('敲壁：指節真的碰到地', () => {
+		const low = Math.min(...cloud('StrikeKnock', 0.2, (o) => o.name === 'hand_r').map((p) => p.y))
+		expect(low).toBeGreaterThan(-0.02)
+		expect(low).toBeLessThan(0.05)
 	})
 })
 

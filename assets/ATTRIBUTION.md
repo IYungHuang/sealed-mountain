@@ -257,7 +257,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
-| `models/boss_eve.glb` | 身體、頭雕、兩頂頭巾：作者自製（三向圖生成）；[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（CC0 1.0） | 原始檔在 repo 外的 `eve-sources/`。以 `tools/livery/intake.py` 減面、重烘貼圖，`tools/livery/eve.py` 改成九頭身、照布料分材質、綁骨與裙襬骨、加孩子的石灰手印、做動作；礦燈減面、去亮焰、壓成深鐵灰 |
+| `models/boss_eve.glb` | 身體、頭雕、兩頂頭巾、右手（左手是鏡射）：作者自製（三向圖生成）；[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（CC0 1.0） | 原始檔在 repo 外的 `eve-sources/`。以 `tools/livery/intake.py` 減面、重烘貼圖，`tools/livery/eve.py` 改成九頭身、照布料分材質、綁骨與裙襬骨、換上另外做的手並給右手手指骨頭（`digits.py`）、加孩子的石灰手印、做動作；礦燈減面、去亮焰、壓成深鐵灰 |
 
 `models/cradle.glb` 由 `tools/world/build_cradle.py` 產生，沒有外部來源。
 
