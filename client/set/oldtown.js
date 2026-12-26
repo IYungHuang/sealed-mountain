@@ -2,25 +2,13 @@
 // 有沒有弩線、水道蓋不蓋木板都讀規則目前的地面（kit.def），這裡不認得是哪一場。
 import * as THREE from 'three/webgpu'
 import { attribute, mx_noise_float, positionWorld, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { STOREY } from '../../src/rules/heights.ts'
 import { trapOf } from '../../src/rules/traps.ts'
 import { fxTime } from '../gfx/fx.js'
 import { fadeable } from '../world/world.js'
-import { host } from './kit.js'
 import { Overhead } from './overhead.js'
 import { DeckSkin, Piece } from './piece.js'
-
-const MODEL = 'oldtown.glb'
-/** 地面在舞台裡的高度 */
-const TOP = 0.35
-
-function pick(res, name, material, shade = true) {
-	const m = res.scene.getObjectByName(name)
-	if (!m) throw new Error(`${MODEL} 裡沒有「${name}」`)
-	m.material = material
-	m.castShadow = shade
-	m.receiveShadow = true
-	return m
-}
+import { MODEL, pick, TOP } from './townkit.js'
 
 /** 街面、石橋、水道的底與兩岸石緣 */
 export class TownFloor extends DeckSkin {
@@ -29,7 +17,7 @@ export class TownFloor extends DeckSkin {
 	build(kit) {
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
-			for (const name of ['west', 'east', 'landing', 'square', 'south', 'bridge', 'bed'])
+			for (const name of ['west', 'east', 'plaza', 'square', 'south', 'bridge', 'bed'])
 				kit.stageRig.add(pick(res, name, kit.stone, false))
 			kit.stageRig.add(pick(res, 'kerbs', kit.stone), pick(res, 'steps', kit.stone))
 		})
@@ -74,33 +62,6 @@ export class TownWalls extends Piece {
 				pick(res, 'north', masonry, false),
 				pick(res, 'stairwalls', masonry, false),
 			)
-		})
-	}
-}
-
-/** 洗衣房：屋頂走得上去，擋到人時整間讓開 */
-export class WashHouse extends Piece {
-	id = 'washhouse'
-	later = true
-	build(kit) {
-		const owner = host(kit, kit.def.zones.find((q) => q.id === 'washhouse').at)
-		return kit.fetch(MODEL).then((res) => {
-			if (!res) return
-			const house = new THREE.Group()
-			house.add(
-				pick(res, 'wash', kit.masonry),
-				pick(res, 'washroof', kit.stone),
-				pick(res, 'stone_wash', kit.masonry),
-				pick(res, 'cloth_wash', kit.dyed),
-			)
-			owner.mats.push(...fadeable(house))
-			owner.object.add(house)
-			owner.solid = house
-			const wood = pick(res, 'wood_wash', kit.plank)
-			owner.mats.push(...fadeable(wood))
-			owner.object.add(wood)
-			kit.stageRig.add(owner.object)
-			kit.near.push(owner)
 		})
 	}
 }
@@ -222,7 +183,7 @@ export class LaneMarks extends Piece {
 			shot = uniform(0)
 		const mesh = new THREE.Mesh(geo, this.skin(long, lit, shot))
 		const { x, z } = trapOf(spec).shape()
-		mesh.position.set(x, TOP + 0.035, z)
+		mesh.position.set(x, TOP + 0.035 + (spec.level ?? 0) * STOREY, z)
 		// v 從箭孔往前
 		mesh.quaternion.setFromRotationMatrix(
 			new THREE.Matrix4().makeBasis(

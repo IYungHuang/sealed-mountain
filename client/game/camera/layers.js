@@ -4,6 +4,8 @@ import { onFloor } from '../../../src/rules/arena.ts'
 import { space } from './space.js'
 
 const near = (rate, dt) => 1 - Math.exp(-dt * rate)
+/** 胸口離腳底多高（公尺）；鏡頭收到的 hero 是胸口 */
+const EYE = 1.55
 
 /** 墊底：大廳與結算。永遠佔滿，其他層疊在它上面 */
 export class WatchLayer extends CameraLayer {
@@ -87,17 +89,24 @@ export class FieldLayer extends OrbitLayer {
 	static SOAR = { back: 0.34, flat: 0.36, up: 2.9, wide: 12 }
 	/** 現在為天上的東西讓了多少：1 是一般大小的飛到最高，更大的到 1.5 */
 	soar = 0
+	/** 自己站上高處時，鏡頭跟著上去：每高一公尺抬多少、退多少，往他那邊靠幾成 */
+	static PERCH = { up: 0.5, back: 0.035, toward: 0.07 }
+	/** 現在當作站在多高（公尺） */
+	perch = 0
 	shot(f) {
 		const { back, flat, up, wide } = FieldLayer.SOAR,
 			k = this.soar,
+			p = FieldLayer.PERCH,
+			high = this.perch,
 			at = this.orbit.pivot({ ...this.centre, ...space().overhead.centre }, f.hero)
-		at.y += up * k
+		at.y += up * k + p.up * high
+		at.z += (f.hero.z - at.z) * p.toward * high
 		return this.place(
 			space().keep(
 				this.orbit.eye(
 					at,
 					this.pitch - flat * k,
-					this.far * space().overhead.near * (1 + back * k),
+					this.far * space().overhead.near * (1 + back * k + p.back * high),
 				),
 			),
 			at,
@@ -107,6 +116,9 @@ export class FieldLayer extends OrbitLayer {
 	step(f) {
 		const high = Math.min(1.5, (f.aloft || 0) / 4.6)
 		this.soar += (high - this.soar) * (f.reduced || !this.w ? 1 : near(2.2, f.rdt))
+		// 平台一層以上才算高處，路緣與石板的起伏不動鏡頭
+		const perch = Math.max(0, f.hero.y - EYE - 0.5)
+		this.perch += (perch - this.perch) * (f.reduced || !this.w ? 1 : near(2.6, f.rdt))
 		const to = f.field ? 1 : 0
 		if (f.field && (f.sway < 0.5 || f.reduced)) this.w = 1
 		else this.glide(to, 0.45, f.rdt)

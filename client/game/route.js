@@ -6,10 +6,10 @@ const { lerp } = BossCine
 export class Route {
 	/**
 	 * speed：每秒幾公尺；longest：整條最久走幾毫秒，太遠就加快；
-	 * climbMs：爬一把梯子多久；ladders：會爬的才給
+	 * climbMs：爬一把梯子多久；ladders：會爬的才給；inclines：石階與坡道，見 incline.js
 	 */
-	constructor({ speed, lift, ladders = [], climbMs = 0, longest = Infinity }) {
-		Object.assign(this, { speed, lift, ladders, climbMs, longest })
+	constructor({ speed, lift, ladders = [], inclines = [], climbMs = 0, longest = Infinity }) {
+		Object.assign(this, { speed, lift, ladders, inclines, climbMs, longest })
 		this.segs = []
 		this.gone = 0
 		this.rate = 1
@@ -27,7 +27,12 @@ export class Route {
 			y = tail ? tail.y : this.lift(from.x, from.z)
 		const run = (b) => {
 			const len = Math.hypot(b.x - at.x, b.z - at.z)
-			if (len > 0.02) this.segs.push({ a: at, b: { x: b.x, z: b.z }, len, y, t: 0 })
+			if (len <= 0.02) return
+			// 正好從石階的一頭到另一頭：高度跟著階面走
+			const slope = this.inclines.find((l) => l.way(at, b)),
+				way = slope?.way(at, b)
+			this.segs.push({ a: at, b: { x: b.x, z: b.z }, len, y, t: 0, slope, way })
+			if (slope) y = this.segs.at(-1).y = way > 0 ? slope.y : slope.base
 			at = { x: b.x, z: b.z }
 		}
 		path.forEach((b, n) => {
@@ -70,7 +75,7 @@ export class Route {
 				this.gone += (this.speed * go) / 1000
 				home.x = lerp(s.a.x, s.b.x, k)
 				home.z = lerp(s.a.z, s.b.z, k)
-				home.y = s.y || this.lift(home.x, home.z)
+				home.y = s.slope ? s.slope.height(k, s.way) : s.y || this.lift(home.x, home.z)
 				if (k < 1) return { gone: this.gone, yaw: Math.atan2(s.b.x - s.a.x, s.b.z - s.a.z) }
 			}
 			this.segs.shift()

@@ -3131,6 +3131,7 @@ BossCine.createStage = (THREE, env) => {
 			speed: RUN_SPEED,
 			lift,
 			ladders: env.ladders,
+			inclines: env.inclines,
 			climbMs: CLIMB_MS,
 			longest: WALK_MAX,
 		})
@@ -3813,6 +3814,7 @@ BossCine.createStage = (THREE, env) => {
 		},
 		walk,
 		buffet,
+		homeAt: (i) => heroes[i].home,
 		walking: (i) => !!(heroes[i] && heroes[i].walk),
 		/** 不等了：直接站到目的地 */
 		settle() {

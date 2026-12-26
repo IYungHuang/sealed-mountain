@@ -157,7 +157,7 @@ const CHAINS = [chain('west', -7.2, 3.6), chain('east', 7.3, 3.2), chain('bridge
 const BASKET: DeviceSpot = {
 	id: 'basket',
 	kind: 'basket',
-	at: { x: 4.9, z: -5.5 },
+	at: { x: 4.95, z: -5.4 },
 	to: { x: 6.4, z: -5.2 },
 	reach: 0.9,
 	cost: 1,

@@ -13,12 +13,15 @@ import bpy
 from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from carpentry import board, kit, rod, tone
 from dwelling import face, house, join, raise_wall, slab_roof, street
 from masonry import at, courses, quad, run, wall
 from rooftop import LINEN, WOOL, Beams, Hatch, Parapet, WashLine, Bedrolls, fit
 from stonework import TOP, rock
-from timber import IRON, ROPE, RUNG, WOOD, Timber
+from timber import IRON, ROPE, RUNG, WOOD
+
 from vault import Arch, arcade
+import uptown
 
 #: 街道兩側的牆、水道半寬、水道比街面低多少
 SIDE, CANAL, DEEP = 8.7, 1.8, 0.34
@@ -153,24 +156,6 @@ def spans():
 # ── 木作 ──
 
 
-def kit(name):
-    return Timber(name)
-
-
-def tone(col, k=0.14):
-    return [c * random.uniform(1 - k, 1 + k) for c in col]
-
-
-def board(k, a, b, up, wide, thick=0.05, col=WOOD):
-    p, q = (Vector((v[0], -v[2], TOP + v[1])) for v in (a, b))
-    k.plank(p, q, Vector((up[0], -up[2], up[1])).normalized(), wide, thick, tone(col), random.uniform(0, 40), 6)
-
-
-def rod(k, a, b, r, col=WOOD, sag=0.0, n=8, seg=9):
-    p, q = (Vector((v[0], -v[2], TOP + v[1])) for v in (a, b))
-    k.tube([p.lerp(q, i / n) - Vector((0, 0, sag * math.sin(math.pi * i / n))) for i in range(n + 1)], r, tone(col), seg)
-
-
 def joists():
     """大拱之間的木樑與樓板。漏光的地方是上面那座城的格柵"""
     k = kit("joists")
@@ -188,15 +173,6 @@ def joists():
                 board(k, (x + 0.02, 8.8, z), (b - 0.02, 8.8, z), (0, 0, 1), 0.42, 0.06)
             x = b
         z += 0.46
-    # 通到對岸二樓的木橋
-    for dz in (-0.45, -0.15, 0.15, 0.45):
-        board(k, (-SIDE, 5.05, -7.0 + dz), (SIDE, 5.05, -7.0 + dz), (0, 0, 1), 0.28, 0.06, RUNG)
-    for s in (-0.62, 0.62):
-        rod(k, (-SIDE, 4.93, -7.0 + s), (SIDE, 4.93, -7.0 + s), 0.09, n=12)
-        rod(k, (-SIDE, 5.95, -7.0 + s), (SIDE, 5.95, -7.0 + s), 0.04, n=12)
-        for i in range(8):
-            x = -SIDE + (i + 0.5) * 2 * SIDE / 8
-            rod(k, (x, 4.95, -7.0 + s), (x, 5.97, -7.0 + s), 0.04, n=3)
     return k.mesh()
 
 
@@ -241,6 +217,11 @@ def ironware(k, dice, at):
         x, z = at(0.5, (i + 0.5) / 5)
         lump(k, x, 0.89, z, 0.1, 0.13, IRON, neck=0.95)
         rod(k, (x, 0.99, z), (x + dice.uniform(-0.1, 0.1), 1.0, z + 0.24), 0.014, IRON, n=2, seg=6)
+
+
+def open_shop(side, z):
+    """這家店前面有沒有被洗衣房或石台擋住"""
+    return z > WASH[3] + 0.6 if side > 0 else z > -0.6
 
 
 #: 店種：檯面上擺什麼、棚下掛什麼顏色的東西、腳邊的袋子裝什麼。多一種店就多一筆
@@ -335,7 +316,7 @@ def wares():
     k = kit("wares")
     for side in (-1, 1):
         for i, z in enumerate(BAYS):
-            if side > 0 and WASH[2] - 1.4 < z < WASH[3] + 0.6:
+            if not open_shop(side, z):
                 continue
             seed = i * 2 + (side > 0)
             shop(k, side, z, seed)
@@ -345,25 +326,25 @@ def wares():
                 rod(k, (side * SIDE, 2.95, z + dz), (side * (SIDE - 1.05), 2.45, z + dz), 0.04, n=5)
                 rod(k, (side * SIDE, 1.95, z + dz), (side * (SIDE - 0.8), 2.5, z + dz), 0.03, n=4)
             rod(k, (side * (SIDE - 1.05), 2.45, z - 1.55), (side * (SIDE - 1.05), 2.45, z + 1.55), 0.045, n=6)
-    for x, z, y, t in ((-8.05, 3.75, 0, 0.2), (-8.0, 3.8, 0.56, 0.7), (-8.1, 7.55, 0, 1.2), (8.1, 7.6, 0, 0.4), (7.45, 7.75, 0, 1.0), (-8.05, -3.85, 0, 0.9), (5.6, -7.2, 0, 0.3), (6.3, -7.25, 0, 1.2)):
+    for x, z, y, t in ((-8.05, 3.75, 0, 0.2), (-8.0, 3.8, 0.56, 0.7), (-8.1, 7.55, 0, 1.2), (8.1, 7.6, 0, 0.4), (7.45, 7.75, 0, 1.0), (5.6, -7.2, 0, 0.3), (6.3, -7.25, 0, 1.2)):
         crate(k, x, z, y=y, turn=t)
     return k.mesh()
 
 
-#: 牆上的火把 (哪一側, z)；火由 client/world/oldtown.js 點
-TORCHES = ((-1, -3.8), (-1, 0), (-1, 3.8), (-1, 7.6), (1, 3.8), (1, 7.6), (1, -7.0))
+#: 牆上的火把 (哪一側, z, 腳下那層多高)；火由 client/world/oldtown.js 點
+TORCHES = ((-1, -3.3, 1.5), (-1, 0, 0), (-1, 3.8, 0), (-1, 7.6, 0), (1, 3.8, 0), (1, 7.6, 0), (1, -7.0, 0))
 
 
 def sconces():
     """鐵架與纏了油布的火把"""
     k = kit("sconces")
-    for side, z in TORCHES:
+    for side, z, up in TORCHES:
         x = side * (SIDE - 0.06)
-        rod(k, (x, 1.62, z), (x - side * 0.27, 1.72, z), 0.022, IRON, n=3, seg=7)
-        ring = [Vector((x - side * 0.27 + 0.055 * math.cos(a), -(z + 0.055 * math.sin(a)), TOP + 1.74)) for a in (i / 12 * math.tau for i in range(13))]
+        rod(k, (x, up + 1.62, z), (x - side * 0.27, up + 1.72, z), 0.022, IRON, n=3, seg=7)
+        ring = [Vector((x - side * 0.27 + 0.055 * math.cos(a), -(z + 0.055 * math.sin(a)), TOP + up + 1.74)) for a in (i / 12 * math.tau for i in range(13))]
         k.tube(ring, 0.014, IRON, 6, 0.05)
-        rod(k, (x - side * 0.22, 1.42, z), (x - side * 0.3, 2.0, z), lambda t: 0.024 + 0.014 * t, RUNG, n=5, seg=8)
-        rod(k, (x - side * 0.285, 1.9, z), (x - side * 0.32, 2.12, z), 0.052, (0.05, 0.035, 0.025), n=4, seg=9)
+        rod(k, (x - side * 0.22, up + 1.42, z), (x - side * 0.3, up + 2.0, z), lambda t: 0.024 + 0.014 * t, RUNG, n=5, seg=8)
+        rod(k, (x - side * 0.285, up + 1.9, z), (x - side * 0.32, up + 2.12, z), 0.052, (0.05, 0.035, 0.025), n=4, seg=9)
     return k.mesh()
 
 
@@ -371,7 +352,7 @@ def cloths(side):
     """這一側的棚布：每家一塊，中間垂、前緣剪成波浪"""
     k = kit("clothsL" if side < 0 else "clothsR")
     for i, z in enumerate(BAYS):
-        if side > 0 and WASH[2] - 1.4 < z < WASH[3] + 0.6:
+        if not open_shop(side, z):
             continue
         col = AWNING[(i * 2 + (side > 0)) % 3]
         grid = []
@@ -397,7 +378,6 @@ def cloths(side):
 
 #: 橫過水道的曬衣繩：(z, 高, [(從哪, 多寬, 垂多長, 顏色)])
 LINES = (
-    (-6.4, 3.9, [(0.12, 0.1, 1.1, LINEN), (0.25, 0.07, 0.8, WOOL), (0.62, 0.12, 1.2, (0.33, 0.25, 0.19)), (0.78, 0.08, 0.75, LINEN)]),
     (7.6, 4.3, [(0.1, 0.09, 0.95, (0.30, 0.16, 0.12)), (0.22, 0.12, 1.25, LINEN), (0.7, 0.09, 0.8, WOOL), (0.82, 0.08, 1.0, LINEN)]),
 )
 
@@ -481,7 +461,7 @@ def bows():
 
 
 #: 拉發的鏈子掛在哪根柱上 (x, z)；要與 oldtown.ts 的 CHAINS 一致
-CHAINS = {"west": (-7.2, 3.6), "east": (6.4, 3.4), "bridge": (-2.6, 2.6)}
+CHAINS = {"west": (-7.2, 3.6), "east": (7.3, 3.2), "bridge": (-2.6, 2.6)}
 
 
 def winches():
@@ -536,7 +516,7 @@ def panes(side):
 def washtop(kind):
     x0, x1, z0, z1 = WASH
     plan = lambda *_: [  # noqa: E731
-        Beams([(4.8, 0.6)]),
+        Beams([(5.5, 0.85)]),
         Parapet("east", lambda k: 0.4),
         Hatch(x1 - 1.0, z0 + 1.1),
         WashLine((x0 + 0.5, z0 - 0.05), (x1 - 0.1, z0 - 0.05), 1.5, [(0.06, 0.26, 1.0, LINEN), (0.38, 0.22, 0.8, (0.30, 0.16, 0.12)), (0.68, 0.24, 0.95, LINEN)]),
@@ -546,11 +526,11 @@ def washtop(kind):
     return join(f"{kind}_wash", made if isinstance(made, list) else [made])
 
 
-DOOR = (-0.7, 0.45, 1.1)
+DOOR = (0.5, 0.45, 1.1)
 PARTS = {
     "west": lambda: street("west", -8.8, -CANAL, -4.7, 4.9, 52, 13000),
     "east": lambda: street("east", CANAL, 8.8, -4.7, 4.9, 52, 13000),
-    "landing": lambda: street("landing", -8.8, 8.8, NORTH - 0.1, -4.7, 40, 9000),
+    "plaza": lambda: street("plaza", -8.8, 8.8, NORTH - 0.1, -4.7, 40, 9000),
     "square": lambda: street("square", -8.8, 8.8, 4.9, 9.9, 60, 14000),
     "south": lambda: street("south", -8.8, 8.8, 9.9, SOUTH, 26, 4500),
     "bridge": lambda: street("bridge", -CANAL, CANAL, -0.9, 1.1, 9, 3000),
@@ -567,6 +547,7 @@ PARTS = {
     "wash": lambda: house("wash", WASH, 1.3, {"south": {"door": DOOR}, "west": {"door": (-1.7, 0.45, 1.1), "windows": [(1.3, 0.3, 0.45, 0.95)]}, "north": {"windows": [(0.5, 0.3, 0.45, 0.95)]}}),
     "washroof": lambda: slab_roof("washroof", WASH, 1.5),
     **{f"{k}_wash": lambda k=k: washtop(k) for k in ("stone", "wood", "cloth")},
+    **uptown.PARTS,
     "joists": joists,
     "wares": wares,
     "sconces": sconces,

@@ -37,7 +37,9 @@ import { layoutsOf } from '../../src/rules/layout.ts'
 import { FoeSounds, StageAudio } from './audio/index.ts'
 import { inkModel, makeEmber, makeSmolder, makeHitLight, toInk } from '../gfx/ink.js'
 import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
+import { inclinesOf } from './incline.js'
 import { laddersOf } from './ladder.js'
+import { BasketRide } from './ride.js'
 import { RubblePool } from './rubble.js'
 import { Boom, CameraRattle, GroundBurst, ImpactField, SetTremor, Shock } from './impact.js'
 import { onFloor } from '../../src/rules/arena.ts'
@@ -63,7 +65,7 @@ import { Orbit } from './camera/orbit.js'
 import { Clearance } from './camera/clearance.js'
 import { space, useSpace } from './camera/space.js'
 import { ChangeCue, CueLayer } from './camera/cue.js'
-import { devicesOf } from '../../src/rules/devices.ts'
+import { Carrier, deviceOf, devicesOf } from '../../src/rules/devices.ts'
 import { viewOf } from './views.js'
 import { flames } from '../world/world.js'
 import {
@@ -1034,6 +1036,7 @@ export const ready = (async () => {
 			while (q.length && !seatBusy(i)) {
 				const x = q.shift()
 				if (x.blown) stage3d.blow(i, x.blown)
+				else if (x.ride) stage3d.ride(i, x.ride)
 				else if (x.path) stage3d.cine.walk(i, x.path)
 				else if (x.spill) playSpill(x, i)
 				else if (x.item) playItem(x.item, i)
@@ -1149,11 +1152,18 @@ export const ready = (async () => {
 		for (const u in hurt) stage3d?.cine.react(seatOf(u), 'Hit')
 		for (const id in foes) jolt({ foe: id, damage: foes[id] })
 	}
+	/** 他這一步是不是搭著載人的機關換了位置 */
+	const rodeBy = (uid) => {
+		const act = S.lastAction
+		const spec = act?.uid === uid && devicesOf(defOf(S)).find((d) => d.id === act.device)
+		return !!spec && deviceOf(spec) instanceof Carrier
+	}
 	/** 操作機關：人留在原地出力，打人的是機關，所以不排出招 */
 	function workDevice(act, seat) {
 		const spec = devicesOf(defOf(S)).find((d) => d.id === act.device),
 			prey = foeById(S, act.foe)
-		if (stage3d && spec) stage3d.cine.heave(seat, prey || spec.hit || spec.at)
+		if (stage3d && spec && !rodeBy(act.uid))
+			stage3d.cine.heave(seat, prey || spec.hit || spec.at)
 		if (act.shot) playShot(act.shot)
 		if (act.damage > 0)
 			flashQuality((act.shieldBroken ? '破盾 -' : '-') + act.damage, 'boss-q-perfect')
@@ -1423,7 +1433,11 @@ export const ready = (async () => {
 	}
 	/** 指著哪個機關 */
 	const deviceAt = (at) =>
-		devicesOf(defOf(S)).find((d) => Math.hypot(at.x - d.at.x, at.z - d.at.z) <= 0.8)
+		devicesOf(defOf(S)).find((d) =>
+			deviceOf(d)
+				.posts()
+				.some((p) => Math.hypot(at.x - p.x, at.z - p.z) <= 0.8),
+		)
 	/** 點到操作點、自己也站得夠近，就用那個機關；用不了就當成要走過去 */
 	function useDevice(at) {
 		if (!S || !isMyTurnReady()) return false
@@ -2785,6 +2799,8 @@ export const ready = (async () => {
 					S.phase === 'player_turn' && prevPhase === 'boss_turn' && S.lastDefense?.blown?.[u]
 				if (stage3d && seenSteps[u] !== undefined && blown)
 					todo[i].push({ blown: { ...blown, back: { x: p.x, z: p.z } } })
+				else if (stage3d && seenSteps[u] !== undefined && rodeBy(u))
+					todo[i].push({ ride: { id: S.lastAction.device, to: { x: p.x, z: p.z } } })
 				else if (stage3d && seenSteps[u] !== undefined && !dragged) {
 					// 走過去才踩到：先演走路
 					const last = todo[i].at(-1),
@@ -2993,6 +3009,7 @@ export const ready = (async () => {
 		for (const piece of view.setpieces)
 			place({ parent: stageRig, load: loadGlb, stone: stonework, ink: inkModel }, piece)
 		const ladders = laddersOf(def.floor, terrain.lift)
+		const inclines = inclinesOf(def.floor, terrain.lift)
 
 		const gate = openWorld(def.id, { scene, load: loadGlb, masonry, plank, above: terrain.above })
 		const clearance = new Clearance({ terrain, gate })
@@ -3337,6 +3354,7 @@ export const ready = (async () => {
 			rattle,
 			room: roomFrom,
 			ladders,
+			inclines,
 			chain: gate.drag,
 			vessels,
 			itemKit: ItemKit.forLoader(loadGlb),
@@ -3419,7 +3437,23 @@ export const ready = (async () => {
 			seenLayout = now
 		}
 		let seenLayout = '',
-			seenDevice = 0
+			seenDevice = 0,
+			seenSpent = null
+		/** 哪些機關用過了：告訴場上的零件。搭人的那一趟由 ride 自己說；剛進房就直接就位 */
+		function tellSpent(s) {
+			const snap = !seenSpent || s.status === 'lobby'
+			const was = seenSpent ?? {}
+			seenSpent = { ...s.spent }
+			for (const spec of devicesOf(defOf(s))) {
+				const { id } = spec,
+					times = seenSpent[id] ?? 0
+				if (!snap && times === (was[id] ?? 0)) continue
+				terrain.tell({ type: 'spent', id, times, snap })
+				const it = deviceOf(spec)
+				if (it instanceof Carrier && (snap || !rodeBy(s.lastAction?.uid)))
+					terrain.tell({ type: 'carrier', id, up: it.berth(times) !== it.at, snap })
+			}
+		}
 		let lastItems = [],
 			regain = false,
 			wasInside = false,
@@ -4545,6 +4579,7 @@ export const ready = (async () => {
 						{ reduced: reducedMotion(), view: cams.view, operator: true },
 						nowMs(),
 					)
+				tellSpent(s)
 				if (s.lastAction?.card === 'device' && s.lastAction.seq !== seenDevice) {
 					seenDevice = s.lastAction.seq
 					const spec = devicesOf(def).find((d) => d.id === s.lastAction.device)
@@ -4577,6 +4612,21 @@ export const ready = (async () => {
 					ring.flow.skip()
 				}
 			}, // 進房或重新整理：選單直接就位
+			/** 第 i 個人搭著載人的機關換位置 */
+			ride(i, { id, to }) {
+				const { at, to: top } = devicesOf(defOf(S)).find((d) => d.id === id),
+					home = cine.homeAt(i),
+					// 籃子直上直下：上面那一頭就在正上方，人再跨到樓上
+					trip = new BasketRide({
+						from: { x: home.x, z: home.z, y: terrain.lift(home.x, home.z) },
+						to: { ...to, y: terrain.lift(to.x, to.z) },
+						low: { ...at, y: terrain.lift(at.x, at.z) },
+						high: { ...at, y: terrain.lift(top.x, top.z) },
+					})
+				terrain.tell({ type: 'carrier', id, up: trip.up, ride: trip })
+				sfx.taut()
+				cine.buffet(i, trip)
+			},
 			/** 第 i 個人被推走，或掉下去再拉回來 */
 			blow(i, { from, to, fell, back }) {
 				const post = (defOf(S).moorings || [back]).reduce((a, b) =>

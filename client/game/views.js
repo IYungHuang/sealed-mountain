@@ -74,7 +74,7 @@ const VIEWS = {
 		setpieces: [],
 		stone: { floor: 'townStone', wall: 'townWall' },
 		light: new TownRig(),
-		cues: { fast: { at: { x: -3, y: 1.2, z: -7 }, from: { x: 0.6, y: 3.2, z: 2.6 } } },
+		cues: { fast: { at: { x: -5.6, y: 2.4, z: -5.4 }, from: { x: 1.4, y: 4.2, z: 2.6 } } },
 	},
 	quarters: {
 		space: QuartersSpace,

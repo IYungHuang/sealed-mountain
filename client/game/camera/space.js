@@ -292,7 +292,7 @@ export class QuartersSpace extends HallSpace {
 
 /** 舊地城：街寬、東側立著洗衣房，頭上有大拱 */
 export class TownSpace extends HallSpace {
-	overhead = { near: 0.84, centre: { z: 1.2 } }
+	overhead = { near: 0.93, centre: { y: 0.5, z: 0.4 } }
 	bounds = { box: { x0: -11, x1: 11, z0: -6.6, z1: 15 }, ceiling: 16 }
 }
 

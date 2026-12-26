@@ -5,9 +5,9 @@ import { Beam, Dust, leaking, Mist, Shaft } from './air.js'
 import { flames, World } from './world.js'
 
 const BASE = 0.45
-/** 牆上的火把 [哪一側, z]；鐵架在 tools/world/build_oldtown.py 的 TORCHES */
+/** 牆上的火把 [哪一側, z, 腳下那層多高]；鐵架在 tools/world/build_oldtown.py 的 TORCHES */
 export const TORCHES = [
-	[-1, -3.8],
+	[-1, -3.3, 1.5],
 	[-1, 0],
 	[-1, 3.8],
 	[-1, 7.6],
@@ -35,9 +35,9 @@ const airColor = Fn(([dir]) => {
 	return dark.add(vec3(0.05, 0.066, 0.085).mul(stair))
 })
 
-const ember = ([side, z], k = 1) =>
+const ember = ([side, z, up = 0], k = 1) =>
 	new Bounce({
-		at: [side * 7.6, 1.7, z],
+		at: [side * 7.6, 1.7 + up, z],
 		r: 2.6,
 		tint: [3.6 * k, 1.75 * k, 0.72 * k],
 		face: [-side * 0.8, 0.45, 0],
@@ -102,9 +102,9 @@ export class OldTownWorld extends World {
 	build() {
 		this.root.add(
 			flames(
-				TORCHES.map(([side, z]) => ({
+				TORCHES.map(([side, z, up = 0]) => ({
 					x: side * 8.32,
-					y: BASE + 2.36,
+					y: BASE + 2.36 + up,
 					z,
 					w: 0.34,
 					h: 0.62,
