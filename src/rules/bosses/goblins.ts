@@ -43,7 +43,7 @@ export const SCRAPPER: FoeDef = {
 	name: '拾荒鬼',
 	tall: 1.5,
 	hp: [50, 120, 190, 264],
-	power: [2.3, 2.5, 2.9, 3.7],
+	power: [2.3, 3.05, 3.6, 3.7],
 	turn: 1,
 	body: 0.45,
 	reel: 1400,
@@ -98,7 +98,7 @@ export const BOLTER: FoeDef = {
 	name: '弩手',
 	tall: 1.5,
 	hp: [44, 105, 168, 228],
-	power: [2.3, 2.5, 2.9, 3.7],
+	power: [2.3, 3.05, 3.6, 3.7],
 	turn: 1,
 	body: 0.45,
 	reel: 1400,
@@ -139,8 +139,8 @@ export const CHIEF: FoeDef = {
 	id: 'chief',
 	name: '鏈主',
 	tall: 1.9,
-	hp: [230, 530, 865, 1350],
-	power: [2.5, 2.6, 3, 3.85],
+	hp: [230, 530, 960, 1350],
+	power: [2.5, 3.2, 3.75, 3.85],
 	turn: 1,
 	body: 0.95,
 	reel: 1900,
@@ -219,10 +219,10 @@ const HAUL: Opening = {
 const DOOR: Opening = {
 	id: 'door',
 	start: [
+		// 單數的人繞屋頂，雙數的人留在街口引開注意，把鏈主夾在中間
 		{ x: -6.6, z: -3.2 },
-		{ x: -7, z: -5.6 },
-		// 第三、四個人留在街口引開注意，把鏈主夾在中間
 		{ x: 0.9, z: 8 },
+		{ x: -7, z: -5.6 },
 		{ x: 3.2, z: 8 },
 	],
 	foes: {
