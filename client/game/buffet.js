@@ -161,6 +161,8 @@ export class Lifeline {
 		// 木料材質讀頂點色：繩子是整條同色
 		const dye = new Float32Array((n + 1) * 12).map((_, i) => hue[i % 3])
 		geo.setAttribute('color', new Float32BufferAttribute(dye, 3))
+		// 纖維沿著繩子走；拉到哪裡在 stretch 裡改
+		geo.setAttribute('along', new Float32BufferAttribute(new Float32Array(at.length), 3))
 		geo.setIndex(idx)
 		this.mesh = new Mesh(geo, material)
 		this.mesh.frustumCulled = false
@@ -176,8 +178,10 @@ export class Lifeline {
 	/** 從 a 拉到 b，都是場上的實際高度 */
 	stretch(a, b, slack) {
 		const n = Lifeline.BITS,
-			{ position, normal } = this.mesh.geometry.attributes
+			{ position, normal, along } = this.mesh.geometry.attributes
 		this.v.set(b.x - a.x, b.y - a.y, b.z - a.z).normalize()
+		for (let i = 0; i < along.count; i++) along.setXYZ(i, this.v.x, this.v.y, this.v.z)
+		along.needsUpdate = true
 		this.q.setFromUnitVectors(DOWN, this.v)
 		for (let i = 0; i <= n; i++) {
 			const k = i / n,

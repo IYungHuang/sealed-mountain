@@ -328,3 +328,15 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 | 同上，軀幹與重心的動作 | Quaternius「Universal Animation Library 1 & 2」（CC0 1.0） | 來源網址見前面動作一節 |
 | `foe_scrapper.glb` 的油罐 | 取自 `flasks.glb` | Quaternius「Fantasy Props MegaKit」（CC0） |
 | `foe_chief.glb` 的鏈頭 | 作者自製的滑輪吊架，切下配重石 | 原始檔在 repo 外的素材庫 |
+
+## 材質紋理
+
+`assets/skins/*.jpg` 由 Poly Haven（https://polyhaven.com ，CC0）的 1k 紋理改製，見 `tools/skins/pack.py`：只留明暗與法線，不留顏色。
+
+| 檔案        | 來源               |
+| ----------- | ------------------ |
+| `stone.jpg` | `rock_boulder_dry` |
+| `rock.jpg`  | `rock_face_03`     |
+| `wood.jpg`  | `rough_wood`       |
+| `iron.jpg`  | `rust_coarse_01`   |
+| `weave.jpg` | `hessian_230`      |

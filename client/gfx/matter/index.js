@@ -256,5 +256,7 @@ export {
 	WellRig,
 	useLight,
 } from './light.js'
+export { grainwise } from './plank.js'
+export { Skin, skinsReady } from './skins.js'
 export { hotSeams } from './hot.js'
 export { MatterSource, Painted, Trim } from './source.js'

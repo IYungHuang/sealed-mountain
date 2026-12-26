@@ -26,6 +26,8 @@ import {
 	Weathered,
 	Yellowed,
 } from './aging.js'
+import { grainwise } from './plank.js'
+import { Grain, Skin } from './skins.js'
 import { Painted } from './source.js'
 
 const missing = (name) => {
@@ -54,6 +56,7 @@ export class Flagstone extends Matter {
 	/** 哪裡被踩亮、哪裡一直濕：{ wears, box }，見 worn.js */
 	worn = null
 	aged = [
+		new Skin({ size: 2.2, bold: 0.62, deep: 0.55 }),
 		new Mottle(),
 		new Pits(),
 		new Cracks(),
@@ -73,6 +76,7 @@ export class Flagstone extends Matter {
 export class Masonry extends Flagstone {
 	id = 'masonry'
 	aged = [
+		new Skin({ size: 2.4, bold: 0.5, deep: 0.5 }),
 		new Mottle(),
 		new Pits(),
 		new Cracks({ size: 1.1 }),
@@ -94,32 +98,47 @@ export class InkMatter extends Matter {
 
 export class Rock extends InkMatter {
 	id = 'rock'
-	aged = [new Mottle({ power: 0.7 }), new Cracks({ size: 1.1 }), new Runs({ power: 0.8 })]
+	aged = [
+		new Skin({ file: 'rock', size: 2.6, bold: 0.5, deep: 0.5 }),
+		new Mottle({ power: 0.7 }),
+		new Cracks({ size: 1.1 }),
+		new Runs({ power: 0.8 }),
+	]
 }
 
 export class Timber extends InkMatter {
 	id = 'timber'
-	aged = [new Mottle({ power: 0.7 }), new Weathered()]
-	/** 搬得動的木器：木板橫著釘，木紋也是橫的 */
-	laid = [new Mottle({ power: 0.8 }), new Weathered({ stretch: vec3(1.4, 24, 9) })]
+	aged = [
+		new Grain({ size: 1.2, bold: 0.75, deep: 0.6 }),
+		new Mottle({ power: 0.7 }),
+		new Weathered({ power: 0.6 }),
+	]
+	/** 搬得動的木器 */
+	laid = [
+		new Grain({ size: 1, bold: 0.75, deep: 0.6 }),
+		new Mottle({ power: 0.8 }),
+		new Weathered({ power: 0.5 }),
+	]
 	paint(root) {
-		return inkModel(root, { ...this.ink, aged: this.laid })
+		return grainwise(inkModel(root, { ...this.ink, aged: this.laid }))
 	}
 	ground(seen) {
-		return timberMaterial(seen, this.aged)
+		const m = timberMaterial(seen, this.aged)
+		m.userData.grained = true
+		return m
 	}
 }
 
 export class Iron extends InkMatter {
 	id = 'iron'
-	aged = [new Rust()]
+	aged = [new Skin({ file: 'iron', size: 0.9 }), new Rust()]
 }
 
 /** 工匠打的鐵件：鐵、黃銅、鏽與木板混在同一個模型裡，照頂點色分。tread：給人踩的，會吃地上的元素 */
 export class Wrought extends Matter {
 	id = 'wrought'
 	tread = false
-	aged = [new Rust({ power: 0.7 })]
+	aged = [new Skin({ file: 'iron', size: 0.9, bold: 0.8 }), new Rust({ power: 0.7 })]
 	ground(seen) {
 		return wroughtMaterial(seen, this.tread, this.aged)
 	}
@@ -153,7 +172,13 @@ export class Earth extends Matter {
 /** 布袋、繩索一類的布料 */
 export class Cloth extends InkMatter {
 	id = 'cloth'
-	aged = [new Bleached(), new Stained(), new Mildew(), new Threadbare()]
+	aged = [
+		new Skin({ file: 'weave', size: 0.2, bold: 0.4, deep: 0.4 }),
+		new Bleached(),
+		new Stained(),
+		new Mildew(),
+		new Threadbare(),
+	]
 	/** 顏色在材質上，還是在頂點上 */
 	tinted = false
 	hue = 0x8a8074
@@ -182,7 +207,12 @@ export class DyedCloth extends Cloth {
 /** 麻袋與草繩：編得粗，只會髒，不會透光 */
 export class Sacking extends InkMatter {
 	id = 'sacking'
-	aged = [new Bleached({ power: 0.7 }), new Stained(), new Mildew({ power: 0.7 })]
+	aged = [
+		new Skin({ file: 'weave', size: 0.22, bold: 0.7, deep: 0.6 }),
+		new Bleached({ power: 0.7 }),
+		new Stained(),
+		new Mildew({ power: 0.7 }),
+	]
 }
 
 /** 貼出來的紙：發黃、泡過水、角落破掉。顏色與字在頂點或貼圖上 */

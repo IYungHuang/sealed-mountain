@@ -1,6 +1,7 @@
 // 舊地城各零件共用：同一個模型檔，按名字取一件、換上材質
 import * as THREE from 'three/webgpu'
 import { attribute, positionWorld, uv, vec3, vec4 } from 'three/tsl'
+import { grainwise } from '../gfx/matter/index.js'
 import { fxTime } from '../gfx/fx.js'
 
 export const MODEL = 'oldtown.glb'
@@ -13,7 +14,7 @@ export function pick(res, name, material, shade = true) {
 	m.material = material
 	m.castShadow = shade
 	m.receiveShadow = true
-	return m
+	return grainwise(m)
 }
 
 /** 店裡、樓上與門縫的燈：顏色就是亮度 */

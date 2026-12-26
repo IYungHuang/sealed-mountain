@@ -36,7 +36,7 @@ import { createMusic, createSampler, RECIPES } from './sound.js'
 import { layoutsOf } from '../../src/rules/layout.ts'
 import { FoeSounds, StageAudio } from './audio/index.ts'
 import { inkModel, makeEmber, makeSmolder, makeHitLight, toInk } from '../gfx/ink.js'
-import { GATE_LIGHT, matterOf, useLight } from '../gfx/matter/index.js'
+import { GATE_LIGHT, grainwise, matterOf, skinsReady, useLight } from '../gfx/matter/index.js'
 import { inclinesOf } from './incline.js'
 import { laddersOf } from './ladder.js'
 import { BasketRide } from './ride.js'
@@ -4561,7 +4561,8 @@ export const ready = (async () => {
 		}
 
 		// 模型到齊、著色器都編過一次才開演：等待留在載入畫面，不留到第一次出招
-		await Promise.all(pending)
+		await Promise.all([...pending, skinsReady()])
+		grainwise(scene)
 		await gate.ready
 		scene.updateMatrixWorld(true)
 		const samples = []

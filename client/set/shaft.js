@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { vec4, normalWorld } from 'three/tsl'
 import LEDGES from './shaftLedges.json'
+import { grainwise } from '../gfx/matter/plank.js'
 import { shy } from '../gfx/matter/shy.js'
 import { fadeable } from '../world/world.js'
 import { Moult } from './moult.js'
@@ -29,7 +30,7 @@ function lay(kit, res, name, material) {
 	if (!m) throw new Error(`${MODEL} 裡沒有「${name}」`)
 	m.material = material
 	m.castShadow = m.receiveShadow = true
-	return m
+	return grainwise(m)
 }
 
 const broken = (kit) =>

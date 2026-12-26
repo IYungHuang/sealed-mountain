@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { speckle } from './grain.js'
 import { soakStone } from './ground.js'
+import { plankFrame } from './matter/plank.js'
 import { age } from './matter/aging.js'
 import { bounced } from './matter/bounce.js'
 import { LIT } from './matter/light.js'
@@ -12,6 +13,7 @@ import {
 	BRDF_Lambert,
 	diffuseColor,
 	float,
+	Fn,
 	luminance,
 	materialColor,
 	materialOpacity,
@@ -25,6 +27,7 @@ import {
 	positionGeometry,
 	positionViewDirection,
 	positionWorld,
+	property,
 	reflectVector,
 	roughness,
 	smoothstep,
@@ -45,6 +48,9 @@ const COLD_RIM = LIT.coldRim
 /** 還沉得住氣時的眼睛：石灰灰裡的一點餘溫 */
 const EMBERS = vec3(0.42, 0.34, 0.24)
 
+/** 這個像素的掃描紋理有多亮 -1～1。算顏色時寫好，打光時取用 */
+const GRIT = property('float', 'skinGrit')
+
 class InkLighting extends THREE.LightingModel {
 	constructor(ink) {
 		super()
@@ -54,10 +60,14 @@ class InkLighting extends THREE.LightingModel {
 	start(builder) {
 		// 筆觸：沿模型表面拉長的雜訊，把明暗交界推成一筆一筆的邊
 		const p = positionGeometry.mul(this.ink.brush)
-		this.stroke = speckle(p.mul(vec3(1.6, 0.55, 1.6)))
-			.mul(0.6)
-			.add(speckle(p.mul(3.1)).mul(0.25))
-			.toVar()
+		// 有掃描紋理的照石紋、木紋碎開；圓滑的雜訊會在受光面上留下迷彩一樣的斑
+		this.stroke = (
+			this.ink.grit
+				? GRIT.mul(0.26)
+				: speckle(p.mul(vec3(1.6, 0.55, 1.6)))
+						.mul(0.6)
+						.add(speckle(p.mul(3.1)).mul(0.25))
+		).toVar()
 		super.start(builder)
 	}
 
@@ -65,10 +75,12 @@ class InkLighting extends THREE.LightingModel {
 		const nl = normalView.dot(lightDirection).toVar()
 		const x = nl.add(this.stroke.mul(0.16)).toVar()
 		// 三階：交界、主要受光面、最亮的面
-		const tone = smoothstep(0.02, 0.13, x)
+		const steps = smoothstep(0.02, 0.13, x)
 			.mul(0.42)
 			.add(smoothstep(0.34, 0.47, x).mul(0.33))
 			.add(smoothstep(0.7, 0.84, x).mul(0.25))
+		// 坑坑疤疤的石頭照三階切會變成一塊塊硬邊的色斑：讓明暗順著凹凸走，只留一點分階
+		const tone = this.ink.grit ? mix(x.clamp().pow(0.85), steps, 0.22) : steps
 		const diffuse = diffuseColor.rgb.mul(metalness.mul(0.55).oneMinus())
 		reflectedLight.directDiffuse.addAssign(
 			BRDF_Lambert({ diffuseColor: diffuse }).mul(lightColor).mul(tone),
@@ -81,7 +93,12 @@ class InkLighting extends THREE.LightingModel {
 			spec
 				.min(4)
 				.mul(lightColor)
-				.mul(smoothstep(0.05, 0.16, s.add(this.stroke.mul(0.05))))
+				// 粗糙的石木沒有一片片切開的高光，只在凸起處微微發亮
+				.mul(
+					this.ink.grit
+						? smoothstep(0, 0.6, s).mul(0.5)
+						: smoothstep(0.05, 0.16, s.add(this.stroke.mul(0.05))),
+				)
 				// 平的水面會把整片主光反進鏡頭：不要這道高光，形狀交給下面的倒影
 				.mul(this.ink.still ? this.ink.still.oneMinus() : 1),
 		)
@@ -199,12 +216,13 @@ function coarse(grain) {
 
 /** 模型的老化。大小不一的模型先換成公尺，坑疤才不會跟著縮放 */
 export function weather(m, color, aged, alpha = 1) {
+	m.userData.grained = aged.some((a) => a.directed)
 	const old = age({ color, rough: materialRoughness }, aged, positionGeometry.mul(modelScale))
 	if (old.cover) {
 		m.opacityNode = materialOpacity.mul(old.cover)
 		m.alphaTest = 0.3
 	}
-	m.colorNode = vec4(old.color, alpha)
+	m.colorNode = vec4(gritty(m, old.color, old.grit), alpha)
 	if (!old.normal) return
 	m.roughnessNode = old.rough
 	m.normalNode = old.normal
@@ -320,9 +338,20 @@ export function inkModel(root, opts) {
 	return root
 }
 
+/** 記下紋理的明暗給打光用；顏色照舊 */
+function gritty(m, color, grit) {
+	if (!grit) return color
+	m.ink.grit = true
+	return Fn(() => {
+		GRIT.assign(grit)
+		return color
+	})()
+}
+
 /** 把算好的樣子交給材質。soaks：吃不吃地上的元素 */
-function finish(m, color, rough, normal, soaks) {
+function finish(m, { color, rough }, { normal, grit }, soaks) {
 	m.ink.pitted = !!normal
+	color = gritty(m, color, grit)
 	if (soaks) return soakStone(m, color, rough, normal)
 	m.colorNode = vec4(color, 1)
 	m.roughnessNode = rough
@@ -359,8 +388,7 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null,
 		.mul(soot)
 		.mul(vec3(...tone))
 	const old = age({ color: plain, rough: m.roughness }, aged, p, seen.g.oneMinus())
-	const { color, rough } = wearDown(old, usage)
-	finish(m, color, rough, old.normal, !dry)
+	finish(m, wearDown(old, usage), old, !dry)
 	return m
 }
 
@@ -385,7 +413,7 @@ export function wroughtMaterial(seen, soaks = false, aged = []) {
 	const rough = mix(float(0.84), mix(float(0.62), float(0.34), brass), metal)
 	m.metalness = 0
 	const old = age({ color: base, rough }, aged, p)
-	finish(m, old.color, old.rough, old.normal, soaks)
+	finish(m, old, old, soaks)
 	m.metalnessNode = metal.mul(0.62)
 	return m
 }
@@ -440,7 +468,11 @@ export function timberMaterial(seen, aged = []) {
 	m.roughness = 0.78
 	m.metalness = 0
 	const p = positionGeometry
-	const grain = speckle(p.mul(vec3(18, 2.2, 3.4)))
+	const grain = speckle(
+		plankFrame()
+			.into(p)
+			.mul(vec3(18, 2.2, 3.4)),
+	)
 		.mul(0.5)
 		.add(0.5)
 	const wash = speckle(p.mul(vec3(1.2, 2.4, 1.2)))
@@ -456,6 +488,6 @@ export function timberMaterial(seen, aged = []) {
 		float(1).sub(seen.b.smoothstep(0.04, 0.4).mul(0.5)),
 	)
 	const old = age({ color: dry, rough: m.roughness }, aged, p, seen.g.oneMinus())
-	finish(m, old.color, old.rough, old.normal, true)
+	finish(m, old, old, true)
 	return m
 }

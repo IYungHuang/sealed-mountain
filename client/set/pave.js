@@ -1,4 +1,5 @@
 // 地面幾何：石板、泥土、木板。零件只拿網格，不自己填材質參數。
+import { measureGrain } from '../gfx/matter/plank.js'
 
 const fract = (n) => n - Math.floor(n)
 const hash = (n) => fract(Math.sin(n * 127.1) * 43758.5453)
@@ -155,7 +156,7 @@ export function plankMesh(THREE, w, h, d, shade = 0.55) {
 		pushVert(pos, col, x0, -hh, z0, shade * 0.7, 0.08, 0.65)
 		idx.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3)
 	}
-	return geom(THREE, pos, col, idx)
+	return measureGrain(geom(THREE, pos, col, idx))
 }
 
 /** 布袋：底寬、腰收、口紮起來，不是球 */

@@ -1,5 +1,6 @@
 // 東西放久了的樣子：裂、崩角、垂流的水痕、積灰、返潮、鏽。每一種是一個 Aging，材料用資料列出自己有哪幾種。
 // 跟 worn.js 的分別：那邊是「這塊地哪裡有人走」，照場地畫；這裡是材料自己老了，不必指定位置。
+import { plankFrame } from './plank.js'
 import {
 	cameraPosition,
 	float,
@@ -7,7 +8,9 @@ import {
 	normalViewGeometry,
 	normalWorldGeometry,
 	positionView,
+	positionViewDirection,
 	positionWorld,
+	transformNormalToView,
 	vec3,
 } from 'three/tsl'
 import { crumb, speckle } from '../grain.js'
@@ -155,11 +158,12 @@ export class Seepage extends Aging {
 	}
 }
 
-/** 木頭風化：表面灰白、順著木紋開裂、釘子流下來的鏽水。along：木紋沿哪一軸拉長 */
+/** 木頭風化：表面灰白、順著木紋開裂、釘子流下來的鏽水 */
 export class Weathered extends Aging {
+	directed = true
 	static traits = { bare: vec3(0.125, 0.115, 0.1), stretch: vec3(26, 1.3, 5) }
 	leave({ color, rough, high }, { p, big }) {
-		const grain = speckle(p.mul(this.stretch)),
+		const grain = speckle(plankFrame().into(p).mul(this.stretch)),
 			split = grain.smoothstep(0.24, 0.42).mul(this.power),
 			grey = big.smoothstep(-0.2, 0.4).mul(this.power),
 			rot = big.negate().smoothstep(0.12, 0.4).mul(this.power)
@@ -254,15 +258,19 @@ export class Yellowed extends Aging {
 	}
 }
 
-/** 把起伏變成法線（視角空間）。遠處的起伏比像素還細，慢慢收掉，免得閃爍 */
-function emboss(high) {
-	const n = normalViewGeometry,
+/** 把起伏與掃描來的凹凸變成法線（視角空間）。遠處的起伏比像素還細，慢慢收掉，免得閃爍 */
+function emboss(high, tilt) {
+	// 快要轉到背面的地方，螢幕上的差分算不準，輪廓會碎成黑白點：起伏在那裡收掉
+	const square = normalViewGeometry.dot(positionViewDirection).smoothstep(0.12, 0.5),
+		n = tilt
+			? normalViewGeometry.add(transformNormalToView(tilt).mul(square)).normalize()
+			: normalViewGeometry,
 		px = positionView.dFdx(),
 		py = positionView.dFdy(),
 		a = py.cross(n),
 		b = n.cross(px),
 		det = px.dot(a),
-		near = positionWorld.distance(cameraPosition).smoothstep(14, 34).oneMinus(),
+		near = positionWorld.distance(cameraPosition).smoothstep(14, 34).oneMinus().mul(square),
 		lean = a.mul(high.dFdx()).add(b.mul(high.dFdy())).mul(det.sign()).mul(near)
 	// 斜著看時一個像素跨過好幾個坑：起伏最多歪這麼多，不讓它亂閃
 	const tip = lean.div(det.abs().max(1e-9)).toVar()
@@ -271,10 +279,11 @@ function emboss(high) {
 
 /**
  * 照順序老化。look：{ color, rough }；p：模型座標（公尺）；edge：離稜邊多近 0～1，不知道就不給
- * 回傳 { color, rough, normal, cover }；沒有老化的材料原樣回傳，normal 是 null；沒有破洞 cover 是 null
+ * 回傳 { color, rough, normal, cover, grit }；沒有老化的材料原樣回傳，其餘是 null。
+ * cover：破洞；grit：掃描紋理的明暗 -1～1，打光時明暗交界照它碎開
  */
 export function age({ color, rough }, agings, p, edge = float(0)) {
-	if (!agings?.length) return { color, rough, normal: null, cover: null }
+	if (!agings?.length) return { color, rough, normal: null, cover: null, grit: null }
 	const at = {
 		p,
 		edge,
@@ -290,7 +299,8 @@ export function age({ color, rough }, agings, p, edge = float(0)) {
 	return {
 		color: out.color.max(0),
 		rough: out.rough.clamp(0.5, 1),
-		normal: emboss(out.high.toVar()),
+		normal: emboss(out.high.toVar(), out.tilt),
 		cover: out.cover ?? null,
+		grit: out.grit ?? null,
 	}
 }
