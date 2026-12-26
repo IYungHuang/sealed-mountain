@@ -197,8 +197,9 @@ class Ue5GlbSource(MotionSource):
         "RightArm": "upperarm_r",
         "RightForeArm": "lowerarm_r",
         "RightHand": "hand_r",
+        **{f"{s}{f.capitalize()}{i}": f"{f}_0{i}_{s[0].lower()}" for s in ("Left", "Right") for f in ("index", "pinky") for i in (1, 2, 3)},
     }
-    TURN_KEYS = ("Hips", "Spine", "Chest", "Neck", "Head", "LeftHand", "RightHand")
+    TURN_KEYS = ("Hips", "Spine", "Chest", "Neck", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot")
 
     def __init__(self, filename, clip_name, base_dir=None, fps=30.0):
         self.path = Path(base_dir or default_mocap_dir()) / filename
@@ -281,6 +282,8 @@ class Ue5GlbSource(MotionSource):
         n_frames = max(2, int(round(max_t * self.fps)) + 1)
         sample_ts = np.linspace(0.0, max_t, n_frames)
         joints = {k: np.zeros((n_frames, 3), "f8") for k in targets}
+        fingers = [(s, s + "Hand") for s in ("Left", "Right") if s + "Index3" in targets]
+        joints.update({k + "Shaft": np.zeros((n_frames, 3), "f8") for _, k in fingers})
         turns = {k: np.zeros((n_frames, 3, 3), "f8") for k in self.TURN_KEYS if k in targets}
         basis = np.diag([flip_y, 1.0, flip_y])
 
@@ -313,6 +316,9 @@ class Ue5GlbSource(MotionSource):
             w = eval_world(cur_t, cur_r, cur_s, targets)
             for k, m in w.items():
                 joints[k][fi] = basis @ m[:3, 3]
+            for side, k in fingers:
+                rings = [np.mean([basis @ m[:3, 3] for m in (w[f"{side}{f}{i}"] for i in (1, 2, 3))], axis=0) for f in ("Index", "Pinky")]
+                joints[k + "Shaft"][fi] = joints[k][fi] + safe_unit(rings[0] - rings[1])
             for k in turns:
                 # 去除縮放後取純旋轉
                 rm = w[k][:3, :3]
@@ -342,6 +348,9 @@ class JsonMocapSource(MotionSource):
         for i, r in enumerate(rows):
             for k in j_keys:
                 joints[k][i] = self.C @ np.asarray(r["at"][k], "f8")
+        # 掌心裡那根柄的方向，記成「手的位置再往柄的方向走一公尺」，搬移、鏡射、取樣都跟關節一樣處理
+        for k in rows[0].get("shaft", {}):
+            joints[k + "Shaft"] = joints[k] + np.array([self.C @ np.asarray(r["shaft"][k], "f8") for r in rows])
         turns = {}
         t_keys = list(rows[0].get("turn", {}).keys())
         for k in t_keys:
@@ -369,6 +378,9 @@ def resolve_source(spec):
         return Ue5GlbSource("UAL1_Standard.glb", spec[5:])
     if spec.startswith("UAL2:"):
         return Ue5GlbSource("UAL2_Standard.glb", spec[5:])
+    if spec.startswith("mixamo:"):
+        # Mixamo 的原始動作不能散布，抽出來的表也放在版控之外
+        return JsonMocapSource(spec[7:], os.environ.get("MIXAMO_MOTIONS") or Path.home() / "mocap-source" / "mixamo" / "extracted")
     if spec.startswith("json:"):
         return JsonMocapSource(spec[5:])
     raise ValueError(f"不認識的動補來源：{spec}")
