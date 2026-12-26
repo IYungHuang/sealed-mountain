@@ -61,13 +61,14 @@ const SOAKED = {
 	mirror: property('float', 'soakMirror'),
 }
 
-/** 把地面元素加進石材。dry：原本的顏色與粗糙度。元素很貴，乾的地方整段跳過 */
-export function soakStone(m, dry, rough) {
+/** 把地面元素加進石材。dry、rough、normal：原本的顏色、粗糙度與表面起伏。元素很貴，乾的地方整段跳過 */
+export function soakStone(m, dry, rough, normal = null) {
+	const skin = normal ?? normalViewGeometry
 	m.colorNode = Fn(() => {
 		SOAKED.color.assign(dry)
 		SOAKED.rough.assign(rough)
 		SOAKED.glow.assign(vec3(0))
-		SOAKED.normal.assign(normalViewGeometry)
+		SOAKED.normal.assign(skin)
 		SOAKED.still.assign(0)
 		SOAKED.mirror.assign(0)
 		const p = toStage.mul(vec4(positionWorld, 1)).xyz.toVar()
@@ -154,7 +155,7 @@ function drench(q, s, rough) {
 	const calm = vec3(swirl.mul(0.05), 1, swirl.mul(-0.05))
 	const flat = mix(ripple, calm, oil.sub(water).clamp())
 	const up = cameraViewMatrix.mul(vec4(flat, 0)).xyz.normalize()
-	SOAKED.normal.assign(mix(normalViewGeometry, up, max(wet, ice.mul(0.75))).normalize())
+	SOAKED.normal.assign(mix(SOAKED.normal, up, max(wet, ice.mul(0.75))).normalize())
 	SOAKED.still.assign(max(wet, ice.mul(0.85)))
 	SOAKED.mirror.assign(max(water, max(oil.mul(0.45), ice.mul(0.5))))
 }

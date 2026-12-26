@@ -2,6 +2,7 @@
 import * as THREE from 'three/webgpu'
 import { speckle } from './grain.js'
 import { soakStone } from './ground.js'
+import { age } from './matter/aging.js'
 import { bounced } from './matter/bounce.js'
 import { LIT } from './matter/light.js'
 import { skyShade } from './matter/skyShade.js'
@@ -13,9 +14,12 @@ import {
 	float,
 	luminance,
 	materialColor,
+	materialRoughness,
 	metalness,
 	mix,
+	modelScale,
 	normalView,
+	normalViewGeometry,
 	normalWorld,
 	positionGeometry,
 	positionViewDirection,
@@ -30,6 +34,7 @@ import {
 	uv,
 	vec3,
 	vec4,
+	vertexColor,
 } from 'three/tsl'
 
 /** 輪廓光從門縫的方向來 */
@@ -92,7 +97,9 @@ class InkLighting extends THREE.LightingModel {
 				.mul(ambientOcclusion),
 		)
 		// 輪廓光：背光那側是火，另一側是冷光
-		const edge = normalView.dot(positionViewDirection).clamp().oneMinus()
+		// 老化的石木表面坑坑疤疤：輪廓照原本的形狀算，不然每個小坑都描一圈白邊
+		const facing = this.ink.pitted ? normalViewGeometry : normalView
+		const edge = facing.dot(positionViewDirection).clamp().oneMinus()
 		const band = smoothstep(0.6, 0.8, edge.add(this.stroke.mul(0.12)))
 		const fire = normalWorld.dot(TO_FIRE).smoothstep(-0.3, 0.45)
 		const cold = normalWorld.dot(LIT.coldDir).smoothstep(0.2, 0.9)
@@ -189,9 +196,19 @@ function coarse(grain) {
 		.clamp(0.15, 1.5)
 }
 
+/** 模型的老化。大小不一的模型先換成公尺，坑疤才不會跟著縮放 */
+function weather(m, color, aged, alpha = 1) {
+	const old = age({ color, rough: materialRoughness }, aged, positionGeometry.mul(modelScale))
+	m.colorNode = vec4(old.color, alpha)
+	if (!old.normal) return
+	m.roughnessNode = old.rough
+	m.normalNode = old.normal
+	m.ink.pitted = true
+}
+
 /**
  * 把 glTF 材質換成風格化版本。
- * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色；smolder：makeSmolder() 的一組 uniform，要跟 ember 一起給；grain：沒有貼圖的模型表面有多粗（0～1）
+ * flat：底色有多平（取較模糊的 mip，等於把貼圖重新塗成大色塊）；tint：壓向的色調；glow：藍光部位（眼睛、杖頭）自發光；flare：{ color, crest, lining } 一組 uniform，照自發光貼圖的 r、g 亮起；ember：makeEmber() 的一組 uniform，自發光從 origin 往外燒成別的顏色；smolder：makeSmolder() 的一組 uniform，要跟 ember 一起給；grain：沒有貼圖的模型表面有多粗（0～1）；aged：放久了怎麼老，見 matter/aging.js
  */
 export function toInk(
 	src,
@@ -208,6 +225,7 @@ export function toInk(
 		metal = 0.6,
 		smolder = null,
 		grain = 0,
+		aged = [],
 		...ink
 	} = {},
 ) {
@@ -224,6 +242,12 @@ export function toInk(
 	if (!src.map) {
 		m.color.copy(src.color)
 		if (grain) m.colorNode = materialColor.mul(coarse(grain))
+		if (aged.length) {
+			// 頂點色本來是材質最後才乘上去的：先乘好，鏽與灰才是該有的顏色
+			const base = (m.colorNode ?? materialColor).rgb
+			weather(m, src.vertexColors ? base.mul(vertexColor().rgb) : base, aged)
+			m.vertexColors = false
+		}
 		return m
 	}
 	m.map = src.map
@@ -236,7 +260,7 @@ export function toInk(
 	if (tint) c = mix(c, vec3(new THREE.Color(tint)).mul(lum.mul(1.5)), tintBy)
 	// 貼花：透明的地方要照樣透明，不然會變成一整塊黑
 	const decal = src.transparent || src.alphaTest > 0
-	m.colorNode = vec4(c.max(0).mul(gain), decal ? sharp.a : 1)
+	weather(m, c.max(0).mul(gain), aged, decal ? sharp.a : 1)
 	if (decal) m.alphaHash = true
 	if (glow) {
 		// 有發光貼圖的模型照貼圖：r 是受熱才亮的裂紋，g 是一直亮著的眼睛；沒有的看哪裡是藍的
@@ -291,11 +315,20 @@ export function inkModel(root, opts) {
 	return root
 }
 
+/** 把算好的樣子交給材質。soaks：吃不吃地上的元素 */
+function finish(m, color, rough, normal, soaks) {
+	m.ink.pitted = !!normal
+	if (soaks) return soakStone(m, color, rough, normal)
+	m.colorNode = vec4(color, 1)
+	m.roughnessNode = rough
+	if (normal) m.normalNode = normal
+}
+
 /** 石材：沒有貼圖，色塊、筆觸與磨白的邊全用算的。頂點色 r 深淺、g 到石縫距離、b 離頂面深度 */
 /** dry：牆與柱子不會濕也不會燒，省掉整套地面元素的運算 */
 /** dry：不吃地上的元素。tone：這座山的石頭偏什麼顏色（倍率） */
-/** usage：地面用過的痕跡 { wears, box }，見 matter/worn.js */
-export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null) {
+/** usage：地面用過的痕跡 { wears, box }，見 matter/worn.js；aged：這種石頭怎麼老，見 matter/aging.js */
+export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null, aged = []) {
 	const m = new InkMaterial({ brush: 1.6, rim: 0.8 })
 	m.roughness = 0.56
 	m.metalness = 0
@@ -303,7 +336,8 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null)
 	const wash = speckle(p.mul(vec3(1.1, 2.2, 1.1)))
 		.mul(0.5)
 		.add(0.5)
-	const fleck = speckle(p.mul(7.5)).smoothstep(0.18, 0.3)
+	// 會老化的石頭有自己的坑疤，不再疊一層圓麻點
+	const fleck = aged.length ? float(0) : speckle(p.mul(7.5)).smoothstep(0.18, 0.3)
 	const base = mix(
 		vec3(0.032, 0.038, 0.058),
 		vec3(0.07, 0.074, 0.098),
@@ -319,9 +353,9 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null)
 		.mul(fleck.mul(-0.22).add(1))
 		.mul(soot)
 		.mul(vec3(...tone))
-	const { color, rough } = wearDown({ color: plain, rough: float(m.roughness) }, usage)
-	if (dry) m.colorNode = vec4(color, 1)
-	else soakStone(m, color, rough)
+	const old = age({ color: plain, rough: m.roughness }, aged, p, seen.g.oneMinus())
+	const { color, rough } = wearDown(old, usage)
+	finish(m, color, rough, old.normal, !dry)
 	return m
 }
 
@@ -329,7 +363,7 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null)
  * 工匠打的鐵件：同一個模型裡有鐵、黃銅、鏽與木板，全照頂點色走，不另外切材質。
  * 偏冷的是鐵、很黃的是黃銅，這兩種才有金屬的反光；鏽與木頭是霧的。soaks：能踩的面要吃地上的元素
  */
-export function wroughtMaterial(seen, soaks = false) {
+export function wroughtMaterial(seen, soaks = false, aged = []) {
 	const m = new InkMaterial({ brush: 5, rim: 1.1 })
 	const p = positionGeometry
 	const wash = speckle(p.mul(1.7)).mul(0.5).add(0.5)
@@ -345,11 +379,8 @@ export function wroughtMaterial(seen, soaks = false) {
 		.mul(fine.mul(0.16).add(wash.mul(0.24)).add(0.86))
 	const rough = mix(float(0.84), mix(float(0.62), float(0.34), brass), metal)
 	m.metalness = 0
-	if (soaks) soakStone(m, base, rough)
-	else {
-		m.colorNode = vec4(base, 1)
-		m.roughnessNode = rough
-	}
+	const old = age({ color: base, rough }, aged, p)
+	finish(m, old.color, old.rough, old.normal, soaks)
 	m.metalnessNode = metal.mul(0.62)
 	return m
 }
@@ -399,7 +430,7 @@ export function earthMaterial(seen) {
 }
 
 /** 舊木棧道：木紋順著板長，縫裡積灰 */
-export function timberMaterial(seen) {
+export function timberMaterial(seen, aged = []) {
 	const m = new InkMaterial({ brush: 6, rim: 1.1 })
 	m.roughness = 0.78
 	m.metalness = 0
@@ -419,6 +450,7 @@ export function timberMaterial(seen) {
 	const dry = mix(base, vec3(0.16, 0.12, 0.08), worn.mul(0.45)).mul(
 		float(1).sub(seen.b.smoothstep(0.04, 0.4).mul(0.5)),
 	)
-	soakStone(m, dry, m.roughness)
+	const old = age({ color: dry, rough: m.roughness }, aged, p, seen.g.oneMinus())
+	finish(m, old.color, old.rough, old.normal, true)
 	return m
 }
