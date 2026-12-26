@@ -18,6 +18,8 @@ export interface ArenaContext {
 	rouse(kind: string, share: number): void
 	/** 這一個敵人進場或重新站起來：到第幾階段、血條多長、站在哪個落點 */
 	rise(id: string, stage: number, share: number, mark?: string): void
+	/** 站在高處的這個敵人摔到落點：少 share 成滿血，下一回合出不了手 */
+	tumble(id: string, share: number, mark: string): void
 	/** 倒著的群眾全部站起來，燈交到這一個人手上，不再往下傳；他滿血進入第 stage 階段 */
 	muster(bearer: string, stage: number): void
 	/** 換到另一個 Layout：人移到最近空位，懸空的東西清掉 */
@@ -130,6 +132,22 @@ export class Rise extends ArenaChange {
 	}
 	apply(ctx: ArenaContext): void {
 		ctx.rise(this.id, this.stage, this.share, this.mark)
+	}
+}
+/** 站在高處的敵人摔下來，或自己跳下來（share 是 0） */
+export class Tumble extends ArenaChange {
+	constructor(
+		readonly id: string,
+		private readonly share: number,
+		private readonly mark: string,
+	) {
+		super()
+	}
+	override get marks(): readonly string[] {
+		return [this.mark]
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.tumble(this.id, this.share, this.mark)
 	}
 }
 /** 群眾全部站起來，最後一個人接過燈 */

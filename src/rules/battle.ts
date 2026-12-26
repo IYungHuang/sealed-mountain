@@ -32,6 +32,8 @@ import {
 } from './arena.js'
 import { type Act, curtainOf } from './acts.js'
 import type { ArenaContext } from './arenaChanges.js'
+import { advance, type EventLog, type Plight, type StageEvent } from './events.js'
+import { FRESH, type Past, type Stance } from './openings.js'
 import { asPowered, type IdlePower, powered } from './power.js'
 import { deviceOf, devicesOf, type DeviceView } from './devices.js'
 import { type DeviceSpot, groundOf, type Laid, type Lamp, layoutOf, layoutsOf } from './layout.js'
@@ -358,6 +360,10 @@ export interface FoeState extends Vec {
 	steps?: number
 	/** 離地多高（公尺）；沒寫就是在地上 */
 	y?: number
+	/** 站在高處不下來，等事件叫牠下來；和 y 一起寫，不是在飛 */
+	perched?: boolean
+	/** 摔懵了：到這一回合為止都出不了手 */
+	stunned?: number
 	/** 是誰的分身：一起預告，但不出手、不佔回合，倒下也不算數 */
 	echo?: string
 	/** 還沒到場：不在場上，也不能打 */
@@ -574,6 +580,12 @@ export interface BossRoomState {
 	layout?: string
 	/** 下一回合要換成哪一份 Layout、是誰弄的；沒有就不寫 */
 	looming?: Looming
+	/** 這一場是哪一種開場；只有一種的場地不寫 */
+	opening?: string
+	/** 發生過與有預兆的事 */
+	events?: EventLog
+	/** 這支隊伍在每一場的輸贏 */
+	pasts?: Record<string, Past>
 	/** 斷掉的弦；沒有弦的場地不寫 */
 	cut?: string[]
 	/** 每個機關用過幾次 */
@@ -1210,6 +1222,7 @@ const freshFoe = (
 	{ id, foe, at, lag, echo, absent, share = 1 }: FoePlacement,
 	slot: number,
 	players: number,
+	{ perch, facing = 0 }: Stance = {},
 ): FoeState => ({
 	id,
 	slot,
@@ -1220,7 +1233,7 @@ const freshFoe = (
 	shieldActive: false,
 	stage: 0,
 	raged: false,
-	facing: 0,
+	facing,
 	move: foe.moves[0].id,
 	statuses: [],
 	candidates: null,
@@ -1230,6 +1243,7 @@ const freshFoe = (
 	threat: {},
 	...(echo ? { echo, hp: 1, maxHp: 1 } : {}),
 	...(absent ? { absent, hp: 0 } : {}),
+	...(perch ? { y: perch, perched: true } : {}),
 })
 
 /** 每場都要歸零的欄位 */
@@ -1257,7 +1271,20 @@ function clearMatch(room: BossRoomState): void {
 	else delete room.act
 	delete room.curtain
 	const party = room.seatOrder.length
-	room.foes = def.foes.filter((f) => party >= (f.crew ?? 0)).map((f, i) => freshFoe(f, i, party))
+	const opening = def.casting?.pick(
+		room.pasts?.[room.bossId] ?? FRESH,
+		rollBossSlot(room.seed, 0, 60, 0),
+	)
+	if (opening) room.opening = opening.id
+	else delete room.opening
+	delete room.events
+	const start = opening?.start ?? def.start
+	room.foes = def.foes
+		.filter((f) => party >= (f.crew ?? 0))
+		.map((f, i) => {
+			const stance = opening?.foes?.[f.id]
+			return freshFoe({ ...f, ...stance }, i, party, stance)
+		})
 	if (def.throng) {
 		room.relay = { bearer: def.throng.first(room.foes), passed: 0, held: 0 }
 		// 開場時每個人都還背對著來的人
@@ -1293,7 +1320,7 @@ function clearMatch(room: BossRoomState): void {
 	if (def.lessons) room.lesson = firstLesson()
 	room.seatOrder.forEach((uid, i) => {
 		const { name, hero, bot, gear, bag } = room.players[uid]
-		const at = def.start[i % def.start.length]
+		const at = start[i % start.length]
 		room.players[uid] = {
 			...freshBossPlayer(uid, name, hero, bot),
 			...at,
@@ -1611,8 +1638,8 @@ export function announce(room: BossRoomState): void {
 		const told =
 			def.moves.find((m) => m.id === script?.move) ?? (script ? undefined : openerOf(room, foe))
 		const fit = told ?? fittest(room, foe, scene, last)
-		foe.holding = fit === null
-		if (fit === null) continue
+		foe.holding = fit === null || (foe.stunned ?? 0) >= room.turnNo
+		if (foe.holding) continue
 		const move = fit ?? moveAtTurn(def, room.seed, room.turnNo, foe.stage, last, foe.slot)
 		foe.move = move.id
 		// 不會打過來的課，不用預告
@@ -1859,8 +1886,19 @@ function checkEnd(room: BossRoomState, now: number): boolean {
 	if (!won && alive) return false
 	room.status = 'finished'
 	room.winner = won ? 'village' : 'boss'
+	remember(room, won)
 	room.strike = null
 	return true
+}
+
+/** 記下這支隊伍在這裡的輸贏：下次來開場就不一樣。沒有好幾種開場的場地不記 */
+function remember(room: BossRoomState, won: boolean): void {
+	if (!defOf(room).casting) return
+	const was = room.pasts?.[room.bossId] ?? FRESH
+	room.pasts = {
+		...room.pasts,
+		[room.bossId]: won ? { ...was, won: was.won + 1 } : { ...was, lost: was.lost + 1 },
+	}
 }
 
 /** 換到下一幕：上一幕留在半空的招全部作廢，場地與敵人就位，大家從新的回合開始 */
@@ -2634,6 +2672,15 @@ function arenaContext(room: BossRoomState, now: number, by = ''): ArenaContext {
 		leave: (element, at) => spill(room, '', element, at, now),
 		rouse: (kind, share) => rouse(room, kind, share),
 		rise: (id, stage, share, mark) => rise(room, id, stage, share, mark),
+		tumble(id, share, mark) {
+			const foe = foeById(room, id)
+			const at = defOf(room).marks?.[mark]?.[0]
+			if (!foe?.perched || foe.hp <= 0 || !at) return
+			delete foe.perched
+			Object.assign(foe, pick(at))
+			bringDown(room, foe, Math.round(foe.maxHp * share))
+			if (share) foe.stunned = room.turnNo + 1
+		},
 		muster(bearer, stage) {
 			rise(room, bearer, stage, 1)
 			muster(room, bearer)
@@ -2642,11 +2689,40 @@ function arenaContext(room: BossRoomState, now: number, by = ''): ArenaContext {
 		loom: (layout) => (room.looming = { layout, by }),
 	}
 }
+/** 這回合發生的事；只是有預兆也算有變化（空的），什麼都沒有是 null */
+function stirEvents(room: BossRoomState): readonly StageEvent[] | null {
+	const { events } = defOf(room)
+	if (!events) return null
+	const was = room.events ?? {}
+	const scene: Omit<Plight, 'roll'> = {
+		turn: room.turnNo,
+		heroes: activeSeats(room).map((u) => room.players[u]),
+		foeLeft(id) {
+			const f = foeById(room, id)
+			return !f || f.absent ? null : f.hp / f.maxHp
+		},
+		standing: livingFoes(room).length,
+		used: (id) => !!room.spent?.[id],
+		layout: room.layout ?? '',
+		since(id) {
+			const done = was[id]?.done
+			return done === undefined ? null : room.turnNo - done
+		},
+	}
+	const { log, due } = advance(events, was, (i) => ({
+		...scene,
+		roll: rollBossSlot(room.seed, room.turnNo, 61, i),
+	}))
+	if (Object.keys(log).length === Object.keys(was).length && !due.length) return null
+	room.events = log
+	return due
+}
 /** 有敵人換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
 function changeArena(room: BossRoomState, now: number): boolean {
 	const due = livingFoes(room).filter((f) => f.arenaStage < f.stage)
 	const { looming } = room
-	if (!due.length && !looming) return false
+	const news = stirEvents(room)
+	if (!due.length && !looming && !news) return false
 	// 上一回合預告的先兌現，這一回合的預告留到下一回合
 	if (looming) {
 		delete room.looming
@@ -2659,6 +2735,7 @@ function changeArena(room: BossRoomState, now: number): boolean {
 			for (const c of kindOf(room, foe).phases[foe.arenaStage].enter ?? []) c.apply(ctx)
 		}
 	}
+	for (const e of news ?? []) for (const c of e.then) c.apply(arenaContext(room, now))
 	// 掉進火裡的東西也會著火；油桶一樣先冒煙一回合
 	const { surfaces, props } = kindle(
 		{ surfaces: room.surfaces, props: room.props, reactions: [] },
@@ -3119,7 +3196,8 @@ function bringDown(room: BossRoomState, foe: FoeState, dmg: number): void {
 }
 /** 翅膀結冰或沾油的飛不住 */
 function settleWings(room: BossRoomState): void {
-	for (const f of livingFoes(room)) if (f.y && weighedDown(f)) bringDown(room, f, CRASH_DMG)
+	for (const f of livingFoes(room))
+		if (f.y && !f.perched && weighedDown(f)) bringDown(room, f, CRASH_DMG)
 }
 
 /**

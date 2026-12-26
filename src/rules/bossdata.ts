@@ -1,4 +1,6 @@
 // 遭遇戰、場地與敵人由哪些資料組成。規則核心只讀這份，不認得任何一隻魔王。
+import type { StageEvent } from './events.js'
+import type { Casting } from './openings.js'
 import type { Act } from './acts.js'
 import type { Agenda } from './agenda.js'
 import type { Rect, Shape, Vec } from './arena.js'
@@ -243,6 +245,10 @@ export interface Encounter extends ArenaDef {
 	flasks?: Readonly<Record<string, Flasks>>
 	/** 塔的哪一代；沒寫就是最早的石頭地城 */
 	age?: Age
+	/** 有好幾種開場；沒寫就照 start 與 foes */
+	casting?: Casting
+	/** 打到一半發生的事 */
+	events?: readonly StageEvent[]
 	/** 第一次打贏拿到的裝備 */
 	loot?: readonly GearId[]
 	/** 教學裡倒在場上等人救的隊友 */
