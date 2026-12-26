@@ -95,7 +95,7 @@ describe('伊芙的外觀與資料', () => {
 		expect(look.transitions.down.clip).toBe('Down')
 	})
 
-	it('畫得到的面數在四萬三以內，含獨立提燈網格與人形骨架', () => {
+	it('有獨立提燈網格與人形骨架，面數不離譜（減面的規矩見 fineness.spec.ts）', () => {
 		let tris = 0
 		const meshes: string[] = []
 		model.scene.traverse((o: any) => {
@@ -106,7 +106,7 @@ describe('伊芙的外觀與資料', () => {
 			}
 		})
 		expect(tris).toBeGreaterThanOrEqual(18000)
-		expect(tris).toBeLessThanOrEqual(43000)
+		expect(tris).toBeLessThanOrEqual(110_000)
 		expect(meshes.some((n) => n.toLowerCase().includes('lantern'))).toBe(true)
 		// 分身 hide 宣告的每一個子網格名稱都必須真的存在於模型中
 		for (const name of look.shades.decoy.hide) expect(meshes, name).toContain(name)

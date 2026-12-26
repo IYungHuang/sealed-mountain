@@ -10,7 +10,7 @@ from PIL import Image
 
 from apose import Spread, X, Y, Z
 from garment import Clear, Garment, Part
-from digits import Digit, Hand, Mitt
+from digits import THUMB, Digit, Haft, Hand, Mitt, closed, curl
 from gear import Borrowed
 from glb import Glb
 from riser import Chain, Joint, Region, Riser
@@ -67,8 +67,9 @@ DIGITS = (
     Digit("Index", (0.013, 0.118, -0.008), (0.0175, 0.164, -0.010), (0.0207, 0.210, -0.011)),
     Digit("Middle", (-0.006, 0.120, -0.011), (-0.008, 0.1665, -0.014), (-0.008, 0.220, -0.013)),
     Digit("Ring", (-0.024, 0.115, -0.008), (-0.030, 0.161, -0.011), (-0.033, 0.207, -0.012)),
-    Digit("Little", (-0.040, 0.104, -0.003), (-0.051, 0.144, -0.001), (-0.058, 0.176, -0.001)),
-    Digit("Thumb", (0.020, 0.068, 0.005), (0.042, 0.105, 0.009), (0.063, 0.143, 0.007), close=(-0.6, 0.0, 0.8)),
+    Digit("Little", (-0.040, 0.104, -0.003), (-0.051, 0.144, -0.001), (-0.058, 0.176, -0.001), radius=(0.0080, 0.0072, 0.0062)),
+    # 拇指不是往掌心直直彎，是橫著越過掌心，搭在食指與中指上
+    Digit("Thumb", (0.020, 0.068, 0.005), (0.042, 0.105, 0.009), (0.063, 0.143, 0.007), close=(-0.72, 0.0, 0.70), last=0.57, limits=(45, 50, 80), radius=(0.012, 0.0100, 0.0085), parts=THUMB, lift=60),
 )
 POINT = np.subtract(TIP, WRIST)
 mirrored = lambda p, side: np.asarray(p, "f8") * [side, 1, 1]
@@ -159,14 +160,21 @@ ALL = lambda p, c: np.ones(len(p))
 WOOL, LINEN, PALE, DUSTY = rgb("#55534f"), rgb("#b3aa99"), rgb("#c3b5a7"), rgb("#a49d90")
 
 
+def woven(p, fine):
+    """縮絨的布：以細絨為主，經緯隱約透出來，不能像條紋。fine：每單位幾根紗"""
+    q = p + 0.004 * (np.stack([noise(p * 40.0, 2, k) for k in (11, 12, 13)], 1) - 0.5)
+    yarn = np.sin(q[:, 1] * fine * 2 * np.pi) * np.sin((q[:, 0] + q[:, 2]) * fine * 2 * np.pi)
+    fuzz = noise(p * fine * 1.3, 2, 5) + noise(p * fine * 0.55, 2, 6) - 1.0
+    return 0.07 * yarn + 0.26 * fuzz
+
+
 def wool(p, c, l):
-    """厚羊毛：留住摺子的明暗，加細細的氈毛；原本的綠與棕壓成炭灰"""
-    felt = 0.9 + 0.2 * noise(p * np.array([60.0, 45.0, 60.0]), 2, 5)
-    return WOOL * (0.5 + 3.0 * l.clip(0, 0.3)) * felt[:, None]
+    """厚羊毛：留住摺子的明暗，加上粗斜紋與浮毛；原本的綠與棕壓成炭灰"""
+    return WOOL * (0.62 + 2.4 * l.clip(0, 0.3)) * (1.0 + woven(p, 150.0))[:, None]
 
 
 def linen(p, c, l):
-    weave = 0.93 + 0.12 * noise(p * np.array([90.0, 22.0, 90.0]), 2, 8)
+    weave = 0.98 + 0.7 * woven(p, 190.0)
     return LINEN * (0.35 + 0.95 * l) * weave[:, None]
 
 
@@ -449,15 +457,17 @@ HOLDS = {
 EL_L, EL_R = (0.66, 1.22, -0.10), (-0.66, 1.22, -0.10)
 
 
-#: 右手手指的樣子：（第一節, 第二節）度
+#: 握拳：四指收到底，拇指壓在外面
+FIST = {"Index": (88, 105, 68), "Middle": (90, 105, 68), "Ring": (90, 105, 68), "Little": (88, 105, 66), "Thumb": (34, 44, 60, 34)}
+#: 右手手指的樣子：三個關節各彎幾度
 GRASPS = {
-    "easy": {"Index": (10, 16), "Middle": (16, 20), "Ring": (20, 24), "Little": (22, 26), "Thumb": (6, 8)},
-    "open": {"Index": (-4, 8), "Middle": (2, 8), "Ring": (4, 10), "Little": (2, 12), "Thumb": (-6, 4)},
-    "hush": {"Index": (0, 3), "Middle": (78, 98), "Ring": (82, 100), "Little": (84, 100), "Thumb": (30, 38)},
-    "fist": {"Index": (80, 98), "Middle": (82, 100), "Ring": (84, 100), "Little": (84, 100), "Thumb": (32, 40)},
+    "easy": {"Index": curl(12, 18), "Middle": curl(18, 24), "Ring": curl(22, 28), "Little": curl(24, 30), "Thumb": (8, 8, 10)},
+    "open": {"Index": curl(-4, 6), "Middle": curl(2, 7), "Ring": curl(4, 9), "Little": curl(2, 10), "Thumb": (-6, 2, 4)},
+    "fist": FIST,
+    "hush": {**FIST, "Index": curl(0, 3)},
 }
 #: 左手圈著燈的提把
-AROUND = {"Index": (58, 82), "Middle": (62, 84), "Ring": (64, 86), "Little": (66, 88), "Thumb": (34, 40)}
+AROUND = closed(DIGITS, Haft((0, 0.108, 0.030), (1, 0, 0), 0.006))
 
 
 def eve_pose(hips=(0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), left=((0.50, 1.02, 0.18), EL_L, (0.0, -0.10, 1.0)), right=((-0.44, 0.98, 0.14), EL_R, (-0.1, -0.98, 0.15)), legs=None, fingers="easy"):

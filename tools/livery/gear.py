@@ -33,6 +33,10 @@ class Gear(ABC):
     def build(self, glb):
         """→ (位置, 法線, uv, 三角形, 材質)；位置以身體靜置時的座標寫"""
 
+    def papers(self):
+        """減面的收據（見 fineness.py），跟著網格走"""
+        return {}
+
     def weigh(self, glb, pos):
         """每個點跟哪四根骨頭、各跟多少；硬的東西整件跟著一根"""
         n = len(pos)
@@ -55,7 +59,7 @@ class Gear(ABC):
             "indices": glb.add(np.asarray(tris).astype("u4").reshape(-1, 1), "SCALAR"),
             "material": len(g["materials"]) - 1,
         }
-        g["meshes"].append({"name": self.name, "primitives": [prim]})
+        g["meshes"].append({"name": self.name, "primitives": [prim], **self.papers()})
         g["nodes"].append({"name": self.name, "mesh": len(g["meshes"]) - 1, "skin": 0})
         g["scenes"][0]["nodes"].append(len(g["nodes"]) - 1)
 

@@ -56,6 +56,10 @@ class Garment(Gear):
         out = {"pbrMetallicRoughness": pbr, "normalTexture": bring(mat["normalTexture"], "normal"), "doubleSided": True}
         return r.pos[used], r.nrm[used], uv, tris.reshape(-1, 3), out
 
+    def papers(self):
+        extras = self.part.glb.json["meshes"][0].get("extras")
+        return {"extras": extras} if extras else {}
+
     def weigh(self, glb, pos):
         body = glb.json["meshes"][0]["primitives"][0]["attributes"]
         at, bones, share = (glb.read(body[k]) for k in ("POSITION", "JOINTS_0", "WEIGHTS_0"))
