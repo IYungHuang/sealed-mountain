@@ -399,8 +399,11 @@ export const BossCine = (() => {
 		const s = p.style === 'shove' ? [90] : (STOPS[kindOf(p)] || {})[p.card] || [0]
 		return (s[Math.min(i, s.length - 1)] || 0) * (g === 'perfect' ? 1.2 : 1)
 	}
+	/** 輔助招式落地那一下只停出招者自己：不算命中，敵人不閃光、鏡頭不推 */
+	const PLANTS = [{ guard: 70 }]
 	/** 扣掉整個畫面已經一起凍住的時間，動作自己還要再停多久 */
 	function holdOf(p, i) {
+		if (p.style === 'support') return PLANTS[kindOf(p)]?.[p.card] || 0
 		return Math.max(0, stopOf(p, i) - ((p.ate && p.ate[i]) || 0))
 	}
 	/** 0（箭雨的一支）到 1（聖騎士的重錘） */
@@ -1243,16 +1246,17 @@ export const BossCine = (() => {
 					],
 				},
 			],
-			// 鐵壁：近看劍尖落地，落地後一路後拉，把身後的隊伍收進來
+			// 鐵壁：從側面看劍落到地裡，劍在前、石楔在後都要看得到；裂縫往外跑時一路後拉，把隊伍收進來
 			guard: [
 				{
 					id: 'a',
 					until: null,
 					party: true,
 					keys: [
-						{ at: ['k', 0], az: 34, azN: 28, d: 2.6, y: 0.7, fov: 46, n: [-0.24, -0.14] },
-						{ at: ['q', 0], az: 28, azN: 24, d: 2.4, y: 0.3, fov: 48, n: [-0.2, -0.2] },
-						{ at: ['q', 620], az: 44, azN: 34, d: 4.5, y: 1.0, fov: 54, n: [-0.12, -0.3] },
+						{ at: ['k', 0], az: 44, azN: 34, d: 2.9, y: 0.9, fov: 46, n: [-0.2, -0.08] },
+						{ at: ['q', 0], az: 64, azN: 40, d: 4.1, y: 1.25, fov: 46, n: [-0.08, 0.2] },
+						{ at: ['q', 200], az: 72, azN: 44, d: 4.2, y: 1.4, fov: 46, n: [-0.04, 0.2] },
+						{ at: ['q', 620], az: 88, azN: 48, d: 4.8, y: 2.1, fov: 50, n: [0, 0.16] },
 					],
 				},
 			],

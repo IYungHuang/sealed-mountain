@@ -8,7 +8,9 @@ import {
 	Fn,
 	If,
 	Loop,
+	int,
 	max,
+	min,
 	mix,
 	normalViewGeometry,
 	positionWorld,
@@ -72,6 +74,16 @@ export function soakStone(m, dry, rough, normal = null) {
 		SOAKED.still.assign(0)
 		SOAKED.mirror.assign(0)
 		const p = toStage.mul(vec4(positionWorld, 1)).xyz.toVar()
+		// 裂痕先畫，水與油才蓋得過去
+		const c = crackAt(p).toVar()
+		If(c.x.add(c.y).greaterThan(0.004), () => {
+			// 剛裂開的斷口比踩舊的石面淺，縫裡是黑的
+			const fresh = SOAKED.color.mul(1.4).add(vec3(0.1, 0.098, 0.1))
+			SOAKED.color.assign(mix(SOAKED.color, fresh, c.y.mul(0.8)).mul(c.x.mul(-0.93).add(1)))
+			SOAKED.rough.assign(mix(SOAKED.rough, 0.95, c.y))
+			const lean = cameraViewMatrix.mul(vec4(c.z, 0, c.w, 0)).xyz
+			SOAKED.normal.assign(SOAKED.normal.sub(lean).normalize())
+		})
 		const s = soak(p).toVar()
 		If(max(max(s.x, s.y), max(s.z, s.w)).greaterThan(0), () => drench(p.xz, s, rough))
 		return vec4(SOAKED.color, 1)
@@ -83,6 +95,103 @@ export function soakStone(m, dry, rough, normal = null) {
 	m.ink.still = SOAKED.still
 	m.ink.mirror = SOAKED.mirror
 }
+
+/** 同時留得住幾處裂痕；一處最多往幾個方向裂 */
+export const SCARS = 6
+export const ARMS = 5
+/** 每處：劍孔在舞台的 x, y, z；w 是力已經跑出去多遠（公尺），負的是沒有 */
+export const scarAt = Array.from({ length: SCARS }, () => new THREE.Vector4(0, -99, 0, -1))
+/** 每條：裂到哪裡（舞台 x, z）、多寬（公尺，0 是沒有）、這一處還剩幾成深 */
+export const scarArm = Array.from({ length: SCARS * ARMS }, () => new THREE.Vector4(0, 0, 0, 0))
+
+/** 石頭被鈍物打裂：受力點一圈碎片，幾條越遠越細的長縫，縫邊再分岔。回傳 x 縫有多深、y 新斷口、zw 往哪邊斜 */
+const crackAt = Fn(([p]) => {
+	const at = uniformArray(scarAt, 'vec4'),
+		arms = uniformArray(scarArm, 'vec4')
+	const out = vec4(0).toVar()
+	const q = p.xz
+	Loop(SCARS, ({ i }) => {
+		const s = at.element(i)
+		const far = q.distance(s.xz).toVar()
+		If(
+			s.w
+				.greaterThan(0)
+				.and(far.lessThan(s.w.add(0.9)))
+				.and(p.y.sub(s.y).abs().lessThan(0.55)),
+			() => {
+				const jag = vec2(speckleFlat(q.mul(3.1)), speckleFlat(q.mul(3.1).add(31)))
+					.mul(0.13)
+					.add(vec2(speckleFlat(q.mul(11)), speckleFlat(q.mul(11).add(17))).mul(0.032))
+					.toVar()
+				// 碎片的邊：大塊的不規則格子
+				const chip = cell(q.add(jag.mul(1.5)).mul(5.4))
+				// 縫有粗有細，有的地方沒裂開
+				const gape = speckleFlat(q.mul(5.3).add(7)).mul(0.5).add(0.5)
+				const seam = chip.y
+					.smoothstep(0.03, gape.mul(0.2).add(0.05))
+					.oneMinus()
+					.mul(gape.smoothstep(0.12, 0.42))
+					.toVar()
+				const deep = arms.element(i.mul(ARMS)).w
+				// 劍孔：外圈一片片翹起來，中間往下陷
+				const bowl = far
+					.add(jag.x.mul(2.2))
+					.smoothstep(0.22, 0.62)
+					.oneMinus()
+					.mul(s.w.smoothstep(0, 0.4))
+				const pit = far.add(jag.y).smoothstep(0.05, 0.15).oneMinus()
+				const down = q.sub(s.xz).div(far.max(0.02))
+				out.assign(
+					max(
+						out,
+						vec4(
+							max(seam.mul(bowl), pit).mul(deep),
+							bowl.mul(chip.x.mul(0.5).add(0.5)).mul(deep),
+							0,
+							0,
+						),
+					),
+				)
+				out.zw.addAssign(down.mul(bowl.mul(bowl.oneMinus()).mul(2.2)).mul(deep))
+				// 要另外取名，不然會蓋掉外圈的 i
+				Loop({ start: int(0), end: int(ARMS), name: 'k' }, ({ k }) => {
+					const arm = arms.element(i.mul(ARMS).add(k))
+					If(arm.z.greaterThan(0), () => {
+						const run = arm.xy.sub(s.xz)
+						const long = run.length().max(0.01)
+						const way = run.div(long)
+						const d = q.sub(s.xz)
+						const t = d.dot(way).toVar()
+						const lat = d
+							.dot(vec2(way.y.negate(), way.x))
+							.add(jag.x.mul(1.7).mul(t.smoothstep(0, 0.5)))
+							.toVar()
+						// 力跑到哪，縫就開到哪
+						const open = t
+							.smoothstep(-0.05, 0.05)
+							.mul(t.sub(min(s.w, long)).smoothstep(-0.12, 0).oneMinus())
+						const wide = arm.z.mul(t.div(long).mul(-0.6).add(1)).toVar()
+						const core = lat.abs().div(wide).smoothstep(0.35, 1).oneMinus()
+						const lip = lat.abs().div(wide).smoothstep(1, 3.8).oneMinus()
+						// 分岔：貼著主縫的碎格邊
+						const twig = seam
+							.mul(lat.abs().div(wide.mul(5.5)).smoothstep(0.3, 1).oneMinus())
+							.mul(0.7)
+						out.x.assign(max(out.x, max(core, twig).mul(open).mul(arm.w)))
+						out.y.assign(max(out.y, lip.mul(open).mul(arm.w)))
+						const tip = vec2(way.y.negate(), way.x)
+							.mul(lat.sign())
+							.mul(lip.sub(core))
+							.mul(open)
+							.mul(arm.w)
+						out.zw.addAssign(tip.mul(0.9))
+					})
+				})
+			},
+		)
+	})
+	return out
+})
 
 /** q：舞台上的位置；s：水、油、冰、火各有多濃 */
 function drench(q, s, rough) {

@@ -192,7 +192,7 @@ export function createCloth(THREE, root) {
 					.sub(r.old[i])
 				p.addScaledVector(v, s * h * h)
 				p.y -= F.gravity * scale * h * h
-				p.addScaledVector(wind, F.wind * scale * h * h * (0.5 + 0.5 * t))
+				p.addScaledVector(wind, F.wind * calm * scale * h * h * (0.5 + 0.5 * t))
 			}
 		}
 		for (let it = 0; it < 3; it++) {
@@ -213,6 +213,8 @@ export function createCloth(THREE, root) {
 			}
 		}
 	}
+	/** 風剩幾成：蓄力時四周靜下來 */
+	let calm = 1
 	class ClothLayer extends PoseLayer {
 		constructor() {
 			super(root, chains.flat())
@@ -242,6 +244,16 @@ export function createCloth(THREE, root) {
 				})
 				for (let i = 0; i < r.rest.length; i++) r.from[i].copy(r.rest[i])
 			}
+		}
+		/** 靜下來幾成：1 是完全沒風 */
+		hush(k) {
+			calm = 1 - k
+		}
+		/** 人猛然往下沉，布來不及跟，往上翻。speed：每秒幾公尺 */
+		toss(speed) {
+			for (const r of ropes)
+				for (let i = 1; i < r.at.length; i++)
+					r.old[i].y -= (speed * scale * SUB * i) / (r.at.length - 1)
 		}
 		/** 末端位置，測試與音效用 */
 		tips() {

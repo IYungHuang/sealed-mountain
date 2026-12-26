@@ -36,11 +36,20 @@ import { createMusic, createSampler, RECIPES } from './sound.js'
 import { layoutsOf } from '../../src/rules/layout.ts'
 import { FoeSounds, StageAudio } from './audio/index.ts'
 import { inkModel, makeEmber, makeSmolder, makeHitLight, toInk } from '../gfx/ink.js'
-import { GATE_LIGHT, grainwise, matterOf, skinsReady, useLight } from '../gfx/matter/index.js'
+import {
+	GATE_LIGHT,
+	grainwise,
+	matterOf,
+	skinsReady,
+	splitOf,
+	useLight,
+} from '../gfx/matter/index.js'
 import { inclinesOf } from './incline.js'
 import { laddersOf } from './ladder.js'
 import { BasketRide } from './ride.js'
 import { RubblePool } from './rubble.js'
+import { Scars } from './scars.js'
+import { ShorePool, Stays } from './stays.js'
 import { Boom, CameraRattle, GroundBurst, ImpactField, SetTremor, Shock } from './impact.js'
 import { onFloor } from '../../src/rules/arena.ts'
 import { closest } from '../../src/rules/outline.ts'
@@ -280,7 +289,6 @@ export const ready = (async () => {
 	let resolveShown = false
 	let lastActionSeq = 0
 	let lastDefenseSeq = 0
-	let guardFlash = 0
 	let castInFlight = false
 	let held = [] // 魔王揮空的那一段還在演，先收著後面的狀態
 	/** 每個座位排隊等著演的走位與出招 */
@@ -2189,7 +2197,7 @@ export const ready = (async () => {
 			changed = true
 			if (r.results[i] === 'parry') {
 				sfx.parry()
-				if (ds.bonus) guardFlash = 0.35
+				stage3d?.braced(true)
 				flashQuality('格擋！', 'boss-q-perfect')
 				const last = i === ds.hits.length - 1
 				director.clock.freeze(last ? BossCine.T.LAST_PARRY_FREEZE : BossCine.T.PARRY_FREEZE)
@@ -2203,6 +2211,7 @@ export const ready = (async () => {
 				sfx.hurt()
 				if (api.haptic) api.haptic(70, 0.8, 0.4)
 				if (stage3d) stage3d.cine.onHit()
+				stage3d?.braced(false)
 				// 重擊用閃的：時機沒錯，錯的是方法，別提示太早
 				const dodged = ds.heavy[i] && ds.inputs.at(-1)?.mode === 'dodge'
 				flashQuality(r.leads[i] > 0 && !dodged ? '太早了！' : '命中受擊', 'boss-q-miss')
@@ -3099,6 +3108,7 @@ export const ready = (async () => {
 				vessels,
 				climbing: () => climbing(vEntry.climb),
 				itemHand: () => vEntry.itemHand || null,
+				bearing: () => vEntry.bearing || 0,
 			})
 			vEntry.dresser = making.dresser
 			making.ready.then((build) => {
@@ -3157,22 +3167,6 @@ export const ready = (async () => {
 		}
 		syncHeroes(S)
 
-		// 守護結界半透明光罩
-		const guardDomeMat = new THREE.MeshBasicMaterial({
-			color: 0x5aa9e6,
-			transparent: true,
-			opacity: 0,
-			blending: THREE.AdditiveBlending,
-			depthWrite: false,
-			side: THREE.DoubleSide,
-		})
-		const guardDome = new THREE.Mesh(
-			new THREE.SphereGeometry(1.35, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
-			guardDomeMat,
-		)
-		guardDome.visible = false
-		stageRig.add(guardDome)
-
 		// ── 真實雕塑 CC0 GLB 巨型霸王（已綁定骨架動畫・僅見上半身自深淵探出）──
 		const rubble = new RubblePool({
 			THREE,
@@ -3191,6 +3185,73 @@ export const ready = (async () => {
 					life: 600,
 				}),
 		})
+		/** 守護：每個人腳邊長出施放者的東西 */
+		const shores = new ShorePool({
+			parent: stageRig,
+			material: splitOf(view.stone?.floor)(attribute('color')),
+		})
+		pending.push(loadGlb('shores.glb').then((res) => res && shores.load(res.scene)))
+		const stays = new Stays({
+			shores,
+			chips: (at, size, toward) => rubble.drop({ ...at, y: at.y + 0.05 }, size, 0.7, toward),
+			dust: (at, k) =>
+				cine.smoke({
+					x: at.x,
+					y: at.y + 0.1,
+					z: at.z,
+					vy: 0.3,
+					size: 0.5 + 0.4 * k,
+					color: 0x77706a,
+					life: 500 + 300 * k,
+				}),
+		})
+		/** 打在地上留下的裂痕；裂縫頭跑過去時揚起一線灰 */
+		const scars = new Scars({
+			onRun: (at) =>
+				cine.smoke({
+					x: at.x,
+					y: at.y + 0.42,
+					z: at.z,
+					vy: 0.5,
+					size: 0.34,
+					color: 0x77706a,
+					life: 420,
+				}),
+		})
+		const stayAt = new THREE.Vector3()
+		/** 每個座位站在哪、有沒有被守護；倒下、看不到的人不長 */
+		function stayPeople() {
+			const casting = director.perfs().filter((q) => q.card === 'guard' && !q.abort && !q.confirmed)
+			return villagers.map((v, i) => {
+				const hero = S?.players[S.seatOrder[i]],
+					held =
+						S?.status === 'playing' && hero && !v.downed
+							? hero.statuses.find((x) => x.id === 'guarded')
+							: null,
+					giver = held ? seatOf(held.by ?? S.seatOrder[i]) : -1,
+					from = villagers[Math.max(0, giver)],
+					at = v.group.position
+				return {
+					post: {
+						x: at.x,
+						y: at.y,
+						z: at.z,
+						yaw: v.group.rotation.y,
+						shown: v.group.visible,
+						far: BossCine.smooth(
+							5,
+							11,
+							v.group.getWorldPosition(stayAt).distanceTo(camera.position),
+						),
+					},
+					by: held && {
+						kind: kindOfSeat(Math.max(0, giver)),
+						at: from.group.position,
+						waiting: casting.some((q) => q.hero === giver),
+					},
+				}
+			})
+		}
 		void stageAudio.enter({
 			stageId: def.id,
 			foeIds: [...def.foes.map(({ foe }) => foe.id), ...terrain.lurkers()],
@@ -3373,6 +3434,8 @@ export const ready = (async () => {
 			itemKit: ItemKit.forLoader(loadGlb),
 			waiting: (i) => todo[i].length > 0,
 			own: () => director.own(),
+			scars,
+			chips: (at, size, toward) => rubble.drop({ ...at, y: at.y + 0.06 }, size, 0.5, toward, true),
 			counter: () => director.counter(),
 			mySeat: () => seatOf(myUid),
 			reduced: reducedMotion,
@@ -3467,6 +3530,7 @@ export const ready = (async () => {
 		/** 哪些機關用過了：告訴場上的零件。搭人的那一趟由 ride 自己說；剛進房就直接就位 */
 		function tellSpent(s) {
 			const snap = !seenSpent || s.status === 'lobby'
+			if (snap) scars.drop()
 			for (const { id, wild } of defOf(s).powers || [])
 				terrain.tell({ type: 'power', id, on: !s.still?.includes(id), wild, snap })
 			const was = seenSpent ?? {}
@@ -4072,17 +4136,9 @@ export const ready = (async () => {
 				}
 			}
 
-			guardFlash *= Math.exp(-dt * 3.5)
 			const seatCount = S ? Math.max(1, S.seatOrder.length) : 2
 			for (let i = 0; i < villagers.length; i++) villagers[i].group.visible = i < seatCount
-			const mine = villagers[Math.max(0, seatOf(myUid))],
-				guardActive = !!(S && S.status === 'playing' && getMe() && hasStatus(getMe(), 'guarded'))
-			guardDome.visible = guardActive || guardFlash > 0.04
-			guardDome.position.set(mine.group.position.x, 0.35 + mine.home.y, mine.group.position.z)
-			guardDomeMat.opacity = guardActive
-				? (0.16 + Math.sin(t * 6) * 0.04) * (cine.shot || mode === 'menu' ? 0.3 : 1) +
-					guardFlash * 0.45
-				: guardFlash * 0.5
+			const mine = villagers[Math.max(0, seatOf(myUid))]
 
 			const ds = defSession && !defSession.sent ? defSession : null,
 				won = !!(
@@ -4186,6 +4242,15 @@ export const ready = (async () => {
 						: []
 			impacts.step(realDt)
 			rubble.step(director.clock.dVis / 1000, !!(cine.shot || cine.guard))
+			stays.step(director.clock.dVis / 1000, stayPeople())
+			scars.step(director.clock.dVis)
+			villagers.forEach((v, i) => {
+				const act = director.perfs().find((q) => q.hero === i && !q.abort)
+				// 演別的招、爬梯、倒下時姿勢歸那邊管；守護落劍之後就把重量壓上去
+				const braced = act?.card === 'guard' && act.impactT !== null
+				v.bearing = (act && !braced) || v.climb || v.downed ? 0 : stays.bearing(i)
+				v.cloth?.hush?.(act?.card === 'guard' && act.impactT === null ? 0.75 : 0)
+			})
 			glower.step(realDt, {
 				stage: fighting ? foes[0].feeling.stage : 0,
 				late: !!S && chief.stage > 0,
@@ -4685,6 +4750,8 @@ export const ready = (async () => {
 						: new Skid({ from, to }),
 				)
 			},
+			/** 自己挨了一下：守護的東西替人頂著。held：擋住了 */
+			braced: (held) => stays.struck(seatOf(myUid), held),
 			menuOpen: () => ring.open,
 			settleLayout,
 			actor: actorOf,

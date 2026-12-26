@@ -3,8 +3,10 @@
 import { uniform } from 'three/tsl'
 import { Color } from 'three/webgpu'
 
-/** 命中之後亮多久才退 */
-const HOLD_MS = 600
+/** 命中之後亮多久才退（毫秒）、亮到幾成。沒寫的招式用 FLARE */
+const FLARE = { hold: 600, power: 1 }
+/** 守護靠重量取勝，不靠亮 */
+const FLARES = { guard: { hold: 300, power: 0.72 } }
 
 export class Livery {
 	hero = ''
@@ -51,7 +53,8 @@ export class Worn {
 function goal(beat) {
 	if (!beat) return 0
 	if (beat.impactT === null || beat.t < beat.impactT) return 0.5 * Math.min(1, beat.t / 500)
-	return beat.t - beat.impactT < HOLD_MS ? 1 : 0
+	const { hold, power } = FLARES[beat.card] || FLARE
+	return beat.t - beat.impactT < hold ? power : 0
 }
 
 /** 騎士：當年送封山令的信使。甲冑原本幾乎全黑，調亮 */

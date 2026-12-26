@@ -440,6 +440,27 @@ export function rubbleMaterial(ink, tone = [1, 1, 1]) {
 	return m
 }
 
+/**
+ * 從地裡翹起來的石板碎塊：磨平的那面跟地板同色，新斷口比較淺。頂點色 r 新斷口、g 離稜邊多近、b 埋在土裡多深。
+ * 斷口的淺色是認得出它的關鍵：俯視時跟地板同一種石頭
+ */
+export function splitStoneMaterial(seen, tone = [1, 1, 1], aged = []) {
+	const m = new InkMaterial({ brush: 4, rim: 1 })
+	m.roughness = 0.9
+	m.metalness = 0
+	const p = positionGeometry
+	const wash = speckle(p.mul(2.3)).mul(0.5).add(0.5)
+	const old = mix(vec3(0.05, 0.055, 0.075), vec3(0.1, 0.103, 0.125), wash)
+	const fresh = mix(vec3(0.17, 0.168, 0.172), vec3(0.27, 0.264, 0.258), wash)
+	const plain = mix(old, fresh, seen.r)
+		.mul(seen.g.mul(0.55).add(1))
+		.mul(seen.b.smoothstep(0.4, 0.95).mul(-0.32).add(1))
+		.mul(vec3(...tone))
+	const worn = age({ color: plain, rough: m.roughness }, aged, p, seen.g)
+	finish(m, worn, worn, false)
+	return m
+}
+
 /** 泥土碎石：中性灰褐，不能偏橘，否則跟預告與油混在一起 */
 export function earthMaterial(seen) {
 	const m = new InkMaterial({ brush: 2.2, rim: 0.5 })

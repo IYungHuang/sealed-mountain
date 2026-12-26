@@ -103,14 +103,15 @@ export class RubblePool {
 	get falling() {
 		return this.bits.filter((b) => b.age < LIFE).length
 	}
-	drop({ x, y, z }, size, push = 0.6, toward = [0, 0, 0]) {
+	/** loose：近拍也照樣飛開（從腳邊崩起來的，不會撲到鏡頭上） */
+	drop({ x, y, z }, size, push = 0.6, toward = [0, 0, 0], loose = false) {
 		const b = this.bits[this.next++ % this.bits.length],
 			r = () => Math.random() - 0.5
 		b.age = 0
 		b.size = size
 		b.at.set(x + r() * size * 2, y, z + r() * size * 2)
 		// 有的多飛一點、有的幾乎直直掉
-		const far = (0.3 + Math.random()) * (1 - this.near)
+		const far = (0.3 + Math.random()) * (loose ? 1 : 1 - this.near)
 		b.go.set(
 			r() * push * 2 + toward[0] * far,
 			toward[1] * far - Math.random() * 0.5,

@@ -6,6 +6,7 @@ import {
 	earthMaterial,
 	inkModel,
 	rubbleMaterial,
+	splitStoneMaterial,
 	stoneMaterial,
 	timberMaterial,
 	weather,
@@ -67,6 +68,13 @@ export class Flagstone extends Matter {
 	]
 	ground(seen) {
 		return stoneMaterial(seen, false, this.tone, this.worn, this.aged)
+	}
+	/** 同一種石頭剛裂開的樣子 */
+	split(seen) {
+		return splitStoneMaterial(seen, this.tone, [
+			new Skin({ size: 5, bold: 0.7, deep: 0.7 }),
+			new Mottle({ power: 0.6 }),
+		])
 	}
 	paint(root) {
 		return root

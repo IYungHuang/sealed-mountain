@@ -13,6 +13,7 @@ import { Handlings } from './pose/handling.js'
 import { ClimbLayer, HERO_STOWS } from './pose/climb.js'
 import { ItemPoseLayer } from './itemActs/pose.js'
 import { PoseStack } from './pose/layer.js'
+import { BearingLayer } from './pose/bearing.js'
 import { armPlanFor } from './pose/plans/index.js'
 import { HERO_WRISTS, WristLayer } from './pose/wrist.js'
 import { Belt } from './vessels.js'
@@ -38,7 +39,7 @@ function handlingsOf(root, bow) {
  * @param {any[] | undefined} gear 身上的裝備（Owned[]）
  * @param {{ load: (file: string) => Promise<any>, vessels: any, climbing: () => any }} env
  */
-export function makeHero(kind, gear, { load, vessels, climbing, itemHand }) {
+export function makeHero(kind, gear, { load, vessels, climbing, itemHand, bearing }) {
 	const livery = LIVERIES[kind],
 		worn = livery.wear()
 	const dresser = new Dresser(livery.hero, {
@@ -82,7 +83,9 @@ export function makeHero(kind, gear, { load, vessels, climbing, itemHand }) {
 				kind,
 				itemHand || (() => null),
 			)
-			const pose = new PoseStack([aim, hold, wrists, climb, itemPose, cloth])
+			// 重心先放好，手臂、手腕與布才跟著身體走
+			const brace = BearingLayer.create(THREE, root, bearing || (() => 0))
+			const pose = new PoseStack([brace, aim, hold, wrists, climb, itemPose, cloth])
 			dresser.mount(root)
 			dresser.wear(clothes)
 			return { body, mats, worn, anim, cloth, pose, belt: new Belt(vessels, kind, root) }

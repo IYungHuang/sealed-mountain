@@ -233,6 +233,12 @@ export function matterOf(id) {
 	return m
 }
 
+/** 這種地板剛裂開的石塊長什麼樣：(頂點色) => 材質。地板不是石頭的，底下的岩盤總是 */
+export function splitOf(floor) {
+	const m = floor ? matterOf(floor) : MATTERS.flagstone
+	return (seen) => (m.split ? m : MATTERS.flagstone).split(seen)
+}
+
 export {
 	Cloth,
 	DyedCloth,

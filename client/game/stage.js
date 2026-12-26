@@ -7,6 +7,7 @@ import { STRAIGHT } from './duel.js'
 import { space } from './camera/space.js'
 import { guardPicker, smashPicker } from './camera/shot.js'
 import { Route } from './route.js'
+import { AURA } from '../../src/rules/battle.ts'
 import { DELIVERIES, holdAt } from './delivery.js'
 import { Belt, FLY_SCALE, VESSELS } from './vessels.js'
 import { ITEM_ACTS, ItemKit, ItemStage } from './itemActs/index.js'
@@ -1600,27 +1601,25 @@ BossCine.createStage = (THREE, env) => {
 			rock(0.7 * pow)
 			if (seen(p)) thud = Math.max(thud, 2.4 * pow)
 		} else if (p.card === 'guard') {
-			// 劍尖釘進地面：只有自己腳下震一圈
-			star({ x: hp.x, y: 0.6, z: hp.z - 0.5, size: 1.1, color: 0xdfeaff, life: 220 })
-			ring({
-				x: hp.x,
-				y: 0.44,
-				z: hp.z - 0.4,
-				size: 2.4 * pow,
-				color: 0x7fb2ff,
-				life: 620,
-				ground: true,
+			// 劍尖釘進地面：先裂出劍孔，縫等伺服器確認才往外跑（confirmFx）。石楔在 stays.js
+			const me = heroes[p.hero],
+				at = me.group.position,
+				yaw = me.group.rotation.y
+			p.scar = env.scars.strike({
+				at: { x: at.x + Math.sin(yaw) * 0.55, y: at.y, z: at.z + Math.cos(yaw) * 0.55 },
+				wide: miss ? 0.05 : 0.075,
 			})
+			me.cloth?.toss?.(2.4)
+			for (let n = 0; n < (perfect ? 12 : 7); n++) chip(p.scar.at)
 			sparks({
-				x: hp.x,
-				y: 0.5,
-				z: hp.z - 0.5,
-				count: miss ? 10 : 44,
-				speed: 3.6,
-				dy: 2.6,
-				color: col,
-				life: 0.6,
-				spread: 0.4,
+				...frameOf(p).into(p.scar.at),
+				y: p.scar.at.y + 0.06,
+				count: miss ? 4 : 12,
+				speed: 3.2,
+				dy: 2.2,
+				color: 0xfff1d6,
+				life: 0.3,
+				spread: 0.15,
 			})
 			rock(0.1)
 			if (seen(p)) thud = Math.max(thud, 1.3 * pow)
@@ -2197,21 +2196,24 @@ BossCine.createStage = (THREE, env) => {
 			kick(p, 0.08 + 0.08 * i, 0, 0.5 + i * 0.4)
 		}
 	}
-	const CONFIRM_COL = [
-		{ shard: 0xa9caff, guard: 0x8db8ff, heal: 0xffb060 },
-		{ shard: 0xb9a0ff, guard: 0x9fe4ff, heal: 0xa8dcff },
-		{ shard: 0xc8f59a, guard: 0xa9b89a, heal: 0xb6f08a },
-		{ shard: 0xffd873, guard: 0xffd468, heal: 0xffdf9a },
-	]
-	/** 伺服器確認成功才有的效果：碎盾、全隊減傷、全隊回血。各角色自己的顏色與質感 */
+	/** 從地上崩起來的小石片 */
+	const chip = (at) =>
+		env.chips(at, 0.025 + 0.04 * Math.random(), [
+			(Math.random() - 0.5) * 3.4,
+			1.2 + Math.random(),
+			(Math.random() - 0.5) * 3.4,
+		])
+	/** 盾碎掉的顏色，順序同 HEROES */
+	const SHARD_COL = [0xa9caff, 0xb9a0ff, 0xc8f59a, 0xffd873]
+	/** 伺服器確認成功才有的效果：碎盾、守護的力往外跑 */
 	function confirmFx(p) {
 		const a = p.act,
 			kind = BossCine.kindOf(p),
-			C = CONFIRM_COL[kind]
+			shard = SHARD_COL[kind]
 		if (
 			p.confirmed ||
 			p.card === 'steady' ||
-			!C ||
+			!shard ||
 			!a ||
 			p.impactT === null ||
 			p.abort ||
@@ -2220,8 +2222,8 @@ BossCine.createStage = (THREE, env) => {
 			return
 		p.confirmed = true
 		if (a.shieldBroken) {
-			star({ x: 0, y: CHEST.y, z: CHEST.z + 0.3, size: 2.0, color: C.shard, life: 260 })
-			ring({ x: 0, y: CHEST.y - 0.4, z: CHEST.z, size: 3.4, color: C.shard, life: 560 })
+			star({ x: 0, y: CHEST.y, z: CHEST.z + 0.3, size: 2.0, color: shard, life: 260 })
+			ring({ x: 0, y: CHEST.y - 0.4, z: CHEST.z, size: 3.4, color: shard, life: 560 })
 			sparks({
 				x: 0,
 				y: CHEST.y - 0.4,
@@ -2229,61 +2231,32 @@ BossCine.createStage = (THREE, env) => {
 				count: 130,
 				speed: 8,
 				dy: 1.5,
-				color: C.shard,
+				color: shard,
 				life: 1.0,
 				spread: 1.6,
 				size: 0.034,
 			})
 		}
-		if (!a.guarded && !a.rallied) return
-		// 冰霜緩刀：寒氣爬到霸王腳下，格擋變寬是因為刀真的慢了
-		if (a.guarded && kind === 1) {
-			frost({ x: 0, y: 0.45, z: -3.4, size: 3.2, life: 1300 })
-			sparks({
-				x: 0,
-				y: 3.4,
-				z: -3.6,
-				count: 50,
-				speed: 1.4,
-				dy: -0.8,
-				color: 0xd6f2ff,
-				life: 1.2,
-				spread: 1.8,
-				size: 0.022,
-			})
-		}
-		for (const v of heroes) {
-			if (!v.group.visible || v.downed) continue
-			const x = v.group.position.x,
-				z = v.group.position.z
-			if (a.guarded) {
-				ring({ x, y: 0.44, z, size: 1.9, color: C.guard, life: 900, ground: true })
-				ring({ x, y: 1.5, z: z + 0.6, size: 1.3, color: C.guard, life: 760, age: 70 }) // 立環放在身後，不蓋住臉
-				sparks({
-					x,
-					y: 0.6,
-					z: z - 0.4,
-					count: 20,
-					speed: 1.2,
-					dy: 2.4,
-					color: C.guard,
-					life: 0.9,
-					spread: 0.8,
-				})
-			} else {
-				ring({ x, y: 0.44, z, size: 2.0, color: KIND_COL[kind], life: 800, ground: true })
-				sparks({
-					x,
-					y: 0.5,
-					z,
-					count: 34,
-					speed: 0.9,
-					dy: 4.2,
-					color: C.heal,
-					life: 1.2,
-					spread: 0.8,
-				})
+		if (p.scar && a.reached?.length) {
+			// 往每個搆得到的人腳後跑；自己腳後也有。剩下的力往兩旁散
+			const o = p.scar.at,
+				ends = heroes
+					.filter((v) => v.group.visible && !v.downed)
+					.filter(({ home }) => {
+						const from = heroes[p.hero].home
+						return Math.hypot(home.x - from.x, home.z - from.z) <= AURA
+					})
+					.map((v) => {
+						const { x, z } = v.group.position,
+							yaw = v.group.rotation.y
+						return { x: x - Math.sin(yaw) * 0.5, z: z - Math.cos(yaw) * 0.5 }
+					})
+			for (let n = 0; ends.length < 5; n++) {
+				const way = heroes[p.hero].group.rotation.y + (n % 2 ? 1 : -1) * (1.15 + 0.5 * n),
+					far = 1.1 + 0.5 * ((n * 7) % 3)
+				ends.push({ x: o.x + Math.sin(way) * far, z: o.z + Math.cos(way) * far, wide: 0.55 })
 			}
+			env.scars.split(p.scar, ends)
 		}
 	}
 	const ACT_FX = [knightFx, mageFx, archerFx, paladinFx],
