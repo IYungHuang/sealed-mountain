@@ -141,10 +141,10 @@ class Take:
 class Enactor(HeroClipRefiner):
     BONES = ("Hips", "Spine", "Chest", "Neck", "Head", *(s + b for s in ("Left", "Right") for b in ("UpperLeg", "LowerLeg", "Foot", "Shoulder", "UpperArm", "LowerArm")))
 
-    def __init__(self, path, held, lengths=None):
-        """held：{"Left": Held, "Right": Held}；lengths：前臂到手腕多長，沒寫就照模型"""
+    def __init__(self, path, held, lengths=None, clearance=None):
+        """held：{"Left": Held, "Right": Held}；lengths：前臂到手腕多長，沒寫就照模型；clearance：離線防穿模避讓層"""
         super().__init__(path)
-        self.held, self.lengths = held, lengths or {}
+        self.held, self.lengths, self.clearance = held, lengths or {}, clearance
 
     def rest(self, name):
         return self.rest_w[self.by_name[name]]
@@ -288,7 +288,7 @@ class Enactor(HeroClipRefiner):
             scale = ours / sum(np.linalg.norm(joints["Left" + a] - joints["Left" + b]) for a, b in (("UpLeg", "Leg"), ("Leg", "Foot")))
             sole = min(j[s + "Foot"][1] for j, _ in body for s in self.SIDES)
         names = [*self.BONES, *(h.bone for h in self.held.values())]
-        moved = {n: (np.zeros((len(clock), 3)), np.zeros((len(clock), 4))) for n in names}
+        frames_ct, frames_cr = [], []
         for i in range(len(clock)):
             ct, cr = ([x.copy() for x in self.rest_t], [x.copy() for x in self.rest_r]) if body else own[i]
             if body:
@@ -309,6 +309,13 @@ class Enactor(HeroClipRefiner):
                     self.reach(ct, cr, arm.turned(now @ r["Chest"].T), side)
                 elif side in take.refit:
                     self.refit_held(ct, cr, side)
+            frames_ct.append(ct)
+            frames_cr.append(cr)
+        if self.clearance:
+            self.clearance.apply(self, frames_ct, frames_cr)
+        moved = {n: (np.zeros((len(clock), 3)), np.zeros((len(clock), 4))) for n in names}
+        for i in range(len(clock)):
+            ct, cr = frames_ct[i], frames_cr[i]
             for n in names:
                 k = self.by_name[n]
                 moved[n][0][i], q = ct[k], cr[k] / np.linalg.norm(cr[k])
@@ -330,8 +337,12 @@ class Enactor(HeroClipRefiner):
         inv = np.linalg.inv(w[chest])
         ct[hold] = inv[:3, :3] @ (at - turn @ np.asarray(held.wrist)) + inv[:3, 3]
 
-    def write(self, made, out):
-        """made：{動作名: enact() 的結果}"""
+    def write(self, made, out, colliders=None):
+        """made：{動作名: enact() 的結果}；colliders：選填寫入 extras.colliders"""
+        if colliders is not None:
+            from clearance import write_colliders
+
+            write_colliders(self.glb, colliders)
         for anim in self.glb.json["animations"]:
             if anim["name"] not in made:
                 continue

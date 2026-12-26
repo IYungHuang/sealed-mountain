@@ -1,6 +1,7 @@
 // 披風與裙擺的即時飄動：骨鏈當成掛著的繩子，受重力、風、身體移動的慣性影響，並避開軀幹和腿。
 // 烘好的動作是「導引姿勢」：布會被拉回去，但不會被釘死，所以招式的飄法還在，每次又不完全一樣。
 
+import { readColliders } from './pose/collider.js'
 import { PoseLayer } from './pose/layer.js'
 
 /** 布料手感。stiff 根部／末端被拉回導引姿勢的力道，drag 空氣阻力，inner 內部阻尼，bend 每節最多彎幾度 */
@@ -55,29 +56,27 @@ export function createCloth(THREE, root) {
 	if (!chains.length) return null
 	const F = cape ? FABRIC.cape : FABRIC.skirt
 	const V = () => new THREE.Vector3()
-	const ropes = chains.map((bones) => ({
-		bones,
-		// 骨頭的本地 +Y 指向下一節；末節沒有子骨，沿用上一節的長度
-		tip: bones[bones.length - 1].position.length() || 0.4,
-		rest: Array.from({ length: bones.length + 1 }, V),
-		from: Array.from({ length: bones.length + 1 }, V),
-		at: Array.from({ length: bones.length + 1 }, V),
-		old: Array.from({ length: bones.length + 1 }, V),
-		len: new Float32Array(bones.length + 1),
-	}))
+	const ropes = chains.map((bones) => {
+		const chained = bones.map((b, i) => i > 0 && b.parent === bones[i - 1])
+		return {
+			bones,
+			chained,
+			axis: bones.map(() => new THREE.Vector3(0, 1, 0)),
+			tip: 0.35,
+			rest: Array.from({ length: bones.length + 1 }, V),
+			from: Array.from({ length: bones.length + 1 }, V),
+			at: Array.from({ length: bones.length + 1 }, V),
+			old: Array.from({ length: bones.length + 1 }, V),
+			hit: new Uint8Array(bones.length + 1),
+			len: new Float32Array(bones.length + 1),
+		}
+	})
 	const links = []
-	const body = [
-		['Chest', 'Hips', 0.17],
-		['LeftUpperLeg', 'LeftLowerLeg', 0.11],
-		['RightUpperLeg', 'RightLowerLeg', 0.11],
-		['LeftLowerLeg', 'LeftFoot', 0.09],
-		['RightLowerLeg', 'RightFoot', 0.09],
-	]
-		.filter(([a, b]) => bone[a] && bone[b])
-		.map(([a, b, r]) => ({ a: bone[a], b: bone[b], r, p: V(), q: V() }))
+	let body = []
 	const wind = V(),
 		v = V(),
 		w = V(),
+		mid = V(),
 		push = V(),
 		aim = V(),
 		q = new THREE.Quaternion(),
@@ -90,22 +89,15 @@ export function createCloth(THREE, root) {
 		for (const r of ropes) {
 			const n = r.bones.length
 			for (let i = 0; i < n; i++) r.rest[i].setFromMatrixPosition(r.bones[i].matrixWorld)
-			r.rest[n].set(0, r.tip, 0).applyMatrix4(r.bones[n - 1].matrixWorld)
+			r.rest[n]
+				.copy(r.axis[n - 1])
+				.multiplyScalar(r.tip)
+				.applyMatrix4(r.bones[n - 1].matrixWorld)
 			for (let i = 1; i <= n; i++) r.len[i] = r.rest[i].distanceTo(r.rest[i - 1])
 		}
 	}
 	function readBody() {
-		for (const c of body) {
-			c.p.setFromMatrixPosition(c.a.matrixWorld)
-			c.q.setFromMatrixPosition(c.b.matrixWorld)
-		}
-	}
-	/** 點離膠囊軸的最近點 */
-	function nearest(c, p, out) {
-		out.subVectors(c.q, c.p)
-		const l = out.lengthSq()
-		const k = l > 1e-8 ? Math.max(0, Math.min(1, v.subVectors(p, c.p).dot(out) / l)) : 0
-		return out.multiplyScalar(k).add(c.p)
+		for (const c of body) c.update(scale)
 	}
 	function snap() {
 		for (const r of ropes)
@@ -113,60 +105,98 @@ export function createCloth(THREE, root) {
 				r.at[i].copy(r.rest[i])
 				r.old[i].copy(r.rest[i])
 				r.from[i].copy(r.rest[i])
+				r.hit[i] = 0
 			}
 	}
 	function init() {
 		scale = root.getWorldScale(v).x
+		// 用實際世界座標推導每節骨頭的本地軸向與末節長度，同時相容父子串接與同父兄弟骨
+		for (const r of ropes) {
+			const n = r.bones.length
+			for (let i = 0; i < n; i++) r.rest[i].setFromMatrixPosition(r.bones[i].matrixWorld)
+			for (let i = 0; i < n - 1; i++) {
+				v.subVectors(r.rest[i + 1], r.rest[i])
+				const d = v.length()
+				if (d > 1e-5) {
+					r.bones[i].getWorldQuaternion(pq)
+					r.axis[i].copy(v).divideScalar(d).applyQuaternion(pq.invert()).normalize()
+					if (i === n - 2) r.tip = d / (scale || 1)
+				}
+			}
+			if (n >= 2) r.axis[n - 1].copy(r.axis[n - 2])
+		}
+		readRest()
+		body = readColliders(THREE, root, ['body', 'limb'])
 		const N = ropes.length
 		for (let c = 0; c < (cape ? N - 1 : N); c++)
 			for (let i = 1; i < ropes[c].at.length; i++) {
 				const d = (c + 1) % N
 				links.push([c, d, i, ropes[c].rest[i].distanceTo(ropes[d].rest[i])])
 			}
-		// 膠囊不可大到把導引姿勢本身推開
-		for (const c of body) {
-			c.r *= scale
-			for (const r of ropes)
-				for (let i = 1; i < r.rest.length; i++)
-					c.r = Math.min(c.r, nearest(c, r.rest[i], w).distanceTo(r.rest[i]) * 0.94)
-		}
+		for (const c of body) c.update(scale)
 		snap()
 		ready = true
 	}
-	function lengths(r) {
+	function lengths(r, enforceBend = true) {
 		const cos = Math.cos((F.bend * Math.PI) / 180),
 			sin = Math.sin((F.bend * Math.PI) / 180)
 		for (let i = 1; i < r.at.length; i++) {
 			v.subVectors(r.at[i], r.at[i - 1]).normalize()
-			if (i === 1) w.subVectors(r.rest[1], r.rest[0]).normalize()
-			else w.subVectors(r.at[i - 1], r.at[i - 2]).normalize()
-			const d = v.dot(w)
-			if (d < cos) {
-				v.addScaledVector(w, -d)
-				if (v.lengthSq() < 1e-8) v.copy(w)
-				else v.normalize().multiplyScalar(sin).addScaledVector(w, cos)
+			// 正被腿／身體推開的布段不強行折回導引錐，避免把布重新塞回腿裡
+			if (enforceBend && !r.hit[i]) {
+				if (i === 1) w.subVectors(r.rest[1], r.rest[0]).normalize()
+				else w.subVectors(r.at[i - 1], r.at[i - 2]).normalize()
+				const d = v.dot(w)
+				if (d < cos) {
+					v.addScaledVector(w, -d)
+					if (v.lengthSq() < 1e-8) v.copy(w)
+					else v.normalize().multiplyScalar(sin).addScaledVector(w, cos)
+				}
 			}
 			r.at[i].copy(r.at[i - 1]).addScaledVector(v, r.len[i])
 		}
 	}
+	function pushPoint(p, c) {
+		c.nearest(p, w)
+		push.subVectors(p, w)
+		const d = push.length()
+		if (d >= c.r || d < 1e-6) return false
+		p.copy(w).addScaledVector(push, c.r / d)
+		return true
+	}
 	function collide(r, floor) {
+		r.hit.fill(0)
 		for (let i = 1; i < r.at.length; i++) {
 			const p = r.at[i]
+			const prev = r.at[i - 1]
 			let hit = false
 			if (p.y < floor) {
 				p.y = floor
 				hit = true
 			}
 			for (const c of body) {
-				nearest(c, p, w)
-				push.subVectors(p, w)
-				const d = push.length()
-				if (d >= c.r || d < 1e-6) continue
-				p.copy(w).addScaledVector(push, c.r / d)
-				hit = true
+				if (pushPoint(p, c)) hit = true
+				// 額外檢查骨段中點，避免膝蓋從兩個節點之間貫穿布面
+				mid.addVectors(prev, p).multiplyScalar(0.5)
+				c.nearest(mid, w)
+				push.subVectors(mid, w)
+				const dm = push.length()
+				if (dm < c.r && dm > 1e-6) {
+					const extra = (c.r - dm) / dm
+					if (i === 1) {
+						p.addScaledVector(push, extra * 2.1)
+					} else {
+						prev.addScaledVector(push, extra * 0.6)
+						p.addScaledVector(push, extra * 1.4)
+					}
+					hit = true
+				}
 			}
-			// 貼到身體或地面就吃掉大半速度，布才不會彈
-			if (hit) r.old[i].lerp(p, 0.45)
+			if (hit) {
+				r.hit[i] = 1
+				// 貼到身體或地面就吃掉大半速度，布才不會彈
+				r.old[i].lerp(p, 0.45)
+			}
 		}
 	}
 	function sub(h, k, floor) {
@@ -209,7 +239,14 @@ export function createCloth(THREE, root) {
 			}
 			for (const r of ropes) {
 				collide(r, floor)
-				lengths(r)
+				lengths(r, true)
+			}
+		}
+		// PBD 球面投影交替疊代：讓碰撞節點沿骨長球面滑出大腿膠囊外，兼顧精確長度與零穿透
+		for (let pass = 0; pass < 5; pass++) {
+			for (const r of ropes) {
+				collide(r, floor)
+				lengths(r, false)
 			}
 		}
 	}
@@ -232,10 +269,17 @@ export function createCloth(THREE, root) {
 			}
 			for (const r of ropes) {
 				r.bones.forEach((b, i) => {
+					// 若此節不是掛在前一節底下（如 Cloth*b 掛在 Hips 下），必須同步寫回推出後的位置
+					if (i > 0 && !r.chained[i] && b.parent) {
+						b.parent.updateWorldMatrix(true, false)
+						v.copy(r.at[i])
+						b.parent.worldToLocal(v)
+						b.position.copy(v)
+					}
 					b.updateWorldMatrix(false, false)
 					w.setFromMatrixPosition(b.matrixWorld)
 					b.parent.getWorldQuaternion(pq)
-					aim.set(0, 1, 0).applyQuaternion(b.quaternion).applyQuaternion(pq)
+					aim.copy(r.axis[i]).applyQuaternion(b.quaternion).applyQuaternion(pq)
 					v.subVectors(r.at[i + 1], w).normalize()
 					q.setFromUnitVectors(aim, v)
 					// 世界旋轉換回父骨座標

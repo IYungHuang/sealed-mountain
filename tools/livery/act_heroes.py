@@ -10,6 +10,7 @@ from typing import Callable
 
 import numpy as np
 
+from clearance import BodyClearance, ClearancePass, FloorClearance, fit_colliders
 from enact import Act, Enactor, Follow, Gripped, Splice, Strapped, Take
 
 MODELS = Path(__file__).resolve().parents[2] / "assets" / "models"
@@ -231,11 +232,23 @@ def main(who, out=MODELS):
     first = MODELS / role.files[1]
     actor = Enactor(first, {}, role.lengths)
     actor.held = role.held(actor)
+    colliders = fit_colliders(actor)
+    hold_bones = sorted({h.bone for h in actor.held.values()})
+    two_hand = len(hold_bones) == 1
+    rules = (
+        []
+        if two_hand
+        else [
+            *(FloorClearance(b, floor_y=0.0, margin=0.02) for b in hold_bones),
+            *(BodyClearance(b, colliders, groups=("head", "limb"), margin=0.025) for b in hold_bones),
+        ]
+    )
+    actor.clearance = ClearancePass(rules, smooth_window=5, max_shift=0.25)
     clips = {a["name"]: a for a in actor.glb.json["animations"]}
     made = {t.name: actor.enact(clips[t.name], t) for t in role.takes}
     for name in role.files:
-        Enactor(MODELS / name, {}).write(made, str(Path(out) / name))
-    print("OK", who, len(made), "支動作", len(role.files), "個檔案")
+        Enactor(MODELS / name, {}).write(made, str(Path(out) / name), colliders=colliders)
+    print("OK", who, len(made), "支動作", len(role.files), "個檔案", len(colliders), "個碰撞體")
 
 
 if __name__ == "__main__":
