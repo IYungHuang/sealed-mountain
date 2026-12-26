@@ -7,13 +7,13 @@ import {
 	nearestSpot,
 	onFloor,
 	radiusOf,
-	type Rect,
 	type Solid,
 	type Vec,
 	walled,
 } from './arena.js'
 import type { ArenaDef } from './bossdata.js'
 import { GROUND } from './ground.js'
+import { encloses } from './outline.js'
 import type { PropState } from './props.js'
 import { pour } from './reactions.js'
 import type { Element, Reaction, Surface } from './surfaces.js'
@@ -93,7 +93,6 @@ export interface Shove {
 	fell: boolean
 }
 const STEP = 0.1
-const within = (r: Rect, p: Vec): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1
 /** 從 from 被推出去會停在哪。外面是懸空就掉下去，是牆、台階、東西或人就停住 */
 export function shove(
 	def: Pick<ArenaDef, 'floor' | 'drops'>,
@@ -114,7 +113,7 @@ export function shove(
 			break
 		}
 		// 高台的邊是立面，從下面推不上去
-		if (def.floor.some((r) => walled(r) && within(r, p) && !within(r, at))) break
+		if (def.floor.some((r) => walled(r) && encloses(r, p) && !encloses(r, at))) break
 		const into = (o: Vec, r: number) => dist(o, p) < r && dist(o, p) < dist(o, at)
 		if (solids.some((o) => o.standing && into(o, radiusOf(o) + HERO_R))) break
 		if (others.some((o) => into(o, HERO_GAP))) break

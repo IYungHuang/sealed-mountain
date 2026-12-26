@@ -43,6 +43,7 @@ import { BasketRide } from './ride.js'
 import { RubblePool } from './rubble.js'
 import { Boom, CameraRattle, GroundBurst, ImpactField, SetTremor, Shock } from './impact.js'
 import { onFloor } from '../../src/rules/arena.ts'
+import { closest } from '../../src/rules/outline.ts'
 import { ruleOf } from '../../src/rules/reactions.ts'
 import { gripOf } from '../../src/rules/soak.ts'
 import { ITEMS, itemsOf, packed } from '../../src/rules/items.ts'
@@ -1602,10 +1603,7 @@ export const ready = (async () => {
 			let best = null,
 				low = 1e9
 			for (const r of def.floor) {
-				const c = {
-						x: clamp(p.x, r.x0 + 0.02, r.x1 - 0.02),
-						z: clamp(p.z, r.z0 + 0.02, r.z1 - 0.02),
-					},
+				const c = closest(r, p, 0.02),
 					d = Math.hypot(c.x - p.x, c.z - p.z)
 				if (d < low) {
 					low = d

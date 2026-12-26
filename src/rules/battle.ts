@@ -89,6 +89,7 @@ import {
 import type { FoeGuard } from './guards.js'
 import type { MoveContext, MoveEffect } from './moves.js'
 import { anyoneActing, clockRate, freezes, isPace, type PaceState } from './pace.js'
+import { holds } from './outline.js'
 import { type Cavein, type PropKind, propOf, type PropState } from './props.js'
 import { type Block, roll as rollCart, type Roll } from './rails.js'
 import { pour, ruleOf, stir } from './reactions.js'
@@ -1975,6 +1976,7 @@ function lessonView(room: BossRoomState, uid: string): LessonView {
 				for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += 0.5)
 					for (let z = r.z0 + 0.4; z <= r.z1 - 0.2; z += 0.5) {
 						const at = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 }
+						if (r.edge && !holds(r, at)) continue
 						const plan = levelAt(def, at) ? null : planMove(room, uid, at)
 						if (plan) near.push({ ...at, cost: plan.cost })
 					}

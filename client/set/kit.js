@@ -1,9 +1,9 @@
 import { fadeable } from '../world/world.js'
 import { groundAt } from '../../src/rules/heights.js'
+import { heartOf } from '../../src/rules/outline.js'
 
 /** 這塊能走的地多高。疊在上面的自己記得，其餘問底下那層 */
-export const topOf = (kit, r) =>
-	r.y ?? groundAt(kit.def, { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 })
+export const topOf = (kit, r) => r.y ?? groundAt(kit.def, heartOf(r))
 
 /** 載入、換材質、合併、快取。零件都從這裡拿模型 */
 export class SetKit {

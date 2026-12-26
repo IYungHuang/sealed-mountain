@@ -63,6 +63,7 @@ import { coatsOf, hasCoat } from './body.js'
 import { Carrier, deviceOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
+import { holds } from './outline.js'
 import { propOf } from './props.js'
 import { glideWith, hasStatus, heftOf, soiled, type StatusId, type StatusState } from './status.js'
 import { type Item, itemsOf } from './items.js'
@@ -105,6 +106,7 @@ export function spots(room: BossRoomState, from?: Vec): Vec[] {
 	for (const r of land)
 		for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += STEP)
 			for (let z = r.z0 + 0.3; z <= r.z1 - 0.2; z += STEP) {
+				if (r.edge && !holds(r, { x, z })) continue
 				// 疊在上面的那一塊自己會列
 				if (land.some((q) => q !== r && walled(q) && (q.y ?? 0) > (r.y ?? 0) && r0(q, { x, z })))
 					continue

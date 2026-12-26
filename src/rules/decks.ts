@@ -1,14 +1,15 @@
 // 場地由一塊塊地拼成。每塊只寫一次：能走的範圍、高度、從哪裡上下、站在上面的好處與代價。
 // 規則核心用的 floor 與 zones 由這裡產生，兩邊不會對不上。
 // over 的地疊在別塊上面：下面那塊照樣鋪滿，站在重疊處的人算在上面這一層，敵人從底下走；梯口要踩得到下面那塊。
-import type { Rect, Vec } from './arena.js'
+import type { Vec } from './arena.js'
 import type { ArenaDef, Zone } from './bossdata.js'
 import { linkOf, type LinkSpec } from './links.js'
+import type { Plot } from './outline.js'
 
 export interface Deck extends Omit<Zone, 'at' | 'name'> {
 	/** 沒有名字的就是普通地面，不算一個區 */
 	name?: string
-	at: Pick<Rect, 'x0' | 'x1' | 'z0' | 'z1'>
+	at: Plot
 	/** 圍起來的地：只能從這幾點上下。沒寫就是和旁邊的地直接相通 */
 	ladders?: readonly Vec[]
 	/** 從哪幾條石階或坡道上下。底下的地照樣鋪滿，佔掉的那塊由 lay() 圍起來 */

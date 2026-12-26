@@ -6,7 +6,8 @@ import { space } from './camera/space.js'
 import { BossCine } from './core.js'
 import { PROP_LOOKS } from './propLooks.js'
 import { buildSet, rebuildSet, SetKit } from '../set/index.js'
-import { groundAt } from '../../src/rules/heights.js'
+import { groundAt, zoneAt } from '../../src/rules/heights.js'
+import { encloses, heartOf, tiles } from '../../src/rules/outline.js'
 
 /** 規則的範圍 → 著色器參數（見 fx.glsl 的 inside） */
 const SLAB = 10
@@ -30,12 +31,10 @@ BossCine.createTerrain = (THREE, env) => {
 	let def = env.def
 	const TOP = 0.35
 	let FLOOR = def.floor
-	const onFloor = (p) =>
-		FLOOR.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1) ||
-		(Math.abs(p.x) < 3.7 && p.z > -4)
+	const onFloor = (p) => FLOOR.some((r) => encloses(r, p)) || (Math.abs(p.x) < 3.7 && p.z > -4)
 	/** 這裡的地面比橋面高多少 */
 	function lift(x, z) {
-		const q = def.zones.find((o) => x >= o.at.x0 && x <= o.at.x1 && z >= o.at.z0 && z <= o.at.z1)
+		const q = zoneAt(def, { x, z })
 		return (q && q.y) || 0
 	}
 	/** 不算疊在上面的那幾層：敵人走在這個高度 */
@@ -78,8 +77,15 @@ BossCine.createTerrain = (THREE, env) => {
 			const wide = r.x1 - r.x0
 			if (wide < 0.5) continue
 			const pad = r.z1 - r.z0 > 8 ? 0.34 : 0,
-				y = TOP + 0.035 + (r.y ?? under((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2)),
+				mid = heartOf(r),
+				y = TOP + 0.035 + (r.y ?? under(mid.x, mid.z)),
 				n = at.length / 3
+			if (r.edge) {
+				const { ring, idx: own } = tiles(r)
+				for (const p of ring) at.push(p.x, y, p.z)
+				for (let i = 0; i < own.length; i += 3) idx.push(n + own[i], n + own[i + 2], n + own[i + 1])
+				continue
+			}
 			at.push(r.x0 - pad, y, r.z0 - pad, r.x1 + pad, y, r.z0 - pad)
 			at.push(r.x1 + pad, y, r.z1, r.x0 - pad, y, r.z1)
 			idx.push(n, n + 2, n + 1, n, n + 3, n + 2)

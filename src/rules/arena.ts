@@ -1,6 +1,7 @@
 // 場地幾何：走位、路徑、攻擊範圍、掩體。伺服器、AI、模擬與前端預覽共用，不可依賴 node。
 // 座標沿用舞台：x 橫向、z 縱深，魔王在 -z。角度以魔王正前方（+z）為 0，往 +x 為正。
 
+import { encloses, holds, nooksOf, onRim, outerTurns, type Plot, seams } from './outline.js'
 import { propOf, type PropState, shelterOf } from './props.js'
 
 export interface Vec {
@@ -9,11 +10,8 @@ export interface Vec {
 }
 import type { LinkSpec } from './links.js'
 
-export interface Rect {
-	x0: number
-	x1: number
-	z0: number
-	z1: number
+/** 一塊地。不是長方形的多一圈 edge，見 outline.ts */
+export interface Rect extends Plot {
 	/** 圍起來的地：只能從這幾點上下 */
 	ladders?: readonly Vec[]
 	/** 離地多高（公尺）；沒寫是地面 */
@@ -116,19 +114,14 @@ export function coverFor(props: readonly PropState[], boss: Vec, p: Vec): number
 }
 
 export function onFloor(floor: readonly Rect[], p: Vec): boolean {
-	return floor.some((r) => p.x >= r.x0 && p.x <= r.x1 && p.z >= r.z0 && p.z <= r.z1)
+	return floor.some((r) => holds(r, p))
 }
 export const radiusOf = (c: Solid): number => ('body' in c ? c.body : propOf(c).radius)
 const blockR = (c: Solid) => radiusOf(c) + HERO_R
 const blocked = (props: readonly Solid[], a: Vec, b: Vec): Solid | undefined =>
 	props.find((c) => c.standing && segment(a, b, c).d < blockR(c) - 1e-6)
 
-/** 圍起來的地的邊線：踩得到，但不算在裡面，停在這裡會走不出來 */
-const onRim = (r: Rect, p: Vec): boolean =>
-	((p.x === r.x0 || p.x === r.x1) && p.z >= r.z0 && p.z <= r.z1) ||
-	((p.z === r.z0 || p.z === r.z1) && p.x >= r.x0 && p.x <= r.x1)
-
-/** 能不能停在這裡 */
+/** 能不能停在這裡。圍起來的地的邊線踩得到，但停在那裡會走不出來 */
 export function canStand(
 	floor: readonly Rect[],
 	props: readonly Solid[],
@@ -151,7 +144,7 @@ export function canStand(
 }
 
 /** 圍起來的地（高台）只能從梯子進出；其餘相鄰的地可以自由穿過 */
-const inside = (r: Rect, p: Vec): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1
+const inside = encloses
 const same = (a: Vec, b: Vec): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
 const onHead = (r: Rect, p: Vec): boolean => !!r.links?.some((l) => same(l.head, p))
 /** 站在這塊圍起來的地的出入口上 */
@@ -210,9 +203,15 @@ function corners(floor: readonly Rect[], props: readonly Solid[]): Vec[] {
 				out.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r })
 			}
 	floor.forEach((r, i) => {
-		out.push(...gatesOf(r), ...(r.links ?? []).map((l) => l.foot))
+		out.push(...gatesOf(r), ...(r.links ?? []).map((l) => l.foot), ...nooksOf(r))
+		// 長方形的高台旁邊本來就把地切成好幾塊，轉彎點由相接的邊給
+		if (r.edge && walled(r)) out.push(...outerTurns(r, 0.5))
 		for (const q of floor.slice(i + 1)) {
 			if (walled(r) || walled(q)) continue
+			if (r.edge || q.edge) {
+				out.push(...seams(r, q))
+				continue
+			}
 			const x0 = Math.max(r.x0, q.x0)
 			const x1 = Math.min(r.x1, q.x1)
 			const z0 = Math.max(r.z0, q.z0)
@@ -235,6 +234,7 @@ function joined(a: Rect, b: Rect): boolean {
 			!!a.links?.some((l) => onFloor([b], l.foot)) ||
 			!!b.links?.some((l) => onFloor([a], l.foot))
 		)
+	if (a.edge || b.edge) return seams(a, b).length > 0
 	return a.x0 <= b.x1 && b.x0 <= a.x1 && a.z0 <= b.z1 && b.z0 <= a.z1
 }
 const isles = new WeakMap<readonly Rect[], number[]>()
