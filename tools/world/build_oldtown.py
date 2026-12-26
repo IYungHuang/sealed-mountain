@@ -504,7 +504,7 @@ def cloths(side):
                     y = 2.48 - (r - 6) * 0.13 * (0.75 + 0.35 * abs(math.sin(u * math.pi * 6)))
                 row.append(Vector((side * x, -(z - 1.5 + 3 * u), TOP + y + 0.02 * math.sin(c * 1.9 + t * 3))))
             grid.append(row)
-        stripe = lambda r, c, p, col=col: [v * (1.7 if (c // 3) % 2 else 0.8) * (0.85 + 0.2 * noise.noise(p * 3)) for v in (col if (c // 3) % 2 else LINEN)]  # noqa: E731
+        stripe = lambda r, c, p, col=col: [v * (0.38 if (c // 3) % 2 else 1.05) * (0.85 + 0.2 * noise.noise(p * 3)) for v in (col if (c // 3) % 2 else LINEN)]  # noqa: E731
         k.patch(grid, stripe)
     return k.mesh()
 
