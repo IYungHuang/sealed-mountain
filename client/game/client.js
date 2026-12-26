@@ -3854,7 +3854,8 @@ export const ready = (async () => {
 						dazed: !!x.stunned,
 						facing: S.status === 'playing' ? facingOf(S, x) : 0,
 						stage: fuses.find((q) => q.id === x.id)?.stage || 0,
-						phase: x.stage,
+						// 分身照本尊的階段換樣子；晚一步換就等於招認誰是真的
+						phase: trueSelf(S, x).stage,
 						wear: wearOf(S, trueSelf(S, real)),
 						watch: watchedBy(x),
 						coats: S.status === 'playing' ? gripsOf(x) : [],

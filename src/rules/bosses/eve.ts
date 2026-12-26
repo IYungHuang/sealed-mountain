@@ -18,10 +18,11 @@ export const EVE: FoeDef = {
 	hp: [360, 900, 1350, 1800],
 	power: [1.26, 1.85, 2.04, 2.22],
 	turn: Math.PI / 3,
-	body: 0.5,
-	near: 2.6,
-	foot: 0.6,
-	reach: 2.8,
+	// 裙襬拖在地上有這麼寬，人不能站進去
+	body: 0.85,
+	near: 2.9,
+	foot: 0.9,
+	reach: 3.1,
 	// 半輩子在黑暗裡熬過來：法術很難動搖她，火光讓她退
 	resists: { magic: 0.35, fire: -0.2, ice: 0.1 },
 	phases: [
@@ -34,7 +35,7 @@ export const EVE: FoeDef = {
 			patience: 24_000,
 		},
 		{
-			below: 0.5,
+			below: 0.65,
 			moves: ['knock', 'lantern', 'gather'],
 			opener: 'hush',
 			cycle: [['lantern', 'knock'], ['gather'], ['lantern'], ['knock', 'gather']],
@@ -42,6 +43,16 @@ export const EVE: FoeDef = {
 			quick: 0.25,
 			patience: 18_000,
 			enter: [new Reshape('dim')],
+		},
+		{
+			// 撐不住了。她不再等，也不肯放人走；臉上還是一樣平靜
+			below: 0.3,
+			moves: ['cling', 'knock', 'lantern'],
+			opener: 'cling',
+			cycle: [['knock', 'lantern'], ['cling'], ['lantern'], ['cling', 'knock']],
+			reach: 0,
+			quick: 0.25,
+			patience: 17_000,
 		},
 	],
 	// 每一招的兩種落點互補：近或遠、正面或兩側。走開不能兩個都躲掉，得先找出哪一個是她，再賭一邊
@@ -77,6 +88,15 @@ export const EVE: FoeDef = {
 			hitOffsetsMs: [1200, 2000],
 			dmg: 16,
 			effects: [new Pull(2)],
+			aim: () => [[{ type: 'ring', from: 0, to: 3.6 }], [{ type: 'ring', from: 3, to: 14 }]],
+		},
+		{
+			// 停很久，再一下接一下抱緊：被攬過來的人，緊接著要擋的是下一下
+			id: 'cling',
+			name: '別走',
+			hitOffsetsMs: [1700, 2200, 3100],
+			dmg: 10,
+			effects: [new Pull(2.5)],
 			aim: () => [[{ type: 'ring', from: 0, to: 3.6 }], [{ type: 'ring', from: 3, to: 14 }]],
 		},
 		{

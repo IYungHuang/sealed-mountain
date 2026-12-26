@@ -12,6 +12,7 @@ import {
 	startBossMatch,
 	submitBossBeat,
 } from '../src/rules/battle.js'
+import { CHILDREN } from '../src/rules/bosses/eve.js'
 import { litAt } from '../src/rules/echoes.js'
 
 function playing(seed = 7) {
@@ -88,5 +89,37 @@ describe('伊芙與她的分身', () => {
 		expect(r.foes[1].hp).toBe(0)
 		pass(r, now)
 		expect(r.foes[1].hp).toBe(1)
+	})
+})
+
+describe('三個階段', () => {
+	const eve = CHILDREN.foes[0].foe
+	it('越後面越不肯等，血線一段比一段低', () => {
+		const { phases } = eve
+		expect(phases).toHaveLength(3)
+		for (const [i, p] of phases.slice(1).entries()) {
+			expect(p.below).toBeLessThan(phases[i].below)
+			expect(p.patience!).toBeLessThan(phases[i].patience!)
+		}
+	})
+	it('「別走」只在最後一段用，而且一進去就先用', () => {
+		const uses = (i: number) => eve.phases[i].moves.includes('cling')
+		expect([0, 1, 2].map(uses)).toEqual([false, false, true])
+		expect(eve.phases[2].opener).toBe('cling')
+	})
+	it('「別走」先停很久，後面一下接一下', () => {
+		const [first, second] = eve.moves.find((m) => m.id === 'cling')!.hitOffsetsMs
+		expect(first).toBeGreaterThan(1500)
+		expect(second - first).toBeLessThan(700)
+	})
+	it('打到最後一段，分身也跟著換階段的樣子，燈仍是暗的', () => {
+		const r = playing()
+		const me = leadFoe(r)
+		me.hp = me.maxHp * 0.2
+		me.stage = 2
+		r.players.a.hp = r.players.a.maxHp
+		pass(r)
+		expect(leadFoe(r).stage).toBe(2)
+		expect(new Set(r.foes.map((f) => f.move)).size).toBe(1)
 	})
 })
