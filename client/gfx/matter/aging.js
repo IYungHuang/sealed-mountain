@@ -31,7 +31,8 @@ export class Aging {
 		Object.assign(this, { power: 1 }, new.target.traits, opts)
 	}
 	/**
-	 * 改這一點的樣子。look：{ color, rough, high }，high 是表面起伏（公尺，凹是負的）
+	 * 改這一點的樣子。look：{ color, rough, high }，high 是表面起伏（公尺，凹是負的）；
+	 * 會破洞的再多回傳 cover：1 是還在，0 是破掉了
 	 * at：{ p 模型座標（公尺）, big 大片的深淺 -1～1, edge 離稜邊多近 0～1 }
 	 */
 	leave(_look, _at) {
@@ -186,6 +187,73 @@ export class Rust extends Aging {
 	}
 }
 
+/** 布曬久了：朝上的一面褪成灰白，摺進去的地方還留著原本的顏色 */
+export class Bleached extends Aging {
+	static traits = { pale: vec3(0.3, 0.275, 0.23) }
+	leave({ color, rough, high }, { p, big }) {
+		const sun = normalWorldGeometry.y.smoothstep(-0.2, 0.8).mul(0.6).add(0.25),
+			k = sun.mul(big.add(crumb(p.mul(0.5)).mul(0.4)).smoothstep(-0.7, 0.6)).mul(this.power),
+			grey = color.dot(vec3(0.3, 0.5, 0.2))
+		return { color: mix(color, mix(vec3(grey), this.pale, 0.35), k.mul(0.6)), rough, high }
+	}
+}
+
+/** 布與紙上的汙漬：水乾掉留下一圈深色的邊，裡面泛黃，再加上油手印一樣的髒塊 */
+export class Stained extends Aging {
+	static traits = { size: 0.62, tea: vec3(0.72, 0.56, 0.36), soot: vec3(0.35, 0.31, 0.27) }
+	leave({ color, rough, high }, { p, big }) {
+		const pool = speckle(p.div(this.size).add(21)).add(crumb(p.mul(1.1)).mul(0.13)),
+			inside = pool.smoothstep(0.12, 0.17),
+			tide = inside.mul(pool.smoothstep(0.16, 0.3).oneMinus()),
+			dirty = crumb(p.mul(0.8).add(9)).add(big.mul(0.7)).smoothstep(0.1, 0.8)
+		return {
+			color: color
+				.mul(mix(vec3(1), this.tea, inside.mul(0.55).add(tide.mul(0.6)).mul(this.power)))
+				.mul(mix(vec3(1), this.soot, dirty.mul(this.power))),
+			rough: rough.add(dirty.mul(0.05)),
+			high,
+		}
+	}
+}
+
+/** 發霉：一叢一叢的黑點，長在一直曬不乾的地方 */
+export class Mildew extends Aging {
+	static traits = { spot: vec3(0.02, 0.024, 0.016) }
+	leave({ color, rough, high }, { p, big }) {
+		const dots = speckle(p.mul(17)).smoothstep(0.2, 0.42),
+			k = dots.mul(big.negate().smoothstep(0.02, 0.45)).mul(this.power)
+		return { color: mix(color, this.spot, k.mul(0.75)), rough, high }
+	}
+}
+
+/** 磨破：零星的破洞，洞邊的線頭顏色淺、毛毛的 */
+export class Threadbare extends Aging {
+	static traits = { size: 0.5, rare: 0.5 }
+	leave({ color, rough, high, cover = float(1) }, { p }) {
+		const rot = speckle(p.div(this.size).add(33)).add(crumb(p.mul(2.3)).mul(0.12)),
+			gone = this.rare / this.power
+		return {
+			color: mix(color, color.mul(1.5).add(0.02), rot.smoothstep(gone - 0.14, gone)),
+			rough,
+			high,
+			cover: cover.mul(rot.lessThan(gone).select(1, 0)),
+		}
+	}
+}
+
+/** 紙：舊了發黃變脆，邊上深、中間淺 */
+export class Yellowed extends Aging {
+	static traits = { aged: vec3(0.3, 0.215, 0.115) }
+	leave({ color, rough, high }, { p, big, edge }) {
+		const k = edge
+			.mul(0.6)
+			.add(big.mul(0.4))
+			.add(crumb(p.mul(2)).mul(0.25))
+			.smoothstep(-0.3, 0.9)
+		return { color: mix(color, this.aged.mul(color.g.mul(2.2)), k.mul(this.power)), rough, high }
+	}
+}
+
 /** 把起伏變成法線（視角空間）。遠處的起伏比像素還細，慢慢收掉，免得閃爍 */
 function emboss(high) {
 	const n = normalViewGeometry,
@@ -203,10 +271,10 @@ function emboss(high) {
 
 /**
  * 照順序老化。look：{ color, rough }；p：模型座標（公尺）；edge：離稜邊多近 0～1，不知道就不給
- * 回傳 { color, rough, normal }；沒有老化的材料原樣回傳，normal 是 null
+ * 回傳 { color, rough, normal, cover }；沒有老化的材料原樣回傳，normal 是 null；沒有破洞 cover 是 null
  */
 export function age({ color, rough }, agings, p, edge = float(0)) {
-	if (!agings?.length) return { color, rough, normal: null }
+	if (!agings?.length) return { color, rough, normal: null, cover: null }
 	const at = {
 		p,
 		edge,
@@ -214,7 +282,7 @@ export function age({ color, rough }, agings, p, edge = float(0)) {
 			.add(speckle(p.mul(1.45).add(8)).mul(0.45))
 			.toVar(),
 	}
-	const out = agings.reduce((look, a) => a.leave(look, at), {
+	const out = agings.reduce((look, a) => ({ ...look, ...a.leave(look, at) }), {
 		color,
 		rough: float(rough),
 		high: float(0),
@@ -223,5 +291,6 @@ export function age({ color, rough }, agings, p, edge = float(0)) {
 		color: out.color.max(0),
 		rough: out.rough.clamp(0.5, 1),
 		normal: emboss(out.high.toVar()),
+		cover: out.cover ?? null,
 	}
 }

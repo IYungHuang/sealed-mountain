@@ -14,6 +14,7 @@ import {
 	float,
 	luminance,
 	materialColor,
+	materialOpacity,
 	materialRoughness,
 	metalness,
 	mix,
@@ -197,8 +198,12 @@ function coarse(grain) {
 }
 
 /** 模型的老化。大小不一的模型先換成公尺，坑疤才不會跟著縮放 */
-function weather(m, color, aged, alpha = 1) {
+export function weather(m, color, aged, alpha = 1) {
 	const old = age({ color, rough: materialRoughness }, aged, positionGeometry.mul(modelScale))
+	if (old.cover) {
+		m.opacityNode = materialOpacity.mul(old.cover)
+		m.alphaTest = 0.3
+	}
 	m.colorNode = vec4(old.color, alpha)
 	if (!old.normal) return
 	m.roughnessNode = old.rough

@@ -15,14 +15,18 @@ export function shy(material, { near = 2.2, far = 4.6 } = {}) {
 	const m = material.clone()
 	// 抖點剔除，不是半透明：看不見的地方也不能留下深度，後製會把它當成有東西
 	m.alphaHash = true
-	m.opacityNode = materialOpacity.mul(smoothstep(near, far, positionWorld.distance(cameraPosition)))
+	m.opacityNode = (material.opacityNode ?? materialOpacity).mul(
+		smoothstep(near, far, positionWorld.distance(cameraPosition)),
+	)
 	return m
 }
 /** 掛在高處的：頂板沒有畫出來，鏡頭升到它上面就會像浮在空中，所以先淡掉。y：它的世界高度 */
 export function overhead(material, y) {
 	const m = material.clone()
 	m.alphaHash = true
-	m.opacityNode = materialOpacity.mul(smoothstep(y - 0.6, y + 0.6, cameraPosition.y).oneMinus())
+	m.opacityNode = (material.opacityNode ?? materialOpacity).mul(
+		smoothstep(y - 0.6, y + 0.6, cameraPosition.y).oneMinus(),
+	)
 	return m
 }
 /** 越高越沒入頭上的黑：牆頂沒有邊，才不像一個開了蓋的盒子。from、to：世界高度；dark：那片黑是什麼顏色 */

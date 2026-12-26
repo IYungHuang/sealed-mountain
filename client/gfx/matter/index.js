@@ -8,7 +8,9 @@ import {
 	Gravel,
 	Iron,
 	Masonry,
+	Paper,
 	Rock,
+	Sacking,
 	Timber,
 	Wrought,
 } from './matter.js'
@@ -204,6 +206,10 @@ export const MATTERS = {
 		id: 'cloth',
 		ink: { flat: 0.55, sat: 0.45, gain: 1.1, brush: 5, rim: 0.6, bump: false, metal: 0 },
 	}),
+	sacking: Object.assign(new Sacking(), { ink: { brush: 6, rim: 0.7, grain: 0.7 } }),
+	paper: Object.assign(new Paper(), {
+		ink: { flat: 0.3, sat: 0.6, gain: 0.9, brush: 9, rim: 0.3, bump: false, metal: 0 },
+	}),
 	dyed: Object.assign(new DyedCloth(), {
 		ink: { flat: 0.3, sat: 0.72, gain: 0.72, brush: 5, rim: 0.6, bump: false, metal: 0 },
 	}),
@@ -224,7 +230,9 @@ export {
 	Iron,
 	Masonry,
 	Matter,
+	Paper,
 	Rock,
+	Sacking,
 	Timber,
 } from './matter.js'
 export { Blend } from './blend.js'

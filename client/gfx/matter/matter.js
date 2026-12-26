@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { vec3 } from 'three/tsl'
+import { materialColor, vec3, vertexColor } from 'three/tsl'
 import {
 	InkMaterial,
 	earthMaterial,
@@ -7,9 +7,25 @@ import {
 	rubbleMaterial,
 	stoneMaterial,
 	timberMaterial,
+	weather,
 	wroughtMaterial,
 } from '../ink.js'
-import { Chips, Cracks, Mottle, Pits, Runs, Rust, Seepage, Settle, Weathered } from './aging.js'
+import {
+	Bleached,
+	Chips,
+	Cracks,
+	Mildew,
+	Mottle,
+	Pits,
+	Runs,
+	Rust,
+	Seepage,
+	Settle,
+	Stained,
+	Threadbare,
+	Weathered,
+	Yellowed,
+} from './aging.js'
 import { Painted } from './source.js'
 
 const missing = (name) => {
@@ -137,11 +153,16 @@ export class Earth extends Matter {
 /** 布袋、繩索一類的布料 */
 export class Cloth extends InkMatter {
 	id = 'cloth'
+	aged = [new Bleached(), new Stained(), new Mildew(), new Threadbare()]
+	/** 顏色在材質上，還是在頂點上 */
+	tinted = false
+	hue = 0x8a8074
 	mesh() {
 		const m = new InkMaterial(this.ink)
-		m.color.copy(new THREE.Color(0x8a8074))
+		m.color.copy(new THREE.Color(this.hue))
 		m.roughness = 0.9
 		m.metalness = 0
+		weather(m, this.tinted ? materialColor.mul(vertexColor().rgb) : materialColor, this.aged)
 		return m
 	}
 }
@@ -149,11 +170,23 @@ export class Cloth extends InkMatter {
 /** 染過的布：顏色在頂點上，一塊一個樣 */
 export class DyedCloth extends Cloth {
 	id = 'dyed'
+	tinted = true
+	hue = 0xffffff
 	mesh() {
 		const m = super.mesh()
-		m.vertexColors = true
-		m.color.setScalar(1)
 		m.side = THREE.DoubleSide
 		return m
 	}
+}
+
+/** 麻袋與草繩：編得粗，只會髒，不會透光 */
+export class Sacking extends InkMatter {
+	id = 'sacking'
+	aged = [new Bleached({ power: 0.7 }), new Stained(), new Mildew({ power: 0.7 })]
+}
+
+/** 貼出來的紙：發黃、泡過水、角落破掉。顏色與字在頂點或貼圖上 */
+export class Paper extends DyedCloth {
+	id = 'paper'
+	aged = [new Yellowed(), new Stained({ size: 0.3 }), new Threadbare({ size: 0.22, rare: 0.42 })]
 }

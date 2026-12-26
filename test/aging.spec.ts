@@ -21,10 +21,21 @@ describe('Aging', () => {
 				expect(new K({ [key]: 0.123 })[key]).toBe(0.123)
 	})
 
-	it('石、木、鐵都會老；布與活的東西照舊', () => {
-		for (const id of ['flagstone', 'townWall', 'timber', 'ladder', 'chain', 'wrought', 'pillar'])
+	it('石、木、鐵、布、紙都會老', () => {
+		for (const id of [
+			'flagstone',
+			'townWall',
+			'timber',
+			'ladder',
+			'chain',
+			'wrought',
+			'pillar',
+			'cloth',
+			'dyed',
+			'sacking',
+			'paper',
+		])
 			expect(MATTERS[id as keyof typeof MATTERS].aged.length).toBeGreaterThan(0)
-		expect(MATTERS.dyed.aged).toEqual([])
 	})
 
 	it('顆粒的兩端接得起來', () => {

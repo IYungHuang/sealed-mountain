@@ -2967,7 +2967,7 @@ export const ready = (async () => {
 				/** 活的植物：照頂點色，不換成木料 */
 				living: (o) => inkModel(o, { brush: 7, rim: 1.4 }),
 				/** 麻布、草繩：頂點色加上算出來的織紋 */
-				woven: (o) => inkModel(o, { brush: 6, rim: 0.7, grain: 0.7 }),
+				woven: (o) => matterOf('sacking').paint(o),
 				/** 布景自己調材質時用的底 */
 				matters: { masonry, stone: stonework, plank },
 			},
