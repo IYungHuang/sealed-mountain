@@ -14,6 +14,15 @@ import { CradleFloor, CradleLamps, CradleTimber } from './cradle.js'
 import { FreightFire, FreightFloor, FreightGoods, FreightWorks } from './freight.js'
 import { FallenAisle, GateVigil, HallFloor, HallRoof } from './hall.js'
 import { laySet } from './lay.js'
+import {
+	CanalWater,
+	LaneMarks,
+	TownFloor,
+	TownGoods,
+	TownRoof,
+	TownWalls,
+	WashHouse,
+} from './oldtown.js'
 import { QueueFloor, QueueGoods, QueueLamps, QueueTimber } from './queue.js'
 import { Housing, StreetFloor, Trinkets, VentCracks } from './quarters.js'
 import { SealedFloor, SealedRelics, SealedTraces, SealedWalls } from './sealed.js'
@@ -42,6 +51,13 @@ export const PIECES = {
 	fallen: FallenAisle,
 	hallroof: HallRoof,
 	vigil: GateVigil,
+	townfloor: TownFloor,
+	townwalls: TownWalls,
+	washhouse: WashHouse,
+	towngoods: TownGoods,
+	townroof: TownRoof,
+	canal: CanalWater,
+	lanes: LaneMarks,
 	street: StreetFloor,
 	housing: Housing,
 	vents: VentCracks,
@@ -115,6 +131,21 @@ export const FIELD_SET = {
 export const HALL_SET = {
 	live: true,
 	pieces: [{ type: 'hallfloor' }, { type: 'fallen' }, { type: 'hallroof' }, { type: 'vigil' }],
+}
+
+/** 舊地城的地下街 */
+export const OLDTOWN_SET = {
+	live: true,
+	pieces: [
+		{ type: 'townfloor' },
+		{ type: 'townwalls' },
+		{ type: 'washhouse' },
+		{ type: 'ladders' },
+		{ type: 'towngoods' },
+		{ type: 'townroof' },
+		{ type: 'canal' },
+		{ type: 'lanes' },
+	],
 }
 
 /** 礦工住處 */

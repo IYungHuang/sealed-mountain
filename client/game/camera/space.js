@@ -290,6 +290,12 @@ export class QuartersSpace extends HallSpace {
 	bounds = { box: { x0: -11, x1: 11, z0: -6, z1: 16 }, ceiling: 16 }
 }
 
+/** 舊地城：街寬、東側立著洗衣房，頭上有大拱 */
+export class TownSpace extends HallSpace {
+	overhead = { near: 0.84, centre: { z: 1.2 } }
+	bounds = { box: { x0: -11, x1: 11, z0: -6.6, z1: 15 }, ceiling: 16 }
+}
+
 /** 孩子坑道：矮而窄，鏡頭壓低一點，兩側岩壁擋到就淡出 */
 export class CradleSpace extends HallSpace {
 	overhead = { near: 0.76, centre: { z: 1.6 } }

@@ -112,6 +112,7 @@ import {
 	planMove,
 	planGust,
 	planWind,
+	trapWaits,
 	planTopple,
 	threatened,
 	TOUCH,
@@ -456,6 +457,16 @@ export const ready = (async () => {
 		gust() {
 			hiss(1.5, 0.34, 'bandpass', 260, 900, 0.7)
 			hiss(1.1, 0.16, 'highpass', 1400, 2600, 0.4, 0.12)
+		},
+		/** 三張弩一起放：弦響、箭掠過、釘進石頭 */
+		volley() {
+			for (let i = 0; i < 3; i++) {
+				const at = i * 0.045
+				tone(170 - i * 14, 0.12, 0.26, 'triangle', 62, at)
+				hiss(0.05, 0.3, 'bandpass', 2100, 700, 1.2, at)
+				hiss(0.24, 0.13, 'bandpass', 2600, 1200, 1.6, at + 0.03)
+				hiss(0.05, 0.2, 'bandpass', 900 + i * 160, 380, 1.3, at + 0.3)
+			}
 		},
 		/** 繩子一下子繃緊 */
 		taut() {
@@ -1131,11 +1142,19 @@ export const ready = (async () => {
 				})
 		return n
 	}
+	/** 弩線發射：畫面上的箭、聲音，中箭的人與敵人都有反應 */
+	function playShot({ traps, hurt, foes }) {
+		stage3d?.terrain.tell({ type: 'loose', traps })
+		sfx.volley()
+		for (const u in hurt) stage3d?.cine.react(seatOf(u), 'Hit')
+		for (const id in foes) jolt({ foe: id, damage: foes[id] })
+	}
 	/** 操作機關：人留在原地出力，打人的是機關，所以不排出招 */
 	function workDevice(act, seat) {
 		const spec = devicesOf(defOf(S)).find((d) => d.id === act.device),
 			prey = foeById(S, act.foe)
 		if (stage3d && spec) stage3d.cine.heave(seat, prey || spec.hit || spec.at)
+		if (act.shot) playShot(act.shot)
 		if (act.damage > 0)
 			flashQuality((act.shieldBroken ? '破盾 -' : '-') + act.damage, 'boss-q-perfect')
 		syncBossHp()
@@ -2678,6 +2697,7 @@ export const ready = (async () => {
 		if (newDef && stage3d) {
 			for (const w of df.warded) stage3d.cine.ward(seatOf(w.by), seatOf(w.mate))
 			if (df.warded.length) sfx.ward()
+			if (df.shot) playShot(df.shot)
 			for (const u in df.burned) stage3d.cine.react(seatOf(u), 'Hit')
 			if (df.spread) sfx.flare()
 			else if (Object.keys(df.burnedFoes).length || Object.keys(df.burned).length) sfx.burn()
@@ -4512,6 +4532,7 @@ export const ready = (async () => {
 				if (instant) terrain.sync(s, true)
 				const def = defOf(s)
 				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
+				if (def.traps) terrain.tell({ type: 'traps', waits: trapWaits(s) })
 				stageAudio.setSignal(airOf(s, def))
 				const cue = groundKey(s) !== seenLayout && !interlude.on && view.cues?.[changeOf(s)]
 				if (interlude.shifted) settleLayout(s)

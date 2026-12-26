@@ -2927,6 +2927,14 @@ export const trapsDue = (room: BossRoomState): Trap[] =>
 	(defOf(room).traps ?? [])
 		.map(trapOf)
 		.filter((t) => t.armed(room.turnNo) && !room.loosed?.includes(t.id))
+/** 每個陷阱再過幾回合發動；這回合已經發過的算下一輪 */
+export const trapWaits = (room: BossRoomState): Record<string, number> =>
+	Object.fromEntries(
+		(defOf(room).traps ?? []).map(trapOf).map((t) => {
+			const spent = t.armed(room.turnNo) && room.loosed?.includes(t.id)
+			return [t.id, spent ? 1 + t.wait(room.turnNo + 1) : t.wait(room.turnNo)]
+		}),
+	)
 /** 站在這裡，這個陷阱打不打得到 */
 export const caughtBy = (room: BossRoomState, trap: Trap, at: Vec): boolean =>
 	trap.strikes({ x: at.x, z: at.z, high: isHigh(defOf(room), at) }, room.props)
@@ -3225,7 +3233,8 @@ export function foresee(
 	const tread = planTread(room, uid, path)
 	const after = tread ? applied(room, tread) : room
 	const blown = tread?.reactions.reduce((n, e) => n + (e.hurt[uid] ?? 0), 0) ?? 0
-	return { hurt: blown + burnAt(after, after.players[uid], to), tread }
+	const p = after.players[uid]
+	return { hurt: blown + burnAt(after, p, to) + trapHurtAt(after, p, to), tread }
 }
 /** 打散的假人把帶著的元素放出來：打散它的還貼在旁邊就潑在牠身上，不然落在原地 */
 function scatter(room: BossRoomState, now: number): void {

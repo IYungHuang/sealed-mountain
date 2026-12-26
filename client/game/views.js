@@ -5,6 +5,7 @@ import {
 	FreightSpace,
 	HallSpace,
 	QuartersSpace,
+	TownSpace,
 	QueueSpace,
 	SealedSpace,
 	ShaftSpace,
@@ -13,6 +14,7 @@ import {
 } from './camera/space.js'
 import {
 	DampRig,
+	TownRig,
 	DaylightRig,
 	NaveRig,
 	DimmingRig,
@@ -31,6 +33,7 @@ import {
 	FIELD_SET,
 	FREIGHT_SET,
 	HALL_SET,
+	OLDTOWN_SET,
 	QUARTERS_SET,
 	QUEUE_SET,
 	SEALED_SET,
@@ -63,6 +66,15 @@ const VIEWS = {
 		looks: { pillar: new ColumnLook(), boulder: new BlockLook() },
 		light: new NaveRig(),
 		cues: { fallen: { at: { x: 6, y: 1.9, z: -0.6 }, from: { x: -2.6, y: 2.7, z: 5.2 } } },
+	},
+	oldtown: {
+		space: TownSpace,
+		set: OLDTOWN_SET,
+		causeway: false,
+		setpieces: [],
+		stone: { floor: 'townStone', wall: 'townWall' },
+		light: new TownRig(),
+		cues: { fast: { at: { x: -3, y: 1.2, z: -7 }, from: { x: 0.6, y: 3.2, z: 2.6 } } },
 	},
 	quarters: {
 		space: QuartersSpace,

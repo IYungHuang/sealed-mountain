@@ -19,6 +19,9 @@ const SLATE = [1.02, 1.05, 1.02]
 const LIME_FLOOR = [1.36, 1.26, 0.95]
 const LIME_ROCK = [1.18, 1.1, 0.85]
 
+/** 舊地城：天天有人踩的暖灰石頭，油煙薰過 */
+const TOWN = [1.14, 1.06, 0.95]
+
 /** 卸貨場往上：被火門烤過的石頭，鐵鏽與乾掉的血之間 */
 const RUST = [1.3, 1, 0.86]
 
@@ -40,6 +43,8 @@ export const MATTERS = {
 	slateWall: Object.assign(new Masonry(), { id: 'slateWall', tone: SLATE }),
 	limeStone: Object.assign(new Flagstone(), { id: 'limeStone', tone: LIME_FLOOR }),
 	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
+	townStone: Object.assign(new Flagstone(), { id: 'townStone', tone: TOWN }),
+	townWall: Object.assign(new Masonry(), { id: 'townWall', tone: TOWN }),
 	rustStone: Object.assign(new Flagstone(), { id: 'rustStone', tone: RUST }),
 	rustWall: Object.assign(new Masonry(), { id: 'rustWall', tone: RUST }),
 	wellStone: Object.assign(new Flagstone(), { id: 'wellStone', tone: WELL_TONE }),
@@ -131,6 +136,7 @@ export { Blend } from './blend.js'
 export {
 	blendLight,
 	DampRig,
+	TownRig,
 	FlueRig,
 	DaylightRig,
 	NaveRig,

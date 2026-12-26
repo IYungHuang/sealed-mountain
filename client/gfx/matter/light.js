@@ -40,6 +40,15 @@ export class DampRig extends DaylightRig {
 	ray = [0.5, 0.58, 0.44]
 }
 
+/** 舊地城：兩側店面的火把是主角，頭上格柵漏一點冷光 */
+export class TownRig extends DaylightRig {
+	fireDir = [-0.55, 0.45, -0.7]
+	fireRim = [0.46, 0.26, 0.12]
+	coldDir = [0.4, 0.8, -0.3]
+	coldRim = [0.13, 0.17, 0.24]
+	ray = [0.72, 0.52, 0.32]
+}
+
 /** 風井：天光從井口垂直落下，青白 */
 export class ShaftRig extends DaylightRig {
 	fireDir = [0.08, 0.92, -0.12]
