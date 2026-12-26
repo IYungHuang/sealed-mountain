@@ -2686,7 +2686,10 @@ function arenaContext(room: BossRoomState, now: number, by = ''): ArenaContext {
 			muster(room, bearer)
 		},
 		reshape: (id) => reshape(room, id),
-		loom: (layout) => (room.looming = { layout, by }),
+		// 已經是那個樣子就不必再來一次
+		loom: (layout) => {
+			if (room.layout !== layout) room.looming = { layout, by }
+		},
 	}
 }
 /** 這回合發生的事；只是有預兆也算有變化（空的），什麼都沒有是 null */
@@ -2696,7 +2699,9 @@ function stirEvents(room: BossRoomState): readonly StageEvent[] | null {
 	const was = room.events ?? {}
 	const scene: Omit<Plight, 'roll'> = {
 		turn: room.turnNo,
-		heroes: activeSeats(room).map((u) => room.players[u]),
+		heroes: activeSeats(room)
+			.map((u) => room.players[u])
+			.map((p) => ({ ...p, level: levelAt(defOf(room), p) })),
 		foeLeft(id) {
 			const f = foeById(room, id)
 			return !f || f.absent ? null : f.hp / f.maxHp

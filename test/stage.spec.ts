@@ -1,12 +1,19 @@
 // 開場與事件兩個零件：挑哪一種開場、條件怎麼組合、預兆一定比事情早一回合
 import { describe, expect, it } from 'vitest'
 import { Tumble } from '../src/rules/arenaChanges.js'
-import { ENCOUNTERS, newBossRoom, settleArena, startBossMatch } from '../src/rules/battle.js'
+import {
+	ENCOUNTERS,
+	joinBossRoom,
+	newBossRoom,
+	settleArena,
+	startBossMatch,
+} from '../src/rules/battle.js'
 import type { Encounter } from '../src/rules/bossdata.js'
 import {
 	advance,
 	After,
 	All,
+	Aloft,
 	Any,
 	Chance,
 	Cue,
@@ -21,6 +28,7 @@ import {
 	type StageEvent,
 	Trodden,
 } from '../src/rules/events.js'
+import { OLDTOWN_FIGHT, OLDTOWN_OPENINGS } from '../src/rules/bosses/goblins.js'
 import { Always, FRESH, type Opening, Remembered, Shuffled } from '../src/rules/openings.js'
 import { plot } from '../src/rules/outline.js'
 
@@ -67,6 +75,16 @@ describe('條件', () => {
 		expect(met(new After('e', 2), { since: () => 1 })).toBe(false)
 		expect(met(new After('e', 2), { since: () => 2 })).toBe(true)
 		expect(met(new Chance(0.4))).toBe(false)
+	})
+	it('大家都躲在高處：看幾層樓高、幾成的人', () => {
+		const up = (...levels: number[]) => ({
+			heroes: levels.map((level) => ({ x: 0, z: 0, hp: 9, maxHp: 9, level })),
+		})
+		expect(met(new Aloft(2), up(3, 0))).toBe(true)
+		expect(met(new Aloft(2), up(3, 0, 0))).toBe(false)
+		expect(met(new Aloft(2), up(1, 1))).toBe(false)
+		expect(met(new Aloft(2), up())).toBe(false)
+		expect(met(new Aloft(2))).toBe(false)
 	})
 	it('踩進不是長方形的地也算', () => {
 		const wedge = plot([
@@ -180,6 +198,35 @@ describe('接到一場真的戰鬥', () => {
 				expect(down.stunned).toBe(room.turnNo + 1)
 			},
 		)
+	})
+	it('賴在天橋上，鷹架會被扯垮；已經垮了就不再垮一次', () => {
+		const was = ENCOUNTERS.oldtown
+		ENCOUNTERS.oldtown = { ...OLDTOWN_FIGHT, casting: new Always(OLDTOWN_OPENINGS.DOOR) }
+		try {
+			const r = newBossRoom('oldtown')
+			joinBossRoom(r, { uid: 'a', name: 'a' })
+			startBossMatch(r, { uid: 'a', name: 'a' }, 0)
+			Object.assign(r.players.a, { x: -5, z: -6.8 })
+			const shake = OLDTOWN_FIGHT.events!.find((e) => e.id === 'shake')!
+			const pull = () => {
+				r.turnNo += 2
+				r.events = Object.fromEntries(
+					OLDTOWN_FIGHT.events!.map(({ id }) =>
+						id === shake.id ? [id, { omen: 1 }] : [id, { omen: 0, done: 0 }],
+					),
+				)
+				settleArena(r, 0)
+			}
+			pull()
+			expect([r.layout, r.looming?.layout]).toEqual(['slow', 'fast'])
+			// 先繃緊，下一回合才垮
+			pull()
+			expect(r.layout).toBe('fast')
+			pull()
+			expect(r.looming).toBeUndefined()
+		} finally {
+			ENCOUNTERS.oldtown = was
+		}
 	})
 	it('沒有寫開場與事件的場地，房間裡不多任何東西', () => {
 		const room = newBossRoom('hall')

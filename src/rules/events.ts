@@ -7,7 +7,12 @@ import { holds, type Plot } from './outline.js'
 /** 條件看得到的局勢，每回合敵人出完手之後問一次 */
 export interface Plight {
 	readonly turn: number
-	readonly heroes: readonly (Vec & { readonly hp: number; readonly maxHp: number })[]
+	/** level：站在第幾層樓高 */
+	readonly heroes: readonly (Vec & {
+		readonly hp: number
+		readonly maxHp: number
+		readonly level?: number
+	})[]
 	/** 這個敵人還剩幾成血；倒下是 0，還沒到是 null */
 	foeLeft(id: string): number | null
 	/** 場上還站著幾個敵人 */
@@ -65,6 +70,19 @@ export class Trodden extends Cue {
 	}
 	met({ heroes }: Plight): boolean {
 		return heroes.some((h) => this.where.some((r) => holds(r, h)))
+	}
+}
+/** 大家都躲在高處：站在這個高度以上的人到了幾成 */
+export class Aloft extends Cue {
+	constructor(
+		private readonly level: number,
+		private readonly share = 0.5,
+	) {
+		super()
+	}
+	met({ heroes }: Plight): boolean {
+		const up = heroes.filter((h) => (h.level ?? 0) >= this.level).length
+		return up > 0 && up >= heroes.length * this.share
 	}
 }
 /** 有人的血低於幾成 */

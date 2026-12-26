@@ -192,6 +192,13 @@ export const OLDTOWN_SET = {
 				culvert: { sign: 'bubbles', at: [[0, 0, -3.9]] },
 				slipWest: { sign: 'trickle', at: [[-4.6, 1.4, -3.6]] },
 				slipEast: { sign: 'trickle', at: [[4.2, 1.4, -0.7]] },
+				shake: {
+					sign: 'trickle',
+					at: [
+						[-6.2, 3.2, -4.3],
+						[-7.6, 3.2, -4.3],
+					],
+				},
 				kin: {
 					sign: 'trickle',
 					at: [

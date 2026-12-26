@@ -6,6 +6,7 @@ import { AT_OLDTOWN, DEEP_WATER, MILL, OLDTOWN, PERCHES } from '../arenas/oldtow
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import {
 	All,
+	Aloft,
 	Any,
 	Chance,
 	FewLeft,
@@ -42,7 +43,7 @@ export const SCRAPPER: FoeDef = {
 	name: '拾荒鬼',
 	tall: 1.5,
 	hp: [50, 120, 190, 264],
-	power: [2.3, 2.5, 2.9, 3.2],
+	power: [2.3, 2.5, 2.9, 3.7],
 	turn: 1,
 	body: 0.45,
 	reel: 1400,
@@ -97,7 +98,7 @@ export const BOLTER: FoeDef = {
 	name: '弩手',
 	tall: 1.5,
 	hp: [44, 105, 168, 228],
-	power: [2.3, 2.5, 2.9, 3.2],
+	power: [2.3, 2.5, 2.9, 3.7],
 	turn: 1,
 	body: 0.45,
 	reel: 1400,
@@ -138,8 +139,8 @@ export const CHIEF: FoeDef = {
 	id: 'chief',
 	name: '鏈主',
 	tall: 1.9,
-	hp: [230, 530, 865, 1225],
-	power: [2.5, 2.6, 3, 3.35],
+	hp: [230, 530, 865, 1350],
+	power: [2.5, 2.6, 3, 3.85],
 	turn: 1,
 	body: 0.95,
 	reel: 1900,
@@ -214,14 +215,15 @@ const HAUL: Opening = {
 		bolter: { at: { x: -7, z: -5.6 }, perch: 3 },
 	},
 }
-/** 上次輸了：這次對岸有人開門，從屋頂上繞進來；他們守著街口等人 */
+/** 上次輸了：這次對岸有人開門，從屋頂上繞進來；他們守著街口等人。人多就分兩路 */
 const DOOR: Opening = {
 	id: 'door',
 	start: [
 		{ x: -6.6, z: -3.2 },
 		{ x: -7, z: -5.6 },
-		{ x: -5, z: -6.8 },
-		{ x: -3.2, z: -6.8 },
+		// 第三、四個人留在街口引開注意，把鏈主夾在中間
+		{ x: 0.9, z: 8 },
+		{ x: 3.2, z: 8 },
 	],
 	foes: {
 		chief: { at: { x: -3.2, z: 1.8 } },
@@ -268,6 +270,12 @@ const EVENTS: readonly StageEvent[] = [
 		id: 'slipEast',
 		when: new All(new Opened('door', 'bridge'), new Trodden(PERCHES.east)),
 		then: [new Tumble('bolter', 0.2, 'underWash')],
+	},
+	// 人都賴在天橋上不下來，鏈主就把撐著橋的鷹架扯掉
+	{
+		id: 'shake',
+		when: new All(new Opened('door'), new FromTurn(3), new Aloft(2)),
+		then: [new Loom('fast')],
 	},
 	// 屋頂上的親戚看不下去
 	{
