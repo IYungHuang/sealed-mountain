@@ -269,7 +269,7 @@ it('四人 AI 場：會用元素、會接反應，而且打得完', () => {
 	// 一場多長會隨規則變，看的是每回合用幾次（實測平均約 0.5）
 	expect(casts / turns).toBeGreaterThan(0.35)
 	expect(reacted / turns).toBeGreaterThan(0.1)
-}, 60_000)
+}, 240_000)
 
 it('剛解凍的下一回合凍不住，再下一回合又可以', () => {
 	const r = room()

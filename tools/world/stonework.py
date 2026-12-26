@@ -164,4 +164,4 @@ def paving(x0, x1, z0, z1, count, gap):
 def write(path):
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', export_materials='NONE', export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_texcoords=False)
-    print('DONE', sum(len(o.data.polygons) for o in bpy.data.objects))
+    print('DONE', sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH'))

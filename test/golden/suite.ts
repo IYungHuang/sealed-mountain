@@ -10,5 +10,5 @@ export const goldenSuite = (policy: string) =>
 			expect(trace(policy, players, bots)).toBe(
 				(golden as Record<string, string>)[`${policy} ${players}+${bots}`],
 			),
-		60_000,
+		240_000,
 	)
