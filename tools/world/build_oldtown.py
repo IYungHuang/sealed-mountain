@@ -21,6 +21,7 @@ from stonework import TOP, rock
 from timber import IRON, ROPE, RUNG, WOOD
 
 from vault import Arch, arcade
+import doors
 import millrace
 import uptown
 
@@ -285,6 +286,9 @@ def shutters(side):
         for dz in (-0.5, 0, 0.5):
             rod(k, (x, 4.7, z + dz), (x, 5.8, z + dz), 0.03 if dz == 0 else 0.055, RUNG, n=3, seg=6)
         for q in (-1, 1):
+            # 旁邊就是檢修門的那一片掉了，只剩窗洞
+            if side > 0 and abs(z + q * 1.2 - EAST_DOOR[0][2]) < 0.5:
+                continue
             swing = 0.2 + 0.25 * ((i * 7 + q * 3 + side) % 3)
             hinge = (x, 4.72, z + q * 0.56)
             for n in range(3):
@@ -552,6 +556,7 @@ def washtop(kind):
 
 
 DOOR = (0.5, 0.45, 1.1)
+EAST_DOOR = ((SIDE - 0.1, TOP + uptown.THREE + 0.03, -7.08), -math.pi / 2)
 PARTS = {
     "west": lambda: street("west", -8.8, -CANAL, -4.7, 4.9, 52, 13000, packed=True),
     "east": lambda: street("east", CANAL, 8.8, -4.7, 4.9, 52, 13000, packed=True),
@@ -576,6 +581,9 @@ PARTS = {
     **millrace.PARTS,
     "sluice": lambda: millrace.sluice((7.4, 3, -4.4), (4.3, 0, -1.5)),
     "millrope": lambda: millrace.hoist([(8.35, 2.86, -0.5), (8.3, 5.25, -5.1), (4.95, 5.35, -5.4)]),
+    # 高橋東端：從第五層那一邊閂上的檢修門
+    "eastdoor": lambda: doors.shut("eastdoor", *EAST_DOOR),
+    "eastlight": lambda: doors.leak("eastlight", *EAST_DOOR),
     "joists": joists,
     "wares": wares,
     "sconces": sconces,

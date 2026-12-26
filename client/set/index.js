@@ -18,6 +18,7 @@ import { FallenAisle, GateVigil, HallFloor, HallRoof } from './hall.js'
 import { laySet } from './lay.js'
 import { CanalWater, LaneMarks, TownFloor, TownGoods, TownRoof, TownWalls } from './oldtown.js'
 import {
+	EastDoor,
 	HighWalks,
 	Scaffold,
 	TownBasket,
@@ -58,6 +59,7 @@ export const PIECES = {
 	townwalls: TownWalls,
 	washhouse: WashHouse,
 	townlanding: TownLanding,
+	eastdoor: EastDoor,
 	highwalks: HighWalks,
 	scaffold: Scaffold,
 	mill: TownMill,
@@ -156,6 +158,7 @@ export const OLDTOWN_SET = {
 		{ type: 'dragonwing', every: [120, 240], sun: [-5, 16, -4] },
 		{ type: 'washhouse' },
 		{ type: 'townlanding' },
+		{ type: 'eastdoor' },
 		{ type: 'highwalks' },
 		{ type: 'scaffold' },
 		{ type: 'basket' },

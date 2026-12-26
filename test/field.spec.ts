@@ -67,6 +67,7 @@ const PIECE_IDS = [
 	'mill',
 	'dragonface',
 	'dragonwing',
+	'eastdoor',
 	'drainhound',
 	'highwalks',
 	'scaffold',

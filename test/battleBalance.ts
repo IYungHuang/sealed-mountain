@@ -18,6 +18,7 @@ import {
 	bossTick,
 	zoneAt,
 	leadFoe,
+	levelAt,
 	livingFoes,
 } from '../src/rules/battle.js'
 import type { Owned } from '../src/rules/gear.js'
@@ -77,6 +78,9 @@ export const POLICIES: Record<string, Policy> = {
 	neverMove: strike,
 	alwaysFar: (room, uid) =>
 		goThen(room, uid, (at) => dist(leadFoe(room), at) + canHit(room, uid, at)),
+	/** 一直待在搆得到人的最高處 */
+	alwaysHigh: (room, uid) =>
+		goThen(room, uid, (at) => levelAt(defOf(room), at) * 4 + canHit(room, uid, at) / 50),
 	alwaysFront: (room, uid) => goThen(room, uid, (at) => -dist(at, { x: 0, z: -1.6 })),
 	alwaysFlank: (room, uid) => {
 		const foe = leadFoe(room)

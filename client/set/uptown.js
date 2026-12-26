@@ -1,12 +1,14 @@
 // 舊地城的樓上：洗衣房、石台、鷹架、高橋、閣樓、吊籃、濕布捆。模型在 tools/world/uptown.py。
 // 有沒有鷹架讀規則現在的地面（kit.def），這裡不認得是哪一場、第幾階段。
 import * as THREE from 'three/webgpu'
+import { attribute } from 'three/tsl'
 import { fadeable } from '../world/world.js'
 import { host } from './kit.js'
 import { MillRace } from './millrace.js'
 import { Glint } from '../water/skin.js'
 import { Piece } from './piece.js'
-import { MODEL, pick, TOP } from './townkit.js'
+import { matterOf } from '../gfx/matter/index.js'
+import { lamplight, MODEL, pick, spill, TOP } from './townkit.js'
 
 const zone = (kit, id) => kit.def.zones.find((q) => q.id === id)
 const device = (kit, id) => (kit.def.devices || []).find((d) => d.id === id)
@@ -95,6 +97,22 @@ export class HighWalks extends Piece {
 				kit.stageRig.add(object)
 				kit.near.push({ object, mats: fadeable(object), people: true })
 			}
+		})
+	}
+}
+
+/** 高橋東端的檢修門：從第五層那一邊閂上。門縫有光，看得到還有一條路，現在走不過去 */
+export class EastDoor extends Piece {
+	id = 'eastdoor'
+	later = true
+	build(kit) {
+		return kit.fetch(MODEL).then((res) => {
+			if (!res) return
+			kit.stageRig.add(
+				pick(res, 'eastdoor', matterOf('wrought').ground(attribute('color'))),
+				pick(res, 'eastlight', lamplight(), false),
+				spill({ at: [8.62, 4.5 + TOP + 0.07, -7.08], yaw: -Math.PI / 2, wide: 0.95, far: 1.9 }),
+			)
 		})
 	}
 }

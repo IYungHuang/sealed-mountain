@@ -11,7 +11,7 @@ import { Glint, WaterSheet } from '../water/skin.js'
 import { fadeable } from '../world/world.js'
 import { Overhead } from './overhead.js'
 import { DeckSkin, Piece } from './piece.js'
-import { MODEL, pick, TOP } from './townkit.js'
+import { lamplight, MODEL, pick, TOP } from './townkit.js'
 
 /** 街面、石橋、水道的底與兩岸石緣 */
 export class TownFloor extends DeckSkin {
@@ -25,15 +25,6 @@ export class TownFloor extends DeckSkin {
 			kit.stageRig.add(pick(res, 'kerbs', kit.stone), pick(res, 'steps', kit.stone))
 		})
 	}
-}
-
-/** 店裡與樓上的燈：顏色就是亮度 */
-function lamplight() {
-	const m = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide })
-	const c = attribute('color')
-	const sway = fxTime.mul(1.7).add(positionWorld.z).sin().mul(0.06).add(1)
-	m.colorNode = c.rgb.mul(c.r.mul(1.9).add(0.4)).mul(sway)
-	return m
 }
 
 /** 牆從多高開始沒入黑暗（世界高度） */
