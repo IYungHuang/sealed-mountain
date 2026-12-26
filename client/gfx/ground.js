@@ -1,5 +1,6 @@
 // 石板上的火、水、油、冰：直接畫在石材裡，才會跟著打光、有反射。game/ground.js 每幀寫入各塊的位置與濃度
 import * as THREE from 'three/webgpu'
+import { speckle, speckleFlat } from './grain.js'
 import {
 	cameraPosition,
 	cameraViewMatrix,
@@ -9,7 +10,6 @@ import {
 	Loop,
 	max,
 	mix,
-	mx_noise_float,
 	normalViewGeometry,
 	positionWorld,
 	property,
@@ -37,9 +37,9 @@ export const toStage = uniform(new THREE.Matrix4())
 const soak = Fn(([p]) => {
 	const at = uniformArray(spotAt, 'vec4')
 	const of = uniformArray(spotOf, 'vec4')
-	const wob = mx_noise_float(p.xz.mul(1.6))
+	const wob = speckleFlat(p.xz.mul(1.6))
 		.mul(0.2)
-		.add(mx_noise_float(p.xz.mul(5.5)).mul(0.07))
+		.add(speckleFlat(p.xz.mul(5.5)).mul(0.07))
 	const sum = vec4(0).toVar()
 	Loop(SPOTS, ({ i }) => {
 		const s = at.element(i)
@@ -90,30 +90,28 @@ function drench(q, s, rough) {
 	const wet = max(water, oil).toVar()
 
 	// 油膜：緩慢流動的虹彩，只有薄薄一層
-	const swirl = mx_noise_float(
-		vec3(q.mul(1.1), fxTime.mul(0.05)).add(mx_noise_float(q.mul(1.9)).mul(0.8)),
-	)
+	const swirl = speckle(vec3(q.mul(1.1), fxTime.mul(0.05)).add(speckleFlat(q.mul(1.9)).mul(0.8)))
 	const film = mix(
 		vec3(0.05, 0.022, 0.004),
 		vec3(0.018, 0.012, 0.04),
 		swirl.mul(9).sin().mul(0.5).add(0.5),
 	).mul(swirl.mul(14).sin().smoothstep(0.1, 1))
 	// 冰：龜裂的大塊，裂縫裡透著白，底下悶著霧
-	const bent = q.add(mx_noise_float(q.mul(2.4)).mul(0.18))
+	const bent = q.add(speckleFlat(q.mul(2.4)).mul(0.18))
 	const slab = cell(bent.mul(1.35))
 	const chip = cell(bent.mul(3.6).add(5))
 	const vein = slab.y
 		.smoothstep(0, 0.07)
 		.oneMinus()
 		.add(chip.y.smoothstep(0, 0.09).oneMinus().mul(0.3))
-	const haze = mx_noise_float(q.mul(1.4).add(7)).mul(0.5).add(0.5)
+	const haze = speckleFlat(q.mul(1.4).add(7)).mul(0.5).add(0.5)
 	const frosty = mix(vec3(0.01, 0.06, 0.11), vec3(0.05, 0.16, 0.24), haze).add(
 		vec3(0.1, 0.24, 0.3).mul(vein),
 	)
 	// 焦痕與餘燼：石頭燒黑，裂縫裡還紅著
 	const char = cell(bent.mul(2.3).add(11))
 	const crack = char.y.smoothstep(0, 0.2).oneMinus()
-	const pulse = mx_noise_float(vec3(q.mul(1.5), fxTime.mul(0.7)))
+	const pulse = speckle(vec3(q.mul(1.5), fxTime.mul(0.7)))
 		.add(0.55)
 		.max(0.1)
 
@@ -125,7 +123,7 @@ function drench(q, s, rough) {
 	SOAKED.rough.assign(mix(mix(float(rough), 0.16, wet), 0.22, ice))
 
 	// 整座場景都泡在橘光裡，水和冰得自己帶一點冷色才認得出來
-	const lap = mx_noise_float(vec3(q.mul(vec2(1.5, 3.2)), fxTime.mul(0.35)))
+	const lap = speckle(vec3(q.mul(vec2(1.5, 3.2)), fxTime.mul(0.35)))
 	const lip = (k) => k.mul(k.oneMinus()).mul(4)
 	const chill = vec3(0.0, 0.009, 0.034)
 		.add(vec3(0.006, 0.034, 0.06).mul(lap.smoothstep(0.18, 0.42)))
@@ -149,9 +147,9 @@ function drench(q, s, rough) {
 	// 液體把石頭的起伏填平，只剩水面的波紋；油更稠，幾乎不動
 	const t = fxTime
 	const ripple = vec3(
-		mx_noise_float(vec3(q.mul(3.4), t.mul(0.55))).mul(0.2),
+		speckle(vec3(q.mul(3.4), t.mul(0.55))).mul(0.2),
 		1,
-		mx_noise_float(vec3(q.mul(3.4).add(19), t.mul(0.55))).mul(0.2),
+		speckle(vec3(q.mul(3.4).add(19), t.mul(0.55))).mul(0.2),
 	)
 	const calm = vec3(swirl.mul(0.05), 1, swirl.mul(-0.05))
 	const flat = mix(ripple, calm, oil.sub(water).clamp())

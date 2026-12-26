@@ -1,10 +1,10 @@
 // 第 18～22 層砌死坑道的布景：岩盤地、封牆推開與逐層砌死演出、工具與石灰刻線。撐木與矮牆歸規則管，見 sealedLooks.js
+import { speckle } from '../gfx/grain.js'
 import {
 	attribute,
 	float,
 	Fn,
 	mix,
-	mx_noise_float,
 	normalWorld,
 	positionGeometry,
 	positionLocal,
@@ -64,10 +64,10 @@ export function ashlarOf(kit) {
 		const m = new InkMaterial({ brush: 2.1, rim: uprightRim() })
 		m.roughness = 0.76
 		m.metalness = 0
-		const wash = mx_noise_float(p.mul(vec3(1.5, 2.4, 1.5)))
+		const wash = speckle(p.mul(vec3(1.5, 2.4, 1.5)))
 			.mul(0.5)
 			.add(0.5)
-		const grit = mx_noise_float(p.mul(8.2)).smoothstep(0.18, 0.35)
+		const grit = speckle(p.mul(8.2)).smoothstep(0.18, 0.35)
 		// 石 #5C5E63 與砌縫石灰白 #A9A294
 		const stone = mix(
 			vec3(0.088, 0.092, 0.103),
@@ -107,7 +107,7 @@ export function craftOf(kit) {
 		const seen = attribute('color')
 		const p = positionGeometry
 		const m = new InkMaterial({ brush: 4.6, rim: uprightRim() })
-		const grain = mx_noise_float(p.mul(vec3(7.5, 3.2, 7.5)))
+		const grain = speckle(p.mul(vec3(7.5, 3.2, 7.5)))
 			.mul(0.14)
 			.add(0.93)
 		m.colorNode = vec4(seen.rgb.mul(grain), 1)

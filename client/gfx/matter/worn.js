@@ -1,7 +1,8 @@
 // 地面被用過的痕跡：哪裡天天有人走、哪裡一直濕、哪裡沒人掃。每一種痕跡是一個 Wear，場地用資料列出來。
 // 範圍在開場時算好、存成一張遮罩圖（一種痕跡一個色版，最多四種），著色器每個像素只查一次。
 import * as THREE from 'three/webgpu'
-import { mix, mx_noise_float, positionWorld, texture, vec2, vec3 } from 'three/tsl'
+import { speckleFlat } from '../grain.js'
+import { mix, positionWorld, texture, vec2, vec3 } from 'three/tsl'
 
 const smooth = (a, b, x) => {
 	const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -75,7 +76,7 @@ export class Ruts extends Wear {
 /** 水邊：石頭吃飽了水，顏色深、反光，縫裡長青苔 */
 export class Damp extends Wear {
 	static leave({ color, rough }, k, q) {
-		const moss = mx_noise_float(q.mul(3.1)).smoothstep(-0.05, 0.4)
+		const moss = speckleFlat(q.mul(3.1)).smoothstep(-0.05, 0.4)
 		const wet = mix(color.mul(0.42), vec3(0.03, 0.042, 0.02), moss.mul(0.8))
 		return { color: mix(color, wet, k), rough: mix(rough, mix(0.2, 0.8, moss), k) }
 	}
@@ -84,9 +85,9 @@ export class Damp extends Wear {
 /** 沒人掃的地方：灰土與碎草積成一片 */
 export class Litter extends Wear {
 	static leave({ color, rough }, k, q) {
-		const straw = mx_noise_float(q.mul(vec2(26, 7)))
+		const straw = speckleFlat(q.mul(vec2(26, 7)))
 			.smoothstep(0.12, 0.3)
-			.max(mx_noise_float(q.mul(vec2(6, 24)).add(9)).smoothstep(0.16, 0.34))
+			.max(speckleFlat(q.mul(vec2(6, 24)).add(9)).smoothstep(0.16, 0.34))
 		const dirt = mix(vec3(0.05, 0.04, 0.03), vec3(0.15, 0.115, 0.06), straw.mul(0.75))
 		return { color: mix(color, dirt, k.mul(0.85)), rough: mix(rough, 0.95, k) }
 	}

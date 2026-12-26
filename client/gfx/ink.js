@@ -1,5 +1,6 @@
 // 風格化材質：分階明暗、筆觸狀的明暗交界、壓平雜訊的底色、乾淨的高光與輪廓光。角色、魔王、場景全部用它
 import * as THREE from 'three/webgpu'
+import { speckle } from './grain.js'
 import { soakStone } from './ground.js'
 import { bounced } from './matter/bounce.js'
 import { LIT } from './matter/light.js'
@@ -14,7 +15,6 @@ import {
 	materialColor,
 	metalness,
 	mix,
-	mx_noise_float,
 	normalView,
 	normalWorld,
 	positionGeometry,
@@ -48,9 +48,9 @@ class InkLighting extends THREE.LightingModel {
 	start(builder) {
 		// 筆觸：沿模型表面拉長的雜訊，把明暗交界推成一筆一筆的邊
 		const p = positionGeometry.mul(this.ink.brush)
-		this.stroke = mx_noise_float(p.mul(vec3(1.6, 0.55, 1.6)))
+		this.stroke = speckle(p.mul(vec3(1.6, 0.55, 1.6)))
 			.mul(0.6)
-			.add(mx_noise_float(p.mul(3.1)).mul(0.25))
+			.add(speckle(p.mul(3.1)).mul(0.25))
 			.toVar()
 		super.start(builder)
 	}
@@ -180,9 +180,9 @@ export class InkMaterial extends THREE.MeshStandardNodeMaterial {
 /** 沒有貼圖的東西用算的粗糙：大片的髒、細的織紋。用擺姿勢之前的位置，動起來才不會游移 */
 function coarse(grain) {
 	const p = positionGeometry
-	const dirt = mx_noise_float(p.mul(2.6)).mul(0.5).add(0.5).smoothstep(0.25, 0.8)
-	const weave = mx_noise_float(p.mul(vec3(46, 46, 46))).mul(0.6)
-	const streak = mx_noise_float(p.mul(vec3(15, 9, 15))).mul(0.5)
+	const dirt = speckle(p.mul(2.6)).mul(0.5).add(0.5).smoothstep(0.25, 0.8)
+	const weave = speckle(p.mul(vec3(46, 46, 46))).mul(0.6)
+	const streak = speckle(p.mul(vec3(15, 9, 15))).mul(0.5)
 	return float(1)
 		.sub(dirt.mul(grain * 0.75))
 		.add(weave.add(streak).mul(grain * 0.8))
@@ -300,10 +300,10 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null)
 	m.roughness = 0.56
 	m.metalness = 0
 	const p = positionGeometry
-	const wash = mx_noise_float(p.mul(vec3(1.1, 2.2, 1.1)))
+	const wash = speckle(p.mul(vec3(1.1, 2.2, 1.1)))
 		.mul(0.5)
 		.add(0.5)
-	const fleck = mx_noise_float(p.mul(7.5)).smoothstep(0.18, 0.3)
+	const fleck = speckle(p.mul(7.5)).smoothstep(0.18, 0.3)
 	const base = mix(
 		vec3(0.032, 0.038, 0.058),
 		vec3(0.07, 0.074, 0.098),
@@ -332,8 +332,8 @@ export function stoneMaterial(seen, dry = false, tone = [1, 1, 1], usage = null)
 export function wroughtMaterial(seen, soaks = false) {
 	const m = new InkMaterial({ brush: 5, rim: 1.1 })
 	const p = positionGeometry
-	const wash = mx_noise_float(p.mul(1.7)).mul(0.5).add(0.5)
-	const fine = mx_noise_float(p.mul(vec3(13, 9, 13)))
+	const wash = speckle(p.mul(1.7)).mul(0.5).add(0.5)
+	const fine = speckle(p.mul(vec3(13, 9, 13)))
 	const warmth = seen.r.div(seen.b.max(0.004))
 	const brass = smoothstep(3.9, 4.6, warmth)
 	const steel = smoothstep(1.25, 1.05, warmth)
@@ -361,10 +361,10 @@ export function rubbleMaterial(ink, tone = [1, 1, 1]) {
 	m.roughness = 0.94
 	m.metalness = 0
 	const p = positionGeometry
-	const wash = mx_noise_float(p.mul(1.7)).mul(0.5).add(0.5)
-	const lime = mx_noise_float(p.mul(3.1).add(7)).smoothstep(0.1, 0.45)
-	const pits = mx_noise_float(p.mul(8.5)).smoothstep(0.12, 0.36)
-	const seam = mx_noise_float(p.mul(vec3(2.2, 3.4, 2.2)).add(3))
+	const wash = speckle(p.mul(1.7)).mul(0.5).add(0.5)
+	const lime = speckle(p.mul(3.1).add(7)).smoothstep(0.1, 0.45)
+	const pits = speckle(p.mul(8.5)).smoothstep(0.12, 0.36)
+	const seam = speckle(p.mul(vec3(2.2, 3.4, 2.2)).add(3))
 		.abs()
 		.smoothstep(0, 0.07)
 	const grey = mix(vec3(0.24, 0.245, 0.27), vec3(0.46, 0.465, 0.49), wash)
@@ -382,10 +382,10 @@ export function earthMaterial(seen) {
 	m.roughness = 0.88
 	m.metalness = 0
 	const p = positionGeometry
-	const wash = mx_noise_float(p.mul(vec3(1.4, 2.6, 1.4)))
+	const wash = speckle(p.mul(vec3(1.4, 2.6, 1.4)))
 		.mul(0.5)
 		.add(0.5)
-	const grit = mx_noise_float(p.mul(9.2)).smoothstep(0.2, 0.38)
+	const grit = speckle(p.mul(9.2)).smoothstep(0.2, 0.38)
 	const base = mix(
 		vec3(0.07, 0.062, 0.05),
 		vec3(0.13, 0.118, 0.098),
@@ -404,10 +404,10 @@ export function timberMaterial(seen) {
 	m.roughness = 0.78
 	m.metalness = 0
 	const p = positionGeometry
-	const grain = mx_noise_float(p.mul(vec3(18, 2.2, 3.4)))
+	const grain = speckle(p.mul(vec3(18, 2.2, 3.4)))
 		.mul(0.5)
 		.add(0.5)
-	const wash = mx_noise_float(p.mul(vec3(1.2, 2.4, 1.2)))
+	const wash = speckle(p.mul(vec3(1.2, 2.4, 1.2)))
 		.mul(0.5)
 		.add(0.5)
 	const base = mix(
