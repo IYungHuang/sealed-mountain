@@ -158,6 +158,11 @@ interface CameraSpace {
 6. 自動挑機位，在灰色方塊上做。
 7. `Layout`、`Reshape`、`Device` 與事件鏡頭，照 [arena.md](arena.md) 往下做。
 
+## 會用到的共用元件（2026-12-26）
+
+- **不下場的龐然大物**：`client/set/lurker.js` 的抽象類別 `Lurker`。平常不在，偶爾走過或遠遠叫一聲，`lures` 說的事會引牠過來；聲音登記在 `voices.ts` 的 `breath`、`pass`、`call`、`stir`。導演可以送 `{ type: 'stroll', id }` 叫牠現在走過。新的一隻＝一個子類別加一份聲音。
+- **水**：`client/water/`，給範圍、深度與水往哪流。東西落水就送 `{ type: 'ripple', at, r, push }`。
+
 ## 刻意不做
 
 - 場地編輯器、執行期載入外部場地檔。

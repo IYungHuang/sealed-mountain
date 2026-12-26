@@ -15,8 +15,8 @@ def street(name, x0, x1, z0, z1, count, tris):
     return rock(name, paving(x0, x1, z0, z1, count, 0.035), ((x0 + x1) / 2, 0, (z0 + z1) / 2), 0.075, tris, 0.8)
 
 
-def face(wide, high, door=None, windows=(), ruin=None, deep=0.2):
-    """一面牆的石塊。door：(中心, 半寬, 高)；windows：[(中心, 半寬, 下, 上)]，都用石頭封死；ruin(x)：這裡塌到多高"""
+def face(wide, high, door=None, windows=(), ruin=None, deep=0.2, gaps=()):
+    """一面牆的石塊。door：(中心, 半寬, 高)；windows：[(中心, 半寬, 下, 上)]，都用石頭封死；gaps：同樣的格式，但是真的空著；ruin(x)：這裡塌到多高"""
     holes = ([(door[0], door[1], 0, door[2])] if door else []) + list(windows)
     out = []
     for poly, top, bottom in courses(-wide / 2, wide / 2, high):
@@ -28,7 +28,7 @@ def face(wide, high, door=None, windows=(), ruin=None, deep=0.2):
         if ruin and lo > ruin((a + b) / 2):
             continue
         spans = [(a, b)]
-        for c, half, y0, y1 in holes:
+        for c, half, y0, y1 in [*holes, *gaps]:
             if hi <= y0 + 0.05 or lo >= y1 - 0.05:
                 continue
             spans = [s for p, q in spans for s in ((p, min(q, c - half)), (max(p, c + half), q)) if s[1] - s[0] > 0.12]

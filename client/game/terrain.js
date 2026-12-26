@@ -792,10 +792,10 @@ BossCine.createTerrain = (THREE, env) => {
 		sync,
 		/** 頭上還繃著的弦 [{ id, from, to }]（舞台座標） */
 		wires: () => kit.pieces.flatMap((piece) => piece.wires?.() ?? []),
+		/** 在旁邊看的龐然大物各用哪個聲音，見 set/lurker.js */
+		lurkers: () => kit.pieces.flatMap((piece) => piece.voice || []),
 		/** 告訴場上每一件零件發生了什麼，見 Piece.on */
-		tell(event) {
-			for (const piece of kit.pieces) piece.on(event)
-		},
+		tell: (event) => kit.tell(event),
 		update,
 		lift,
 		under,

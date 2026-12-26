@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu'
 import { fadeable } from '../world/world.js'
 import { host } from './kit.js'
 import { MillRace } from './millrace.js'
+import { Glint } from '../water/skin.js'
 import { Piece } from './piece.js'
 import { MODEL, pick, TOP } from './townkit.js'
 
@@ -54,6 +55,13 @@ export class TownLanding extends StoneBlock {
 /** 東牆後面的大水車，和關它的把手 */
 export class TownMill extends MillRace {
 	file = MODEL
+	glints = [
+		// 高處漏下來的冷光、對岸亮著的兩扇窗、街上那支火把
+		new Glint({ at: [13.4, 20, -3.5], color: [0.55, 0.75, 0.85], wide: 5 }),
+		new Glint({ at: [13.8, 1.7, -1], color: [0.36, 0.17, 0.06], wide: 2 }),
+		new Glint({ at: [13.8, 3.2, 1.6], color: [0.3, 0.14, 0.05], wide: 2 }),
+		new Glint({ at: [8.3, 2.9, 3.8], color: [0.34, 0.16, 0.055], wide: 2 }),
+	]
 	build(kit) {
 		return super.build(kit).then(() =>
 			kit.fetch(MODEL).then((res) => {

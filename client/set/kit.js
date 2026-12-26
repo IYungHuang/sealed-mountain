@@ -15,6 +15,10 @@ export class SetKit {
 		if (!this.cache.has(name)) this.cache.set(name, this.load(name))
 		return this.cache.get(name)
 	}
+	/** 告訴場上每一件零件發生了什麼，見 Piece.on */
+	tell(event) {
+		for (const piece of this.pieces ?? []) piece.on(event)
+	}
 }
 
 /** 登記一個會整組淡出的東西，佔地是 at；之後靠著它放的都跟它一起淡出 */

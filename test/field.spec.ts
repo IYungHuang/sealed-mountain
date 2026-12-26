@@ -65,6 +65,7 @@ const PIECE_IDS = [
 	'washhouse',
 	'townlanding',
 	'mill',
+	'drainhound',
 	'highwalks',
 	'scaffold',
 	'basket',

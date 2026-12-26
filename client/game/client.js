@@ -2967,6 +2967,8 @@ export const ready = (async () => {
 				sparks: (o) => cine.sparks(o),
 				smoke: (o) => cine.smoke(o),
 				sound: (n, ...more) => sfx[n](...more),
+				/** 不下場的東西出聲，見 set/lurker.js */
+				heard: (id, act, mix) => stageAudio.voiceOf(id)?.release(act, mix),
 				onRubble: (big, id) => {
 					cine.onRubble(big, id)
 					sfx.slam()
@@ -3180,7 +3182,7 @@ export const ready = (async () => {
 		})
 		void stageAudio.enter({
 			stageId: def.id,
-			foeIds: def.foes.map(({ foe }) => foe.id),
+			foeIds: [...def.foes.map(({ foe }) => foe.id), ...terrain.lurkers()],
 			initialSignals: airOf(S, def),
 		})
 		const foes = def.foes.map(({ id, foe, at, shade, echo }) => {

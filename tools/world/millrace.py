@@ -25,6 +25,9 @@ HOMES = (
     (-4.2, 8.1, 0.3, 0.7, 1), (-0.6, 8.6, 0.3, 0.7, 0), (2.2, 8.0, 0.3, 0.7, 1),
 )  # fmt: skip
 
+#: 對岸牆腳的暗渠口：中心 z、[(半寬, 從多高, 到多高)]，一層層往內挑成尖頂。水從這裡出山，尺寸與 client/set/hound.js 一致
+DRAIN = (0.9, ((1.25, WATER - 0.6, 0.2), (0.95, 0.2, 0.62), (0.5, 0.62, 1.0)))
+
 
 def on(a, r):
     """輪上的一點：a 是從最高處往南轉多少"""
@@ -108,10 +111,37 @@ def flume(k):
             rod(k, (x + 0.8, a, z - 0.1), (x - 0.75, b, z - 0.1), 0.055, RUNG, n=6, seg=7)
 
 
+def grate():
+    """暗渠口的直柵，其中一根從裡面往外頂彎了"""
+    k = kit("millgrate")
+    c, _ = DRAIN
+    x = FAR + 0.12
+    for i in range(6):
+        z = c - 1.02 + i * 0.41
+        top = 1.0 if abs(z - c) < 0.5 else 0.62 if abs(z - c) < 0.95 else 0.2
+        push = 0.42 if i == 3 else 0.0
+        mid = lambda t, push=push: push * math.exp(-(((t - 0.45) / 0.2) ** 2))  # noqa: E731
+        pts = [Vector((x - mid(t), -(z + 0.3 * mid(t)), TOP + WATER - 0.3 + (top + 0.1 - WATER + 0.3) * t)) for t in (j / 16 for j in range(17))]
+        k.tube(pts, 0.05, IRON, 8, 0.08)
+    return k.mesh()
+
+
+def alms(k):
+    """上頭人家垂到暗渠口的籃子"""
+    bx, bz = FAR - 0.5, DRAIN[0] - 1.05
+    rod(k, (bx, 1.35, bz), (bx, -0.62, bz), 0.018, ROPE, 0.02, 10, 6)
+    for i in range(7):
+        r, y = 0.2 + 0.05 * math.sin(i / 6 * math.pi * 0.8), -1.02 + i * 0.062
+        k.tube([Vector((bx + r * math.cos(a), -bz + r * math.sin(a), TOP + y)) for a in (j / 14 * math.tau for j in range(15))], 0.036, WOOD if i % 2 else RUNG, 6, 0.12)
+    for a in (0.4, 2.5, 4.6):
+        rod(k, (bx + 0.21 * math.cos(a), -0.64, bz + 0.21 * math.sin(a)), (bx, -0.2, bz), 0.012, ROPE, n=3, seg=5)
+
+
 def works():
     """不會轉的木頭：渡槽、軸座、對岸人家的陽台與跳板"""
     k = kit("millworks")
     flume(k)
+    alms(k)
     x, y, z = HUB
     # 軸座：街這一側兩根粗柱夾著
     for px in (8.62, 10.75):
@@ -150,8 +180,8 @@ def race():
     """水道的石頭：對岸一整面人家的牆、北邊渡槽出來的山壁、街邊的石檻與輪坑"""
     lo, hi = -10.5, 8.5
     mid, base = (lo + hi) / 2, WATER - 0.6
-    windows = [(-(z - mid), half, sill - base, sill + tall - base) for z, sill, half, tall, _ in HOMES]
-    far = raise_wall("far", face(hi - lo, 14, windows=windows, deep=0.4), at(FAR, TOP + base, mid, -math.pi / 2), 15000, 0.09)
+    windows = [(z - mid, half, sill - base, sill + tall - base) for z, sill, half, tall, _ in HOMES]
+    far = raise_wall("far", face(hi - lo, 14, windows=windows, deep=0.4, gaps=[(DRAIN[0] - mid, half, y0 - base, y1 - base) for half, y0, y1 in DRAIN[1]]), at(FAR, TOP + base, mid, -math.pi / 2), 15000, 0.09)
     end = raise_wall("end", face(5.4, 13.0, windows=[(1.3, 0.62, 7.7, 9.6)], deep=0.5), at(11, TOP + base, -9.4, 0), 6000, 0.09)
     sill, z = [], HUB[2] - 3.9
     while z < 7.1:
@@ -217,4 +247,4 @@ def sluice(loft, street):
     return k.mesh()
 
 
-PARTS = {"wheel": wheel, "shaft": shaft, "millworks": works, "millpanes": homes, "race": race}
+PARTS = {"wheel": wheel, "shaft": shaft, "millworks": works, "millpanes": homes, "millgrate": grate, "race": race}

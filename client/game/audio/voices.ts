@@ -878,3 +878,25 @@ for (const [id, label] of [
 	})
 }
 registerVoice('stringer', (env, bank, pool) => new StringerVoice(env, bank, pool))
+
+/** 看水口的三頭犬：不下場，只有鼻息、走過的低響與遠處的叫聲。取樣放慢到不像任何一種狗 */
+registerVoiceSpec({
+	id: 'hound',
+	label: '三頭犬（遠處）',
+	moves: {
+		breath: { release: { layers: [L('snort', 2, 0.3, 0, 0.42), L('hush', 2, 0.16, 0.1, 0.5)] } },
+		pass: {
+			release: {
+				layers: [
+					L('hum_deep', 1, 0.2, 0, 0.55),
+					L('grit', 2, 0.12, 0.6, 0.6),
+					L('chain', 2, 0.07, 1.4, 0.5),
+				],
+			},
+		},
+		call: { release: { layers: [L('roar', 2, 0.1, 0, 0.36), L('hum_deep', 1, 0.14, 0.2, 0.5)] } },
+		stir: {
+			release: { layers: [L('stone_groan', 2, 0.18, 0, 0.5), L('snort', 2, 0.24, 1.5, 0.36)] },
+		},
+	},
+})

@@ -6,6 +6,8 @@ import { STOREY } from '../../src/rules/heights.ts'
 import { trapOf } from '../../src/rules/traps.ts'
 import { fxTime } from '../gfx/fx.js'
 import { gloom } from '../gfx/matter/shy.js'
+import { Shallows } from '../water/shallows.js'
+import { Glint, WaterSheet } from '../water/skin.js'
 import { fadeable } from '../world/world.js'
 import { Overhead } from './overhead.js'
 import { DeckSkin, Piece } from './piece.js'
@@ -107,17 +109,37 @@ export class TownRoof extends Overhead {
 	}
 }
 
-/** 水道的水，或趕集日蓋在上面的木板 */
+/** 水道：流過街心的淺水，踩進去會推出一圈圈；趕集日蓋上木板就看不到 */
 export class CanalWater extends Piece {
 	id = 'canal'
 	later = true
 	build(kit) {
-		const geo = new THREE.PlaneGeometry(3.7, 9.6)
-		geo.rotateX(-Math.PI / 2)
-		this.water = new THREE.Mesh(geo, this.skin())
-		this.water.position.set(0, TOP - 0.12, 0.1)
-		this.water.renderOrder = 1
-		kit.stageRig.add(this.water)
+		this.water = new WaterSheet(
+			new Shallows({
+				box: CANAL,
+				cell: 0.15,
+				depth: 0.14,
+				calm: 1,
+				fizz: 1.2,
+				flow: () => [0, 0.32],
+			}),
+			{
+				y: TOP - 0.12,
+				bed: true,
+				depth: 0.26,
+				murk: [3.4, 2.4, 2.2],
+				deep: [0.02, 0.028, 0.028],
+				glow: [0.075, 0.062, 0.05],
+				froth: [0.36, 0.34, 0.3],
+				drift: [0, 0.32],
+				chop: 1.3,
+				glints: [
+					new Glint({ at: [0, 3.8, -5.4], color: [0.5, 0.24, 0.08], wide: 3 }),
+					new Glint({ at: [-3.4, 16, -0.4], color: [0.4, 0.38, 0.32], wide: 4 }),
+				],
+			},
+		)
+		kit.stageRig.add(this.water.mesh)
 		return kit.fetch(MODEL).then((res) => {
 			if (!res) return
 			kit.stageRig.add((this.boards = pick(res, 'market', kit.plank)))
@@ -129,26 +151,27 @@ export class CanalWater extends Piece {
 	}
 	on(event) {
 		if (event.type === 'reshape' && this.boards) this.settle(event.kit)
+		if (event.type === 'shock')
+			this.water.sim.strike(event.at, { r: 0.8, push: event.power * 0.5, foam: event.power * 0.2 })
 	}
-	/** 淺淺的流水：看得到底，水紋順著流，火光映在上面 */
-	skin() {
-		const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false })
-		const p = positionWorld.xz
-		const flow = vec2(0, fxTime.mul(0.32))
-		const wave = mx_noise_float(p.mul(vec2(3.4, 0.9)).add(flow))
-			.add(mx_noise_float(p.mul(vec2(9, 2.2)).add(flow.mul(1.7))).mul(0.5))
-			.mul(0.5)
-		const glint = wave.smoothstep(0.02, 0.5)
-		const edge = uv().x.sub(0.5).abs().mul(2).smoothstep(0.86, 0.98)
-		m.colorNode = vec4(
-			vec3(0.03, 0.046, 0.05)
-				.add(vec3(0.2, 0.125, 0.065).mul(glint).mul(0.7))
-				.add(vec3(0.16, 0.17, 0.16).mul(edge).mul(wave.mul(0.6).add(0.4))),
-			glint.mul(0.2).add(0.56).add(edge.mul(0.14)),
-		)
-		return m
+	step(dv, scene) {
+		const s = Math.min(0.05, dv / 1000)
+		if (this.boards?.visible) return
+		// 涉水的人：走多快就推開多少水
+		for (const [id, at] of Object.entries(scene?.heroes ?? {})) {
+			const was = this.trod.get(id)
+			this.trod.set(id, { x: at.x, z: at.z })
+			if (!was || !s) continue
+			const pace = Math.min(3, Math.hypot(at.x - was.x, at.z - was.z) / s)
+			if (pace > 0.2)
+				this.water.sim.strike(at, { r: 0.45, push: pace * 8 * s, foam: pace * 0.8 * s })
+		}
+		this.water.step(s)
 	}
+	trod = new Map()
 }
+/** 水道的範圍 [x0, z0, x1, z1] */
+const CANAL = [-1.85, -4.7, 1.85, 4.9]
 
 const LIME = [0.92, 0.88, 0.76]
 /** 還有幾回合 → 多亮 */

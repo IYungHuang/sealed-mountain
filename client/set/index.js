@@ -1,4 +1,5 @@
 // 哪一種零件對到哪一個類別。新零件＝新的子類別，加上這裡一筆
+import { DrainHound } from './hound.js'
 import { BridgeCliff, BrokenWall, Causeway, HighDeck, Shoulder } from './bridge.js'
 import {
 	CrackEdge,
@@ -59,6 +60,7 @@ export const PIECES = {
 	highwalks: HighWalks,
 	scaffold: Scaffold,
 	mill: TownMill,
+	drainhound: DrainHound,
 	basket: TownBasket,
 	bundle: WetBundle,
 	towngoods: TownGoods,
@@ -147,6 +149,7 @@ export const OLDTOWN_SET = {
 		{ type: 'townfloor' },
 		{ type: 'townwalls' },
 		{ type: 'mill' },
+		{ type: 'drainhound' },
 		{ type: 'washhouse' },
 		{ type: 'townlanding' },
 		{ type: 'highwalks' },

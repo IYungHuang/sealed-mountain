@@ -1,20 +1,14 @@
 // 大水車與它的水道：輪子、渡槽落下來的水、對岸的人家。模型在 tools/world/millrace.py，尺寸要一致。
 // 轉不轉只聽 power 事件，這裡不知道是誰關的水。
 import * as THREE from 'three/webgpu'
-import {
-	attribute,
-	mix,
-	mx_noise_float,
-	positionWorld,
-	uniform,
-	uv,
-	vec2,
-	vec3,
-	vec4,
-} from 'three/tsl'
+import { attribute, mx_noise_float, positionWorld, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
 import { fxTime } from '../gfx/fx.js'
+import { matterOf } from '../gfx/matter/index.js'
 import { gloom } from '../gfx/matter/shy.js'
 import { additive } from '../world/world.js'
+import { arc, sheet, splash } from '../water/falls.js'
+import { Shallows } from '../water/shallows.js'
+import { WaterSheet } from '../water/skin.js'
 import { Piece } from './piece.js'
 import { TOP } from './townkit.js'
 
@@ -23,38 +17,18 @@ const RADIUS = 3.5
 const WATER = TOP - 1.9
 const LIP = { y: TOP + 6.36, z: HUB.z - 0.35 }
 
-/** 沿著一條線往下流的水：v 從頭到尾，水紋順著流；flow 是還剩幾成水 */
-function stream(points, wide, flow, { thick = 1, fall = 2.4 } = {}) {
-	const pos = [],
-		tex = [],
-		idx = []
-	points.forEach(([y, z], i) => {
-		for (const s of [-1, 1]) {
-			pos.push(HUB.x + (s * wide) / 2, y, z)
-			tex.push(s * 0.5 + 0.5, i / (points.length - 1))
-		}
-		if (i) idx.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1)
-	})
-	const geo = new THREE.BufferGeometry()
-	geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-	geo.setAttribute('uv', new THREE.Float32BufferAttribute(tex, 2))
-	geo.setIndex(idx)
-	const m = new THREE.MeshBasicNodeMaterial({
-		transparent: true,
-		depthWrite: false,
-		side: THREE.DoubleSide,
-	})
-	const at = vec2(uv().x.mul(7), uv().y.mul(3).sub(fxTime.mul(fall)))
-	const strand = mx_noise_float(at)
-		.add(mx_noise_float(at.mul(vec2(2.7, 1.6))).mul(0.6))
-		.mul(0.5)
-		.add(0.5)
-	const rim = uv().x.sub(0.5).abs().mul(2).oneMinus().smoothstep(0, 0.22)
-	const body = strand.smoothstep(flow.oneMinus().mul(0.9).add(0.18), 1).mul(rim).mul(thick)
-	m.colorNode = vec4(mix(vec3(0.16, 0.21, 0.23), vec3(1.15, 1.32, 1.38), strand.pow(2)), body)
-	const mesh = new THREE.Mesh(geo, m)
-	mesh.renderOrder = 2
-	return mesh
+/** 對岸牆腳的暗渠口：水車打下來的水都往這裡流出山。與 tools/world/millrace.py 的 DRAIN 一致 */
+export const DRAIN = { x: 13.6, z: 0.9, floor: WATER, half: 1.25 }
+/** 水道的範圍；水打在哪裡 */
+const RACE = [8.9, -9.3, 13.72, 7.5]
+const PIT = { x: HUB.x, z: HUB.z + 3.35 }
+/** 往暗渠口收的水流，越近越快（公尺／秒） */
+const toDrain = (x, z) => {
+	const dx = DRAIN.x + 0.4 - x,
+		dz = DRAIN.z - z,
+		d = Math.hypot(dx, dz),
+		v = Math.min(0.95, 2.1 / (d + 0.6))
+	return [(dx / d) * v, (dz / d) * v]
 }
 
 export class MillRace extends Piece {
@@ -69,6 +43,9 @@ export class MillRace extends Piece {
 	/** 對岸的牆從多高開始沒入黑暗 */
 	dusk = [2.5, 9]
 	later = true
+	/** 映在水面上的燈火與頭上的光，由各場地的子類別寫 */
+	glints = []
+	glow = [0.05, 0.07, 0.08]
 	turn = 0
 	speed = 1
 	goal = 1
@@ -91,6 +68,7 @@ export class MillRace extends Piece {
 			kit.stageRig.add(
 				take('millworks', kit.plank),
 				take('millrope', kit.plank),
+				take('millgrate', matterOf('wrought').ground(attribute('color'))),
 				take('race', gloom(kit.masonry, ...this.dusk), false),
 				take('millpanes', this.lamps(), false),
 			)
@@ -106,47 +84,75 @@ export class MillRace extends Piece {
 	}
 	waters() {
 		const { flow } = this,
-			rim = (from, to, r, n = 14) =>
-				Array.from({ length: n + 1 }, (_, i) => {
-					const a = from + ((to - from) * i) / n
-					return [HUB.y + r * Math.cos(a), HUB.z + r * Math.sin(a)]
-				})
-		// 槽口落到輪頂；水斗裝不下的沿著南側的輪緣灑下來；最後從斗裡倒進輪坑
-		const jet = Array.from({ length: 9 }, (_, i) => {
-			const k = i / 8
-			return [LIP.y - 0.45 * k * k - 0.03 * k, LIP.z + 0.75 * k]
+			floor = WATER,
+			x = HUB.x
+		// 斗裡裝不下的，沿著南側的輪緣灑下來
+		const rim = Array.from({ length: 15 }, (_, i) => {
+			const a = 0.05 + (1.85 * i) / 14,
+				r = RADIUS + 0.03
+			return { y: HUB.y + r * Math.cos(a), z: HUB.z + r * Math.sin(a), t: (i / 14) * 0.9 }
 		})
-		const pour = (z, y) =>
-			Array.from({ length: 11 }, (_, i) => [y + (WATER - y) * (i / 10) ** 1.6, z + 0.28 * (i / 10)])
+		this.pool = new WaterSheet(
+			new Shallows({ box: RACE, cell: 0.17, depth: 0.45, calm: 1.5, fizz: 2.6, flow: toDrain }),
+			{ y: WATER, glints: this.glints, glow: this.glow, drift: [0.32, -0.12] },
+		)
 		return [
-			stream(jet, 0.62, flow, { thick: 0.95 }),
-			stream(rim(0.05, 1.9, RADIUS + 0.03), 0.98, flow, { thick: 0.5, fall: 1.5 }),
-			stream(pour(HUB.z + 3.25, HUB.y - 1.2), 1.05, flow, { thick: 0.8 }),
-			stream(pour(HUB.z + 2.7, HUB.y - 2.2), 0.95, flow, { thick: 0.65 }),
-			this.pool(),
+			sheet(arc({ ...LIP, out: 1.7, floor: HUB.y + RADIUS - 0.2, n: 8 }), {
+				x,
+				wide: 0.62,
+				flow,
+				thick: 0.95,
+			}),
+			sheet(rim, { x, wide: 0.98, flow, thick: 0.6 }),
+			sheet(arc({ y: HUB.y - 1.2, z: PIT.z - 0.1, out: 0.45, floor }), {
+				x,
+				wide: 1.05,
+				flow,
+				thick: 0.9,
+			}),
+			sheet(arc({ y: HUB.y - 2.2, z: PIT.z - 0.6, out: 0.35, floor }), {
+				x,
+				wide: 0.95,
+				flow,
+				thick: 0.75,
+			}),
+			splash({
+				box: [x - 0.6, PIT.z - 0.5, x + 0.6, PIT.z + 0.5, WATER],
+				up: 3.2,
+				out: 1.1,
+				count: 220,
+				flow,
+			}),
+			splash({
+				box: [x - 0.45, HUB.z - 0.2, x + 0.45, HUB.z + 0.9, HUB.y + RADIUS],
+				up: 1.4,
+				out: 0.9,
+				count: 90,
+				flow,
+				size: 0.015,
+			}),
+			this.pool.mesh,
 			this.spray(),
 		]
 	}
-	/** 輪坑裡的水：近輪子的地方全是白沫 */
-	pool() {
-		const geo = new THREE.PlaneGeometry(4.9, 17.5)
-		geo.rotateX(-Math.PI / 2)
-		const m = new THREE.MeshBasicNodeMaterial()
-		const p = positionWorld.xz
-		const wave = mx_noise_float(p.mul(vec2(2.2, 1.1)).sub(vec2(0, fxTime.mul(0.9))))
-			.add(mx_noise_float(p.mul(5).sub(vec2(0, fxTime.mul(1.6)))).mul(0.5))
-			.mul(0.5)
-			.add(0.5)
-		const churn = p
-			.sub(vec2(HUB.x, HUB.z + 3))
-			.length()
-			.smoothstep(4.2, 0.6)
-			.mul(this.flow)
-		const foam = wave.smoothstep(churn.oneMinus().mul(0.75).add(0.2), 1)
-		m.colorNode = mix(vec3(0.012, 0.02, 0.024), vec3(0.8, 0.95, 1), foam)
-		const mesh = new THREE.Mesh(geo, m)
-		mesh.position.set(11.3, WATER, -1)
-		return mesh
+	/** 落水一直打在輪坑裡：每一幀挑幾個地方往下壓 */
+	pour(s) {
+		const { sim } = this.pool,
+			k = this.flow.value
+		sim.pull = k
+		if (k > 0.05)
+			for (let i = 0; i < 3; i++)
+				sim.strike(
+					{ x: PIT.x + (Math.random() - 0.5) * 1.1, z: PIT.z + (Math.random() - 0.5) * 0.8 },
+					{ r: 0.34, push: k * 26 * s * Math.random(), foam: k * 5 * s },
+				)
+		// 輪子的底泡在水裡，轉的時候把水往前撥
+		if (this.speed > 0.05)
+			sim.strike(
+				{ x: HUB.x + (Math.random() - 0.5) * 0.9, z: HUB.z + (Math.random() - 0.3) },
+				{ r: 0.4, push: this.speed * 9 * s, foam: this.speed * 0.8 * s },
+			)
+		this.pool.step(s)
 	}
 	/** 打上來的水霧：被對岸高處的冷光照著 */
 	spray() {
@@ -180,6 +186,10 @@ export class MillRace extends Piece {
 		return mesh
 	}
 	on(event) {
+		if (event.type === 'ripple') return this.pool.sim.strike(event.at, event)
+		// 重的一下，連水面都震出一圈
+		if (event.type === 'shock' && event.at.x > 5)
+			this.pool.sim.strike({ x: HUB.x + 0.6, z: event.at.z }, { r: 0.9, push: event.power * 0.7 })
 		if (event.type !== 'power' || event.id !== 'wheel') return
 		this.goal = event.on ? (event.wild ? MillRace.WILD : 1) : 0
 		if (event.snap) this.speed = this.goal
@@ -192,5 +202,6 @@ export class MillRace extends Piece {
 		this.spin.rotation.x = this.turn % (Math.PI * 2)
 		// 水先停，輪子才慢下來
 		this.flow.value += (Math.min(1, this.goal) - this.flow.value) * (1 - Math.exp(-s * 2.6))
+		this.pour(Math.min(s, 0.05))
 	}
 }
