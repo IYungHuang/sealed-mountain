@@ -28,6 +28,7 @@ import {
 	pathLength,
 	type Shape,
 	type Vec,
+	streetOf,
 } from './arena.js'
 import { type Act, curtainOf } from './acts.js'
 import type { ArenaContext } from './arenaChanges.js'
@@ -2423,7 +2424,7 @@ function roadsFor(floor: readonly Rect[], girth: number): readonly Rect[] {
 	if (!kept) roads.set(floor, (kept = new Map()))
 	let out = kept.get(girth)
 	if (!out) {
-		out = floor.filter((r) => !r.ladders && Math.min(r.x1 - r.x0, r.z1 - r.z0) >= girth)
+		out = streetOf(floor).filter((r) => r.shut || Math.min(r.x1 - r.x0, r.z1 - r.z0) >= girth)
 		kept.set(girth, out)
 	}
 	return out
@@ -2725,14 +2726,7 @@ function clearSpot(room: BossRoomState, foe: FoeState, at: Vec): Vec {
 		})),
 	].map((c) => ({ body: radiusOf(c) + body - HERO_R, ...pick(c), standing: true }))
 	const { floor } = defOf(room)
-	return pick(
-		nearestSpot(
-			floor.filter((r) => !r.ladders),
-			solids,
-			[],
-			at,
-		),
-	)
+	return pick(nearestSpot(streetOf(floor), solids, [], at))
 }
 const pick = ({ x, z }: Vec): Vec => ({ x, z })
 /** 這次出手會換到哪裡；留在原地就是 null；prop 是撞上第幾個東西（-1 沒有）。畫面先過去，結算後站的就是同一點 */
@@ -2787,11 +2781,26 @@ function moveContext(
 		pull(uid, to) {
 			const p = room.players[uid]
 			const d = dist(foe, p)
-			if (d <= to) return
-			const k = to / d
-			const at = { x: foe.x + (p.x - foe.x) * k, z: foe.z + (p.z - foe.z) * k }
 			const was = heightAt(def, p)
-			Object.assign(p, nearestSpot(def.floor, solidsOf(room), othersOf(room, uid), at))
+			const down = was - groundAt(def, foe) >= 1
+			if (d <= to && !down) return
+			// 他就在頭頂上時沒有方向可言，往面前拖
+			const k = to / d
+			const at =
+				d < 0.3
+					? { x: foe.x, z: foe.z + to }
+					: { x: foe.x + (p.x - foe.x) * k, z: foe.z + (p.z - foe.z) * k }
+			// 站得比牠高的是被拖下來：落在牠踩的那一層，不會又掛回樓上
+			Object.assign(
+				p,
+				nearestSpot(
+					def.floor,
+					solidsOf(room),
+					othersOf(room, uid),
+					at,
+					(q) => !down || heightAt(def, q) <= groundAt(def, foe),
+				),
+			)
 			drop(room, p, was, rec)
 			p.path = [{ x: p.x, z: p.z }]
 			p.steps += 1
@@ -3929,62 +3938,73 @@ function executeDevice(
 	let shieldBroken = false
 	let hitId: string | undefined
 	let shot: Shot | undefined
-	device.apply({
-		loose(id) {
-			const due = trapsDue(room).filter((t) => t.id === id)
-			room.loosed = [...(room.loosed ?? []), id]
-			shot =
-				looseAll(room, due, (foe, dmg) => {
+	const post = { x: p.x, z: p.z }
+	device.apply(
+		{
+			loose(id) {
+				const due = trapsDue(room).filter((t) => t.id === id)
+				room.loosed = [...(room.loosed ?? []), id]
+				shot =
+					looseAll(room, due, (foe, dmg) => {
+						deal(room, foe, uid, dmg)
+						damage += dmg
+						hitId = foe.id
+					}) ?? undefined
+			},
+			hurt(at, r, dmg, foot) {
+				for (const foe of livingFoes(room)) {
+					const reach = foot ? r + kindOf(room, foe).foot : r
+					if (dist(foe, at) >= reach) continue
+					if (foe.shieldActive) {
+						foe.shieldActive = false
+						shieldBroken = true
+					}
 					deal(room, foe, uid, dmg)
 					damage += dmg
 					hitId = foe.id
-				}) ?? undefined
-		},
-		hurt(at, r, dmg, foot) {
-			for (const foe of livingFoes(room)) {
-				const reach = foot ? r + kindOf(room, foe).foot : r
-				if (dist(foe, at) >= reach) continue
-				if (foe.shieldActive) {
-					foe.shieldActive = false
-					shieldBroken = true
 				}
-				deal(room, foe, uid, dmg)
-				damage += dmg
-				hitId = foe.id
-			}
-			for (const u of room.seatOrder) {
-				const m = room.players[u]
-				if (m.downed || dist(m, at) >= r) continue
-				harm(room, m, dmg)
-			}
+				for (const u of room.seatOrder) {
+					const m = room.players[u]
+					if (m.downed || dist(m, at) >= r) continue
+					harm(room, m, dmg)
+				}
+			},
+			breakShield() {},
+			sever(string, share) {
+				sever(room, string, (foe) => {
+					const dmg = Math.round(foe.maxHp * share)
+					deal(room, foe, uid, dmg)
+					damage += dmg
+					hitId = foe.id
+				})
+			},
+			bringDown(dmg) {
+				for (const foe of livingFoes(room)) {
+					if (!foe.y) continue
+					bringDown(room, foe, 0)
+					deal(room, foe, uid, dmg)
+					damage += dmg
+					hitId = foe.id
+				}
+			},
+			spill(element, at) {
+				spill(room, uid, element, at, now)
+			},
+			leave(kind, at) {
+				const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
+				if (slot >= 0) room.props[slot] = { kind, x: at.x, z: at.z, standing: true }
+				else room.props.push({ kind, x: at.x, z: at.z, standing: true })
+			},
+			carry(to) {
+				const def = defOf(room)
+				Object.assign(p, nearestSpot(def.floor, solidsOf(room), othersOf(room, uid), to))
+				p.path = [{ x: p.x, z: p.z }]
+				p.steps += 1
+			},
 		},
-		breakShield() {},
-		sever(string, share) {
-			sever(room, string, (foe) => {
-				const dmg = Math.round(foe.maxHp * share)
-				deal(room, foe, uid, dmg)
-				damage += dmg
-				hitId = foe.id
-			})
-		},
-		bringDown(dmg) {
-			for (const foe of livingFoes(room)) {
-				if (!foe.y) continue
-				bringDown(room, foe, 0)
-				deal(room, foe, uid, dmg)
-				damage += dmg
-				hitId = foe.id
-			}
-		},
-		spill(element, at) {
-			spill(room, uid, element, at, now)
-		},
-		leave(kind, at) {
-			const slot = room.props.findIndex((c) => c.kind === kind && !c.standing)
-			if (slot >= 0) room.props[slot] = { kind, x: at.x, z: at.z, standing: true }
-			else room.props.push({ kind, x: at.x, z: at.z, standing: true })
-		},
-	})
+		post,
+		spent,
+	)
 	record(room, uid, now, {
 		card: 'device',
 		device: device.id,

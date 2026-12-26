@@ -3,6 +3,7 @@
 import type { ArenaDef } from '../bossdata.js'
 import { type Deck, lay, plain } from '../decks.js'
 import type { DeviceSpot, Layout } from '../layout.js'
+import type { LinkSpec } from '../links.js'
 import type { SpringSpot } from '../springs.js'
 import type { TrapSpec } from '../traps.js'
 
@@ -10,32 +11,94 @@ const deck = (id: string, x0: number, x1: number, z0: number, z1: number): Deck 
 	id,
 	at: { x0, x1, z0, z1 },
 })
-const WASHHOUSE: Deck = {
-	id: 'washhouse',
-	name: '洗衣房頂',
-	at: { x0: 4.8, x1: 8, z0: -4.6, z1: 2 },
-	ladders: [{ x: 4.8, z: -1.6 }],
+/** 高處：一層一層疊上去，站得越高看得越遠 */
+const upper = (
+	id: string,
+	name: string,
+	storey: 1 | 2 | 3,
+	at: Deck['at'],
+	ways: Pick<Deck, 'ladders' | 'links'>,
+): Deck => ({
+	id,
+	name,
+	at,
+	...ways,
 	climb: 1,
-	y: 1.5,
-	ranged: 1.15,
-}
+	y: 1.5 * storey,
+	ranged: [1.15, 1.22, 1.3][storey - 1],
+	over: true,
+})
+const stairs = (id: string, x: number, foot: number, head: number): LinkSpec => ({
+	id,
+	kind: 'stairs',
+	foot: { x, z: foot },
+	head: { x, z: head },
+	half: 0.65,
+})
+/** 洗衣房：洗好的布從南邊的石階扛上屋頂，再晾進閣樓 */
+const WASHHOUSE = upper(
+	'washhouse',
+	'洗衣房頂',
+	1,
+	{ x0: 4.8, x1: 8, z0: -4.6, z1: 2 },
+	{ links: [stairs('washstairs', 5.5, 3.6, 2)] },
+)
+const LOFT = upper(
+	'loft',
+	'晾衣閣樓',
+	2,
+	{ x0: 5.6, x1: 8, z0: -7.6, z1: -3 },
+	{ ladders: [{ x: 6.8, z: -3 }] },
+)
+/** 西側店面上的石台，樓上的人從這裡回家 */
+const LANDING = upper(
+	'landing',
+	'石台',
+	1,
+	{ x0: -8, x1: -6, z0: -7.6, z1: -2.4 },
+	{ links: [stairs('landstairs', -7, -0.8, -2.4)] },
+)
+/** 修橋的木鷹架，搭在石台上；鏈主拉得垮 */
+const SCAFFOLD = upper(
+	'scaffold',
+	'鷹架',
+	2,
+	{ x0: -8, x1: -6, z0: -7.6, z1: -4.2 },
+	{ ladders: [{ x: -7.4, z: -4.2 }] },
+)
+/** 街坊過街的高橋，從石階口上面跨過去 */
+const FOOTBRIDGE = upper(
+	'footbridge',
+	'高橋',
+	3,
+	{ x0: -8, x1: 8, z0: -7.6, z1: -6 },
+	{
+		ladders: [
+			{ x: -6.6, z: -6 },
+			{ x: 7.3, z: -6 },
+		],
+	},
+)
+/** 鷹架垮了，橋只剩東邊下得來 */
+const CUT_OFF: Deck = { ...FOOTBRIDGE, ladders: FOOTBRIDGE.ladders!.slice(1) }
 const DECKS: readonly Deck[] = [
-	// 往上的石階前、兩側的攤位街、入口的空地
+	// 街面，連樓底下與屋子底下都鋪滿：往上的石階前、兩側的攤位街、入口的空地
 	deck('stairs', -8, 8, -7.6, -4.6),
 	deck('west', -8, -1.8, -4.6, 4.8),
 	deck('east', 1.8, 4.8, -4.6, 4.8),
-	deck('nook', 4.8, 8, 2, 4.8),
+	deck('nook', 4.8, 8, -4.6, 4.8),
 	deck('square', -8, 8, 4.8, 9),
 	// 淺水道與中間的石橋
 	deck('waterN', -1.8, 1.8, -4.6, -0.9),
 	deck('bridge', -1.8, 1.8, -0.9, 1.1),
 	deck('waterS', -1.8, 1.8, 1.1, 4.8),
-	WASHHOUSE,
 ]
+const WHOLE = [...DECKS, WASHHOUSE, LOFT, LANDING, SCAFFOLD, FOOTBRIDGE]
+const PULLED_DOWN = [...DECKS, WASHHOUSE, LOFT, LANDING, CUT_OFF]
 /** 趕集的日子水道上鋪滿木板，中間空出來給民兵練刀。教學用：沒有水、沒有弩 */
 const MARKET: readonly Deck[] = [
-	deck('ring', -8, 4.8, -3.2, 9),
-	deck('corner', 4.8, 8, 2, 9),
+	deck('ring', -6, 8, -3.2, 9),
+	deck('side', -8, -6, -0.7, 9),
 	{ ...WASHHOUSE, at: { ...WASHHOUSE.at, z0: -3.2 } },
 ]
 export const QUIET_MARKET: Pick<ArenaDef, 'floor' | 'zones'> = lay(plain(MARKET))
@@ -71,8 +134,13 @@ const lane = (id: Lane, on: number, every?: number) =>
 	volley(id, LANES[id][0], LANES[id][1], on, every)
 /** 一回合一條，三回合一輪 */
 const SLOW = [lane('bridge', 1), lane('west', 2), lane('east', 3)]
-/** 鏈主把三條都接到同一個絞盤上：縱向的兩條輪流，橋上那條每隔一回合 */
-const FAST = [lane('west', 1, 2), lane('east', 2, 2), lane('bridge', 2, 2)]
+/** 鏈主把三條都接到同一個絞盤上：縱向的兩條輪流，石橋那條每隔一回合；連高橋上也不安全 */
+const FAST = [
+	lane('west', 1, 2),
+	lane('east', 2, 2),
+	lane('bridge', 2, 2),
+	{ ...volley('above', { x: -8, z: -6.8 }, { x: 8, z: -6.8 }, 1, 2), half: 0.8, level: 3 },
+]
 
 /** 每一條旁邊都有一根拉發的鏈子，站的地方不在那一條的範圍裡 */
 const chain = (trap: Lane, x: number, z: number): DeviceSpot => ({
@@ -84,15 +152,39 @@ const chain = (trap: Lane, x: number, z: number): DeviceSpot => ({
 	uses: 3,
 	trap,
 })
-const CHAINS = [chain('west', -7.2, 3.6), chain('east', 6.4, 3.4), chain('bridge', -2.6, 2.6)]
+const CHAINS = [chain('west', -7.2, 3.6), chain('east', 7.3, 3.2), chain('bridge', -2.6, 2.6)]
+/** 吊濕布上閣樓的籃子：一個人拉一把就到兩層樓高，籃子只有一個 */
+const BASKET: DeviceSpot = {
+	id: 'basket',
+	kind: 'basket',
+	at: { x: 4.9, z: -5.5 },
+	to: { x: 6.4, z: -5.2 },
+	reach: 0.9,
+	cost: 1,
+	uses: 99,
+}
+/** 橋中央垂著一大捆濕布，鬆開就砸在石階口 */
+const LAUNDRY: DeviceSpot = {
+	id: 'laundry',
+	kind: 'dropLoad',
+	at: { x: 0, z: -6.8 },
+	reach: 1.3,
+	cost: 2,
+	uses: 1,
+	hit: { x: 0, z: -4.7, r: 1.7 },
+	dmg: 30,
+	spill: 'water',
+	leaves: false,
+}
+const DEVICES = [...CHAINS, BASKET, LAUNDRY]
 
 export const OLDTOWN_LAYOUTS: readonly Layout[] = [
-	{ id: 'slow', decks: DECKS, springs: POOLS, traps: SLOW, devices: CHAINS },
-	{ id: 'fast', decks: DECKS, springs: POOLS, traps: FAST, devices: CHAINS },
+	{ id: 'slow', decks: WHOLE, springs: POOLS, traps: SLOW, devices: DEVICES },
+	{ id: 'fast', decks: PULLED_DOWN, springs: POOLS, traps: FAST, devices: DEVICES },
 ]
 
 export const OLDTOWN: ArenaDef = {
-	...lay(DECKS),
+	...lay(WHOLE),
 	start: [
 		{ x: -0.7, z: 6.6 },
 		{ x: 0.9, z: 6.9 },
@@ -107,7 +199,7 @@ export const OLDTOWN: ArenaDef = {
 			spots: [
 				{ x: -4.2, z: 2.6 },
 				{ x: 3.2, z: 3 },
-				{ x: -5.6, z: -2.4 },
+				{ x: -4.4, z: -2.9 },
 			],
 		},
 		{ kind: 'barrel', count: 1, spots: [{ x: 2.6, z: -3.2 }] },
@@ -115,12 +207,12 @@ export const OLDTOWN: ArenaDef = {
 	flames: [{ x: -7.3, z: 7.9 }],
 	springs: POOLS,
 	traps: SLOW,
-	devices: CHAINS,
+	devices: DEVICES,
 	layouts: OLDTOWN_LAYOUTS,
 }
 export const AT_OLDTOWN = {
-	chief: { x: 1.4, z: -5.8 },
+	chief: { x: 1.4, z: -4.9 },
 	left: { x: -5.6, z: -1.6 },
 	right: { x: 3, z: 1.6 },
-	bolter: { x: -3, z: -5.4 },
+	bolter: { x: -3, z: -5 },
 }

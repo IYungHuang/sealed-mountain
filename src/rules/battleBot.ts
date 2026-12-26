@@ -1,6 +1,6 @@
 // AI 隊友：看局勢選位、出手節奏。席位的增減在 battle.ts。
 import { CHILL } from './echoes.js'
-import { dist, landOf, moveCost, onFloor, type Rect, type Vec } from './arena.js'
+import { dist, gatesOf, landOf, moveCost, onFloor, type Rect, type Vec, walled } from './arena.js'
 import {
 	activeSeats,
 	type BossActId,
@@ -59,7 +59,7 @@ import {
 	zoneAt,
 } from './battle.js'
 import { coatsOf, hasCoat } from './body.js'
-import { deviceOf, devicesOf } from './devices.js'
+import { Carrier, deviceOf, devicesOf } from './devices.js'
 import { GROUND } from './ground.js'
 import { type Nature, natureOf } from './natures.js'
 import { propOf } from './props.js'
@@ -105,7 +105,7 @@ export function spots(room: BossRoomState, from?: Vec): Vec[] {
 		for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += STEP)
 			for (let z = r.z0 + 0.3; z <= r.z1 - 0.2; z += STEP) {
 				// 疊在上面的那一塊自己會列
-				if (land.some((q) => q !== r && q.ladders && (q.y ?? 0) > (r.y ?? 0) && r0(q, { x, z })))
+				if (land.some((q) => q !== r && walled(q) && (q.y ?? 0) > (r.y ?? 0) && r0(q, { x, z })))
 					continue
 				out.push({ x, z })
 			}
@@ -509,8 +509,8 @@ export const MAX_HOPS = 4
 const r0 = (r: Rect, p: Vec): boolean => onFloor([r], p)
 /** 估計要走多遠：只踩在其中一頭底下的每一塊高台，都得從它的梯口過 */
 function byLadders(floor: readonly Rect[], a: Vec, b: Vec): number {
-	const mine = floor.filter((r) => r.ladders && r0(r, a) && !r0(r, b))
-	const yours = floor.filter((r) => r.ladders && r0(r, b) && !r0(r, a))
+	const mine = floor.filter((r) => walled(r) && !r.shut && r0(r, a) && !r0(r, b))
+	const yours = floor.filter((r) => walled(r) && !r.shut && r0(r, b) && !r0(r, a))
 	// 從高往低下來，再從低往高上去
 	const chain = [
 		...mine.sort((p, q) => (q.y ?? 0) - (p.y ?? 0)),
@@ -518,8 +518,8 @@ function byLadders(floor: readonly Rect[], a: Vec, b: Vec): number {
 	]
 	let at = a
 	let sum = 0
-	for (const { ladders } of chain) {
-		const next = ladders!.reduce((p, q) =>
+	for (const r of chain) {
+		const next = gatesOf(r).reduce((p, q) =>
 			dist(at, q) + dist(q, b) < dist(at, p) + dist(p, b) ? q : p,
 		)
 		sum += dist(at, next)
@@ -600,6 +600,12 @@ export function readBoard(
 		consider(pourAt.value + after(p, p.ap - CAST_COST, p.spare), pourAt.act)
 	const pack = bestItem(room, uid, taste)
 	if (pack) consider(pack.value + after(p, p.ap - pack.cost, p.spare), pack.act)
+	for (const spec of devicesOf(def)) {
+		const it = deviceOf(spec)
+		const spent = room.spent?.[it.id] ?? 0
+		const to = it instanceof Carrier && it.canUse(p, spent) && it.ride(p, spent)
+		if (to) consider(after(to, p.ap - it.cost, p.spare), { kind: 'device', device: it.id })
+	}
 	const gear = bestDevice(room, p, p.ap)
 	if (gear) consider(gear.value + after(p, p.ap - gear.cost, p.spare), gear.act)
 	const s = bestStrike(room, uid, p, p.ap)

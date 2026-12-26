@@ -101,15 +101,16 @@ describe('拉發的鏈子', () => {
 		expect(planDevice(match(chain.at, 1), 'a', chain.id)).toBeNull()
 	})
 	it('拉鏈子的位置站得到，也不在自己那一條的範圍裡', () => {
-		for (const spec of OLDTOWN.devices!) {
+		for (const spec of OLDTOWN.devices!.filter((d) => d.trap)) {
 			expect(canStand(OLDTOWN.floor, [], [], deviceOf(spec).spec.at), spec.id).toBe(true)
 			const shape = trapOf(OLDTOWN.traps!.find((t) => t.id === spec.trap)!).shape()
 			expect(inShape(shape, spec.at, spec.at), spec.id).toBe(false)
 		}
 	})
-	it('兩種場地狀態用的是同樣三條線，只換節拍', () => {
+	it('街面上那三條線兩種場地狀態都一樣，只換節拍', () => {
 		const [slow, fast] = OLDTOWN_LAYOUTS.map((l) =>
-			[...l.traps!]
+			l
+				.traps!.filter((t) => !t.level)
 				.sort((a, b) => a.id.localeCompare(b.id))
 				.map(({ id, from, to }) => ({ id, from, to })),
 		)

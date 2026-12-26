@@ -21,6 +21,12 @@ export interface DeviceSpot {
 	string?: string
 	/** 拉的是哪一個陷阱 */
 	trap?: string
+	/** 載人的：另一頭在哪 */
+	to?: Vec
+	/** 砸下去時潑出什麼；沒寫是油 */
+	spill?: 'oil' | 'fire' | 'water'
+	/** false：砸完不留下擋路的東西 */
+	leaves?: false
 }
 
 /** 一盞燈：照得到的範圍裡看得出誰有影子 */

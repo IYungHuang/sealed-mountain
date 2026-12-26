@@ -19,8 +19,10 @@ export interface TrapSpec {
 	/** 節拍：每 every 回合輪一次，輪到第 on 個回合（從 1 起）發動 */
 	every: number
 	on: number
+	/** 沿著第幾層射；沒寫是地面 */
+	level?: number
 }
-/** 被打的東西站在哪、是不是在高處 */
+/** 被打的東西站在哪、在第幾層 */
 export interface Mark extends Vec {
 	level: number
 }
@@ -46,7 +48,7 @@ export abstract class Trap {
 	abstract strikes(at: Mark, props: readonly PropState[]): boolean
 }
 
-/** 牆上的一排弩：貼著地面平射，躲在擋得住刀的東西後面，或站到高處就沒事 */
+/** 牆上的一排弩：沿著自己那一層平射，躲在擋得住刀的東西後面，或站在別層就沒事 */
 class Volley extends Trap {
 	shape(): Extract<Shape, { type: 'slab' }> {
 		const { from, to, half } = this.spec
@@ -60,7 +62,7 @@ class Volley extends Trap {
 		}
 	}
 	strikes(at: Mark, props: readonly PropState[]): boolean {
-		if (at.level || !inShape(this.shape(), at, at)) return false
+		if (at.level !== (this.spec.level ?? 0) || !inShape(this.shape(), at, at)) return false
 		const { from, to } = this.spec
 		// 箭是平行的：正對著他的那一個箭孔
 		const slot = from.x === to.x ? { x: at.x, z: from.z } : { x: from.x, z: at.z }

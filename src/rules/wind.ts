@@ -10,6 +10,7 @@ import {
 	type Rect,
 	type Solid,
 	type Vec,
+	walled,
 } from './arena.js'
 import type { ArenaDef } from './bossdata.js'
 import { GROUND } from './ground.js'
@@ -113,7 +114,7 @@ export function shove(
 			break
 		}
 		// 高台的邊是立面，從下面推不上去
-		if (def.floor.some((r) => r.ladders && within(r, p) && !within(r, at))) break
+		if (def.floor.some((r) => walled(r) && within(r, p) && !within(r, at))) break
 		const into = (o: Vec, r: number) => dist(o, p) < r && dist(o, p) < dist(o, at)
 		if (solids.some((o) => o.standing && into(o, radiusOf(o) + HERO_R))) break
 		if (others.some((o) => into(o, HERO_GAP))) break

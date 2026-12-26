@@ -1,8 +1,17 @@
 // 多層的地：疊上去的平台一層一層爬，敵人搆得到哪一層，拖下來會不會摔傷
 import { describe, expect, it } from 'vitest'
-import { findPath } from '../src/rules/arena.js'
+import { canStand, dist, findPath } from '../src/rules/arena.js'
+import { OLDTOWN, OLDTOWN_LAYOUTS } from '../src/rules/arenas/oldtown.js'
+import { trapOf } from '../src/rules/traps.js'
 import { newBossRoom, ENCOUNTERS, hitsAt, joinBossRoom, planMove } from '../src/rules/battle.js'
-import { startBossMatch, isNear, heightAt, levelAt } from '../src/rules/battle.js'
+import {
+	bossTick,
+	submitBossBeat,
+	startBossMatch,
+	isNear,
+	heightAt,
+	levelAt,
+} from '../src/rules/battle.js'
 import { spots } from '../src/rules/battleBot.js'
 import { OLDTOWN_FIGHT } from '../src/rules/bosses/goblins.js'
 import { type Deck, lay } from '../src/rules/decks.js'
@@ -112,5 +121,92 @@ describe('站得高的好處與代價', () => {
 		expect([dropHurt(1.5, 0), dropHurt(3, 0), dropHurt(4.5, 0), dropHurt(0, 3)]).toEqual([
 			0, 8, 16, 0,
 		])
+	})
+})
+
+describe('舊地城：一整圈三層樓', () => {
+	ENCOUNTERS.oldtown = OLDTOWN_FIGHT
+	const { floor } = OLDTOWN
+	const def = OLDTOWN
+	const town = (x: number, z: number) => {
+		const room = newBossRoom('oldtown')
+		joinBossRoom(room, { uid: 'a', name: 'A' })
+		startBossMatch(room, { uid: 'a', name: 'A' }, 0)
+		Object.assign(room.players.a, { x, z, from: { x, z }, ap: 6, spare: 0 })
+		return room
+	}
+	const STREET = { x: -4, z: 1 }
+	const BRIDGE = { x: 0, z: -6.8 }
+	it('兩邊都上得了橋，也都下得來；鷹架垮了只剩東邊', () => {
+		const ground = OLDTOWN_LAYOUTS.map((l) => lay(l.decks))
+		for (const { floor, zones } of ground)
+			for (const [from, to] of [
+				[STREET, BRIDGE],
+				[BRIDGE, STREET],
+			]) {
+				const path = findPath(floor, [], from, to)!
+				expect(path).not.toBeNull()
+				const seen = path.map((p, i) =>
+					levelAt(
+						{ zones },
+						{ x: (p.x + (path[i - 1] ?? from).x) / 2, z: (p.z + (path[i - 1] ?? from).z) / 2 },
+					),
+				)
+				for (let i = 1; i < seen.length; i++)
+					expect(Math.abs(seen[i] - seen[i - 1]), JSON.stringify(path)).toBeLessThanOrEqual(1)
+			}
+		const west = (f: typeof floor) =>
+			findPath(f, [], STREET, { x: -5, z: -6.8 })!.some((p) => p.x < -6)
+		expect(ground.map((g) => west(g.floor))).toEqual([true, false])
+	})
+	it('石階上不能停人，也不能從旁邊穿過去', () => {
+		const at = { x: -7, z: -1.6 }
+		expect(canStand(floor, [], [], at)).toBe(false)
+		const round = findPath(floor, [], { x: -5.6, z: -1.6 }, { x: -7, z: 0.4 })!
+		expect(round.some((p) => p.z < -0.9 && p.x < -6.35)).toBe(false)
+		// 從階頂不能直接跳到街上
+		const down = findPath(floor, [], { x: -7, z: -3 }, { x: -5.2, z: -3 })!
+		expect(down.length).toBeGreaterThan(2)
+	})
+	it('吊籃一點上兩層；籃子在上面時，底下的人只能把它叫下來', () => {
+		const room = town(4.7, -5.5)
+		const p = room.players.a
+		expect(submitBossBeat(room, 'a', { kind: 'device', device: 'basket' }, 1)).toBeTruthy()
+		expect([levelAt(def, p), p.ap]).toEqual([2, 5])
+		Object.assign(p, { x: 4.7, z: -5.5 })
+		submitBossBeat(room, 'a', { kind: 'device', device: 'basket' }, 5000)
+		expect([levelAt(def, p), p.ap]).toEqual([0, 4])
+		submitBossBeat(room, 'a', { kind: 'device', device: 'basket' }, 9000)
+		expect([levelAt(def, p), p.ap]).toEqual([2, 3])
+	})
+	it('從橋上放下濕布，砸在石階口的鏈主頭上，地上一灘水', () => {
+		const room = town(0, -6.8)
+		const chief = room.foes[0]
+		Object.assign(chief, { x: 0, z: -4.9 })
+		const hp = chief.hp
+		submitBossBeat(room, 'a', { kind: 'device', device: 'laundry' }, 1)
+		expect(chief.hp).toBe(hp - 30)
+		expect(room.surfaces.some((s) => s.kind === 'water' && dist(s, chief) < 2)).toBe(true)
+	})
+	it('鏈主把正上方橋上的人也拖得下來，落在街上會摔傷', () => {
+		const room = town(0, -6.8)
+		const chief = room.foes[0]
+		const p = room.players.a
+		Object.assign(chief, { x: 0.4, z: -6 })
+		// 這一回合只有他出手，瞄的就是橋上
+		for (const f of room.foes.slice(1)) Object.assign(f, { hp: 0, candidates: null })
+		const here = [{ type: 'disc' as const, ...BRIDGE, r: 1.5 }]
+		Object.assign(chief, { move: 'haul', candidates: [here, here], hidden: undefined })
+		const hp = p.hp
+		submitBossBeat(room, 'a', { kind: 'end' }, 1)
+		for (let t = 1000; t < 90_000 && levelAt(def, p); t += 250) bossTick(room, t)
+		expect(levelAt(def, p)).toBe(0)
+		expect(hp - p.hp).toBeGreaterThan(16)
+	})
+	it('後半場高橋上也有弩線，只打橋上的人', () => {
+		const above = OLDTOWN_LAYOUTS[1].traps!.find((t) => t.id === 'above')!
+		const trap = trapOf(above)
+		expect(trap.strikes({ ...BRIDGE, level: 3 }, [])).toBe(true)
+		expect(trap.strikes({ ...BRIDGE, level: 0 }, [])).toBe(false)
 	})
 })

@@ -26,15 +26,17 @@ export function climbOn(def: Heights, from: Vec, path: readonly Vec[]): number {
 	let was = from
 	let at = zoneAt(def, from)
 	let sum = 0
-	for (const next of path) {
-		// 梯口在兩層的邊上，看這一段路的中間踩在哪
-		const here = zoneAt(def, middle(was, next))
-		if (here !== at && storeyOf(here?.y) >= storeyOf(at?.y)) sum += here?.climb ?? 0
+	const enter = (here: Zone | undefined) => {
+		if (here !== at && (here?.y ?? 0) > (at?.y ?? 0)) sum += here?.climb ?? 0
 		at = here
+	}
+	for (const next of path) {
+		// 出入口在兩層的邊上，看這一段路的中間踩在哪
+		enter(zoneAt(def, middle(was, next)))
 		was = next
 	}
-	const end = zoneAt(def, was)
-	return end !== at && storeyOf(end?.y) >= storeyOf(at?.y) ? sum + (end?.climb ?? 0) : sum
+	enter(zoneAt(def, was))
+	return sum
 }
 /** 不找路，估計從一區到另一區要爬幾點：一層一層算 */
 export const climbBetween = (from?: Zone, to?: Zone): number =>

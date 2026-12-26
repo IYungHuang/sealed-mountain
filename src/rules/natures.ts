@@ -1,5 +1,5 @@
 // AI 隊友的個性：同樣的局勢，每位英雄想站的地方不同。只加偏好，不寫死動作，救人與保命照舊。
-import { coverFor, dist, type Vec } from './arena.js'
+import { coverFor, dist, gatesOf, type Vec } from './arena.js'
 import {
 	activeSeats,
 	type BossRoomState,
@@ -70,7 +70,7 @@ class Roamer extends Nature {
 	private climbing(room: BossRoomState, at: Vec): number {
 		const def = defOf(room)
 		if (levelAt(def, at)) return 24
-		const ladders = def.floor.flatMap((r) => r.ladders ?? [])
+		const ladders = def.floor.flatMap(gatesOf)
 		return Math.max(0, ...ladders.map((l) => 16 - dist(at, l) * 2))
 	}
 }

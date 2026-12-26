@@ -26,6 +26,8 @@ export interface DeviceContext {
 	sever(string: string, share: number): void
 	/** 陷阱現在就發動；這回合不會再發一次 */
 	loose(trap: string): void
+	/** 把操作的人送到另一個地方，不管隔了幾層 */
+	carry(to: Vec): void
 }
 /** 用之前看得到的局勢 */
 export interface DeviceView {
@@ -53,9 +55,17 @@ export abstract class Device {
 	get uses(): number {
 		return this.spec.uses
 	}
+	/** 從哪幾個地方操作得到 */
+	posts(): readonly Vec[] {
+		return [this.at]
+	}
 	/** 誰能用：站在操作點附近、點數夠、還有次數 */
 	canUse(who: DeviceActor, spent: number): boolean {
-		return spent < this.uses && who.ap >= this.cost && dist(who, this.at) <= this.spec.reach
+		return (
+			spent < this.uses &&
+			who.ap >= this.cost &&
+			this.posts().some((at) => dist(who, at) <= this.spec.reach)
+		)
 	}
 	/** 現在用了有沒有意義；沒有就不讓人浪費 */
 	wanted(_view: DeviceView): boolean {
@@ -69,18 +79,19 @@ export abstract class Device {
 		const hit = this.spec.hit
 		return hit ? [{ type: 'disc', ...hit }] : []
 	}
-	abstract apply(ctx: DeviceContext): void
+	/** who：誰在操作；spent：之前用過幾次 */
+	abstract apply(ctx: DeviceContext, who: Vec, spent: number): void
 }
 
-/** 放下吊著的重物：砸中落點、破盾、潑油，留下掩體 */
+/** 放下吊著的東西：砸中落點、破盾，裡面裝什麼就潑什麼，留下掩體 */
 export class DropLoad extends Device {
 	apply(ctx: DeviceContext): void {
 		const hit = this.spec.hit
 		if (!hit) return
 		ctx.hurt(hit, hit.r, this.spec.dmg ?? 0, true)
 		ctx.breakShield()
-		ctx.spill('oil', hit)
-		ctx.leave('load', hit)
+		ctx.spill(this.spec.spill ?? 'oil', hit)
+		if (this.spec.leaves !== false) ctx.leave('load', hit)
 	}
 }
 
@@ -126,11 +137,40 @@ export class PullChain extends Device {
 	}
 }
 
+/** 載人的東西：一頭在 at，一頭在 to，籃子（車、鉤子）只會在其中一頭 */
+export abstract class Carrier extends Device {
+	get to(): Vec {
+		return this.spec.to ?? this.at
+	}
+	override posts(): readonly Vec[] {
+		return [this.at, this.to]
+	}
+	/** 用過 spent 次之後停在哪一頭 */
+	abstract berth(spent: number): Vec
+	/** 站在這裡操作，人會到哪裡；籃子不在這一頭時只是把它叫過來 */
+	ride(who: Vec, spent: number): Vec | null {
+		const here = dist(who, this.at) < dist(who, this.to) ? this.at : this.to
+		if (dist(here, this.berth(spent)) > 0.01) return null
+		return here === this.at ? this.to : this.at
+	}
+	apply(ctx: DeviceContext, who: Vec, spent: number): void {
+		const to = this.ride(who, spent)
+		if (to) ctx.carry(to)
+	}
+}
+/** 配重吊籃：每拉一次就換一頭 */
+export class Basket extends Carrier {
+	berth(spent: number): Vec {
+		return spent % 2 ? this.to : this.at
+	}
+}
+
 const KINDS: Record<string, new (spec: DeviceSpot) => Device> = {
 	dropLoad: DropLoad,
 	harpoon: Harpoon,
 	cutString: CutString,
 	pullChain: PullChain,
+	basket: Basket,
 }
 
 export function deviceOf(spec: DeviceSpot): Device {

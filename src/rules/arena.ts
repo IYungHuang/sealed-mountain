@@ -7,6 +7,8 @@ export interface Vec {
 	x: number
 	z: number
 }
+import type { LinkSpec } from './links.js'
+
 export interface Rect {
 	x0: number
 	x1: number
@@ -16,6 +18,10 @@ export interface Rect {
 	ladders?: readonly Vec[]
 	/** 離地多高（公尺）；沒寫是地面 */
 	y?: number
+	/** 從這幾條石階或坡道上下；上面那一頭在邊上 */
+	links?: readonly LinkSpec[]
+	/** 石階與坡道佔掉的地：不能停，也不能橫穿 */
+	shut?: boolean
 }
 
 /** 站在地上、會佔位置的敵人：不能穿過，也不能站進去 */
@@ -132,7 +138,14 @@ export function canStand(
 	return (
 		onFloor(floor, p) &&
 		!props.some((c) => c.standing && dist(c, p) < blockR(c)) &&
-		!floor.some((r) => r.ladders && (onRim(r, p) || r.ladders.some((l) => dist(l, p) < 0.45))) &&
+		!floor.some(
+			(r) =>
+				walled(r) &&
+				(onRim(r, p) ||
+					(r.shut && inside(r, p)) ||
+					gatesOf(r).some((l) => dist(l, p) < 0.45) ||
+					r.links?.some((l) => dist(l.foot, p) < 0.45)),
+		) &&
 		!others.some((o) => dist(o, p) < HERO_GAP)
 	)
 }
@@ -140,21 +153,48 @@ export function canStand(
 /** 圍起來的地（高台）只能從梯子進出；其餘相鄰的地可以自由穿過 */
 const inside = (r: Rect, p: Vec): boolean => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1
 const same = (a: Vec, b: Vec): boolean => Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.z - b.z) < 1e-6
-const onLadder = (r: Rect, p: Vec): boolean => !!r.ladders?.some((l) => same(l, p))
+const onHead = (r: Rect, p: Vec): boolean => !!r.links?.some((l) => same(l.head, p))
+/** 站在這塊圍起來的地的出入口上 */
+const onLadder = (r: Rect, p: Vec): boolean => !!r.ladders?.some((l) => same(l, p)) || onHead(r, p)
+/** 圍起來的地：邊上過不去，只能走出入口 */
+export const walled = (r: Rect): boolean => !!(r.ladders || r.links || r.shut)
+/** 這塊地的所有出入口：梯口，以及石階靠著它的那一頭 */
+export const gatesOf = (r: Rect): Vec[] => [
+	...(r.ladders ?? []),
+	...(r.links ?? []).map((l) => l.head),
+]
+/** 平地上的地：不上高台的敵人走的，石階佔掉的那塊照樣擋著 */
+export const streetOf = (floor: readonly Rect[]): Rect[] =>
+	floor.filter((r) => r.shut || !walled(r))
+/** 正好是某一條石階的兩頭 */
+const hop = (floor: readonly Rect[], a: Vec, b: Vec): boolean =>
+	floor.some((r) =>
+		r.links?.some(
+			(l) => (same(l.foot, a) && same(l.head, b)) || (same(l.foot, b) && same(l.head, a)),
+		),
+	)
+
+/** 踩在哪一塊圍起來的地：疊著的算最上面那塊（排在前面），都不是就是平地 */
+const deckAt = (floor: readonly Rect[], p: Vec): Rect | undefined =>
+	floor.find((r) => walled(r) && inside(r, p))
+/** 從這一點出去，下一步可以踩在哪幾塊：出入口接著兩塊；石階頂端只接平台 */
+function around(floor: readonly Rect[], p: Vec): readonly (Rect | undefined)[] {
+	const own = floor.filter((r) => onLadder(r, p))
+	return own.some((r) => onHead(r, p)) ? own : [...own, deckAt(floor, p)]
+}
 
 /** 這一小段路是不是全程踩在地上、沒撞石柱、沒翻過圍起來的邊 */
 function clear(floor: readonly Rect[], props: readonly Solid[], a: Vec, b: Vec): boolean {
 	if (blocked(props, a, b)) return false
+	if (hop(floor, a, b)) return true
+	const from = around(floor, a)
+	const to = around(floor, b)
 	const n = Math.ceil(dist(a, b) / 0.15)
 	for (let i = 1; i < n; i++) {
 		const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }
 		if (!onFloor(floor, p)) return false
-		for (const r of floor) {
-			if (!r.ladders) continue
-			const mine = inside(r, p)
-			if (!onLadder(r, a) && inside(r, a) !== mine) return false
-			if (!onLadder(r, b) && inside(r, b) !== mine) return false
-		}
+		const here = deckAt(floor, p)
+		if (!from.includes(here) || !to.includes(here)) return false
 	}
 	return true
 }
@@ -170,9 +210,9 @@ function corners(floor: readonly Rect[], props: readonly Solid[]): Vec[] {
 				out.push({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r })
 			}
 	floor.forEach((r, i) => {
-		if (r.ladders) out.push(...r.ladders)
+		out.push(...gatesOf(r), ...(r.links ?? []).map((l) => l.foot))
 		for (const q of floor.slice(i + 1)) {
-			if (r.ladders || q.ladders) continue
+			if (walled(r) || walled(q)) continue
 			const x0 = Math.max(r.x0, q.x0)
 			const x1 = Math.min(r.x1, q.x1)
 			const z0 = Math.max(r.z0, q.z0)
@@ -187,8 +227,14 @@ function corners(floor: readonly Rect[], props: readonly Solid[]): Vec[] {
 
 /** 兩塊地接不接得起來：圍起來的只認梯子 */
 function joined(a: Rect, b: Rect): boolean {
+	if (a.shut || b.shut) return false
 	const steps = [...(a.ladders ?? []), ...(b.ladders ?? [])]
-	if (steps.length) return steps.some((p) => onFloor([a], p) && onFloor([b], p))
+	if (walled(a) || walled(b))
+		return (
+			steps.some((p) => onFloor([a], p) && onFloor([b], p)) ||
+			!!a.links?.some((l) => onFloor([b], l.foot)) ||
+			!!b.links?.some((l) => onFloor([a], l.foot))
+		)
 	return a.x0 <= b.x1 && b.x0 <= a.x1 && a.z0 <= b.z1 && b.z0 <= a.z1
 }
 const isles = new WeakMap<readonly Rect[], number[]>()
@@ -302,13 +348,15 @@ export function nearestSpot(
 	props: readonly Solid[],
 	others: readonly Vec[],
 	p: Vec,
+	/** 還要符合什麼 */
+	fits: (q: Vec) => boolean = () => true,
 ): Vec {
-	if (canStand(floor, props, others, p)) return p
+	if (canStand(floor, props, others, p) && fits(p)) return p
 	for (let r = 0.3; r < 8; r += 0.3)
 		for (let i = 0; i < 16; i++) {
 			const a = (i / 16) * Math.PI * 2
 			const q = { x: p.x + Math.cos(a) * r, z: p.z + Math.sin(a) * r }
-			if (canStand(floor, props, others, q)) return q
+			if (canStand(floor, props, others, q) && fits(q)) return q
 		}
 	return p
 }

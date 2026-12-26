@@ -27,7 +27,9 @@ describe.each(ALL)('$name（$id）的場地', (def) => {
 		foe.body && !absent ? [{ ...at, body: foe.body, standing: true as const }] : [],
 	)
 	/** 每一塊地的中央 */
-	const middles = def.floor.map((r) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }))
+	const middles = def.floor
+		.filter((r) => !r.shut)
+		.map((r) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }))
 
 	it('開場站位與道具都踩得到地，區域也都鋪了地', () => {
 		def.start.forEach((p, i) => {
