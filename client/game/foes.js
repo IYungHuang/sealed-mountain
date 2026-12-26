@@ -279,7 +279,7 @@ export class FoeActor {
 		this.rear = 0
 		if (bp) {
 			this.rear = bp.rear
-			clip = bp.clip + this.look.arm(D.id, bp.hit)
+			clip = bp.clip + this.look.arm(D.id, bp.hit, f.phase || 0)
 			t = bp.clipT
 			snap = Math.abs(bp.lead) < 20
 			// 已經舉著的兵器直接揮下去，不先放下再舉
@@ -308,11 +308,11 @@ export class FoeActor {
 		if (from) shed.emit(this.env.parent.worldToLocal(from.getWorldPosition(AT)), this.env.fx)
 		const poised = D && !bp && f.el < D.hits[0] && this.raised > 0
 		if (poised) {
-			clip = 'Windup' + this.look.arm(D.id, 0)
+			clip = 'Windup' + this.look.arm(D.id, 0, f.phase || 0)
 			t = this.raised
 			this.rear = this.raisedRear
 		} else if (!D && !this.walking && feel.raise > 0.01) {
-			clip = 'Windup' + this.look.arm(f.move, 0)
+			clip = 'Windup' + this.look.arm(f.move, 0, f.phase || 0)
 			t = 0.033 + feel.raise + Math.sin(f.time * 9) * 0.03 * feel.raise * feel.stir
 			this.rear = feel.lean
 			this.raised = t

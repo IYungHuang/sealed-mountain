@@ -1,199 +1,244 @@
-"""靜默修女 伊芙：第 17 層孩子們待的坑道魔王。
-未染色粗布長袍與頭巾、下襬煤灰、獨立子網格的小煤灰手印（供分身 hide）、蒼白安靜的臉、左手提熄掉的礦燈、右手食指舉在唇前。
-用法：python3 tools/livery/eve.py <arab-woman-in-abaya.glb> <iron-lantern-low.glb> assets/models/boss_eve.glb"""
+"""靜默修女 伊芙：第 17 層孩子們待的坑道魔王。高大、肩寬、腰收、裙襬長而重；背挺直、頭微低，平常幾乎不動。
+身體、頭雕、戴著的頭巾、落下的頭巾是四件，各有自己的貼圖；粗羊毛、洗舊的亞麻與皮膚的粗糙度分開。
+裙襬掛在自己的骨頭上：臀部往下時布堆在地上，不會插進地裡。左手提熄掉的礦燈，右手舉在唇前。
+零件先用 intake.py 收好。用法：python3 tools/livery/eve.py <零件資料夾> <iron-lantern-low.glb> assets/models/boss_eve.glb"""
 import io
 import sys
 
 import numpy as np
 from PIL import Image
 
-from apose import APose, X, Y, Z
+from apose import Spread, X, Y, Z
+from garment import Clear, Garment, Part
 from gear import Borrowed
 from glb import Glb
-from riser import Chain, Riser
-from stance import Clip, Pose, Reach, Rig, Stand, perform
+from riser import Chain, Joint, Region, Riser
+from stance import Clip, Hold, Pose, Reach, Rig, Stand, perform, turn
 from steps import noise, rgb, smooth
-from swell import Bend, Dye, Skin, Swell
+from swell import Bend, Curl
 
-# ── 骨架（正規化座標：高=2、底=0、面向 +Z、+X 為左手）──
-BODY = APose(
-    trunk=((1.00, 0.00), (1.16, 0.00), (1.38, 0.00), (1.64, 0.00), (1.72, 0.01)),
-    shoulder=(0.20, 1.56, 0.00),
-    elbow=(0.26, 1.29, 0.01),
-    wrist=(0.28, 1.02, 0.03),
-    thigh=(0.10, 0.94, 0.00),
-    knee=(0.105, 0.50, 0.02),
-    ankle=(0.105, 0.10, 0.02),
-    grip=(0.27, 0.94, 0.05),
-    # y < 0.85 的裙襬內緣拉出 0.55，徹底防止下半身裙襬被誤綁給 HandL／HandR；手腕與手臂在 y >= 0.85 獨立分離
-    armpit=((0.83, 0.55), (0.86, 0.245), (0.98, 0.242), (1.10, 0.235), (1.25, 0.22), (1.42, 0.20), (1.58, 0.19)),
-    soft=(0.08, 0.08, 0.06),
-    crotch=(1.00, 0.82),
+# ── 體型：收進來的模型大約七個頭高，改成大約八個頭。輸入是模型原本的公尺，輸出是高 2 的座標 ──
+WAIST, NECK = 0.95, np.array([0.0, 1.40, 0.06])
+#: 腰以下拉長、頭縮小、手臂放長；K：最後縮放到高 2
+LEG, SKULL, ARM, K = 1.13, 1.03, 1.05, 1.155
+LIFT = WAIST * (LEG - 1)
+SHOULDER = np.array([0.175, 1.30, 0.06])
+#: 手臂的內緣：高度 → 離中線多遠算手臂（原本的公尺）
+EDGE = ((0.0, 0.80), (0.70, 0.60), (0.74, 0.40), (0.80, 0.36), (0.90, 0.31), (1.00, 0.262), (1.06, 0.245), (1.12, 0.238), (1.20, 0.212), (1.26, 0.19), (1.32, 0.172), (1.42, 0.172))
+
+
+def reshape(p, arm=None):
+    """身體照新的比例長"""
+    p = np.atleast_2d(np.asarray(p, "f8"))
+    x, y, z = p.T
+    side = np.where(x < 0, -1, 1)
+    if arm is None:
+        edge = np.interp(y, *zip(*EDGE))
+        arm = smooth(edge - 0.02, edge + 0.02, abs(x)) * smooth(0.68, 0.74, y)
+    # 腰收、肩開；裙襬往下拉長，略收一點
+    waist = np.exp(-(((y - 1.02) / 0.085) ** 2))
+    broad = smooth(1.12, 1.27, y) * smooth(0.02, 0.15, abs(x))
+    trunk = np.stack([x * (1 - 0.09 * waist) + side * 0.012 * broad, np.where(y < WAIST, y * LEG, y + LIFT), z - (z - 0.1) * 0.07 * waist], 1)
+    root = np.stack([side * SHOULDER[0], np.full(len(p), SHOULDER[1]), np.full(len(p), SHOULDER[2])], 1)
+    limb = root + (p - root) * ARM + np.stack([side * 0.012, np.full(len(p), LIFT), np.zeros(len(p))], 1)
+    return (trunk * (1 - arm[:, None]) + limb * arm[:, None]) * K
+
+
+#: 頭雕 → 身體的座標（對過同一張臉，誤差兩公釐以內）
+BUST = (0.8224, np.array([0.0005, 1.3104, 0.0738]))
+
+
+def skull(p):
+    """頭繞著頸根縮小，再跟著身體往上"""
+    return ((np.atleast_2d(p) - NECK) * SKULL + NECK + [0, LIFT, 0]) * K
+
+
+spot = lambda *p, arm=0.0: tuple(reshape([p], np.array([arm]))[0])
+limb = lambda *p: spot(*p, arm=1.0)
+ELBOW, WRIST, GRIP = limb(0.345, 1.095, 0.095), limb(0.468, 0.952, 0.166), limb(0.505, 0.872, 0.192)
+#: 指尖：手指朝哪
+TIP = limb(0.538, 0.80, 0.212)
+yz = lambda y, z: spot(0, y, z)[1:]
+
+BODY = Spread(
+    trunk=(yz(0.88, 0.07), yz(1.00, 0.10), yz(1.13, 0.085), yz(1.385, 0.05), tuple(skull([0, 1.45, 0.06])[0][1:])),
+    shoulder=limb(*SHOULDER),
+    elbow=ELBOW,
+    wrist=WRIST,
+    thigh=spot(0.09, 0.84, 0.07),
+    knee=spot(0.10, 0.45, 0.08),
+    ankle=spot(0.10, 0.075, 0.04),
+    grip=GRIP,
+    armpit=tuple((spot(0, y, 0)[1], x * K) for y, x in EDGE),
+    soft=(0.09, 0.08, 0.06),
+    crotch=(0.2, 0.1),
 )
 
-# 下襬只在中線與臀腿交界處柔和過渡，讓小腿以下能真正跟著 LowerLeg / Foot 跪折貼地
-SKIRT_TOP = lambda p: smooth(0.94, 0.82, Y(p)) * smooth(0.64, 0.78, Y(p)) * (1.0 - BODY.arms(p))
-SEAM = lambda p: smooth(0.08, 0.01, np.abs(X(p))) * smooth(0.86, 0.68, Y(p)) * smooth(0.18, 0.34, Y(p)) * (1.0 - BODY.arms(p))
-REGIONS = [
-    *BODY.regions(),
-    Chain(["Hips"], [], Y, lambda p: SKIRT_TOP(p) * 0.65),
-    Chain(["RightUpperLeg", "LeftUpperLeg"], [(0.0, 0.08)], X, lambda p: SEAM(p) * 0.55),
-]
-
-# ── 外觀遮罩 ──
-ALL = lambda p: np.ones(len(p))
-# 臉部：頭巾開窗處的立體五官（石灰般蒼白、不發亮、無元素色）
-FACE = lambda p: (
-    smooth(1.66, 1.71, Y(p))
-    * smooth(1.94, 1.90, Y(p))
-    * smooth(0.092, 0.062, np.abs(X(p)))
-    * smooth(0.015, 0.060, Z(p))
-)
-# 手部皮膚（雙手露在袖口外）
-HANDS = lambda p: (
-    smooth(1.04, 0.99, Y(p))
-    * smooth(0.84, 0.88, Y(p))
-    * smooth(0.22, 0.255, np.abs(X(p)))
-)
-# 原模型袖口帶金色蕾絲邊：範圍涵蓋整圈袖口，全部壓平並轉成素面暗灰粗布
-CUFFS = lambda p: smooth(0.88, 0.94, Y(p)) * smooth(1.26, 1.19, Y(p)) * smooth(0.19, 0.24, np.abs(X(p)))
-# 下襬煤灰漸層（拉高並加深，像在暗坑道磨了多年）
-SOOT = lambda p: smooth(0.76, 0.05, Y(p)) * (0.78 + 0.22 * noise(p, 7, 5))
+# ── 裙襬：下緣貼著地，中段隨臀部，越往上越跟身體 ──
+HEM_TOP, HEM_LOW = spot(0, 0.93, 0)[1], 0.10
 
 
-class FlattenNormal(Bend):
-    """壓平袖口原本高頻凸起的編織蕾絲法線貼圖，並柔化臉部寫實五官與眼眶凹痕。"""
+class Skirt(Region):
+    """Hem 是貼地的那一圈，Skirt 是中段；兩根都不隨臀部動，畫面上再讓它們慢半拍（client 的 Train）"""
+
+    def claim(self, p):
+        # 臀部的份由上到下均勻遞減：哪裡太陡，跪下時哪裡的布就會翻過去
+        k = np.clip((HEM_TOP - Y(p)) / (HEM_TOP - HEM_LOW), 0, 1)
+        mid = k * (1 - k**2)
+        return smooth(HEM_TOP + 0.02, HEM_TOP - 0.08, Y(p)) * (1 - BODY.arms(p)), {"Hips": 1 - k, "Hem": k - mid, "Skirt": mid}
+
+
+class Trunk(Region):
+    """腿藏在裙子裡：身體的分區之後，把腿的份還給臀部"""
+
+    def claim(self, p):
+        return smooth(HEM_TOP + 0.1, HEM_TOP, Y(p)) * (1 - BODY.arms(p)), {"Hips": np.ones(len(p))}
+
+
+JOINTS = {**BODY.joints(), "Hem": Joint((0, 0, 0)), "Skirt": Joint((0, 0.5, 0.05), "Hem")}
+REGIONS = [*BODY.regions(), Trunk(), Skirt()]
+
+
+# ── 布料：認得出是羊毛、亞麻還是皮膚，各自上色與粗糙度 ──
+class Fabrics(Bend):
+    """照原本的顏色與位置分布料。rules：[(select(p, 顏色) → 0～1, tint(p, 顏色, 明暗) → 新顏色, 粗糙度)]，後面的蓋過前面的"""
+
+    def __init__(self, *rules):
+        self.rules = rules
 
     def apply(self, riser):
         glb = riser.glb
-        mat = glb.json["materials"][0]
-        if "normalTexture" not in mat:
-            return
-        tex_idx = mat["normalTexture"]["index"]
-        img_idx = glb.json["textures"][tex_idx]["source"]
-        img = np.asarray(Image.open(io.BytesIO(glb.image(img_idx))).convert("RGB"), "f4")
-        at, used = riser.origin(img.shape[0])
-        k_cuff = np.clip(CUFFS(at), 0, 1)
-        k_face = np.clip(FACE(at), 0, 1) * 0.45
-        flat = np.array([128.0, 128.0, 255.0], "f4")
-        blend = np.maximum(k_cuff, k_face)[:, None]
-        out = img.copy()
-        out[used] = out[used] * (1.0 - blend) + flat * blend
-        buf = io.BytesIO()
-        Image.fromarray(out.clip(0, 255).astype("u1")).save(buf, "PNG")
-        glb.set_image(img_idx, buf.getvalue())
-        glb.json["images"][img_idx]["mimeType"] = "image/png"
+        mat = glb.json["materials"][riser.prim["material"]]
+        pbr = mat["pbrMetallicRoughness"]
+        slots = [glb.json["textures"][pbr[k]["index"]]["source"] for k in ("baseColorTexture", "metallicRoughnessTexture")]
+        color, dull = (np.asarray(Image.open(io.BytesIO(glb.image(i))).convert("RGB"), "f4") / 255 for i in slots)
+        at, used = riser.origin(color.shape[0])
+        old = color[used]
+        light = old @ np.array([0.3, 0.59, 0.11], "f4")
+        new, rough = old.copy(), np.full(len(old), 0.9)
+        for select, tint, grade in self.rules:
+            k = np.clip(select(at, old), 0, 1)
+            new = new * (1 - k[:, None]) + tint(at, old, light[:, None]) * k[:, None]
+            rough = rough * (1 - k) + grade * k
+        color, dull = color.copy(), dull.copy()
+        color[used] = new
+        dull[used] = np.stack([np.ones(len(at)), rough, np.zeros(len(at))], 1)
+        normal = glb.json["textures"][mat["normalTexture"]["index"]]["source"]
+        bump = np.asarray(Image.open(io.BytesIO(glb.image(normal))).convert("RGB"), "f4") / 255
+        for i, page, size in ((slots[0], color, None), (slots[1], dull, 512), (normal, bump, None)):
+            image = Image.fromarray((page.clip(0, 1) * 255).astype("u1"))
+            if size:
+                image = image.resize((size, size), Image.BILINEAR)
+            data = io.BytesIO()
+            image.save(data, "JPEG", quality=90)
+            glb.set_image(i, data.getvalue())
+            glb.json["images"][i]["mimeType"] = "image/jpeg"
 
 
-def _keep_largest_component(p, tris):
-    """焊接重合頂點後做連通分量分析，只留下主體（最大連通分量），保證零殘骸破片。"""
-    keys, weld = np.unique((p * 1e4).round().astype("i8"), axis=0, return_inverse=True)
-    weld = weld.ravel()
-    parent = np.arange(len(keys))
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    for a, b, c in weld[tris]:
-        ra, rb, rc = find(a), find(b), find(c)
-        if ra != rb:
-            parent[rb] = ra
-        if ra != rc:
-            parent[rc] = ra
-    roots = np.array([find(i) for i in range(len(keys))])
-    tri_roots = roots[weld[tris[:, 0]]]
-    vals, cnts = np.unique(tri_roots, return_counts=True)
-    main_root = vals[int(np.argmax(cnts))]
-    return tris[tri_roots == main_root].astype("u4")
+red = lambda c: c[:, 0] - c[:, 2]
+ALL = lambda p, c: np.ones(len(p))
+WOOL, LINEN, PALE, DUSTY = rgb("#55534f"), rgb("#b3aa99"), rgb("#c3b5a7"), rgb("#a49d90")
 
 
-class CutBag(Bend):
-    """以左右鏡射對稱距離切除右側小包包與提把，並清除切口處混合權重的細長殘條，再保留最大連通分量。"""
-
-    def apply(self, riser):
-        p = riser.rest
-        Lpts = p[p[:, 0] > 0.02]
-        Ridx = np.where(
-            (p[:, 0] < -0.18) & (p[:, 1] > 0.60) & (p[:, 1] < 0.96) & (p[:, 2] > -0.08) & (p[:, 2] < 0.21)
-        )[0]
-        Rmir = p[Ridx].copy()
-        Rmir[:, 0] = -Rmir[:, 0]
-        md = np.concatenate(
-            [np.sqrt(((Rmir[i : i + 400, None, :] - Lpts[None, :, :]) ** 2).sum(2).min(1)) for i in range(0, len(Rmir), 400)]
-        )
-        gone = np.zeros(len(p), dtype=bool)
-        gone[Ridx[md > 0.018]] = True
-        # 額外切除右側切包開口處（x ∈ [-0.256, -0.220]、y ∈ [0.85, 1.015]）的混合權重窄條，杜絕舉手時垂直拉絲
-        arm_r = BODY.arm(-1)(p)
-        rim = (
-            (p[:, 0] > -0.256)
-            & (p[:, 0] < -0.220)
-            & (p[:, 1] > 0.85)
-            & (p[:, 1] < 1.015)
-            & (p[:, 2] > -0.05)
-            & (p[:, 2] < 0.13)
-            & (arm_r > 0.08)
-            & (arm_r < 0.92)
-        )
-        gone |= rim
-        tris = riser.tris[~gone[riser.tris].any(1)]
-        riser.tris = _keep_largest_component(p, tris)
+def wool(p, c, l):
+    """厚羊毛：留住摺子的明暗，加細細的氈毛；原本的綠與棕壓成炭灰"""
+    felt = 0.9 + 0.2 * noise(p * np.array([60.0, 45.0, 60.0]), 2, 5)
+    return WOOL * (0.5 + 3.0 * l.clip(0, 0.3)) * felt[:, None]
 
 
-class ClothDye(Dye):
-    """未染色粗布：在 Dye 基礎上加入極細的縱向織紋與淡磨損，避免大面積像塑膠。"""
-
-    def tint(self, p, old):
-        base = super().tint(p, old)
-        warp = noise(p * np.array([28.0, 3.0, 28.0]), 3, self.seed + 11)
-        weft = noise(p * np.array([4.0, 36.0, 4.0]), 3, self.seed + 17)
-        grain = 0.94 + 0.06 * (warp * 0.65 + weft * 0.35)
-        return np.clip(base * grain[:, None], 0, 1)
+def hand(p, c, l):
+    """手上原本烘了一條條髒痕，抹平成乾淨的皮膚；換上另外做的手之後就用不到"""
+    return skin(p, c * 0.25 + rgb("#b08d7c") * 0.75, l * 0.25 + 0.40)
 
 
-class ClothFlatten(Skin):
-    """完全覆蓋袖口原有高對比蕾絲色塊，不保留原亮紋理。"""
-
-    def __init__(self, where, color, rough=0.94):
-        self.where, self.color, self.rough = where, np.asarray(color, "f8"), rough
-
-    def cover(self, p):
-        return np.asarray(self.where(p), "f8")
-
-    def rise(self, p):
-        return np.zeros(len(p))
-
-    def tint(self, p, old):
-        weave = 0.92 + 0.14 * noise(p * np.array([24.0, 8.0, 24.0]), 3, 29)
-        return np.clip(self.color[None, :] * weave[:, None], 0, 1)
-
-    def dull(self, p, old):
-        return np.stack([old[:, 0], np.full(len(p), self.rough), np.zeros(len(p))], 1)
+def linen(p, c, l):
+    weave = 0.93 + 0.12 * noise(p * np.array([90.0, 22.0, 90.0]), 2, 8)
+    return LINEN * (0.35 + 0.95 * l) * weave[:, None]
 
 
-BENDS = [
-    # 拉成瘦長高挑的 4 公尺魔王比例（水平略收窄、保留頭部正常比例避免臉變形）
-    Swell(lambda p: smooth(1.66, 1.56, Y(p)), (0.0, 0.90, 0.0), (0.90, 1.0, 0.92)),
-    # 未染色粗布長袍與頭巾（低飽和暖灰米，帶細微縱向織紋）
-    ClothDye(ALL, rgb("#9c9486"), keep=0.06, rough=0.92, gain=1.02, dust=(rgb("#585249"), 0.08), seed=3),
-    # 袖口徹底抹平為素面暗灰粗布（顏色與法線雙重壓平）
-    ClothFlatten(CUFFS, rgb("#6e6659"), rough=0.94),
-    # 下襬煤灰漸層（拉高加深）
-    Dye(SOOT, rgb("#191716"), keep=0.02, rough=0.96, gain=0.88, seed=9),
-    # 臉與雙手：石灰般蒼白但不發亮，保留立體陰影，壓低眼白反差
-    Dye(FACE, rgb("#c8c2b8"), keep=0.10, rough=0.84, gain=0.98, seed=11),
-    Dye(HANDS, rgb("#bfb8ae"), keep=0.12, rough=0.84, gain=0.96, seed=13),
-    # 壓平袖口蕾絲法線並柔化臉部寫實凹痕
-    FlattenNormal(),
-    # CutBag 放在所有貼圖改色之後，確保 Riser.origin() 讀到完整原始裙襬三角形
-    CutBag(),
-]
+def skin(p, c, l):
+    """在坑道裡待了半輩子：血色退掉一大半，不油亮"""
+    grey = (0.16 + 0.84 * l) * PALE / 0.76
+    return grey * 0.68 + c * 0.32
 
 
-# ── 獨立子網格：孩童煤灰小手印（供 BossLook.shades.decoy.hide = ['handprints'] 隱藏）──
+# 高度都是擺好之後的座標
+LOW = lambda p: smooth(0.62, 0.05, Y(p))
+SLIT = lambda p: smooth(0.16, 0.10, abs(X(p) + 0.01)) * smooth(0.10, 0.16, Z(p)) * smooth(1.06, 1.0, Y(p))
+COLLAR = lambda p: smooth(0.11, 0.07, abs(X(p))) * smooth(1.36, 1.42, Y(p)) * smooth(0.08, 0.12, Z(p))
+WRISTS = lambda p: BODY.arms(p) * smooth(WRIST[1] + 0.10, WRIST[1] + 0.05, Y(p))
+bright = lambda c, a, b: smooth(a, b, c @ np.array([0.3, 0.59, 0.11]))
+BODY_CLOTH = Fabrics(
+    # 袖子原本烘得比衣身亮
+    (ALL, lambda p, c, l: wool(p, c, l - 0.065 * BODY.arms(p)[:, None]), 0.96),
+    # 下襬沾的石灰：原本的髒痕換成石灰的顏色
+    (lambda p, c: LOW(p) * bright(c, 0.10, 0.34) * (1 - SLIT(p) * bright(c, 0.4, 0.55)), lambda p, c, l: DUSTY * (0.35 + 1.5 * l), 0.98),
+    (lambda p, c: np.maximum.reduce([SLIT(p), COLLAR(p), WRISTS(p)]) * bright(c, 0.30, 0.44) * smooth(0.22, 0.14, red(c)), linen, 0.86),
+    (lambda p, c: smooth(1.70, 1.72, Y(p)) * smooth(0.06, 0.13, red(c)), skin, 0.68),
+    (lambda p, c: BODY.arms(p) * smooth(WRIST[1] + 0.03, WRIST[1] - 0.01, Y(p)) * np.maximum(smooth(0.06, 0.13, red(c)), smooth(WRIST[1] - 0.03, WRIST[1] - 0.06, Y(p))), hand, 0.68),
+)
+HOOD_CLOTH = Fabrics(
+    # 頭巾原本畫了一大片亮面，壓下來才跟外袍是同一塊布
+    (ALL, lambda p, c, l: wool(p, c, 0.05 + 0.52 * l), 0.96),
+    (lambda p, c: bright(c, 0.30, 0.5) * smooth(0.14, 0.08, red(c)) * smooth(1.6, 1.66, Y(p)), linen, 0.88),
+    (lambda p, c: smooth(1.44, 1.30, Y(p)) * bright(c, 0.2, 0.45) * 0.8, lambda p, c, l: DUSTY * (0.3 + 1.1 * l), 0.98),
+)
+#: 頭髮：偏灰、偏暗、又不紅的地方
+HEAD_SKIN = Fabrics((ALL, skin, 0.66), (lambda p, c: smooth(0.13, 0.08, red(c)) * smooth(0.55, 0.42, c.max(1)), lambda p, c, l: (l * 0.62 + c * 0.38) * [1.0, 0.97, 0.92], 0.8))
+
+
+# ── 零件擺上身 ──
+def as_body(pos, nrm):
+    return reshape(pos), nrm
+
+
+def as_head(pos, nrm):
+    scale, off = BUST
+    return skull(pos * scale + off), nrm
+
+
+class Fitted:
+    """頭巾：先縮放，再貼到身上。size：三軸縮放；at：原點放到哪；room：頭那一段再放大幾成"""
+
+    def __init__(self, size, at, room=0.0):
+        self.size, self.at, self.room = np.asarray(size, "f8"), np.asarray(at, "f8"), room
+
+    def __call__(self, pos, nrm):
+        n = nrm / self.size
+        p = pos * self.size + self.at
+        # 頭那一段再放大：繞著頸根，頭放多大兜帽就跟多大
+        p = p + (p - NAPE) * self.room * smooth(NAPE[1] - 0.14, NAPE[1] + 0.08, Y(p))[:, None]
+        return p, n / np.linalg.norm(n, axis=1, keepdims=True)
+
+
+CHIN = spot(0, 1.402, 0.108)
+#: 頸根：頭與兜帽都繞著這裡縮放
+NAPE = skull(NECK)[0]
+HOOD_UP = Fitted((1.08, 0.98, 1.14), (0.0, 1.335, 0.075), 0.18)
+HOOD_DOWN = Fitted((1.08, 0.98, 1.14), (0.0, 1.325, 0.075), 0.12)
+#: 頭與兩肩以外的身體不出借：披肩不會被手肘以下帶著跑
+LENDERS = ("Spine", "Chest", "Neck", "LeftUpperArm", "RightUpperArm", "LeftShoulder", "RightShoulder")
+HEAD_Y = BODY.trunk[4][0]
+#: 披肩這一段要蓋在外袍外面；兜帽本來就是空的
+OVER = lambda p: smooth(1.72, 1.64, Y(p))
+
+
+def garments(folder, body):
+    bust = Part(f"{folder}/bust.glb", as_head, (HEAD_SKIN,), drop=lambda p: (Y(p) < 1.60) | ((Y(p) < 1.72) & (np.hypot(X(p), Z(p) - 0.08) > 0.14)))
+    neck = lambda p: smooth(HEAD_Y - 0.10, HEAD_Y + 0.01, Y(p))
+    return [
+        Garment("head", "Head", bust, neck, ("Chest", "Neck")),
+        Garment("hood_up", "Head", Part(f"{folder}/hood_up.glb", HOOD_UP, (HOOD_CLOTH, Clear(body, 0.022, OVER))), lambda p: smooth(1.66, 1.80, Y(p)), LENDERS),
+        Garment("hood_down", "Chest", Part(f"{folder}/hood_down.glb", HOOD_DOWN, (HOOD_CLOTH, Clear(body, 0.022, OVER))), lambda p: 0.55 * smooth(1.60, 1.72, Y(p)), LENDERS),
+    ]
+
+
+# ── 獨立子網格：孩子沾著石灰的小手印（供 BossLook.shades.decoy.hide = ['handprints'] 隱藏）──
+#: 貼花涵蓋的半寬；石灰的顏色
+WIDE = 0.36
+LIME = (176, 170, 158)
+
+
 def _capsule_sdf(u, v, ax, ay, bx, by, r):
     abx, aby = bx - ax, by - ay
     t = np.clip(((u - ax) * abx + (v - ay) * aby) / (abx * abx + aby * aby + 1e-12), 0.0, 1.0)
@@ -240,42 +285,42 @@ def _child_hand_alpha(u, v, mirrored=False):
 
 
 def _render_handprints_png(size=512):
-    # UV 對應：u ∈ [0,1] -> x ∈ [-0.26, +0.26]；v ∈ [0,1] -> y ∈ [0.24, 0.74]
-    xs = np.linspace(-0.26, 0.26, size)[None, :]
-    # PNG 頂列對應 v=1 (y=0.74)，底列對應 v=0 (y=0.24)
-    ys = np.linspace(0.74, 0.24, size)[:, None]
+    # UV 對應：u ∈ [0,1] -> x ∈ [-WIDE, +WIDE]；v ∈ [0,1] -> y ∈ [0.24, 0.80]
+    xs = np.linspace(-WIDE, WIDE, size)[None, :]
+    # PNG 頂列對應 v=1 (y=0.80)，底列對應 v=0 (y=0.24)
+    ys = np.linspace(0.80, 0.24, size)[:, None]
     alpha = np.zeros((size, size), "f4")
 
     # (x, y, 旋轉 rad, 縮放, 左右手鏡射, 透明度)
     prints = [
-        (-0.085, 0.56, -0.22, 0.105, False, 0.82),
-        (0.095, 0.61, 0.18, 0.096, True, 0.74),
-        (-0.145, 0.44, -0.34, 0.112, False, 0.84),
-        (0.025, 0.49, 0.08, 0.100, True, 0.68),
-        (0.145, 0.45, 0.30, 0.108, True, 0.78),
-        (-0.035, 0.36, -0.14, 0.092, False, 0.76),
-        (0.075, 0.34, 0.22, 0.115, True, 0.64),
-        (-0.110, 0.65, -0.12, 0.088, True, 0.54),
-        (0.015, 0.62, -0.05, 0.094, False, 0.52),
+        (-0.200, 0.56, -0.22, 0.092, False, 0.86),
+        (0.190, 0.63, 0.18, 0.084, True, 0.78),
+        (-0.260, 0.42, -0.34, 0.098, False, 0.88),
+        (-0.150, 0.70, 0.08, 0.078, True, 0.62),
+        (0.245, 0.45, 0.30, 0.095, True, 0.82),
+        (-0.165, 0.35, -0.14, 0.082, False, 0.80),
+        (0.165, 0.36, 0.22, 0.100, True, 0.70),
+        (-0.275, 0.62, -0.12, 0.076, True, 0.58),
+        (0.265, 0.60, -0.05, 0.082, False, 0.60),
     ]
     rng = np.random.default_rng(17)
     grain = 0.76 + 0.24 * rng.random((size // 4, size // 4), dtype="f4")
     grain = np.asarray(Image.fromarray((grain * 255).astype("u1")).resize((size, size), Image.BILINEAR), "f4") / 255.0
 
     for cx, cy, ang, sc, mirror, opac in prints:
-        dx = (xs - cx) / sc
-        dy = (ys - cy) / sc
+        dx, dy = (xs - cx) / (sc * 1.2), (ys - cy) / (sc * 1.2)
         ca, sa = np.cos(ang), np.sin(ang)
         u = dx * ca - dy * sa
         v = dx * sa + dy * ca
         h = _child_hand_alpha(u, v, mirrored=mirror) * opac
         alpha = np.maximum(alpha, h)
 
-    alpha = np.clip(alpha * grain, 0.0, 1.0)
+    # 畫面用網點畫半透明，淡淡一片會變成雪花；邊緣收緊，石灰才像印上去的
+    alpha = smooth(0.24, 0.44, alpha * grain)
     rgba = np.zeros((size, size, 4), "u1")
-    rgba[..., 0] = 24
-    rgba[..., 1] = 22
-    rgba[..., 2] = 20
+    rgba[..., 0] = LIME[0]
+    rgba[..., 1] = LIME[1]
+    rgba[..., 2] = LIME[2]
     rgba[..., 3] = (alpha * 255).astype("u1")
     buf = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(buf, "PNG")
@@ -289,12 +334,12 @@ def build_handprints(glb, riser):
     at0 = prim0["attributes"]
     pos, nrm, tris = riser.pos, riser.nrm, riser.tris
 
-    # 挑選裙襬前側三角形（孩子高度 y=0.24..0.74）
+    # 挑選裙襬前側三角形（孩子高度 y=0.24..0.80）
     a, b, c = pos[tris[:, 0]], pos[tris[:, 1]], pos[tris[:, 2]]
     fn = np.cross(b - a, c - a)
     fn_len = np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
     fn = fn / fn_len
-    in_y = (pos[tris, 1] > 0.24).all(1) & (pos[tris, 1] < 0.74).all(1)
+    in_y = (pos[tris, 1] > 0.24).all(1) & (pos[tris, 1] < 0.80).all(1)
     in_z = (pos[tris, 2] > 0.06).all(1)
     front = fn[:, 2] > 0.22
     sub_tris = tris[in_y & in_z & front]
@@ -307,8 +352,8 @@ def build_handprints(glb, riser):
     sub_pos = (pos[uniq] + sub_nrm * 0.003).astype("f4")
     # 以靜置前側投影產生乾淨連續的平面 UV（flip v 對齊 glTF 左上原點）
     rest_u = riser.rest[uniq]
-    u = np.clip((rest_u[:, 0] + 0.26) / 0.52, 0.0, 1.0)
-    v = np.clip(1.0 - (rest_u[:, 1] - 0.24) / 0.50, 0.0, 1.0)
+    u = np.clip((rest_u[:, 0] + WIDE) / (2 * WIDE), 0.0, 1.0)
+    v = np.clip(1.0 - (rest_u[:, 1] - 0.24) / 0.56, 0.0, 1.0)
     sub_uv = np.stack([u, v], axis=1).astype("f4")
 
     j0 = glb.read(at0["JOINTS_0"])[uniq].astype("u2")
@@ -357,315 +402,138 @@ class ExtinguishedLantern(Borrowed):
 
 
 def gear(lantern_path):
-    # 把提環放在左手握點 (0.27, 0.94, 0.05) 下方自然垂掛
-    return [
-        ExtinguishedLantern(
-            "lantern",
-            "HandL",
-            lantern_path,
-            grip=(0.0, 1.80, 0.0),
-            at=(0.27, 0.94, 0.06),
-            scale=0.16,
-            shade=(0.32, 0.33, 0.35),
-        )
-    ]
+    # 提環套在左手拳心裡，燈自己一根骨頭，畫面上靠重力垂著
+    return [ExtinguishedLantern("lantern", "Lantern", lantern_path, grip=(0.0, 1.86, 0.0), at=GRIP, scale=0.17, shade=(0.42, 0.43, 0.45))]
 
+
+#: 左手握住提環：指節以下往掌心收
+FINGERS = np.subtract(TIP, GRIP) / np.linalg.norm(np.subtract(TIP, GRIP))
+past = lambda p, d: (p - np.asarray(GRIP)) @ FINGERS - d
+FIST = [
+    Curl(lambda p, d=d: BODY.arm(1)(p) * smooth(-0.012, 0.012, past(p, d)), np.asarray(GRIP) + FINGERS * d, (0, 0, 1), -a) for d, a in ((0.045, 70), (0.005, 62))
+]
 
 # ── 動作資料表 ──
-FEET = {
-    "Left": Stand((0.11, 0.10, 0.02), (0.08, 0, 1), (0, 6, 0)),
-    "Right": Stand((-0.11, 0.10, 0.02), (-0.08, 0, 1), (0, -6, 0)),
+FEET = {"Left": Stand((BODY.ankle[0], BODY.ankle[1], BODY.ankle[2]), (0.08, 0, 1)), "Right": Stand((-BODY.ankle[0], BODY.ankle[1], BODY.ankle[2]), (-0.08, 0, 1))}
+HOLDS = {
+    "Left": Hold("HandL", GRIP, (0, 0, 1), 120),
+    # 右手用手指指的方向說話
+    "Right": Hold("HandR", BODY.mirror(GRIP, -1), BODY.mirror(FINGERS, -1), 120),
 }
-EL_L, EL_R = (0.56, 1.24, -0.06), (-0.56, 1.24, -0.06)
+EL_L, EL_R = (0.66, 1.22, -0.10), (-0.66, 1.22, -0.10)
 
 
-def eve_pose(
-    hips=(0, 0, 0),
-    spine=(0, 0, 0),
-    chest=(0, 0, 0),
-    neck=(0, 0, 0),
-    head=(0, 0, 0),
-    left=((0.28, 0.96, 0.16), EL_L, (0.0, -0.20, 0.98)),
-    right=((-0.02, 1.69, 0.28), (-0.34, 1.38, 0.18), (0.0, 0.20, 0.98)),
-    legs=None,
-):
+def eve_pose(hips=(0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0), left=((0.50, 1.02, 0.18), EL_L, (0.0, -0.10, 1.0)), right=((-0.44, 0.98, 0.14), EL_R, (-0.1, -0.98, 0.15)), legs=None):
     trunk = {"Hips": spine, "Spine": spine, "Chest": chest, "Neck": neck, "Head": head}
-    arms = {"Left": Reach(*left), "Right": Reach(*right)}
-    return Pose(trunk, arms, hips, legs if legs is not None else FEET)
+    return Pose(trunk, {"Left": Reach(*left), "Right": Reach(*right)}, hips, legs if legs is not None else FEET)
 
 
-# 靜置：右手立掌在嘴唇正前方（保留明確間隙，不貼下巴與喉嚨），「噓」的手勢
-IDLE_A = eve_pose(
-    hips=(0, -0.02, 0),
-    spine=(3, 0, 0),
-    chest=(6, 0, 0),
-    neck=(3, 4, 0),
-    head=(4, 6, 0),
-    left=((0.30, 0.96, 0.16), (0.54, 1.24, -0.06), (0.0, -0.18, 0.98)),
-    right=((0.00, 1.67, 0.28), (-0.32, 1.38, 0.20), (-0.04, 0.74, 0.67)),
-)
-IDLE_B = eve_pose(
-    hips=(0, -0.04, 0),
-    spine=(4, 0, 0),
-    chest=(8, 0, 0),
-    neck=(2, -4, 0),
-    head=(3, -6, 0),
-    left=((0.30, 0.94, 0.18), (0.54, 1.22, -0.05), (0.0, -0.20, 0.98)),
-    right=((0.00, 1.65, 0.28), (-0.32, 1.36, 0.20), (-0.04, 0.74, 0.67)),
-)
+HOME = {n: np.array(j.at, "f8") for n, j in JOINTS.items()}
+#: 嘴在哪；噓的手離嘴多遠、比嘴低多少（指尖剛好到唇前）
+MOUTH, HUSH_GAP, HUSH_LOW = skull(np.array([0.0, 0.225, 0.150]) * BUST[0] + BUST[1])[0], 0.15, 0.15
 
-# IdleRage：半血直起身子，挺拔高提熄掉的礦燈，威嚴逼人
-RAGE_A = eve_pose(
-    hips=(0, 0.02, 0),
-    spine=(-2, 0, 0),
-    chest=(-3, 0, 0),
-    neck=(-2, 0, 0),
-    head=(-4, 3, 0),
-    left=((0.36, 1.32, 0.28), (0.56, 1.24, 0.04), (0.0, -0.10, 0.99)),
-    right=((-0.30, 1.04, 0.14), (-0.54, 1.28, -0.04), (-0.12, -0.10, 0.99)),
-)
-RAGE_B = eve_pose(
-    hips=(0, 0.0, 0),
-    spine=(-1, 0, 0),
-    chest=(-2, 0, 0),
-    neck=(-3, 0, 0),
-    head=(-5, -3, 0),
-    left=((0.37, 1.35, 0.30), (0.56, 1.26, 0.06), (0.0, -0.08, 1.00)),
-    right=((-0.31, 1.06, 0.16), (-0.54, 1.30, -0.03), (-0.12, -0.08, 0.99)),
-)
 
-# Walk：原地循環（1.2s），腳步 z=-0.25..+0.25（單步 0.50、一週期兩步 1.00 × 2.0 縮放 = stride 2.00m）
-WALK_L = eve_pose(
-    hips=(0, -0.03, 0),
-    spine=(3, -4, 0),
-    chest=(5, -5, 0),
-    neck=(2, 4, 0),
-    head=(3, 5, 0),
-    left=((0.30, 0.96, 0.16), (0.54, 1.24, -0.06), (0.0, -0.18, 0.98)),
-    right=((-0.02, 1.65, 0.26), (-0.32, 1.36, 0.20), (-0.06, 0.65, 0.76)),
-    legs={
-        "Left": Stand((0.11, 0.10, 0.25), (0.08, 0, 1), (-6, 4, 0)),
-        "Right": Stand((-0.11, 0.14, -0.25), (-0.08, 0, 1), (18, -4, 0)),
-    },
-)
-WALK_MID_A = eve_pose(
-    hips=(0, -0.01, 0),
-    spine=(3, 0, 0),
-    chest=(5, 0, 0),
-    neck=(2, 0, 0),
-    head=(3, 0, 0),
-    left=((0.30, 0.95, 0.18), (0.54, 1.23, -0.06), (0.0, -0.18, 0.98)),
-    right=((-0.02, 1.66, 0.26), (-0.32, 1.37, 0.20), (-0.06, 0.65, 0.76)),
-)
-WALK_R = eve_pose(
-    hips=(0, -0.03, 0),
-    spine=(3, 4, 0),
-    chest=(5, 5, 0),
-    neck=(2, -4, 0),
-    head=(3, -5, 0),
-    left=((0.30, 0.96, 0.18), (0.54, 1.24, -0.04), (0.0, -0.18, 0.98)),
-    right=((-0.02, 1.65, 0.26), (-0.32, 1.36, 0.20), (-0.06, 0.65, 0.76)),
-    legs={
-        "Left": Stand((0.11, 0.14, -0.25), (0.08, 0, 1), (18, 4, 0)),
-        "Right": Stand((-0.11, 0.10, 0.25), (-0.08, 0, 1), (-6, -4, 0)),
-    },
-)
+def hush(near=0.0, **trunk):
+    """右手立在嘴前。照身體這時候的彎度算嘴在哪，換哪個姿勢手都對得準，也都不貼臉"""
+    still = eve_pose(**trunk)
+    spin, at, last = np.eye(3), HOME["Hips"] + still.hips, HOME["Hips"]
+    for bone in ("Hips", "Spine", "Chest", "Neck", "Head"):
+        at, last = at + spin @ (HOME[bone] - last), HOME[bone]
+        spin = spin @ turn(*still.trunk[bone])
+    lips = at + spin @ (MOUTH - last)
+    hand = lips + spin @ np.array([-0.012, -HUSH_LOW, HUSH_GAP + near])
+    trunk["right"] = (tuple(hand), (-0.62, 1.10, 0.20), tuple(spin @ np.array([0.10, 0.99, -0.06])))
+    return eve_pose(**trunk)
 
-# 招式 1：Knock（高舉右拳 → 深蹲俯身以指節真正敲地三下，左手穩提礦燈於側）
-KNOCK_TOP = eve_pose(
-    hips=(0, -0.04, -0.04),
-    spine=(4, -6, 0),
-    chest=(6, -10, 0),
-    neck=(0, 8, 0),
-    head=(2, 10, 0),
-    left=((0.40, 1.12, 0.12), (0.60, 1.30, -0.12), (0.0, -0.10, 0.99)),
-    right=((-0.18, 1.78, 0.24), (-0.50, 1.60, 0.04), (-0.10, 0.45, 0.89)),
-)
-KNOCK_HIT = eve_pose(
-    hips=(0, -0.28, 0.12),
-    spine=(20, 0, 0),
-    chest=(24, 0, 0),
-    neck=(-20, 0, 0),
-    head=(-14, 0, 0),
-    left=((0.42, 0.94, 0.12), (0.58, 1.06, -0.12), (0.0, -0.20, 0.98)),
-    right=((-0.16, 0.14, 0.48), (-0.44, 0.64, 0.24), (0.0, -0.92, 0.39)),
-    legs={
-        "Left": Stand((0.14, 0.10, -0.14), (0.12, 0, 1), (0, 6, 0)),
-        "Right": Stand((-0.14, 0.10, 0.18), (-0.12, 0, 1), (0, -6, 0)),
-    },
-)
-KNOCK_BOUNCE = eve_pose(
-    hips=(0, -0.22, 0.10),
-    spine=(16, 0, 0),
-    chest=(20, 0, 0),
-    neck=(-16, 0, 0),
-    head=(-10, 0, 0),
-    left=((0.42, 0.98, 0.12), (0.58, 1.10, -0.12), (0.0, -0.20, 0.98)),
-    right=((-0.06, 0.42, 0.40), (-0.42, 0.84, 0.18), (0.0, -0.78, 0.62)),
-    legs={
-        "Left": Stand((0.14, 0.10, -0.14), (0.12, 0, 1), (0, 6, 0)),
-        "Right": Stand((-0.14, 0.10, 0.18), (-0.12, 0, 1), (0, -6, 0)),
-    },
-)
 
-# 招式 2：Lantern（提燈大弧橫掃：左後大扭身拉滿 → 身前遠離胸膛大弧甩掃＋拖尾）
-LANTERN_TOP = eve_pose(
-    hips=(0, -0.04, -0.04),
-    spine=(2, 20, 0),
-    chest=(6, 30, 0),
-    neck=(-2, -22, 0),
-    head=(-2, -28, 0),
-    left=((0.56, 1.24, -0.22), (0.68, 1.34, -0.36), (0.65, 0.05, -0.76)),
-    right=((-0.26, 1.14, 0.18), (-0.54, 1.28, -0.04), (-0.20, 0.10, 0.97)),
-)
-LANTERN_SWEEP = eve_pose(
-    hips=(0, -0.10, 0.10),
-    spine=(6, -14, 0),
-    chest=(8, -24, 0),
-    neck=(-4, 20, 0),
-    head=(-2, 24, 0),
-    left=((-0.22, 1.10, 0.54), (0.24, 1.22, 0.46), (-0.82, -0.10, 0.56)),
-    right=((-0.38, 1.16, -0.14), (-0.60, 1.30, -0.22), (-0.42, 0.05, 0.90)),
-)
-LANTERN_TRAIL = eve_pose(
-    hips=(0, -0.12, 0.10),
-    spine=(8, -18, 0),
-    chest=(10, -28, 0),
-    neck=(-6, 22, 0),
-    head=(-4, 26, 0),
-    left=((-0.34, 1.04, 0.46), (0.14, 1.18, 0.36), (-0.88, -0.16, 0.44)),
-    right=((-0.40, 1.12, -0.16), (-0.62, 1.28, -0.24), (-0.45, 0.02, 0.89)),
-)
+# 靜立：背挺直、頭微低，只有呼吸
+LAMP_LOW = ((0.52, 1.08, 0.18), EL_L, (0.0, -0.05, 1.0))
+IDLE_A = hush(chest=(1, 0, 0), neck=(4, 0, 0), head=(7, 0, 0), left=LAMP_LOW)
+IDLE_B = hush(hips=(0, -0.006, 0), chest=(2.2, 0, 0), neck=(4, -1, 0), head=(8, -2, 0), left=LAMP_LOW)
 
-# 招式 3：Gather（雙臂大開後仰 → 向前寬距環抱，絕不穿胸、燈絕不穿背）
-GATHER_TOP = eve_pose(
-    hips=(0, -0.02, -0.08),
-    spine=(-6, 0, 0),
-    chest=(-10, 0, 0),
-    neck=(8, 0, 0),
-    head=(6, 0, 0),
-    left=((0.62, 1.36, 0.06), (0.64, 1.30, -0.22), (0.86, 0.08, 0.50)),
-    right=((-0.62, 1.36, 0.06), (-0.64, 1.30, -0.22), (-0.86, 0.08, 0.50)),
-)
-GATHER_CLASP = eve_pose(
-    hips=(0, -0.12, 0.10),
-    spine=(12, 0, 0),
-    chest=(14, 0, 0),
-    neck=(-8, 0, 0),
-    head=(6, 0, 0),
-    left=((0.18, 1.12, 0.48), (0.48, 1.04, 0.28), (-0.48, -0.05, 0.87)),
-    right=((-0.18, 1.12, 0.48), (-0.48, 1.04, 0.28), (0.48, -0.05, 0.87)),
-)
+# 頭巾落下之後：頭抬起來，燈舉高，另一隻手張開
+RAGE_A = eve_pose(spine=(-1, 0, 0), chest=(-3, 0, 0), head=(3, 2, 0), left=((0.60, 1.50, 0.36), (0.70, 1.28, 0.02), (0.0, -0.05, 1.0)), right=((-0.58, 1.12, 0.24), (-0.70, 1.30, -0.08), (-0.35, -0.92, 0.2)))
+RAGE_B = eve_pose(hips=(0, -0.008, 0), spine=(-1, 0, 0), chest=(-2, 0, 0), head=(4, -3, 0), left=((0.60, 1.52, 0.37), (0.70, 1.28, 0.03), (0.0, -0.05, 1.0)), right=((-0.59, 1.14, 0.25), (-0.70, 1.31, -0.07), (-0.35, -0.92, 0.2)))
 
-# 招式 4：Hush（挺身舉指於唇前 → 整個人往前壓近，右手始終停在嘴唇正前方）
-HUSH_TOP = eve_pose(
-    hips=(0, 0.02, -0.06),
-    spine=(-4, 0, 0),
-    chest=(-4, 0, 0),
-    neck=(2, 0, 0),
-    head=(4, 0, 0),
-    left=((0.36, 1.18, 0.18), (0.58, 1.24, -0.04), (0.0, -0.05, 0.99)),
-    right=((0.00, 1.72, 0.26), (-0.32, 1.40, 0.18), (-0.04, 0.74, 0.67)),
-)
-HUSH_PRESS = eve_pose(
-    hips=(0, -0.10, 0.14),
-    spine=(10, 0, 0),
-    chest=(12, 0, 0),
-    neck=(-8, 0, 0),
-    head=(-4, 0, 0),
-    left=((0.36, 1.00, 0.24), (0.58, 1.22, 0.04), (0.0, -0.12, 0.99)),
-    right=((0.00, 1.54, 0.50), (-0.28, 1.32, 0.36), (-0.04, 0.70, 0.71)),
-)
+# 最後：身體撐不住了，一肩塌下去、頭歪著，手垂得很低。臉還是一樣平靜
+BROKEN_A = eve_pose(hips=(0.03, -0.09, 0.02), spine=(5, 4, -4), chest=(9, 6, -7), neck=(2, -4, 6), head=(-4, -6, 13), left=((0.60, 0.92, 0.30), (0.74, 1.16, -0.02), (0.1, -0.12, 1.0)), right=((-0.42, 0.92, 0.42), (-0.70, 1.18, 0.04), (0.1, -0.96, 0.25)))
+BROKEN_B = eve_pose(hips=(0.02, -0.12, 0.03), spine=(6, 3, -4), chest=(11, 4, -8), neck=(2, -3, 6), head=(-6, -4, 15), left=((0.60, 0.89, 0.32), (0.74, 1.14, 0.0), (0.1, -0.12, 1.0)), right=((-0.41, 0.89, 0.45), (-0.70, 1.16, 0.06), (0.1, -0.96, 0.25)))
 
-# 受擊 / 真正跪下把燈輕輕放在地面 y=0（是放下了，不是慘死）
-FLINCH = eve_pose(
-    hips=(0, -0.05, -0.08),
-    spine=(-6, 6, 2),
-    chest=(-8, 8, 2),
-    neck=(6, -6, 0),
-    head=(8, -8, 2),
-    left=((0.38, 1.06, 0.08), (0.60, 1.26, -0.12), (0.12, -0.25, 0.96)),
-    right=((-0.26, 1.34, 0.16), (-0.54, 1.34, -0.04), (-0.15, 0.30, 0.94)),
-)
-KNEEL = eve_pose(
-    hips=(0, -0.22, 0.02),
-    spine=(10, 0, 0),
-    chest=(12, 0, 0),
-    neck=(8, 0, 0),
-    head=(10, 0, 0),
-    left=((0.26, 0.52, 0.34), (0.48, 0.86, 0.18), (0.0, -0.15, 0.99)),
-    right=((-0.22, 0.76, 0.20), (-0.48, 1.02, 0.06), (0.0, -0.35, 0.94)),
-    legs={
-        "Left": Stand((0.14, 0.10, -0.28), (0.12, -0.10, 1), (36, 4, 0)),
-        "Right": Stand((-0.14, 0.10, -0.12), (-0.12, -0.10, 1), (22, -4, 0)),
-    },
-)
-DOWN = eve_pose(
-    hips=(0, -0.42, 0.02),
-    spine=(18, 0, 0),
-    chest=(20, 0, 0),
-    neck=(8, 0, 0),
-    head=(12, 0, 0),
-    # 左手輕輕放下，讓熄掉的礦燈垂直平落在地面 y=0
-    left=((0.28, 0.06, 0.42), (0.50, 0.48, 0.22), (0.0, -0.05, 1.00)),
-    right=((-0.22, 0.44, 0.26), (-0.46, 0.78, 0.08), (0.0, -0.48, 0.88)),
-    legs={
-        "Left": Stand((0.14, 0.10, -0.36), (0.14, -0.10, 1), (56, 4, 0)),
-        "Right": Stand((-0.14, 0.10, -0.36), (-0.14, -0.10, 1), (56, -4, 0)),
-    },
-)
+
+def pace(phase):
+    """走：腳在裙子裡，看得到的只有很慢的重心"""
+    a = 2 * np.pi * phase
+    legs = {}
+    for side, s, o in (("Left", 1, 0.0), ("Right", -1, 0.5)):
+        u = (phase + o) % 1
+        z, y = (0.25 - u, 0.0) if u < 0.5 else (-0.25 + (u - 0.5), 0.05 * np.sin(2 * np.pi * (u - 0.5)))
+        x, up, back = FEET["Left"].foot
+        legs[side] = Stand((s * x, up + y, back + z), (s * 0.08, 0, 1))
+    return hush(hips=(0.012 * np.sin(a), -0.012 - 0.008 * np.cos(2 * a), 0), spine=(1, 1.5 * np.cos(a), 0), chest=(2, -2 * np.cos(a), 0), neck=(4, 0, 0), head=(6, 0, 0), left=LAMP_LOW, legs=legs)
+
+
+# 敲壁：跪下去，用指節在地上敲三下
+KNOCK_TOP = eve_pose(hips=(0, -0.04, 0), spine=(1, -4, 0), chest=(2, -8, 0), neck=(4, 6, 0), head=(6, 6, 0), left=LAMP_LOW, right=((-0.34, 1.86, 0.34), (-0.74, 1.56, 0.06), (0.05, 0.95, 0.30)))
+LAMP_ASIDE = ((0.62, 0.62, 0.24), (0.80, 0.86, -0.06), (0.0, -0.05, 1.0))
+KNOCK_HIT = eve_pose(hips=(0, -0.60, 0.06), spine=(16, 0, 0), chest=(18, -4, 0), neck=(-8, 2, 0), head=(-4, 2, 0), left=LAMP_ASIDE, right=((-0.26, 0.17, 0.80), (-0.62, 0.50, 0.40), (0.05, -0.80, 0.60)))
+KNOCK_BOUNCE = eve_pose(hips=(0, -0.56, 0.05), spine=(14, 0, 0), chest=(15, -5, 0), neck=(-6, 2, 0), head=(-2, 2, 0), left=LAMP_ASIDE, right=((-0.27, 0.40, 0.76), (-0.64, 0.64, 0.36), (0.05, -0.62, 0.78)))
+
+# 舉燈：扭到最後面，燈從身前整個掃過去。頭巾落下之後扭得更開、跨得更遠
+LANTERN_TOP = eve_pose(hips=(0, -0.03, -0.03), spine=(1, 14, 0), chest=(2, 22, 0), neck=(2, -14, 0), head=(4, -20, 0), left=((0.72, 1.56, -0.06), (0.80, 1.36, -0.30), (0.6, 0.0, 0.8)), right=((-0.42, 1.10, 0.26), (-0.68, 1.26, -0.04), (0.0, -0.98, 0.2)))
+LANTERN_SWEEP = eve_pose(hips=(0, -0.10, 0.08), spine=(5, -14, 0), chest=(6, -22, 0), neck=(-2, 16, 0), head=(3, 18, 0), left=((-0.06, 1.34, 0.70), (0.42, 1.30, 0.62), (-0.3, 0.0, 0.95)), right=((-0.60, 1.12, 0.02), (-0.74, 1.30, -0.20), (-0.35, -0.92, 0.05)))
+LANTERN_TRAIL = eve_pose(hips=(0, -0.12, 0.08), spine=(6, -18, 0), chest=(8, -28, 0), neck=(-4, 20, 0), head=(2, 22, 0), left=((-0.34, 1.26, 0.60), (0.24, 1.22, 0.58), (-0.4, 0.0, 0.92)), right=((-0.62, 1.10, -0.02), (-0.74, 1.28, -0.22), (-0.35, -0.92, 0.05)))
+FLUNG_TOP = eve_pose(hips=(0, -0.12, -0.10), spine=(-2, 22, 3), chest=(-3, 32, 4), neck=(2, -20, 0), head=(4, -30, -4), left=((0.72, 1.74, -0.26), (0.84, 1.48, -0.42), (0.7, 0.1, 0.7)), right=((-0.52, 1.30, 0.40), (-0.76, 1.30, 0.10), (0.1, -0.9, 0.42)))
+FLUNG_SWEEP = eve_pose(hips=(0, -0.26, 0.18), spine=(10, -22, -3), chest=(14, -30, -5), neck=(-6, 22, 0), head=(0, 26, 5), left=((-0.12, 0.96, 0.84), (0.40, 0.98, 0.74), (-0.3, -0.1, 0.95)), right=((-0.78, 1.34, -0.10), (-0.84, 1.24, -0.30), (-0.85, -0.45, -0.1)))
+FLUNG_TRAIL = eve_pose(hips=(0, -0.28, 0.18), spine=(11, -28, -3), chest=(16, -36, -5), neck=(-8, 26, 0), head=(0, 30, 5), left=((-0.46, 0.94, 0.68), (0.18, 0.94, 0.70), (-0.4, -0.1, 0.9)), right=((-0.80, 1.36, -0.16), (-0.84, 1.24, -0.34), (-0.85, -0.45, -0.1)))
+
+# 攬近：兩臂張開，再把人抱到胸前
+GATHER_TOP = eve_pose(hips=(0, -0.01, -0.03), spine=(-3, 0, 0), chest=(-4, 0, 0), neck=(5, 0, 0), head=(6, 0, 0), left=((0.80, 1.46, 0.30), (0.78, 1.30, -0.10), (0.4, 0.0, 0.9)), right=((-0.80, 1.46, 0.30), (-0.78, 1.30, -0.10), (-0.80, 0.1, 0.58)))
+GATHER_CLASP = eve_pose(hips=(0, -0.08, 0.06), spine=(6, 0, 0), chest=(8, 0, 0), neck=(4, 0, 0), head=(8, 0, 0), left=((0.24, 1.26, 0.60), (0.66, 1.18, 0.34), (-0.5, -0.1, 0.85)), right=((-0.22, 1.34, 0.56), (-0.66, 1.20, 0.32), (0.93, 0.05, 0.35)))
+WIDE_TOP = eve_pose(hips=(0, -0.06, -0.10), spine=(-7, 0, 2), chest=(-9, 0, 4), neck=(8, 0, 0), head=(6, 0, -5), left=((0.84, 1.66, 0.12), (0.84, 1.44, -0.24), (0.5, 0.1, 0.85)), right=((-0.86, 1.62, 0.14), (-0.84, 1.40, -0.24), (-0.92, 0.25, 0.28)))
+WIDE_CLASP = eve_pose(hips=(0, -0.30, 0.18), spine=(14, 0, 0), chest=(16, 0, -3), neck=(-12, 0, 0), head=(-10, 0, 6), left=((0.22, 0.92, 0.84), (0.64, 0.92, 0.54), (-0.5, -0.1, 0.85)), right=((-0.20, 1.00, 0.80), (-0.64, 0.92, 0.52), (0.93, -0.1, 0.35)))
+
+# 噓：挺身，再整個人靠過來；手一直停在嘴前
+HUSH_TOP = hush(hips=(0, 0.01, -0.04), spine=(-2, 0, 0), chest=(-3, 0, 0), neck=(2, 0, 0), head=(3, 0, 0), left=((0.54, 1.20, 0.20), EL_L, (0.0, -0.05, 1.0)))
+HUSH_PRESS = hush(near=0.03, hips=(0, -0.12, 0.10), spine=(10, 0, 0), chest=(12, 0, 0), neck=(-4, 0, 0), head=(-2, 0, 0), left=((0.56, 1.02, 0.30), (0.74, 1.14, 0.02), (0.0, -0.05, 1.0)))
+
+# 受擊只晃一下；打完了跪下來，把燈輕輕放在地上
+FLINCH = eve_pose(hips=(0, -0.03, -0.06), spine=(-3, 5, 2), chest=(-5, 6, 3), neck=(6, -4, 0), head=(8, -6, 3), left=((0.58, 1.12, 0.14), EL_L, (0.1, -0.1, 1.0)), right=((-0.30, 1.50, 0.34), (-0.68, 1.30, 0.06), (0.35, 0.88, 0.32)))
+KNEEL = eve_pose(hips=(0, -0.36, 0.02), spine=(6, 0, 0), chest=(9, 0, 0), neck=(6, 0, 0), head=(10, 0, 0), left=((0.52, 0.72, 0.42), (0.74, 0.90, 0.10), (0.0, -0.05, 1.0)), right=((-0.42, 0.84, 0.32), (-0.70, 1.0, 0.0), (0.2, -0.95, 0.2)))
+DOWN = eve_pose(hips=(0, -0.62, 0.02), spine=(12, 0, 0), chest=(14, 3, 0), neck=(2, 0, 0), head=(6, -2, 0), left=((0.42, 0.335, 0.62), (0.70, 0.56, 0.30), (0.0, 0.0, 1.0)), right=((-0.24, 0.66, 0.50), (-0.66, 0.70, 0.16), (0.72, -0.55, 0.42)))
 
 
 def raising(name, top):
     return Clip(name, (0, IDLE_A), (0.033, IDLE_A), (0.45, top), (0.733, top))
 
 
-def striking(name, top, hit, end=IDLE_A, *way):
-    return Clip(name, (0, top), (0.033, top), *way, (0.267, hit), (0.42, hit), (0.667, end))
+def striking(name, top, hit, trail=None):
+    """舉著不動到最後一刻，出手才突然快"""
+    return Clip(name, (0, top), (0.033, top), (0.18, top), (0.267, hit), (0.42, trail or hit), (0.667, IDLE_A))
+
+
+def knocking(name, top, hit, up):
+    return Clip(name, (0, top), (0.033, top), (0.20, hit), (0.27, up), (0.34, hit), (0.41, up), (0.48, hit), (0.667, IDLE_A))
 
 
 CLIPS = [
     Clip("Idle", (0, IDLE_A), (1.4, IDLE_B), (2.8, IDLE_A)),
     Clip("IdleRage", (0, RAGE_A), (1.2, RAGE_B), (2.4, RAGE_A)),
-    Clip("Walk", (0, WALK_L), (0.3, WALK_MID_A), (0.6, WALK_R), (0.9, WALK_MID_A), (1.2, WALK_L)),
-    # 預設組（對齊 Lantern）
+    Clip("IdleBroken", (0, BROKEN_A), (1.5, BROKEN_B), (3.0, BROKEN_A)),
+    Clip("Walk", *((1.2 * i / 16, pace(i / 16)) for i in range(17))),
     raising("Windup", LANTERN_TOP),
-    Clip(
-        "Strike",
-        (0, LANTERN_TOP),
-        (0.033, LANTERN_TOP),
-        (0.18, LANTERN_TOP),
-        (0.267, LANTERN_SWEEP),
-        (0.42, LANTERN_TRAIL),
-        (0.667, IDLE_A),
-    ),
-    # 四招具名動作
+    striking("Strike", LANTERN_TOP, LANTERN_SWEEP, LANTERN_TRAIL),
     raising("WindupKnock", KNOCK_TOP),
-    Clip(
-        "StrikeKnock",
-        (0, KNOCK_TOP),
-        (0.033, KNOCK_TOP),
-        (0.20, KNOCK_HIT),
-        (0.27, KNOCK_BOUNCE),
-        (0.34, KNOCK_HIT),
-        (0.41, KNOCK_BOUNCE),
-        (0.48, KNOCK_HIT),
-        (0.667, IDLE_A),
-    ),
+    knocking("StrikeKnock", KNOCK_TOP, KNOCK_HIT, KNOCK_BOUNCE),
     raising("WindupLantern", LANTERN_TOP),
-    Clip(
-        "StrikeLantern",
-        (0, LANTERN_TOP),
-        (0.033, LANTERN_TOP),
-        (0.18, LANTERN_TOP),
-        (0.267, LANTERN_SWEEP),
-        (0.42, LANTERN_TRAIL),
-        (0.667, IDLE_A),
-    ),
+    striking("StrikeLantern", LANTERN_TOP, LANTERN_SWEEP, LANTERN_TRAIL),
+    raising("WindupLanternWide", FLUNG_TOP),
+    striking("StrikeLanternWide", FLUNG_TOP, FLUNG_SWEEP, FLUNG_TRAIL),
     raising("WindupGather", GATHER_TOP),
-    striking("StrikeGather", GATHER_TOP, GATHER_CLASP, IDLE_A, (0.15, GATHER_TOP)),
+    striking("StrikeGather", GATHER_TOP, GATHER_CLASP),
+    raising("WindupGatherWide", WIDE_TOP),
+    striking("StrikeGatherWide", WIDE_TOP, WIDE_CLASP),
     raising("WindupHush", HUSH_TOP),
-    striking("StrikeHush", HUSH_TOP, HUSH_PRESS, IDLE_A, (0.15, HUSH_TOP)),
+    striking("StrikeHush", HUSH_TOP, HUSH_PRESS),
     Clip("Hit", (0, IDLE_A), (0.133, FLINCH), (0.267, FLINCH), (0.6, IDLE_A)),
     Clip("Fall", (0, FLINCH), (0.35, FLINCH), (0.85, KNEEL), (1.25, DOWN), (1.5, DOWN)),
     Clip("Down", (0, DOWN), (1.0, DOWN)),
@@ -674,26 +542,27 @@ CLIPS = [
 
 def report(glb):
     j = glb.json
-    tris = sum(j["accessors"][p["indices"]]["count"] // 3 for m in j["meshes"] for p in m["primitives"])
-    print(f"Triangles: {tris}")
-    print(f"Meshes ({len(j['meshes'])}): {[m.get('name', '<unnamed>') for m in j['meshes']]}")
-    print(f"Animations ({len(j['animations'])}):")
-    for a in j["animations"]:
-        inp = j["accessors"][a["samplers"][0]["input"]]
-        print(f"  - {a['name']:15s}: {inp['max'][0]:.3f} s")
+    for m in j["meshes"]:
+        print(f"  {m.get('name', 'body'):12s} {sum(j['accessors'][p['indices']]['count'] // 3 for p in m['primitives'])} 面")
+    print(f"  {len(j['animations'])} 支動作")
 
 
-def main(src, lantern, out):
-    glb = Glb(src)
-    riser = Riser(glb, BODY.joints(), REGIONS, BENDS)
+def main(folder, lantern, out):
+    # 原本的頭切掉了，還剩一小截下巴，在頭雕底下會露出一片
+    body = Part(f"{folder}/body.glb", as_body, (BODY_CLOTH,), drop=lambda p: (Y(p) > CHIN[1]) & (Z(p) > CHIN[2]))
+    glb = body.glb
+    riser = Riser(glb, JOINTS, REGIONS, FIST, fitted=True, blend=5)
+    riser.pos, riser.nrm, riser.tris = body.riser.pos, body.riser.nrm, body.riser.tris
     riser.rise("eve")
-    # 補齊 samplers 預設項，避免部分 glTF 匯入器在沒有 samplers 時讀到 None
     if not glb.json.get("samplers"):
         glb.json["samplers"] = [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]
     build_handprints(glb, riser)
+    for piece in garments(folder, (riser.pos, riser.nrm)):
+        piece.hang(glb)
+    glb.add_bone("Lantern", "HandL", at=GRIP)
     for piece in gear(lantern):
         piece.hang(glb)
-    perform(Rig(glb, BODY.holds(), bend=68, ease=0.10), CLIPS)
+    perform(Rig(glb, HOLDS, bend=68, ease=0.03), CLIPS)
     glb.save(out)
     print("OK", out)
     report(Glb(out))

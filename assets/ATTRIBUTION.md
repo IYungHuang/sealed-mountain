@@ -257,7 +257,7 @@ mint.gg 的都是 CC0（2026-12-25 下載），原始檔不放進版控；「作
 
 | 用在哪裡 | 原素材 | 改了什麼 |
 | --- | --- | --- |
-| `models/boss_eve.glb` | [arab-woman-in-abaya](https://mint.gg/free-3d-models/arab-woman-in-abaya)、[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（皆 CC0 1.0） | 切除右手小包包、拉成 4 公尺瘦長比例；去金邊重染為未染色粗布長袍與頭巾、下襬煤灰漸層與孩子高度的煤灰手印、石灰蒼白臉；礦燈減面去亮焰壓為熄掉的深鐵灰掛在左手；綁人形骨架與 16 段動作，見 `tools/livery/eve.py` |
+| `models/boss_eve.glb` | 身體、頭雕、兩頂頭巾：作者自製（三向圖生成）；[iron-lantern](https://mint.gg/free-3d-models/iron-lantern)（CC0 1.0） | 原始檔在 repo 外的 `eve-sources/`。以 `tools/livery/intake.py` 減面、重烘貼圖，`tools/livery/eve.py` 改成九頭身、照布料分材質、綁骨與裙襬骨、加孩子的石灰手印、做動作；礦燈減面、去亮焰、壓成深鐵灰 |
 
 `models/cradle.glb` 由 `tools/world/build_cradle.py` 產生，沒有外部來源。
 

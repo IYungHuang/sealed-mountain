@@ -4,9 +4,9 @@
 （伊芙撫胸、叩地，礦工拖著鎬）、武器落點與腳踩的地方都不會變。
 沒列在這裡的動作（倒下、上發條、站起來…）原封不動。
 
-模型要先由各自的腳本（brann.py、eve.py…）做好；處理過的檔案會拒絕再疊一次。
+模型要先由各自的腳本（brann.py、gaffer.py…）做好；處理過的檔案會拒絕再疊一次。
 
-用法：python3 tools/livery/retarget_bosses.py [brann gaffer miner eve timekeeper]
+用法：python3 tools/livery/retarget_bosses.py [brann gaffer miner timekeeper]
 """
 import sys
 from dataclasses import dataclass
@@ -42,13 +42,11 @@ class Swing:
 
 CHOP = Swing("UAL1:Sword_Attack", 0.0, 0.30, 0.50, 0.95)
 SLASH = Swing("UAL2:Sword_Regular_A", 0.0, 0.17, 0.27, 0.43)
-SLASH_LEFT = Swing("UAL2:Sword_Regular_A", 0.0, 0.17, 0.27, 0.43, mirror=True)
 BACKHAND = Swing("UAL2:Sword_Regular_B", 0.0, 0.13, 0.25, 0.45)
 BACKHAND_LEFT = Swing("UAL2:Sword_Regular_B", 0.0, 0.13, 0.25, 0.45, mirror=True)
 CLEAVE = Swing("UAL2:Sword_Regular_C", 0.17, 0.50, 0.80, 1.30)
 THRUST = Swing("UAL1:Punch_Cross", 0.0, 0.13, 0.30, 0.70)
 THROW = Swing("UAL2:OverhandThrow", 0.0, 0.30, 0.40, 0.75)
-CLAW = Swing("UAL2:Zombie_Scratch", 0.0, 0.53, 0.80, 1.25)
 BASH = Swing("UAL2:Shield_OneShot", 0.0, 0.22, 0.45, 0.83)
 CHARGE = Swing("UAL2:Shield_Dash", 0.0, 0.07, 0.23, 0.90)
 
@@ -97,13 +95,6 @@ SUBJECTS = {
     "miner": Subject(
         ("foe_miner.glb", "foe_waiting.glb"),
         (idle("Idle", "UAL2:Zombie_Idle_Loop"), *blow("", CHOP), *blow("Hurl", THROW), flinch("UAL1:Hit_Head", 0.43)),
-    ),
-    "eve": Subject(
-        ("boss_eve.glb",),
-        (
-            idle("Idle", "UAL2:Idle_Lantern_Loop", 0.5), idle("IdleRage", "UAL2:Zombie_Idle_Loop", 0.4), walk("UAL1:Walk_Formal_Loop", 0.4),
-            *blow("", CLAW, 0.55), *blow("Lantern", SLASH_LEFT, 0.6), *blow("Gather", BACKHAND, 0.5), flinch(),
-        ),
     ),
     "gaffer": Subject(
         ("boss_gaffer.glb",),

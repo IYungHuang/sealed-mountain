@@ -18,6 +18,11 @@ def stood(pos):
     return (pos - [mid[0], lo[1], mid[2]]) * (2 / (hi[1] - lo[1]))
 
 
+def bone_index(glb, name):
+    """這根骨頭在蒙皮裡的編號"""
+    return next(i for i, k in enumerate(glb.json["skins"][0]["joints"]) if glb.json["nodes"][k]["name"] == name)
+
+
 class Gear(ABC):
     """bone：跟著哪根骨頭"""
 
@@ -28,21 +33,24 @@ class Gear(ABC):
     def build(self, glb):
         """→ (位置, 法線, uv, 三角形, 材質)；位置以身體靜置時的座標寫"""
 
+    def weigh(self, glb, pos):
+        """每個點跟哪四根骨頭、各跟多少；硬的東西整件跟著一根"""
+        n = len(pos)
+        return np.tile([bone_index(glb, self.bone), 0, 0, 0], (n, 1)), np.tile([1.0, 0, 0, 0], (n, 1))
+
     def hang(self, glb):
         """掛到已經站起來的模型上"""
         g = glb.json
         pos, nrm, uv, tris, mat = self.build(glb)
-        joints = g["skins"][0]["joints"]
-        lone = next(i for i, k in enumerate(joints) if g["nodes"][k]["name"] == self.bone)
-        n = len(pos)
+        lone, share = self.weigh(glb, pos)
         g["materials"].append({"name": self.name, **mat})
         prim = {
             "attributes": {
                 "POSITION": glb.add(pos.astype("f4"), "VEC3", True),
                 "NORMAL": glb.add(nrm.astype("f4"), "VEC3"),
                 "TEXCOORD_0": glb.add(uv.astype("f4"), "VEC2"),
-                "JOINTS_0": glb.add(np.tile(np.array([lone, 0, 0, 0], "u2"), (n, 1)), "VEC4"),
-                "WEIGHTS_0": glb.add(np.tile(np.array([1, 0, 0, 0], "f4"), (n, 1)), "VEC4"),
+                "JOINTS_0": glb.add(lone.astype("u2"), "VEC4"),
+                "WEIGHTS_0": glb.add(share.astype("f4"), "VEC4"),
             },
             "indices": glb.add(np.asarray(tris).astype("u4").reshape(-1, 1), "SCALAR"),
             "material": len(g["materials"]) - 1,

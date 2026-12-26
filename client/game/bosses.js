@@ -5,7 +5,7 @@ import { Cast, Lash, Orbit, Overhead } from './lash.js'
 import { Breath, Fissure, Hurled, Quake, Trundled } from './reach.js'
 import { Weathering } from './rubble.js'
 import { Fired } from './shots.js'
-import { Footing, Grown, Tether } from './trappings.js'
+import { Dangle, Footing, Grown, Tether, Train, Worn } from './trappings.js'
 import { GAZE } from './pose/gaze.js'
 import { FALLEN } from './pose/shedding.ts'
 import { Kiln, Smoulder, Temper, Vigil } from './temper.js'
@@ -602,13 +602,32 @@ class Eve extends BossLook {
 	tagY = 4.3
 	heart = [0, 1.38, 0.08]
 	gaze = { ...GAZE, yaw: 0.55, down: 0.25, up: 0.25, wander: 0.25 }
-	ink = { flat: 0.22, sat: 0.4, gain: 0.82, brush: 6, rim: 0.9, glow: 3 }
+	ink = { flat: 0.12, sat: 0.55, gain: 1.05, brush: 6, rim: 0.8, glow: 3 }
 	anyWave = []
 	temper = new Vigil()
-	stances = [{ phase: 1, clip: 'IdleRage', length: 2.4 }]
-	arms = { knock: 'Knock', lantern: 'Lantern', gather: 'Gather', hush: 'Hush' }
-	arm(move) {
-		return this.arms[move] || ''
+	stances = [
+		{ phase: 1, clip: 'IdleRage', length: 2.4 },
+		{ phase: 2, clip: 'IdleBroken', length: 3.0 },
+	]
+	// 頭巾在第二階段落下；裙襬慢半拍；燈自己垂著
+	trappings = [
+		(a) => new Worn(a, { mesh: 'hood_up', to: 1 }),
+		(a) => new Worn(a, { mesh: 'hood_down', from: 1 }),
+		(a) =>
+			new Train(a, {
+				bones: [
+					{ bone: 'Hem', sway: 1 },
+					{ bone: 'Skirt', sway: 0.45 },
+				],
+			}),
+		(a) => new Dangle(a, { bone: 'Lantern' }),
+	]
+	arms = { knock: 'Knock', lantern: 'Lantern', gather: 'Gather', hush: 'Hush', cling: 'Gather' }
+	/** 頭巾落下之後動作放開來 */
+	wide = ['Lantern', 'Gather']
+	arm(move, _hit, phase = 0) {
+		const arm = this.arms[move] || ''
+		return phase >= 1 && this.wide.includes(arm) ? arm + 'Wide' : arm
 	}
 	transitions = {
 		down: { clip: 'Down', length: 1.0 },

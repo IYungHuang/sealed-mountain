@@ -36,6 +36,113 @@ export class Grown extends Trapping {
 	}
 }
 
+/** 只在某幾個階段穿著的那一件：頭巾戴著、落下各一塊網格。from 起、to 之前 */
+export class Worn extends Trapping {
+	constructor(actor, { mesh, from = 0, to = Infinity }) {
+		super(actor)
+		Object.assign(this, { name: mesh, from, to })
+	}
+	dress(model) {
+		const mesh = model.getObjectByName(this.name)
+		if (!mesh) return
+		// 每個分身各有自己的一份外殼，頂點共用
+		const { index, attributes, boundingSphere } = mesh.geometry
+		this.geo = Object.assign(new THREE.BufferGeometry(), { boundingSphere })
+		this.geo.setIndex(index)
+		for (const [k, v] of Object.entries(attributes)) this.geo.setAttribute(k, v)
+		mesh.geometry = this.geo
+	}
+	step({ phase }) {
+		// 收起來時只給一個頂點，湊不成一面；著色器照樣先編好，換上的那一刻才不會卡住
+		this.geo?.setDrawRange(0, phase >= this.from && phase < this.to ? Infinity : 1)
+	}
+}
+
+/** 拖在地上的裙襬：身體走了、轉了，布慢半拍才跟上。bones：[{ bone, sway（跟不上幾成） }] */
+export class Train extends Trapping {
+	constructor(actor, { bones, lag = 0.22, most = 0.22 }) {
+		super(actor)
+		Object.assign(this, { names: bones, lag, most })
+	}
+	dress(model) {
+		this.model = model
+		this.bones = this.names.map(({ bone, sway }) => {
+			const node = model.getObjectByName(bone)
+			return { node, sway, home: node?.position.clone(), turn: node?.quaternion.clone() }
+		})
+		this.spot = null
+	}
+	step({ dv }) {
+		const { position, rotation } = this.actor.group
+		// 瞬間換位置時布跟著人一起到
+		if (!this.spot || this.spot.distanceTo(position) > 1.5) {
+			this.spot = position.clone()
+			this.yaw = rotation.y
+		}
+		const k = 1 - Math.exp(-dv / 1000 / this.lag)
+		this.spot.lerp(position, k)
+		const off = Math.atan2(Math.sin(rotation.y - this.yaw), Math.cos(rotation.y - this.yaw))
+		this.yaw += off * k
+		const back = this.spot.clone().sub(position).setY(0)
+		back.applyAxisAngle(UP, -rotation.y).divideScalar(this.model.scale.x || 1)
+		back.clampLength(0, this.most)
+		const twist = Math.max(-0.5, Math.min(0.5, -off * (1 - k)))
+		for (const { node, sway, home, turn } of this.bones) {
+			if (!node) continue
+			node.position.copy(home).addScaledVector(back, sway)
+			node.quaternion.setFromAxisAngle(UP, twist * sway).multiply(turn)
+		}
+	}
+}
+
+/** 提在手上的東西：自己垂著、會晃，不跟著手腕歪。long：擺長（公尺） */
+export class Dangle extends Trapping {
+	constructor(actor, { bone, long = 0.5, most = 0.7 }) {
+		super(actor)
+		Object.assign(this, { name: bone, long, most })
+	}
+	dress(model) {
+		this.bone = model.getObjectByName(this.name)
+		if (!this.bone) return
+		this.home = this.bone.quaternion.clone()
+		model.updateWorldMatrix(true, true)
+		// 靜置時「上」在這根骨頭自己的座標是哪個方向
+		this.up = UP.clone().applyQuaternion(
+			this.bone.getWorldQuaternion(new THREE.Quaternion()).invert(),
+		)
+		this.bob = null
+	}
+	step({ dv }) {
+		if (!this.bone) return
+		const { bone, long } = this
+		bone.quaternion.copy(this.home)
+		bone.updateWorldMatrix(true, false)
+		const hand = bone.getWorldPosition(new THREE.Vector3())
+		if (!this.bob || this.bob.distanceTo(hand) > long * 3) {
+			this.bob = hand.clone().setY(hand.y - long)
+			this.speed = new THREE.Vector3()
+		}
+		const dt = Math.min(dv, 50) / 1000
+		for (let i = 0, n = Math.max(1, Math.ceil(dt / 0.008)); dt && i < n; i++) {
+			const h = dt / n,
+				was = this.bob.clone()
+			this.speed.y -= 9.8 * h
+			this.speed.multiplyScalar(Math.exp(-2.2 * h))
+			this.bob.addScaledVector(this.speed, h).sub(hand).setLength(long).add(hand)
+			this.speed.subVectors(this.bob, was).divideScalar(h)
+		}
+		const way = hand.clone().sub(this.bob).normalize()
+		const tilt = way.angleTo(UP)
+		if (tilt > this.most) way.lerp(UP, 1 - this.most / tilt).normalize()
+		const world = bone.getWorldQuaternion(new THREE.Quaternion())
+		const now = this.up.clone().applyQuaternion(world)
+		world.premultiply(new THREE.Quaternion().setFromUnitVectors(now, way))
+		bone.quaternion.copy(
+			bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world),
+		)
+	}
+}
+
 /** 釘在地上的底座：身體轉向時它不轉 */
 export class Footing extends Trapping {
 	constructor(actor, { bone }) {

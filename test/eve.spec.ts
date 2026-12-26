@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { BossLook, dressShade, lookOf } from '../client/game/bosses.js'
+import { Dangle, Train, Worn } from '../client/game/trappings.js'
 import { bonesByName } from '../client/game/pose/layer.js'
 import { loadHero } from './helpers.js'
 
@@ -83,6 +84,7 @@ describe('伊芙的外觀與資料', () => {
 		expect(look.shades.decoy.hide).toEqual(['handprints'])
 		expect(look.stanceAt(0)).toBeNull()
 		expect(look.stanceAt(1)?.clip).toBe('IdleRage')
+		expect(look.stanceAt(2)?.clip).toBe('IdleBroken')
 		for (const [move, suffix] of [
 			['knock', 'Knock'],
 			['lantern', 'Lantern'],
@@ -93,17 +95,18 @@ describe('伊芙的外觀與資料', () => {
 		expect(look.transitions.down.clip).toBe('Down')
 	})
 
-	it('總面數落在約 2～3 萬面，含獨立提燈網格與人形骨架', () => {
+	it('畫得到的面數在四萬以內，含獨立提燈網格與人形骨架', () => {
 		let tris = 0
 		const meshes: string[] = []
 		model.scene.traverse((o: any) => {
 			if (o.isMesh && o.geometry.index) {
-				tris += o.geometry.index.count / 3
+				// 兩頂頭巾同一時間只戴一頂
+				if (o.name !== 'hood_down') tris += o.geometry.index.count / 3
 				meshes.push(o.name)
 			}
 		})
 		expect(tris).toBeGreaterThanOrEqual(18000)
-		expect(tris).toBeLessThanOrEqual(32000)
+		expect(tris).toBeLessThanOrEqual(40000)
 		expect(meshes.some((n) => n.toLowerCase().includes('lantern'))).toBe(true)
 		// 分身 hide 宣告的每一個子網格名稱都必須真的存在於模型中
 		for (const name of look.shades.decoy.hide) expect(meshes, name).toContain(name)
@@ -123,12 +126,15 @@ describe('伊芙的外觀與資料', () => {
 	})
 })
 
+const ARMS = ['', 'Knock', 'Lantern', 'LanternWide', 'Gather', 'GatherWide', 'Hush']
+
 describe('伊芙的動作', () => {
-	it('16 段動作都存在且長度符合規範', () => {
+	it('每段動作都存在且長度符合規範', () => {
 		expect(clip('Idle').duration).toBeCloseTo(2.8, 2)
 		expect(clip('IdleRage').duration).toBeCloseTo(2.4, 2)
 		expect(clip('Walk').duration).toBeCloseTo(1.2, 2)
-		for (const name of ['', 'Knock', 'Lantern', 'Gather', 'Hush']) {
+		expect(clip('IdleBroken').duration).toBeCloseTo(3.0, 2)
+		for (const name of ARMS) {
 			expect(clip('Windup' + name).duration).toBeCloseTo(0.733, 2)
 			expect(clip('Strike' + name).duration).toBeCloseTo(0.667, 2)
 		}
@@ -139,7 +145,7 @@ describe('伊芙的動作', () => {
 
 	it('每招舉到頂接進揮擊，待機／走路／跪放燈首尾相接', () => {
 		const idle = posed('Idle', 0)
-		for (const name of ['', 'Knock', 'Lantern', 'Gather', 'Hush']) {
+		for (const name of ARMS) {
 			expect(apart(posed('Windup' + name, 0.033), idle), 'start ' + name).toBeLessThan(0.05)
 			expect(
 				apart(posed('Windup' + name, 0.45), posed('Strike' + name, 0.033)),
@@ -149,6 +155,7 @@ describe('伊芙的動作', () => {
 		}
 		expect(apart(idle, posed('Idle', 2.799))).toBeLessThan(0.05)
 		expect(apart(posed('IdleRage', 0), posed('IdleRage', 2.399))).toBeLessThan(0.05)
+		expect(apart(posed('IdleBroken', 0), posed('IdleBroken', 2.999))).toBeLessThan(0.05)
 		expect(apart(posed('Walk', 0), posed('Walk', 1.199))).toBeLessThan(0.05)
 		expect(apart(posed('Fall', 1.499), posed('Down', 0))).toBeLessThan(0.05)
 	})
@@ -184,5 +191,110 @@ describe('伊芙的動作', () => {
 				last = now
 			}
 		}
+	})
+})
+
+/** 這一刻某塊網格每個頂點的世界座標（模型高 2） */
+function cloud(name: string, t: number, mesh: (o: any) => boolean) {
+	const mixer = new THREE.AnimationMixer(model.scene)
+	mixer.clipAction(clip(name)).play()
+	mixer.setTime(t)
+	model.scene.updateMatrixWorld(true)
+	const out: any[] = []
+	model.scene.traverse((o: any) => {
+		if (!o.isSkinnedMesh || !mesh(o)) return
+		for (let i = 0; i < o.geometry.attributes.position.count; i += 3)
+			out.push(o.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(o.matrixWorld))
+	})
+	mixer.stopAllAction()
+	return out
+}
+
+describe('布與地面', () => {
+	it('每支動作裡，裙襬與燈都不會插進地板，裙襬也不離地', () => {
+		for (const a of model.animations)
+			for (const k of [0, 0.35, 0.65, 0.999]) {
+				const low = Math.min(...cloud(a.name, a.duration * k, () => true).map((p) => p.y))
+				expect(low, `${a.name} ${k}`).toBeGreaterThan(-0.03)
+				expect(low, `${a.name} ${k}`).toBeLessThan(0.03)
+			}
+	})
+
+	it('噓：手停在嘴前，不貼到臉', () => {
+		for (const [name, t] of [
+			['Idle', 0],
+			['StrikeHush', 0.267],
+		] as const) {
+			const bones = bonesByName(model.scene) as any
+			const head = cloud(name, t, (o) => o.name === 'head')
+			const mixer = new THREE.AnimationMixer(model.scene)
+			mixer.clipAction(clip(name)).play()
+			mixer.setTime(t)
+			model.scene.updateMatrixWorld(true)
+			const hand = bones.HandR.getWorldPosition(new THREE.Vector3())
+			mixer.stopAllAction()
+			const gap = Math.min(...head.map((p) => p.distanceTo(hand)))
+			expect(gap, name).toBeGreaterThan(0.06)
+			expect(gap, name).toBeLessThan(0.3)
+		}
+	})
+})
+
+describe('身上會動的配件', () => {
+	const actor = () => ({ env: {}, group: new THREE.Group() }) as any
+
+	it('Worn：頭巾照階段換，再戰時換回來；兩個分身各換各的', () => {
+		const shared = new THREE.BoxGeometry()
+		const wear = [0, 1].map(() => {
+			const root = new THREE.Group()
+			const mesh = new THREE.Mesh(shared)
+			mesh.name = 'hood_up'
+			root.add(mesh)
+			const worn = new Worn(actor(), { mesh: 'hood_up', to: 1 })
+			worn.dress(root)
+			return { mesh, worn }
+		})
+		wear[0].worn.step({ phase: 1 })
+		wear[1].worn.step({ phase: 0 })
+		expect(wear.map((w) => w.mesh.geometry.drawRange.count >= 3)).toEqual([false, true])
+		wear[0].worn.step({ phase: 0 })
+		expect(wear[0].mesh.geometry.drawRange.count).toBeGreaterThan(3)
+		for (const w of look.trappings.map((make: any) => make(actor())))
+			if (w instanceof Worn) expect(model.scene.getObjectByName((w as any).name)).toBeDefined()
+	})
+
+	it('Train：走動時裙襬落在後面，停下來會回到原位', () => {
+		const a = actor()
+		const root = new THREE.Group()
+		const hem = new THREE.Bone()
+		hem.name = 'Hem'
+		root.add(hem)
+		const train = new Train(a, { bones: [{ bone: 'Hem', sway: 1 }] })
+		train.dress(root)
+		train.step({ dv: 16 })
+		for (let i = 0; i < 30; i++) {
+			a.group.position.z += 0.03
+			train.step({ dv: 16 })
+		}
+		expect(hem.position.z).toBeLessThan(-0.1)
+		for (let i = 0; i < 200; i++) train.step({ dv: 16 })
+		expect(hem.position.length()).toBeLessThan(0.001)
+	})
+
+	it('Dangle：手腕怎麼歪，燈都垂著', () => {
+		const root = new THREE.Group()
+		const hand = new THREE.Bone()
+		const lamp = new THREE.Bone()
+		lamp.name = 'Lantern'
+		root.add(hand)
+		hand.add(lamp)
+		const dangle = new Dangle(actor(), { bone: 'Lantern' })
+		dangle.dress(root)
+		hand.rotation.set(0.7, 0.3, -0.9)
+		for (let i = 0; i < 400; i++) dangle.step({ dv: 16 })
+		const up = new THREE.Vector3(0, 1, 0).applyQuaternion(
+			lamp.getWorldQuaternion(new THREE.Quaternion()),
+		)
+		expect(up.y).toBeGreaterThan(0.995)
 	})
 })

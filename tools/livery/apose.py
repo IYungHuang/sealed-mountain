@@ -76,8 +76,11 @@ class APose:
             arm = self.arm(s)
             leg = lambda p, s=s, arm=arm: smooth(0.0, 0.03, s * X(p)) * smooth(*self.crotch, Y(p)) * (1 - arm(p))
             out.append(Chain([f"{side}{n}" for n in ("UpperLeg", "LowerLeg", "Foot")], [(-self.knee[1], knee), (-self.ankle[1], 0.03)], DOWN, leg))
-            out.append(Chain([f"{side}UpperArm", f"{side}LowerArm", f"Hand{side[0]}"], [(-self.elbow[1], elbow), (-self.wrist[1], 0.025)], DOWN, arm))
+            out.append(self.limb(side, s, elbow, arm))
         return out
+
+    def limb(self, side, s, elbow, arm):
+        return Chain([f"{side}UpperArm", f"{side}LowerArm", f"Hand{side[0]}"], [(-self.elbow[1], elbow), (-self.wrist[1], 0.025)], DOWN, arm)
 
     def fist(self, below, beyond, at, angle):
         """手指握攏。below：這個高度以下是手指；beyond：離中線多遠以外；at：指節 (x, y)"""
@@ -88,3 +91,18 @@ class APose:
 
     def holds(self, roll=130):
         return {side: Hold(f"Hand{side[0]}", self.mirror(self.grip, s), self.FORE, roll) for side, s in SIDES}
+
+
+class Spread(APose):
+    """手臂斜斜張開的人形：手肘與手腕要沿著手臂切，不能照高度切"""
+
+    def limb(self, side, s, elbow, arm):
+        at = [np.array(self.mirror(p, s), "f8") for p in (self.shoulder, self.elbow, self.wrist)]
+        long = [np.linalg.norm(b - a) for a, b in zip(at, at[1:])]
+
+        def along(p):
+            """從肩膀往手走了多遠；手肘前後各照自己那一節量"""
+            upper, fore = ((p - a) @ (b - a) / n for a, b, n in zip(at, at[1:], long))
+            return np.where(fore > 0, long[0] + fore, np.minimum(upper, long[0]))
+
+        return Chain([f"{side}UpperArm", f"{side}LowerArm", f"Hand{side[0]}"], [(long[0], elbow), (sum(long), 0.025)], along, arm)
