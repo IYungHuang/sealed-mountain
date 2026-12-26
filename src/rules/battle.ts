@@ -941,6 +941,23 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	return { path, cost: paid + climb, spare: Math.max(0, p.spare + walk * stride - far) }
 }
 
+/** 指偏了、指到掩護或別人腳下：旁邊這麼近還有站得住的地方，就當作是指那裡 */
+export const AIM_SLACK = 0.6
+/** 離 to 最近、現在走得到的地方；to 本身就行的話就是 to。附近都不行是 null */
+export function aimNear(room: BossRoomState, uid: string, to: Vec, slack = AIM_SLACK): Vec | null {
+	if (planMove(room, uid, to)) return to
+	for (let r = 0.15; r <= slack + 1e-6; r += 0.15)
+		for (let i = 0; i < 16; i++) {
+			const a = (i / 16) * Math.PI * 2
+			const at = {
+				x: Math.round((to.x + Math.sin(a) * r) * 100) / 100,
+				z: Math.round((to.z + Math.cos(a) * r) * 100) / 100,
+			}
+			if (planMove(room, uid, at)) return at
+		}
+	return null
+}
+
 /** 牠沒面向的那一側 */
 export const isFlank = (room: BossRoomState, at: Vec, foe = nearestFoe(room, at)): boolean =>
 	offFront(room, foe, at) > (guardOf(room, foe)?.flank ?? FLANK_ANGLE)

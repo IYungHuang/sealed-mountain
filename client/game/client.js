@@ -81,6 +81,8 @@ import {
 	damageFrom,
 	guardHelps,
 	wearOf,
+	AIM_SLACK,
+	aimNear,
 	changeOf,
 	defOf,
 	groundKey,
@@ -2367,12 +2369,16 @@ export const ready = (async () => {
 			hover = null
 			return
 		}
-		const to = { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 },
-			plan = planMove(S, myUid, to)
-		if (!plan) {
-			hover = { ...to, plan: null }
+		const raw = { x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100 },
+			// 教學亮著的落點：點在圈裡就是點它
+			lit = S.lesson?.goal,
+			aim = lit && Math.hypot(lit.x - raw.x, lit.z - raw.z) <= AIM_SLACK ? lit : raw,
+			to = aimNear(S, myUid, aim)
+		if (!to) {
+			hover = { ...raw, plan: null }
 			return
 		}
+		const plan = planMove(S, myUid, to)
 		const now = damageFrom(S, myUid, 'steady'),
 			then = damageFrom(S, myUid, 'steady', to)
 		const { hurt, tread } = foresee(S, myUid, to, plan.path)

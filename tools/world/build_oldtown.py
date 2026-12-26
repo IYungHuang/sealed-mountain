@@ -435,12 +435,14 @@ def lines(kind):
 
 def market():
     """趕集日鋪在水道上的木板"""
+    # 板面要壓在預告範圍（地面上 0.035）底下，不然危險的地方會被木板蓋住
+    LEVEL = -0.012
     k = kit("market")
     for a, b in ((-4.5, -1.0), (1.2, 4.75)):
         z = a + 0.16
         while z < b:
             over = random.uniform(0.18, 0.42)
-            board(k, (-CANAL - over, 0.045, z), (CANAL + random.uniform(0.18, 0.42), 0.045, z + random.uniform(-0.03, 0.03)), (0, 0, 1), 0.31, 0.055, RUNG if random.random() < 0.4 else WOOD)
+            board(k, (-CANAL - over, LEVEL, z), (CANAL + random.uniform(0.18, 0.42), LEVEL, z + random.uniform(-0.03, 0.03)), (0, 0, 1), 0.31, 0.055, RUNG if random.random() < 0.4 else WOOD)
             z += 0.33
     return k.mesh()
 
