@@ -57,6 +57,8 @@ export interface Zone {
 	out?: number
 	/** 可以替人擋掉第一段攻擊幾次 */
 	cover?: number
+	/** 疊在別的地上面：底下的地敵人照走 */
+	over?: boolean
 }
 
 export interface BossMove {
@@ -73,6 +75,8 @@ export interface BossMove {
 	fit?: (s: Scene) => number
 	/** 貼著地打的：站在高處的人碰不到 */
 	low?: boolean
+	/** 往上最多打得到離牠腳底多高的人（公尺）；沒寫就多高都行 */
+	up?: number
 	effects?: readonly MoveEffect[]
 	/** 第幾段是重擊：閃不掉，只能格擋 */
 	heavy?: readonly number[]
@@ -132,6 +136,8 @@ export interface FoeDef {
 	power: readonly [number, number, number, number]
 	/** 面向偏轉的角度 */
 	turn: number
+	/** 頭頂多高（公尺）：站得太高的人近戰搆不著。巨人不用寫 */
+	tall?: number
 	/** 站在地上、會佔位置的敵人佔多大（公尺），牠會真的轉身；沒寫就是嵌在場景裡的魔王 */
 	body?: number
 	/** 撲到人面前時，中心離他多遠；沒寫就是貼著身體 */

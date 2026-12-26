@@ -26,6 +26,7 @@ const gapOf = (s: Scene): number => {
 export const SCRAPPER: FoeDef = {
 	id: 'scrapper',
 	name: '拾荒鬼',
+	tall: 1.5,
 	hp: [50, 120, 190, 264],
 	power: [2.3, 2.5, 2.9, 3.2],
 	turn: 1,
@@ -41,6 +42,7 @@ export const SCRAPPER: FoeDef = {
 		{
 			id: 'pounce',
 			name: '撲鉤',
+			up: 2,
 			hitOffsetsMs: [1100],
 			dmg: 11,
 			effects: [new Pounce()],
@@ -68,6 +70,7 @@ export const SCRAPPER: FoeDef = {
 export const BOLTER: FoeDef = {
 	id: 'bolter',
 	name: '弩手',
+	tall: 1.5,
 	hp: [44, 105, 168, 228],
 	power: [2.3, 2.5, 2.9, 3.2],
 	turn: 1,
@@ -96,6 +99,7 @@ export const BOLTER: FoeDef = {
 		{
 			id: 'butt',
 			name: '弩托',
+			up: 2,
 			hitOffsetsMs: [900],
 			dmg: 7,
 			fit: (s) => (gapOf(s) < 2.6 ? 6 : 0),
@@ -108,6 +112,7 @@ export const BOLTER: FoeDef = {
 export const CHIEF: FoeDef = {
 	id: 'chief',
 	name: '鏈主',
+	tall: 1.9,
 	hp: [230, 530, 865, 1225],
 	power: [2.5, 2.6, 3, 3.35],
 	turn: 1,
@@ -133,6 +138,7 @@ export const CHIEF: FoeDef = {
 		{
 			id: 'smash',
 			name: '砸地',
+			up: 2,
 			hitOffsetsMs: [1300],
 			dmg: 18,
 			fit: (s) => (gapOf(s) < 4.4 ? 3 : 0.2),
@@ -150,6 +156,7 @@ export const CHIEF: FoeDef = {
 		{
 			id: 'whirl',
 			name: '甩鏈',
+			up: 2,
 			hitOffsetsMs: [1200, 2000],
 			dmg: 11,
 			fit: (s) => (gapOf(s) < 3.6 ? 3 : 0),

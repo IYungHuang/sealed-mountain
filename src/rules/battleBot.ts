@@ -100,9 +100,15 @@ const STEP = 0.8
 export function spots(room: BossRoomState, from?: Vec): Vec[] {
 	const { floor } = defOf(room)
 	const out: Vec[] = []
-	for (const r of from ? landOf(floor, from) : floor)
+	const land = from ? landOf(floor, from) : floor
+	for (const r of land)
 		for (let x = r.x0 + 0.4; x <= r.x1 - 0.2; x += STEP)
-			for (let z = r.z0 + 0.3; z <= r.z1 - 0.2; z += STEP) out.push({ x, z })
+			for (let z = r.z0 + 0.3; z <= r.z1 - 0.2; z += STEP) {
+				// 疊在上面的那一塊自己會列
+				if (land.some((q) => q !== r && q.ladders && (q.y ?? 0) > (r.y ?? 0) && r0(q, { x, z })))
+					continue
+				out.push({ x, z })
+			}
 	return out
 }
 
@@ -501,6 +507,26 @@ export function rescueTarget(room: BossRoomState): string | undefined {
 export const MAX_HOPS = 4
 
 const r0 = (r: Rect, p: Vec): boolean => onFloor([r], p)
+/** 估計要走多遠：只踩在其中一頭底下的每一塊高台，都得從它的梯口過 */
+function byLadders(floor: readonly Rect[], a: Vec, b: Vec): number {
+	const mine = floor.filter((r) => r.ladders && r0(r, a) && !r0(r, b))
+	const yours = floor.filter((r) => r.ladders && r0(r, b) && !r0(r, a))
+	// 從高往低下來，再從低往高上去
+	const chain = [
+		...mine.sort((p, q) => (q.y ?? 0) - (p.y ?? 0)),
+		...yours.sort((p, q) => (p.y ?? 0) - (q.y ?? 0)),
+	]
+	let at = a
+	let sum = 0
+	for (const { ladders } of chain) {
+		const next = ladders!.reduce((p, q) =>
+			dist(at, q) + dist(q, b) < dist(at, p) + dist(p, b) ? q : p,
+		)
+		sum += dist(at, next)
+		at = next
+	}
+	return sum + dist(at, b)
+}
 
 /** 往目標走近，直到搆得到 */
 function approach(room: BossRoomState, uid: string, to: Vec, keep: number): BossSubmitInput | null {
@@ -534,9 +560,7 @@ export function readBoard(
 	const rough = (a: Vec, b: Vec, spare: number) => {
 		const za = zoneAt(def, a)
 		const zb = zoneAt(def, b)
-		const ladders =
-			za === zb ? undefined : def.floor.find((r) => r.ladders && (r0(r, a) || r0(r, b)))?.ladders
-		const len = ladders ? Math.min(...ladders.map((l) => dist(a, l) + dist(l, b))) : dist(a, b)
+		const len = za === zb ? dist(a, b) : byLadders(def.floor, a, b)
 		// 靴油只省這回合的第一步
 		const free = a === p && !p.hops ? glideWith(p) : 0
 		return Math.max(0, moveCost(len, spare, strideOf(p)) - free) + climbCost(p, za, zb)

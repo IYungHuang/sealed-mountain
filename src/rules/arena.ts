@@ -14,6 +14,8 @@ export interface Rect {
 	z1: number
 	/** 圍起來的地：只能從這幾點上下 */
 	ladders?: readonly Vec[]
+	/** 離地多高（公尺）；沒寫是地面 */
+	y?: number
 }
 
 /** 站在地上、會佔位置的敵人：不能穿過，也不能站進去 */

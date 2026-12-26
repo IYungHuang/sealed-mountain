@@ -1,5 +1,6 @@
 // 場地由一塊塊地拼成。每塊只寫一次：能走的範圍、高度、從哪裡上下、站在上面的好處與代價。
 // 規則核心用的 floor 與 zones 由這裡產生，兩邊不會對不上。
+// over 的地疊在別塊上面：下面那塊照樣鋪滿，站在重疊處的人算在上面這一層，敵人從底下走；梯口要踩得到下面那塊。
 import type { Rect, Vec } from './arena.js'
 import type { ArenaDef, Zone } from './bossdata.js'
 
@@ -12,12 +13,15 @@ export interface Deck extends Omit<Zone, 'at' | 'name'> {
 }
 
 /** 鋪好的地。尋路的快取認的是 floor 這個陣列，所以一種場地只鋪一次 */
-export function lay(decks: readonly Deck[]): Pick<ArenaDef, 'floor' | 'zones'> {
+export function lay(list: readonly Deck[]): Pick<ArenaDef, 'floor' | 'zones'> {
+	// 疊在上面的排前面，越高越前面：問「這裡是哪一塊」時先問到最上層
+	const top = list.filter((d) => d.over).sort((a, b) => (b.y ?? 0) - (a.y ?? 0))
+	const decks = [...top, ...list.filter((d) => !d.over)]
 	return {
-		floor: decks.map(({ at, ladders }) => (ladders ? { ...at, ladders } : at)),
+		floor: decks.map(({ at, ladders, y }) => (ladders ? { ...at, ladders, y } : at)),
 		zones: decks.flatMap(({ ladders: _, name, ...rest }) => (name ? [{ ...rest, name }] : [])),
 	}
 }
 /** 同樣的地，拿掉加成與掩護，只留高低：教學用 */
 export const plain = (decks: readonly Deck[]): Deck[] =>
-	decks.map(({ id, name, at, y, ladders }) => ({ id, name, at, y, ladders }))
+	decks.map(({ id, name, at, y, ladders, over }) => ({ id, name, at, y, ladders, over }))

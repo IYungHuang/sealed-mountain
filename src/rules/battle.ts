@@ -3,7 +3,7 @@
 //   player_turn：看得到招名與兩個候選範圍。每人 4 點，走動、出招、推柱、救人，順序自由
 //   boss_turn：全員結束後才抽出實際範圍。範圍內要擋整套，範圍外只挨最後的餘波，躲在掩體後再少一段
 // 傷害沒有運氣成分，只看位置與按鍵節奏；前端可以直接 import 這個檔做預覽。
-import { heightAt, levelAt, zoneAt } from './heights.js'
+import { climbBetween, climbOn, dropHurt, groundAt, heightAt, levelAt, zoneAt } from './heights.js'
 import type { Errand } from './agenda.js'
 import { TOWER, type Journey } from './journey.js'
 import { areaOf } from './walk/index.js'
@@ -652,9 +652,15 @@ export const isNear = (room: BossRoomState, foe: FoeState, at: Vec): boolean =>
 	dist(foe, at) <= kindOf(room, foe).near && inReachUp(room, foe, at)
 /** 兵器往上搆得到多高 */
 export const REACH_UP = 1.2
-/** 牠飛得太高，近戰搆不著；站在高處就差得少 */
-export const inReachUp = (room: BossRoomState, foe: FoeState, at: Vec): boolean =>
-	!foe.y || foe.y - heightAt(defOf(room), at) <= REACH_UP
+/** 站在高處的人，兵器往下搆得到多低 */
+export const REACH_DOWN = 1
+/** 高低差太多，近戰搆不著：牠飛得太高，或自己站得比牠的頭還高 */
+export const inReachUp = (room: BossRoomState, foe: FoeState, at: Vec): boolean => {
+	const mine = heightAt(defOf(room), at)
+	const { tall } = kindOf(room, foe)
+	if (tall !== undefined && mine - (foe.y ?? 0) - tall > REACH_DOWN) return false
+	return !foe.y || foe.y - mine <= REACH_UP
+}
 /** 反擊牠的演出多長 */
 export const reelOf = (room: BossRoomState, foe: FoeState): number =>
 	kindOf(room, foe).reel ?? COUNTER_SHOW_MS
@@ -892,7 +898,7 @@ export function solidsOf(room: BossRoomState, props = room.props): readonly Soli
 
 /** 從一區走到另一區，要多花幾點攀爬 */
 export const climbCost = (p: BossPlayerState, from?: Zone, to?: Zone): number =>
-	from === to || loadoutOf(p).nimble ? 0 : (to?.climb ?? 0)
+	loadoutOf(p).nimble ? 0 : climbBetween(from, to)
 
 /** 1 點走幾公尺：腳程，再算上身上的冰 */
 export const strideOf = (p: BossPlayerState): number => loadoutOf(p).stride * paceWith(p)
@@ -918,8 +924,7 @@ export function planMove(room: BossRoomState, uid: string, to: Vec): MovePlan | 
 	const far = len - icyLength(room.surfaces, p, path, (q) => levelAt(def, q))
 	const walk = moveCost(far, p.spare, stride)
 	const paid = Math.max(0, walk - (p.hops ? 0 : glideWith(p)))
-	const zone = zoneAt(def, to)
-	const climb = climbCost(p, zoneAt(def, p), zone)
+	const climb = loadoutOf(p).nimble ? 0 : climbOn(def, p, path)
 	if (paid + climb > p.ap) return null
 	return { path, cost: paid + climb, spare: Math.max(0, p.spare + walk * stride - far) }
 }
@@ -1777,10 +1782,11 @@ function chanceOf(room: BossRoomState, foe: FoeState, scene: Scene, move: BossMo
 		.filter((c) => seen.some((h) => threatened(foe, c, h, h.uid) && !beneath(room, foe, move, h)))
 	return caught.length / 2
 }
-/** 貼著地的招從站在高處的人腳下過去 */
+/** 打不到那麼高：貼著地的招從腳下過去，矮個子的兵器舉不到樓上 */
 const beneath = (room: BossRoomState, foe: FoeState, move: BossMove, at: Vec): boolean => {
-	const yOf = (p: Vec) => heightAt(defOf(room), p)
-	return !!move.low && yOf(at) - yOf(foe) >= 1
+	const def = defOf(room)
+	const above = heightAt(def, at) - groundAt(def, foe)
+	return (!!move.low && above >= 1) || (move.up !== undefined && above > move.up)
 }
 const SIGHT_STEP = 0.3
 /** 兩點之間有沒有屋子：路上沒有地的地方是牆，比兩端都高的屋頂底下也是 */
@@ -1790,7 +1796,8 @@ export function inSight(def: Encounter, a: Vec, b: Vec): boolean {
 	const n = Math.ceil(dist(a, b) / SIGHT_STEP)
 	for (let i = 1; i < n; i++) {
 		const p = { x: a.x + ((b.x - a.x) * i) / n, z: a.z + ((b.z - a.z) * i) / n }
-		if (!onFloor(def.floor, p) || yOf(p) > top) return false
+		// 鷹架與高橋底下是空的，看得穿
+		if (!onFloor(def.floor, p) || groundAt(def, p) > top) return false
 	}
 	return true
 }
@@ -2582,6 +2589,7 @@ export const settleArena = (room: BossRoomState, now = Date.now()): boolean =>
 function reshape(room: BossRoomState, id: string): void {
 	const layout = layoutOf(ENCOUNTERS[room.bossId], id)
 	if (!layout) return
+	const tops = new Map(room.seatOrder.map((u) => [u, heightAt(defOf(room), room.players[u])]))
 	room.layout = id
 	room.ground = hungGround(layout, ENCOUNTERS[room.bossId].strings ?? [], room.cut ?? [])
 	const { floor, zones } = defOf(room)
@@ -2590,8 +2598,11 @@ function reshape(room: BossRoomState, id: string): void {
 	const taken: Vec[] = []
 	for (const uid of room.seatOrder) {
 		const p = room.players[uid]
+		const was = tops.get(uid) ?? 0
 		if (!onFloor(floor, p) || !canStand(floor, solids, taken, p))
 			Object.assign(p, nearestSpot(floor, solids, taken, p))
+		const hurt = dropHurt(was, heightAt({ zones }, p))
+		if (hurt && !p.downed) harm(room, p, hurt)
 		taken.push(p)
 	}
 	for (const foe of room.foes) {
@@ -2755,7 +2766,7 @@ function dash(room: BossRoomState, foe: FoeState, angle: number, far: number): A
 			(p) => p.standing && dist(p, next) < body + propOf(p).radius && dist(p, next) < dist(p, at),
 		)
 		if (prop >= 0) return { at: clearSpot(room, foe, at), prop }
-		if (!onFloor(def.floor, nose) || zoneAt(def, nose)?.climb) break
+		if (!onFloor(def.floor, nose) || groundAt(def, nose) >= 1) break
 		if (bodiesOf(room, foe).some((b) => dist(b, next) < b.body + body)) break
 		at = next
 	}
@@ -2779,7 +2790,9 @@ function moveContext(
 			if (d <= to) return
 			const k = to / d
 			const at = { x: foe.x + (p.x - foe.x) * k, z: foe.z + (p.z - foe.z) * k }
+			const was = heightAt(def, p)
 			Object.assign(p, nearestSpot(def.floor, solidsOf(room), othersOf(room, uid), at))
+			drop(room, p, was, rec)
 			p.path = [{ x: p.x, z: p.z }]
 			p.steps += 1
 			rec.pulled.push(uid)
@@ -2893,6 +2906,13 @@ export function planGust(room: BossRoomState, uid: string, foe: FoeState, force:
 		turned[foe.id] = body ? to : clamp(to, -1, 1)
 	}
 	return { ...plan, turned }
+}
+/** 從 was 這麼高的地方落到現在站的地方：一層樓站得穩，再高就摔傷 */
+function drop(room: BossRoomState, p: BossPlayerState, was: number, rec: BossDefenseRecord): void {
+	const hurt = dropHurt(was, heightAt(defOf(room), p))
+	if (!hurt || p.downed) return
+	rec.damageTaken += Math.min(p.hp, hurt)
+	harm(room, p, hurt)
 }
 /** 真的把他推走；掉下去就扣血，從最近的繫繩點拉回來 */
 function push(room: BossRoomState, uid: string, gust: Gust, rec: BossDefenseRecord): void {
