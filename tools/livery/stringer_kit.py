@@ -1,7 +1,7 @@
 """守弦槍手的零件：身體、頭、槍、弦鉤、弦鼓、半面罩，收成一個檔，一件一個節點。
 
 用法：Blender -b -P tools/livery/stringer_kit.py -- <原始檔資料夾> <輸出.glb> [名字…]
-原始檔是 `<來源>/<來源>.obj` 加上底色、粗糙度與金屬度三張圖。新增一件＝PARTS 多一筆；
+原始檔有兩種，見 Source：散裝的網格加三張圖，或收成單一圖集的 glb。新增一件＝PARTS 多一筆；
 形狀要修的地方寫成 Fix，依序套用。每件的原點在握住（或貼著身體）的地方，朝前是 -Y、朝上是 Z。
 """
 import math
@@ -157,9 +157,71 @@ class Strapped(Worn):
         me.vertices.foreach_set("co", pos.ravel())
 
 
+class Source(ABC):
+    """一件東西的原始檔：載進來的網格最長邊是 2、中心在原點，朝前 -Y、朝上 Z"""
+
+    def __init__(self, name):
+        self.name = name
+
+    @abstractmethod
+    def load(self, root, size):
+        """回傳 (物件, 材質, 底色圖)；size：底色縮到多大，其餘一半"""
+
+
+class Loose(Source):
+    """`<名>/<名>.obj` 加上底色、粗糙度與金屬度三張圖"""
+
+    def load(self, root, size):
+        folder = os.path.join(root, self.name)
+        bpy.ops.object.select_all(action="DESELECT")
+        bpy.ops.wm.obj_import(filepath=os.path.join(folder, self.name + ".obj"))
+        ob = bpy.context.selected_objects[0]
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        m = bpy.data.materials.new(self.name)
+        m.use_nodes = True
+        tree = m.node_tree
+        skin = tree.nodes["Principled BSDF"]
+        for suffix, slot, side in (("", "Base Color", size), ("_roughness", "Roughness", size // 2), ("_metallic", "Metallic", size // 2)):
+            image = bpy.data.images.load(os.path.join(folder, self.name + suffix + ".jpg"))
+            if suffix:
+                image.colorspace_settings.name = "Non-Color"
+            image.scale(side, side)
+            image.pack()
+            node = tree.nodes.new("ShaderNodeTexImage")
+            node.image = image
+            tree.links.new(node.outputs["Color"], skin.inputs[slot])
+        return ob, m, bpy.data.images.load(os.path.join(folder, self.name + ".jpg"))
+
+
+class Atlas(Source):
+    """`<名>_final/<名>_single_atlas.glb`：一個材質球，貼圖都在檔裡"""
+
+    def load(self, root, size):
+        bpy.ops.object.select_all(action="DESELECT")
+        bpy.ops.import_scene.gltf(filepath=os.path.join(root, f"{self.name}_final", f"{self.name}_single_atlas.glb"))
+        ob = next(o for o in bpy.context.selected_objects if o.type == "MESH")
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        lo, hi = ([f(v.co[i] for v in ob.data.vertices) for i in range(3)] for f in (min, max))
+        mid = Matrix.Translation([-(a + b) / 2 for a, b in zip(lo, hi)])
+        ob.data.transform(Matrix.Scale(2 / max(b - a for a, b in zip(lo, hi)), 4) @ mid)
+        m = ob.data.materials[0]
+        skin = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        base = skin.inputs["Base Color"].links[0].from_node
+        for node in m.node_tree.nodes:
+            if node.type == "TEX_IMAGE" and node.image:
+                side = size if node == base else size // 2
+                if node.image.size[0] > side:
+                    node.image.scale(side, side)
+                    node.image.pack()
+        return ob, m, base.image
+
+
 @dataclass(frozen=True)
 class Part:
-    source: str
+    source: Source
     #: 最長那一邊幾公尺
     long: float
     faces: int
@@ -198,48 +260,25 @@ def skull(p, warm):
 MAN = 2.05 / 1.991
 
 
+# 合體的 WorkerGuard_v1 還沒用：胸像的下緣疊在肩上，抬手時會翹出一片，所以身體與頭仍讀分開的兩份
 PARTS = {
-    "gun": Part("BrassRevolver_v1", 0.95, 9000, ((0.62, 0.86), (-1, 1), (-0.32, -0.08)), 90),
+    "gun": Part(Atlas("BrassRevolver_v1"), 0.95, 9000, ((0.62, 0.86), (-1, 1), (-0.32, -0.08)), 90),
     # 英雄拿的那一把：身上穿的合計有面數上限
-    "wear_gun": Part("BrassRevolver_v1", 0.95, 4500, ((0.62, 0.86), (-1, 1), (-0.32, -0.08)), 90),
-    "body": Part("WorkerGuard_v1_Body", 0, 22000, size=2048, at=(0, 0, -0.998), unit=MAN, fixes=(Calm(3), Keep(torso))),
+    "wear_gun": Part(Atlas("BrassRevolver_v1"), 0.95, 4500, ((0.62, 0.86), (-1, 1), (-0.32, -0.08)), 90),
+    "body": Part(Loose("WorkerGuard_v1_Body"), 0, 22000, size=2048, at=(0, 0, -0.998), unit=MAN, fixes=(Calm(3), Keep(torso))),
     # 原點在頭骨的關節（下巴後方）；鼻尖收一點
     "head": Part(
-        "WorkerGuard_v1_Bust", 0, 9000, at=(0, 0.02, -0.12), unit=MAN * 0.277,
+        Loose("WorkerGuard_v1_Bust"), 0, 9000, at=(0, 0.02, -0.12), unit=MAN * 0.277,
         fixes=(Calm(3), Keep(skull), Snub(-0.56, 0.45, lambda p: ramp(0.2, 0.1, abs(p[:, X])) * ramp(0.0, 0.12, p[:, Z]))),
     ),
-    "mask": Part("IronVisorMask_v1", 0, 3000, at=(0, 0.12, -0.61), unit=0.235, size=512, fixes=(Calm(2),), worn=("head", Strapped(0.0, 0.006))),
-    "hook": Part("PulleyHook_v1", 0.45, 4000, at=(0, 0, -0.42), size=512, fixes=(Calm(2),)),
+    "mask": Part(Atlas("IronVisorMask_v1"), 0, 3000, at=(0, 0.12, -0.61), unit=0.235, size=512, fixes=(Calm(2),), worn=("head", Strapped(0.0, 0.006))),
+    "hook": Part(Atlas("PulleyHook_v1"), 0.45, 4000, at=(0, 0, -0.42), size=512, fixes=(Calm(2),)),
     # 原點在貼著背的那一面的中央
-    "drum": Part("BrassRopeReel_v1", 0.46, 6000, at=(0, -0.2, 0), fixes=(Calm(2), Upright(2.2))),
+    "drum": Part(Atlas("BrassRopeReel_v1"), 0.46, 6000, at=(0, -0.2, 0), fixes=(Calm(2), Upright(2.2))),
 }
 
 
-def paint(source, folder, size):
-    """底色、粗糙度、金屬度接成一個材質"""
-    m = bpy.data.materials.new(source)
-    m.use_nodes = True
-    tree = m.node_tree
-    skin = tree.nodes["Principled BSDF"]
-
-    def tex(suffix, side, data):
-        image = bpy.data.images.load(os.path.join(folder, source + suffix + ".jpg"))
-        if data:
-            image.colorspace_settings.name = "Non-Color"
-        image.scale(side, side)
-        image.pack()
-        node = tree.nodes.new("ShaderNodeTexImage")
-        node.image = image
-        return node.outputs["Color"]
-
-    tree.links.new(tex("", size, False), skin.inputs["Base Color"])
-    tree.links.new(tex("_roughness", size // 2, True), skin.inputs["Roughness"])
-    tree.links.new(tex("_metallic", size // 2, True), skin.inputs["Metallic"])
-    return m
-
-
-def mend(ob, part, folder):
-    image = bpy.data.images.load(os.path.join(folder, part.source + ".jpg"))
+def mend(ob, part, image):
     shape = Shape(ob.data, image)
     for fix in part.fixes:
         fix.apply(shape)
@@ -270,12 +309,7 @@ def mend(ob, part, folder):
 
 
 def build(name, part, root):
-    folder = os.path.join(root, part.source)
-    bpy.ops.object.select_all(action="DESELECT")
-    bpy.ops.wm.obj_import(filepath=os.path.join(folder, part.source + ".obj"))
-    ob = bpy.context.selected_objects[0]
-    bpy.context.view_layer.objects.active = ob
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    ob, material, image = part.source.load(root, part.size)
     me = ob.data
     # 接縫兩側的頂點先焊起來，減面才不會裂
     bpy.ops.object.mode_set(mode="EDIT")
@@ -283,7 +317,7 @@ def build(name, part, root):
     bpy.ops.mesh.remove_doubles(threshold=1e-5)
     bpy.ops.object.mode_set(mode="OBJECT")
     if part.fixes:
-        mend(ob, part, folder)
+        mend(ob, part, image)
     mod = ob.modifiers.new("thin", "DECIMATE")
     mod.ratio = min(1, part.faces / max(1, sum(len(f.vertices) - 2 for f in me.polygons)))
     bpy.ops.object.modifier_apply(modifier="thin")
@@ -304,7 +338,7 @@ def build(name, part, root):
         how.fit(me, BVHTree.FromPolygons([v.co for v in base.data.vertices], [f.vertices for f in base.data.polygons]))
         me.update()
     me.materials.clear()
-    me.materials.append(paint(part.source, folder, part.size))
+    me.materials.append(material)
     for f in me.polygons:
         f.use_smooth = True
     ob.name = me.name = name
