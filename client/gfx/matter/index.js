@@ -120,7 +120,11 @@ export const MATTERS = {
 	slateWall: Object.assign(new Masonry(), { id: 'slateWall', tone: SLATE }),
 	limeStone: Object.assign(new Flagstone(), { id: 'limeStone', tone: LIME_FLOOR }),
 	limeWall: Object.assign(new Masonry(), { id: 'limeWall', tone: LIME_ROCK }),
-	townStone: Object.assign(new Flagstone(), { id: 'townStone', tone: TOWN, wears: TOWN_WEARS }),
+	townStone: Object.assign(new Flagstone(), {
+		id: 'townStone',
+		tone: TOWN,
+		worn: { wears: TOWN_WEARS, box: [-9, -8, 9, 13.2] },
+	}),
 	townWall: Object.assign(new Masonry(), { id: 'townWall', tone: TOWN }),
 	rustStone: Object.assign(new Flagstone(), { id: 'rustStone', tone: RUST }),
 	rustWall: Object.assign(new Masonry(), { id: 'rustWall', tone: RUST }),

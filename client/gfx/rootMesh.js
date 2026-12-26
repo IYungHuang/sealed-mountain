@@ -149,10 +149,23 @@ function rootGeometry() {
 }
 
 const STRIDE = 14
+/** 把還在的幾列擠到最前面，回傳有幾列。長了 0 的不算 */
+export function packLive(rows, out, stride = STRIDE) {
+	let n = 0
+	for (let i = 0; i < rows.length; i += stride) {
+		if (!(rows[i + stride - 2] > 0)) continue
+		for (let k = 0; k < stride; k++) out[n * stride + k] = rows[i + k]
+		n++
+	}
+	return n
+}
 export class RootMesh {
 	constructor(count) {
+		/** 每一根的位置與狀態；送去畫的只有還在的那幾根 */
+		this.rows = new Float32Array(count * STRIDE)
 		const g = new THREE.InstancedBufferGeometry().copy(rootGeometry())
-		g.instanceCount = count
+		// 一根都沒有的時候也留一根看不見的：第一次長出來時才不必現編著色器
+		g.instanceCount = 1
 		/** 每根一列：矩陣的三行、長出幾成、焦了幾成。放在同一條緩衝裡，頂點緩衝才不會超過上限 */
 		this.data = new THREE.InstancedInterleavedBuffer(new Float32Array(count * STRIDE), STRIDE)
 		this.data.setUsage(THREE.DynamicDrawUsage)
@@ -184,16 +197,24 @@ export class RootMesh {
 		this.mesh.castShadow = this.mesh.receiveShadow = true
 	}
 	hide(i) {
-		this.data.array.fill(0, i * STRIDE, (i + 1) * STRIDE)
+		this.rows.fill(0, i * STRIDE, (i + 1) * STRIDE)
 	}
 	/** at：位置與方向的矩陣；grown、char 都是 0～1 */
 	put(i, { elements: e }, grown, char) {
-		this.data.array.set(
+		this.rows.set(
 			[e[0], e[4], e[8], e[12], e[1], e[5], e[9], e[13], e[2], e[6], e[10], e[14], grown, char],
 			i * STRIDE,
 		)
 	}
 	flush() {
+		const { array } = this.data
+		const n = packLive(this.rows, array)
+		if (!n) {
+			if (!this.shown) return
+			array.fill(0, 0, STRIDE)
+		}
+		this.shown = n
+		this.mesh.geometry.instanceCount = Math.max(1, n)
 		this.data.needsUpdate = true
 	}
 }
