@@ -43,6 +43,7 @@
 | `Device`（抽象類別）       | 玩家能操作的機關：誰能用、花幾點、會打到哪（預覽）、觸發後做什麼、能用幾次                                         | `DropLoad`：放下吊著的重物 | 閘門、水閥、鐘、可轉的弩台 |
 | `GroundSource`（抽象類別） | 每回合對地面做的事：補一窪水、漏一片油                                                                             | 滴水處                     | 冒氣的裂縫                 |
 | `ArenaChange`（已有）      | 階段變化。加 `Reshape`：換到另一個 `Layout`，把人移到最近的空位，清掉懸空的東西                                    | 木板斷、棧道塌             | 淹水、升起平台             |
+| `Loom`（`ArenaChange`）    | 先預告、隔一回合才換 `Layout`；`room.looming` 記著要換成哪一份、是誰弄的，畫面用 `loom` 事件與 `loom-<id>` 鏡頭    | 鏈主扯倒鷹架               | 冰裂、水閘決口             |
 | `TerrainProp`（已有）      | 立著的東西                                                                                                         | 加「翻倒的礦車」           | 雕像、水缸                 |
 
 ### 布景層（`client/set/`）
@@ -164,6 +165,12 @@ interface CameraSpace {
 - **飛過上空的影子**：`client/gfx/matter/skyShade.js`。剪影擋的是主光與環境光，地、牆、人、光柱一起暗；從天上來的光柱用 `SkyBeam`，主光用 `leaking(…, over)`。換剪影：`tools/world/dragon_shade.py` 從模型算出來。
 - **水簾後面的東西**：`client/water/veil.js` 的 `Veil`，給一張剪影圖，自己會被水拉扯、動的時候拖殘像。
 - **水**：`client/water/`，給範圍、深度與水往哪流。東西落水就送 `{ type: 'ripple', at, r, push }`。
+
+### 材質的成本（2026-12-26 量過）
+
+- 紋路一律查 `gfx/grain.js` 的 `speckle`，不要在大面積材質裡現算 `mx_noise_float`：同一個畫面主場景從 29 ms 降到約 10 ms，看不出差別。
+- 固定不動的痕跡（`Wear`）開場畫成一張遮罩圖，一塊地最多四種。
+- 會長出來又消失的實例（根鬚）只送還在的那幾個去畫；沒有的時候留一個看不見的，第一次出現才不會卡。
 
 ## 刻意不做
 

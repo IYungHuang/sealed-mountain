@@ -1,7 +1,7 @@
 // 舊地城的哥布林。本來就住在牆縫裡，城裡清空地下街之後搬了出來，靠撿來的東西過活；弩是他們修好的。
 // 他們不懂戰術，看到人就追：把他們引到弩線上，或拉鏈子提早射，比硬打省事。
 import { angleFrom, dist, type Shape, type Vec } from '../arena.js'
-import { Reshape, Rouse } from '../arenaChanges.js'
+import { Loom, Rouse } from '../arenaChanges.js'
 import { AT_OLDTOWN, MILL, OLDTOWN } from '../arenas/oldtown.js'
 import type { Encounter, FoeDef, Scene } from '../bossdata.js'
 import { DefeatLeader } from '../goals.js'
@@ -141,8 +141,8 @@ export const CHIEF: FoeDef = {
 			reach: 0,
 			quick: 0.2,
 			patience: 20_000,
-			// 他把三條弩線接到同一個絞盤上，躺著的也被踢起來
-			enter: [new Reshape('fast'), new Rouse('scrapper', 0.5)],
+			// 鏈子先繃緊，下一回合鷹架才垮；他把三條弩線接到同一個絞盤上，躺著的也被踢起來
+			enter: [new Loom('fast'), new Rouse('scrapper', 0.5)],
 		},
 	],
 	moves: [

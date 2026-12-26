@@ -2517,7 +2517,7 @@ export const ready = (async () => {
 		const { next } = lookOf(defOf(S).foes[0].foe.id),
 			door = (stage, text, pri) =>
 				`<button class="btn${pri ? ' pri' : ''} sm" data-stage="${stage}">${text}</button>`
-		return (next ? door(next.stage, next.text, true) : '') + door('', '進山門', !next)
+		return (next ? door(next.stage, next.text, true) : '') + door('', '上石階', !next)
 	}
 	/** 教學與本關之間的門：大廳進教學，教學裡隨時可以跳過 */
 	function renderStageLink() {
@@ -3443,7 +3443,19 @@ export const ready = (async () => {
 			if (seenLayout && terrain.reshape) terrain.reshape(defOf(s))
 			seenLayout = now
 		}
+		/** 場地剛換成哪一種；沒換是空的 */
+		const changed = (s) => (groundKey(s) !== seenLayout ? changeOf(s) : '')
+		/** 有東西快垮了：告訴場上的零件是誰在拉。剛開始的那一次回傳要看的鏡頭 */
+		function tellLoom(s) {
+			const now = s.looming?.layout ?? ''
+			if (now === seenLoom) return ''
+			seenLoom = now
+			const by = s.looming?.by
+			terrain.tell({ type: 'loom', layout: now, grip: now ? () => actorOf(by).coatAt() : null })
+			return now && `loom-${now}`
+		}
 		let seenLayout = '',
+			seenLoom = '',
 			seenDevice = 0,
 			seenSpent = null
 		/** 哪些機關用過了：告訴場上的零件。搭人的那一趟由 ride 自己說；剛進房就直接就位 */
@@ -4580,7 +4592,7 @@ export const ready = (async () => {
 				terrain.tell({ type: 'wind', now: s.gust || null, gale: def.gale })
 				if (def.traps) terrain.tell({ type: 'traps', waits: trapWaits(s) })
 				stageAudio.setSignal(airOf(s, def))
-				const cue = groundKey(s) !== seenLayout && !interlude.on && view.cues?.[changeOf(s)]
+				const cue = !interlude.on && view.cues?.[tellLoom(s) || changed(s)]
 				if (interlude.shifted) settleLayout(s)
 				if (cue)
 					cueCam.play(

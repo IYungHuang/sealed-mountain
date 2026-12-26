@@ -54,7 +54,11 @@ const TOWN = {
 	setpieces: [],
 	stone: { floor: 'townStone', wall: 'townWall' },
 	light: new TownRig(),
-	cues: { fast: { at: { x: -5.6, y: 2.4, z: -5.4 }, from: { x: 1.4, y: 4.2, z: 2.6 } } },
+	// loom-：還沒換、只是預告的時候看哪裡
+	cues: {
+		'loom-fast': { at: { x: -5.2, y: 2.9, z: -5.4 }, from: { x: 0.6, y: 2.6, z: 1.8 } },
+		fast: { at: { x: -5.6, y: 2.4, z: -5.4 }, from: { x: 1.4, y: 4.2, z: 2.6 } },
+	},
 }
 
 /** stone：地板與牆用哪一種石頭；沒寫就是山門那一種 */

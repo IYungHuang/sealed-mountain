@@ -569,6 +569,8 @@ export interface BossRoomState {
 	/** 現在這一份 Layout 鋪出來的地面；沒有 Layout 的場地不寫 */
 	ground?: Laid
 	layout?: string
+	/** 下一回合要換成哪一份 Layout、是誰弄的；沒有就不寫 */
+	looming?: Looming
 	/** 斷掉的弦；沒有弦的場地不寫 */
 	cut?: string[]
 	/** 每個機關用過幾次 */
@@ -587,6 +589,11 @@ const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.m
 export const defOf = (room: BossRoomState): Encounter => {
 	const base = ENCOUNTERS[room.bossId]
 	return room.ground ? { ...base, ...room.ground } : base
+}
+
+export interface Looming {
+	readonly layout: string
+	readonly by: string
 }
 
 /** 地面現在是哪一種：換 Layout 或斷了一條弦都算變了 */
@@ -2593,7 +2600,7 @@ function turnFoe(room: BossRoomState, foe: FoeState): void {
 }
 
 /** 場地變化與換幕能動用的功能 */
-function arenaContext(room: BossRoomState, now: number): ArenaContext {
+function arenaContext(room: BossRoomState, now: number, by = ''): ArenaContext {
 	return {
 		spots: (mark) => defOf(room).marks?.[mark] ?? [],
 		raise: (kind, near) => raiseProp(room, kind, near),
@@ -2611,18 +2618,26 @@ function arenaContext(room: BossRoomState, now: number): ArenaContext {
 			muster(room, bearer)
 		},
 		reshape: (id) => reshape(room, id),
+		loom: (layout) => (room.looming = { layout, by }),
 	}
 }
 /** 有敵人換了階段：預告下一招之前，場地先變好。跳過的階段也要補上 */
 function changeArena(room: BossRoomState, now: number): boolean {
 	const due = livingFoes(room).filter((f) => f.arenaStage < f.stage)
-	if (!due.length) return false
-	const ctx = arenaContext(room, now)
-	for (const foe of due)
+	const { looming } = room
+	if (!due.length && !looming) return false
+	// 上一回合預告的先兌現，這一回合的預告留到下一回合
+	if (looming) {
+		delete room.looming
+		reshape(room, looming.layout)
+	}
+	for (const foe of due) {
+		const ctx = arenaContext(room, now, foe.id)
 		while (foe.hp > 0 && foe.arenaStage < foe.stage) {
 			foe.arenaStage += 1
 			for (const c of kindOf(room, foe).phases[foe.arenaStage].enter ?? []) c.apply(ctx)
 		}
+	}
 	// 掉進火裡的東西也會著火；油桶一樣先冒煙一回合
 	const { surfaces, props } = kindle(
 		{ surfaces: room.surfaces, props: room.props, reactions: [] },

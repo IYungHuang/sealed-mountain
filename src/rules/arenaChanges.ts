@@ -22,6 +22,8 @@ export interface ArenaContext {
 	muster(bearer: string, stage: number): void
 	/** 換到另一個 Layout：人移到最近空位，懸空的東西清掉 */
 	reshape(layout: string): void
+	/** 下一回合才換到這個 Layout：先讓人看見它要垮了 */
+	loom(layout: string): void
 }
 export abstract class ArenaChange {
 	/** 用到場地的哪些落點 */
@@ -90,6 +92,15 @@ export class Reshape extends ArenaChange {
 	}
 	apply(ctx: ArenaContext): void {
 		ctx.reshape(this.layout)
+	}
+}
+/** 先預告、隔一回合才換 Layout：站在上面的人有一回合可以下來 */
+export class Loom extends ArenaChange {
+	constructor(private readonly layout: string) {
+		super()
+	}
+	apply(ctx: ArenaContext): void {
+		ctx.loom(this.layout)
 	}
 }
 /** 首領把倒下的部下重新喚起；還站著的不受影響 */

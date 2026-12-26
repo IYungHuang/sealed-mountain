@@ -94,10 +94,13 @@ describe('敵人去重開', () => {
 	})
 })
 
-it('後半場閘板被扯掉：停著的水車重新轉，關不起來', () => {
+it('後半場先看到鏈子繃緊，隔一回合鷹架才垮、閘板才被扯掉', () => {
 	use('sluice')
 	Object.assign(room.foes[0], { hp: Math.floor(room.foes[0].maxHp * 0.4), stage: 1 })
 	nextTurn()
+	expect([room.layout, room.looming]).toEqual(['slow', { layout: 'fast', by: 'chief' }])
+	nextTurn()
+	expect(room.looming).toBeUndefined()
 	expect([room.layout, room.still]).toEqual(['fast', undefined])
 	expect(devicesIn(room).some((d) => d.id === 'sluice')).toBe(false)
 })

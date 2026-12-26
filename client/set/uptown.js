@@ -6,6 +6,7 @@ import { fadeable } from '../world/world.js'
 import { host } from './kit.js'
 import { MillRace } from './millrace.js'
 import { Glint } from '../water/skin.js'
+import { Lifeline } from '../game/buffet.js'
 import { Piece } from './piece.js'
 import { matterOf } from '../gfx/matter/index.js'
 import { lamplight, MODEL, pick, spill, TOP } from './townkit.js'
@@ -117,14 +118,29 @@ export class EastDoor extends Piece {
 	}
 }
 
-/** 會被拉倒的木架：先繃一下，往外倒，落地換成一堆木頭 */
+/** 會被拉倒的木架：預告時鏈子繃在上面、整座歪著抖；下一回合往外倒，落地換成一堆木頭 */
 export class Scaffold extends Piece {
+	/** 鏈子扣在架頂哪裡（相對於倒下時繞著轉的那一點） */
+	static HOOK = { x: -0.1, y: 1.72, z: 0.9 }
+	/** 每隔多久被拽一把，一把抖多久 */
+	static TUG = 1500
 	static STRAIN = 260
 	static FALL = 900
 	id = 'scaffold'
 	later = true
 	left = 0
+	/** 拉著它的人現在在哪；沒有人拉是 null */
+	grip = null
+	tugged = 0
+	sway = 0
 	build(kit) {
+		this.kit = kit
+		this.chain = new Lifeline(
+			kit.stageRig,
+			matterOf('wrought').ground(attribute('color')),
+			0.03,
+			[0.2, 0.2, 0.21],
+		)
 		// 倒的時候繞著靠街那一側的腳轉
 		const { x1, z0, z1 } = zone(kit, 'scaffold')?.at ?? { x1: -6, z0: -7.6, z1: -4.2 }
 		this.pivot = new THREE.Group()
@@ -146,25 +162,68 @@ export class Scaffold extends Piece {
 	}
 	pose() {
 		const t = Scaffold.STRAIN + Scaffold.FALL - this.left,
-			k = Math.max(0, t - Scaffold.STRAIN) / Scaffold.FALL
+			k = this.left ? Math.max(0, t - Scaffold.STRAIN) / Scaffold.FALL : 0
 		this.pivot.rotation.z = this.left
 			? -0.03 * Math.min(1, t / Scaffold.STRAIN) - 1.75 * k ** 2.4
-			: 0
+			: this.sway
 		this.pivot.position.y = TOP + 1.5 - 1.1 * k ** 3
 		this.pivot.visible = !this.down || this.left > 0
 		this.wreck.visible = this.down && !this.left
 	}
 	on(event) {
+		if (event.type === 'loom') this.grip = event.grip
 		if (event.type !== 'reshape' || !this.pivot || !this.wreck) return
 		const was = this.down
 		this.settle(event.kit)
-		if (was === false && this.down) this.left = Scaffold.STRAIN + Scaffold.FALL
+		if (was === false && this.down) {
+			this.left = Scaffold.STRAIN + Scaffold.FALL
+			event.kit.fx.sound?.('taut')
+		}
 		this.pose()
 	}
 	step(dv) {
-		if (!this.left) return
-		this.left = Math.max(0, this.left - dv)
+		if (this.left) {
+			const landing = this.left <= dv
+			this.left = Math.max(0, this.left - dv)
+			this.sway = 0
+			this.pose()
+			if (landing) this.land(this.kit)
+		} else if (this.wreck && (this.grip || this.sway)) this.strain(dv, this.kit)
+		this.hold()
+	}
+	/** 有人在拉：一把一把地拽，每一把歪得更多一點，鬆手的空檔彈回去一些 */
+	strain(dv, kit) {
+		if (!this.grip) this.sway *= Math.exp(-dv * 0.006)
+		else {
+			const was = this.tugged % Scaffold.TUG
+			this.tugged += dv
+			const t = this.tugged % Scaffold.TUG
+			if (t < was) kit.fx.sound?.('taut')
+			const pull = Math.exp(-t * 0.0035)
+			this.sway = -0.045 - 0.04 * pull * Math.cos(t * 0.028) - 0.01 * pull
+		}
+		if (Math.abs(this.sway) < 1e-4) this.sway = 0
 		this.pose()
+	}
+	hold() {
+		if (!this.chain) return
+		if (!this.grip || !this.pivot.visible) return this.chain.drop()
+		const { x, y, z } = Scaffold.HOOK,
+			c = Math.cos(this.pivot.rotation.z),
+			s = Math.sin(this.pivot.rotation.z),
+			p = this.pivot.position
+		const hook = { x: p.x + x * c - y * s, y: p.y + x * s + y * c, z: p.z + z }
+		this.chain.stretch(hook, this.grip(), 0.02)
+	}
+	land(kit) {
+		const { x, y, z } = this.pivot.position
+		kit.fx.sound?.('collapse')
+		for (const [dx, dz, size] of [
+			[0.6, -1, 1.7],
+			[1.4, 0.2, 2.2],
+			[0.8, 1.2, 1.8],
+		])
+			kit.fx.smoke?.({ x: x + dx, y: y - 1, z: z + dz, size, color: 0x6b6256, vy: 0.5, life: 1300 })
 	}
 }
 

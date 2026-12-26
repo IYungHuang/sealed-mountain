@@ -141,8 +141,8 @@ const DOWN = new Vector3(0, -1, 0)
 export class Lifeline {
 	static BITS = 14
 	static R = 0.042
-	/** r：繩子半徑 */
-	constructor(parent, material, r = Lifeline.R) {
+	/** r：繩子半徑；hue：什麼顏色，沒給就是麻繩 */
+	constructor(parent, material, r = Lifeline.R, hue = [0.5, 0.42, 0.3]) {
 		this.r = r
 		const n = Lifeline.BITS,
 			at = new Float32Array((n + 1) * 4 * 3),
@@ -159,8 +159,8 @@ export class Lifeline {
 		geo.setAttribute('normal', new Float32BufferAttribute(nor, 3))
 		geo.setAttribute('uv', new Float32BufferAttribute(new Float32Array((n + 1) * 8), 2))
 		// 木料材質讀頂點色：繩子是整條同色
-		const hue = new Float32Array((n + 1) * 12).map((_, i) => [0.5, 0.42, 0.3][i % 3])
-		geo.setAttribute('color', new Float32BufferAttribute(hue, 3))
+		const dye = new Float32Array((n + 1) * 12).map((_, i) => hue[i % 3])
+		geo.setAttribute('color', new Float32BufferAttribute(dye, 3))
 		geo.setIndex(idx)
 		this.mesh = new Mesh(geo, material)
 		this.mesh.frustumCulled = false
