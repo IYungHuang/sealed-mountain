@@ -12,6 +12,8 @@ export class SkyShade {
 	size = uniform(1)
 	/** 擋掉幾成的光；0 是沒有東西在上面 */
 	depth = uniform(0)
+	/** 邊緣多糊（貼圖的第幾層）：飛得越高越糊 */
+	soft = uniform(2.6)
 	/** 光每往下一公尺，水平偏多少：影子落在高牆上才會跟著光的方向斜 */
 	slant = uniform(new THREE.Vector2())
 	map = new THREE.Texture()
@@ -43,8 +45,7 @@ export class SkyShade {
 			s = sin(this.turn),
 			q = vec2(d.x.mul(c).add(d.y.mul(s)), d.y.mul(c).sub(d.x.mul(s))).div(this.size),
 			inside = q.abs().lessThan(0.495),
-			// 飛得高，邊緣是糊的
-			hidden = texture(this.map, vec2(q.x.add(0.5), float(0.5).sub(q.y))).level(2.6).r
+			hidden = texture(this.map, vec2(q.x.add(0.5), float(0.5).sub(q.y))).level(this.soft).r
 		return hidden.mul(inside.x.select(1, 0)).mul(inside.y.select(1, 0)).mul(this.depth).oneMinus()
 	}
 }

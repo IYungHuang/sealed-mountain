@@ -21,10 +21,12 @@ export class DragonWing extends Lurker {
 	size = 84
 	/** 最深的時候擋掉幾成天光 */
 	dark = 0.94
-	/** 影子從哪裡進來、往哪裡出去：[x, z] */
+	/** 影子的邊多糊：低低掠過才看得出翼膜一格一格的弧 */
+	soft = 1.1
+	/** 影子從哪裡進來、往哪裡出去：[x, z]。整隻比場地大得多，身體從場外過，掃過場上的是一整面翼 */
 	path = [
-		[-34, 34],
-		[32, -44],
+		[-46, 26],
+		[6, -52],
 	]
 	/** 主光從哪裡來，影子才會跟著斜 */
 	sun = [-3.2, 24, -5]
@@ -33,6 +35,7 @@ export class DragonWing extends Lurker {
 		skyShade.size.value = this.size
 		skyShade.lean(this.sun)
 		skyShade.depth.value = 0
+		skyShade.soft.value = this.soft
 		return skyShade.wear(WINGS)
 	}
 	pose(_near, walk) {
